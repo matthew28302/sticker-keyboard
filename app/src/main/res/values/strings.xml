@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Meowlish Keyboard</string>
+    <string name="keyboard_label">Meowlish Keyboard</string>
+    <string name="subtype_vi">Tiếng Việt (Telex)</string>
+    <string name="subtype_en">English</string>
+
+    <string name="setup_title">Cài đặt bàn phím</string>
+    <string name="setup_step1">1. Bật bàn phím</string>
+    <string name="setup_step1_desc">Mở Cài đặt hệ thống → bật Meowlish Keyboard.</string>
+    <string name="setup_step2">2. Chọn bàn phím</string>
+    <string name="setup_step2_desc">Chọn Meowlish Keyboard làm bàn phím mặc định.</string>
+    <string name="setup_enabled">Đã bật ✓</string>
+    <string name="setup_not_enabled">Chưa bật</string>
+    <string name="setup_selected">Đang dùng ✓</string>
+    <string name="setup_not_selected">Chưa chọn</string>
+
+    <string name="tenor_title">Tenor API key (để tìm sticker/GIF)</string>
+    <string name="tenor_hint">Dán Tenor API key ở đây (lấy miễn phí ở Google Cloud Console)</string>
+    <string name="tenor_save">Lưu key</string>
+    <string name="tenor_saved">Đã lưu key</string>
+    <string name="tenor_no_key">Chưa có key — vẫn dùng được sticker có sẵn + sticker tự tạo.</string>
+
+    <string name="maker_title">Tạo sticker của tôi</string>
+    <string name="maker_pick">Chọn ảnh từ máy</string>
+    <string name="maker_segment">Tách nền (kiểu iMessage)</string>
+    <string name="maker_segmenting">Đang tách nền…</string>
+    <string name="maker_save">Lưu thành sticker</string>
+    <string name="maker_saved">Đã lưu vào pack “Của tôi”</string>
+    <string name="maker_failed">Tách nền lỗi, đã lưu ảnh cắt vuông thay thế.</string>
+    <string name="maker_pick_first">Chọn ảnh trước đã nhé</string>
+
+    <string name="pack_bundled">Mèo</string>
+    <string name="pack_mine">Của tôi</string>
+    <string name="pack_tenor">Tenor</string>
+    <string name="tenor_search_hint">Tìm sticker, GIF…</string>
+    <string name="tenor_search">Tìm</string>
+    <string name="tenor_need_key">Nhập Tenor API key ở màn hình chính để tìm.</string>
+    <string name="tenor_empty">Không tìm thấy, thử từ khác nhé.</string>
+    <string name="tenor_error">Lỗi mạng, thử lại sau.</string>
+
+    <string name="sticker_sent">Đã gửi sticker</string>
+    <string name="sticker_unsupported">App này không nhận sticker từ bàn phím. Bấm giữ sticker để chia sẻ dưới dạng ảnh nhé.</string>
+    <string name="sticker_share">Chia sẻ ảnh này qua…</string>
+    <string name="sticker_downloading">Đang tải sticker…</string>
+</resources>

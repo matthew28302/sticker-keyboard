@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="teal">#0f766e</color>
+    <color name="teal_dark">#115e59</color>
+    <color name="bg">#eef6f5</color>
+    <color name="key_bg">#ffffff</color>
+    <color name="key_text">#1f2937</color>
+    <color name="key_func_bg">#dbe7e5</color>
+    <color name="accent">#f59e0b</color>
+</resources>
