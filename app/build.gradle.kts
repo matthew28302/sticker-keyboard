@@ -79,7 +79,9 @@ val decodeBundledStickers by tasks.registering {
         files.forEach { f ->
             // Trong script Kotlin DSL, `java` là tên extension của plugin Java
             // nên không viết java.util/java.io trực tiếp được — dùng import ở đầu file.
-            val bytes = Base64.getDecoder().decode(f.readText().trim())
+            // File .b64 được tạo ra có xuống dòng sau mỗi 76 ký tự nên phải dùng
+            // MimeDecoder (bỏ qua ký tự xuống dòng) thay vì decoder chuẩn.
+            val bytes = Base64.getMimeDecoder().decode(f.readText().trim())
             File(out, f.name.removeSuffix(".b64")).writeBytes(bytes)
         }
     }
