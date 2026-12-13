@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Sticker của tôi (files/stickers/mine) + cache Tenor (cache/tenor) -->
+    <files-path name="stickers" path="stickers/" />
+    <cache-path name="tenor" path="tenor/" />
+</paths>
