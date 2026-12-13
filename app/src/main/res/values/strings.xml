@@ -45,6 +45,12 @@
     <string name="klipy_error">Lỗi mạng, thử lại sau.</string>
     <string name="klipy_invalid_key">Key KLIPY sai hoặc hết hạn — lấy key mới miễn phí ở partner.klipy.com rồi dán vào màn hình chính nhé.</string>
     <string name="klipy_credit">Sticker &amp; GIF: KLIPY</string>
+    <string name="klipy_status_no_key">Chưa có key KLIPY nên chưa tìm được.\nLấy key miễn phí tại partner.klipy.com,\nrồi mở app Meowlish Keyboard để dán key vào.</string>
+    <string name="klipy_status_hint">Bấm vào ô tìm ở trên, gõ từ khóa (vd: haha, mèo, khóc) rồi bấm Tìm.</string>
+    <string name="klipy_status_empty">Không tìm thấy sticker cho từ này, thử từ khác nhé.</string>
+    <string name="klipy_status_invalid">Key KLIPY sai hoặc hết hạn.\nLấy key mới miễn phí tại partner.klipy.com\nrồi dán lại trong app Meowlish Keyboard.</string>
+    <string name="klipy_status_network">Lỗi mạng, thử lại sau nhé.</string>
+    <string name="klipy_status_searching">Đang tìm…</string>
 
     <string name="sticker_sent">Đã gửi sticker</string>
     <string name="sticker_unsupported">App này không nhận sticker từ bàn phím. Bấm giữ sticker để chia sẻ dưới dạng ảnh nhé.</string>

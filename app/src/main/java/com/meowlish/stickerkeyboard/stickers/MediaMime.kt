@@ -31,17 +31,28 @@ object MediaMime {
     fun isWhatsApp(packageName: String): Boolean =
         packageName == "com.whatsapp" || packageName == "com.whatsapp.w4b"
 
+    fun isZalo(packageName: String): Boolean =
+        packageName == "com.zing.zalo"
+
     /**
      * Thứ tự MIME ứng viên để thử khi gửi (thử theo thứ tự, MIME nào
      * app nhận thì dùng, tất cả đều thất bại thì fallback clipboard).
+     *
+     * Zalo: thử PNG trước WebP. Zalo nhận ảnh từ bàn phím rồi hiển thị
+     * như ảnh thường; WebP trong suốt qua đường xử lý ảnh của Zalo dễ
+     * bị bệt nền đen, PNG giữ alpha tốt hơn. (Zalo không mở sticker
+     * native cho bàn phím bên thứ ba nên vẫn là ảnh, chỉ đỡ nền đen.)
      */
     fun candidatesFor(sendMime: String, targetPackage: String): List<String> {
         return when (sendMime) {
             "image/gif" -> listOf("image/gif")
-            "image/webp" -> if (isWhatsApp(targetPackage)) {
-                listOf(WHATSAPP_STICKER, "image/webp", "image/png")
-            } else {
-                listOf("image/webp", "image/png")
+            "image/webp" -> when {
+                isWhatsApp(targetPackage) ->
+                    listOf(WHATSAPP_STICKER, "image/webp", "image/png")
+                isZalo(targetPackage) ->
+                    listOf("image/png", "image/webp")
+                else ->
+                    listOf("image/webp", "image/png")
             }
             else -> listOf(sendMime)
         }

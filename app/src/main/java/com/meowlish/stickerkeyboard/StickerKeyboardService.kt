@@ -10,6 +10,7 @@ import android.graphics.BitmapFactory
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -73,6 +74,7 @@ class StickerKeyboardService : InputMethodService() {
     private lateinit var stickerGrid: RecyclerView
     private lateinit var searchRow: View
     private lateinit var queryView: TextView
+    private lateinit var klipyStatus: TextView
     private lateinit var tabBundled: Button
     private lateinit var tabMine: Button
     private lateinit var tabKlipy: Button
@@ -99,6 +101,11 @@ class StickerKeyboardService : InputMethodService() {
 
     private val prefs by lazy {
         getSharedPreferences("meowlish_keyboard", MODE_PRIVATE)
+    }
+
+    companion object {
+        /** Giữ nút xóa đủ số lần lặp này thì chuyển sang xóa cả từ (như Gboard). */
+        private const val WORD_DELETE_AFTER = 10
     }
 
     override fun onCreate() {
@@ -154,8 +161,11 @@ class StickerKeyboardService : InputMethodService() {
         stickerPanel = layoutInflater.inflate(R.layout.sticker_panel, root, false)
         setupStickerPanel()
 
-        root.addView(keyboardContainer)
+        // Panel ở TRÊN, bàn phím ở DƯỚI: khi tìm KLIPY (SEARCH) ô tìm
+        // nằm trên bàn phím như Gboard, không bị bàn phím che ở trên
+        // còn ô tìm tụt xuống đáy.
         root.addView(stickerPanel)
+        root.addView(keyboardContainer)
         stickerPanel.visibility = View.GONE
         rootView = root
         return root
@@ -171,6 +181,7 @@ class StickerKeyboardService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        stopBackspaceRepeat()
         composing.clear()
         imeMode = ImeMode.TEXT
     }
@@ -246,7 +257,27 @@ class StickerKeyboardService : InputMethodService() {
             layoutParams = LinearLayout.LayoutParams(0, dp(56), weight).apply {
                 setMargins(dp(3), dp(3), dp(3), dp(3))
             }
-            setOnClickListener { onKey(key) }
+            if (key == "DEL") {
+                // Giữ nút xóa thì xóa liên tục, tăng tốc dần, giữ lâu thì
+                // xóa cả từ — như Gboard. Chạm nhanh vẫn chỉ xóa 1 ký tự.
+                setOnTouchListener { v, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            v.isPressed = true
+                            startBackspaceRepeat()
+                            true
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            v.isPressed = false
+                            stopBackspaceRepeat()
+                            true
+                        }
+                        else -> false
+                    }
+                }
+            } else {
+                setOnClickListener { onKey(key) }
+            }
             if (key.length == 1 && key[0].isLetter()) {
                 tag = key
                 letterKeyButtons.add(this)
@@ -372,6 +403,61 @@ class StickerKeyboardService : InputMethodService() {
         }
     }
 
+    // --- Giữ nút xóa: xóa liên tục như Gboard ---
+    private var backspaceRepeatCount = 0
+
+    private val backspaceRepeatRunnable = object : Runnable {
+        override fun run() {
+            backspaceRepeatCount++
+            if (backspaceRepeatCount >= WORD_DELETE_AFTER) {
+                deleteWord()
+            } else {
+                onBackspace()
+            }
+            // Tăng tốc dần: khoảng cách giảm từ ~90ms xuống tối thiểu 30ms.
+            val delay = maxOf(30L, 90L - backspaceRepeatCount * 4L)
+            mainHandler.postDelayed(this, delay)
+        }
+    }
+
+    private fun startBackspaceRepeat() {
+        stopBackspaceRepeat()
+        backspaceRepeatCount = 0
+        onBackspace() // chạm là xóa ngay 1 ký tự
+        // Giữ quá 350ms mới bắt đầu lặp (chạm nhanh không bị xóa lố).
+        mainHandler.postDelayed(backspaceRepeatRunnable, 350L)
+    }
+
+    private fun stopBackspaceRepeat() {
+        mainHandler.removeCallbacks(backspaceRepeatRunnable)
+    }
+
+    /** Xóa cả từ phía trước con trỏ (khi giữ nút xóa lâu, như Gboard). */
+    private fun deleteWord() {
+        if (imeMode == ImeMode.SEARCH) {
+            if (searchQuery.isEmpty()) return
+            var end = searchQuery.length
+            while (end > 0 && searchQuery[end - 1] == ' ') end--
+            while (end > 0 && searchQuery[end - 1] != ' ') end--
+            searchQuery.delete(end, searchQuery.length)
+            queryView.text = searchQuery.toString().ifEmpty { getString(R.string.klipy_search_hint) }
+            return
+        }
+        val ic = currentInputConnection ?: return
+        if (composing.isNotEmpty()) {
+            composing.clear()
+            ic.finishComposingText()
+            return
+        }
+        val before = ic.getTextBeforeCursor(64, 0)?.toString() ?: return
+        if (before.isEmpty()) return
+        var end = before.length
+        while (end > 0 && before[end - 1] == ' ') end--
+        while (end > 0 && before[end - 1] != ' ') end--
+        val count = before.length - end
+        if (count > 0) ic.deleteSurroundingText(count, 0)
+    }
+
     private fun onSpace() {
         if (imeMode == ImeMode.SEARCH) {
             searchQuery.append(' ')
@@ -410,6 +496,7 @@ class StickerKeyboardService : InputMethodService() {
         val clearBtn = stickerPanel.findViewById<Button>(R.id.btn_klipy_clear)
         searchRow = stickerPanel.findViewById(R.id.klipy_search_row)
         queryView = stickerPanel.findViewById(R.id.klipy_query)
+        klipyStatus = stickerPanel.findViewById(R.id.klipy_status)
         stickerGrid = stickerPanel.findViewById(R.id.sticker_grid)
         stickerGrid.layoutManager = GridLayoutManager(this, 4)
         stickerGrid.setHasFixedSize(true)
@@ -465,6 +552,7 @@ class StickerKeyboardService : InputMethodService() {
         imeMode = ImeMode.SEARCH
         keyboardContainer.visibility = View.VISIBLE
         stickerGrid.visibility = View.GONE
+        klipyStatus.visibility = View.GONE
         setPanelExpanded(false)
     }
 
@@ -504,6 +592,16 @@ class StickerKeyboardService : InputMethodService() {
         }
     }
 
+    /** Hiện/ẩn dòng trạng thái KLIPY trong panel (hướng dẫn/lỗi), thay cho toast thoáng qua. */
+    private fun setKlipyStatus(textRes: Int?) {
+        if (textRes == null) {
+            klipyStatus.visibility = View.GONE
+        } else {
+            klipyStatus.setText(textRes)
+            klipyStatus.visibility = View.VISIBLE
+        }
+    }
+
     private fun showPack(packId: String) {
         currentPack = packId
         updateTabs(packId)
@@ -515,11 +613,15 @@ class StickerKeyboardService : InputMethodService() {
                 stickerAdapter?.submitItems(
                     klipyResults.map { StickerAdapter.Item.KlipyItem(it) }
                 )
-                if (klipyResults.isEmpty() && prefs.getString("klipy_api_key", "").isNullOrBlank()) {
-                    Toast.makeText(this, R.string.klipy_need_key, Toast.LENGTH_LONG).show()
+                val hasKey = !prefs.getString("klipy_api_key", "").isNullOrBlank()
+                when {
+                    !hasKey -> setKlipyStatus(R.string.klipy_status_no_key)
+                    klipyResults.isEmpty() -> setKlipyStatus(R.string.klipy_status_hint)
+                    else -> setKlipyStatus(null)
                 }
             }
             else -> {
+                setKlipyStatus(null)
                 // Đọc/copy file ở luồng nền, xong mới gắn vào grid.
                 val seq = ++packLoadSeq
                 Thread {
@@ -542,29 +644,28 @@ class StickerKeyboardService : InputMethodService() {
     private fun runKlipySearch() {
         val key = prefs.getString("klipy_api_key", "") ?: ""
         if (key.isBlank()) {
-            Toast.makeText(this, R.string.klipy_need_key, Toast.LENGTH_LONG).show()
+            // Chưa có key: thoát chế độ gõ, hiện hướng dẫn ngay trong panel.
+            // Toast thoáng qua dễ bị bỏ lỡ, user tưởng tìm không ra gì.
+            if (imeMode == ImeMode.SEARCH) exitSearchMode()
+            setKlipyStatus(R.string.klipy_status_no_key)
             return
         }
         val query = searchQuery.toString().trim()
         if (query.isEmpty()) return
         exitSearchMode()
-        Toast.makeText(this, "Đang tìm…", Toast.LENGTH_SHORT).show()
+        setKlipyStatus(R.string.klipy_status_searching)
         Thread {
             val outcome = KlipyClient.searchWithStatus(key, query)
             mainHandler.post {
                 klipyResults = outcome.results
-                when (outcome.error) {
-                    "invalid_key" -> Toast.makeText(
-                        this, R.string.klipy_invalid_key, Toast.LENGTH_LONG
-                    ).show()
-                    "network" -> Toast.makeText(
-                        this, R.string.klipy_error, Toast.LENGTH_SHORT
-                    ).show()
-                    "empty" -> Toast.makeText(
-                        this, R.string.klipy_empty, Toast.LENGTH_SHORT
-                    ).show()
-                }
                 showPack("klipy")
+                // Ghi đè trạng thái theo lý do thật (showPack không biết
+                // vì sao kết quả rỗng).
+                when (outcome.error) {
+                    "invalid_key" -> setKlipyStatus(R.string.klipy_status_invalid)
+                    "network" -> setKlipyStatus(R.string.klipy_status_network)
+                    "empty" -> setKlipyStatus(R.string.klipy_status_empty)
+                }
             }
         }.start()
     }
