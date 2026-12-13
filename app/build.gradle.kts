@@ -1,3 +1,6 @@
+import java.io.File
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -74,8 +77,10 @@ val decodeBundledStickers by tasks.registering {
         }
         val out = outDir.get().asFile.apply { mkdirs() }
         files.forEach { f ->
-            val bytes = java.util.Base64.getDecoder().decode(f.readText().trim())
-            java.io.File(out, f.name.removeSuffix(".b64")).writeBytes(bytes)
+            // Trong script Kotlin DSL, `java` là tên extension của plugin Java
+            // nên không viết java.util/java.io trực tiếp được — dùng import ở đầu file.
+            val bytes = Base64.getDecoder().decode(f.readText().trim())
+            File(out, f.name.removeSuffix(".b64")).writeBytes(bytes)
         }
     }
 }
