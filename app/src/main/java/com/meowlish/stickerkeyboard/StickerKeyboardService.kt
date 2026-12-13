@@ -1,11 +1,13 @@
 package com.meowlish.stickerkeyboard
 
+import android.content.ClipData
 import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.inputmethodservice.InputMethodService
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
@@ -414,9 +416,10 @@ class StickerKeyboardService : InputMethodService() {
             queryView.text = getString(R.string.tenor_search_hint)
         }
         queryView.setOnClickListener {
-            // Bấm vào ô tìm kiếm: bàn phím sẽ gõ vào đây thay vì app.
+            // Bấm vào ô tìm kiếm: hiện bàn phím chữ để gõ từ khóa
+            // (trước đây panel che mất bàn phím nên không gõ được).
             tenorSearchMode = true
-            Toast.makeText(this, "Gõ từ khóa rồi bấm Tìm", Toast.LENGTH_SHORT).show()
+            enterTenorSearchMode()
         }
         showPack("bundled")
     }
@@ -432,6 +435,30 @@ class StickerKeyboardService : InputMethodService() {
         tenorSearchMode = false
         stickerPanel.visibility = View.GONE
         keyboardContainer.visibility = View.VISIBLE
+        stickerGrid.visibility = View.VISIBLE
+        setPanelExpanded(true)
+    }
+
+    /** Vào chế độ gõ tìm Tenor: hiện bàn phím chữ, thu panel lại chỉ còn ô tìm kiếm. */
+    private fun enterTenorSearchMode() {
+        keyboardContainer.visibility = View.VISIBLE
+        stickerGrid.visibility = View.GONE
+        setPanelExpanded(false)
+    }
+
+    /** Rời chế độ tìm: ẩn bàn phím chữ, hiện lại lưới sticker, panel về cỡ đầy đủ. */
+    private fun exitTenorSearchMode() {
+        tenorSearchMode = false
+        keyboardContainer.visibility = View.GONE
+        stickerGrid.visibility = View.VISIBLE
+        setPanelExpanded(true)
+    }
+
+    /** Panel thu (chỉ tab + ô tìm) hay mở đầy đủ (232dp, có lưới sticker). */
+    private fun setPanelExpanded(expanded: Boolean) {
+        val params = stickerPanel.layoutParams
+        params.height = if (expanded) dp(232) else ViewGroup.LayoutParams.WRAP_CONTENT
+        stickerPanel.layoutParams = params
     }
 
     private fun updateTabs(packId: String) {
@@ -458,6 +485,8 @@ class StickerKeyboardService : InputMethodService() {
     private fun showPack(packId: String) {
         currentPack = packId
         updateTabs(packId)
+        // Đổi tab thì rời chế độ gõ tìm (nếu đang gõ).
+        if (tenorSearchMode) exitTenorSearchMode()
         searchRow.visibility = if (packId == "tenor") View.VISIBLE else View.GONE
         tenorSearchMode = false
         when (packId) {
@@ -497,7 +526,7 @@ class StickerKeyboardService : InputMethodService() {
         }
         val query = tenorQuery.toString().trim()
         if (query.isEmpty()) return
-        tenorSearchMode = false
+        exitTenorSearchMode()
         Toast.makeText(this, "Đang tìm…", Toast.LENGTH_SHORT).show()
         Thread {
             val results = TenorClient.search(key, query)
@@ -554,8 +583,13 @@ class StickerKeyboardService : InputMethodService() {
             }
         }
         if (!isMimeSupported(supported, sendMime)) {
-            // App đang mở không nhận sticker từ bàn phím (Zalo bản cũ…).
-            Toast.makeText(this, R.string.sticker_unsupported, Toast.LENGTH_LONG).show()
+            // App không nhận sticker từ bàn phím: copy ảnh vào clipboard
+            // để user dán vào khung chat (cách các bàn phím khác vẫn làm).
+            if (copyStickerToClipboard(sendFile, sendMime)) {
+                Toast.makeText(this, "App này không nhận sticker, đã copy ảnh — dán vào khung chat nhé", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this, R.string.sticker_unsupported, Toast.LENGTH_LONG).show()
+            }
             return
         }
         val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", sendFile)
@@ -581,16 +615,28 @@ class StickerKeyboardService : InputMethodService() {
             val out = File(dir, pngFile.nameWithoutExtension + ".webp")
             if (out.exists() && out.lastModified() >= pngFile.lastModified()) return out
             val bitmap = BitmapFactory.decodeFile(pngFile.absolutePath) ?: return null
-            val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                Bitmap.CompressFormat.WEBP_LOSSLESS
-            } else {
-                Bitmap.CompressFormat.WEBP
+            // WebP lossy cho nhẹ (dưới giới hạn sticker của app chat) thay vì
+            // lossless (file to, app chat có thể hạ thành ảnh).
+            FileOutputStream(out).use { stream ->
+                bitmap.compress(Bitmap.CompressFormat.WEBP, 85, stream)
             }
-            FileOutputStream(out).use { stream -> bitmap.compress(format, 90, stream) }
             bitmap.recycle()
             out
         } catch (e: Exception) {
             null
+        }
+    }
+
+    /** Copy sticker vào clipboard để dán vào app không nhận commitContent. */
+    private fun copyStickerToClipboard(file: File, mimeType: String): Boolean {
+        return try {
+            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
+            val clip = ClipData.newUri(contentResolver, "sticker", uri)
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(clip)
+            true
+        } catch (e: Exception) {
+            false
         }
     }
 

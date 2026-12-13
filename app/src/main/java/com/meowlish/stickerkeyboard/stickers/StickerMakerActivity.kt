@@ -128,12 +128,8 @@ class StickerMakerActivity : AppCompatActivity() {
         }
         try {
             val out = ByteArrayOutputStream()
-            val format = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                Bitmap.CompressFormat.WEBP_LOSSLESS
-            } else {
-                Bitmap.CompressFormat.WEBP
-            }
-            bitmap.compress(format, 90, out)
+            // WebP lossy cho nhẹ (dưới giới hạn sticker của app chat).
+            bitmap.compress(Bitmap.CompressFormat.WEBP, 90, out)
             StickerStore.addMySticker(this, out.toByteArray(), "webp")
             Toast.makeText(this, R.string.maker_saved, Toast.LENGTH_SHORT).show()
             finish()
