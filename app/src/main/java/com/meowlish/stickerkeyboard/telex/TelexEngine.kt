@@ -88,8 +88,6 @@ object TelexEngine {
                 clusterStart = 1
                 onsetEnd = 1
             }
-            @Suppress("UNUSED_VARIABLE")
-            val unused = next
         } else if (text.startsWith("gi") && clusterStart == 1 && text.length > 2) {
             // "gi" + nguyên âm khác: i là phụ âm đầu.
             val afterGi = text.drop(2).indexOfFirst { isVowel(it) }
