@@ -9,7 +9,7 @@ import java.io.FileOutputStream
 /**
  * Quản lý các pack sticker:
  * - BUNDLED: 4 sticker mèo trong assets (copy ra files/ lần đầu để lấy File).
- * - MINE: sticker người dùng tự tạo, lưu ở files/stickers/mine/*.png.
+ * - MINE: sticker người dùng tự tạo, lưu ở files/stickers/mine/ dạng PNG.
  * - TENOR: file tải về cache, quản lý riêng ở TenorClient (không phải pack cố định).
  *
  * Gửi sticker dùng FileProvider để lấy content:// URI cho commitContent.
