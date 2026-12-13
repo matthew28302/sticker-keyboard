@@ -32,7 +32,7 @@
     <string name="maker_segmenting">Đang tách nền…</string>
     <string name="maker_save">Lưu thành sticker</string>
     <string name="maker_saved">Đã lưu vào pack “Của tôi”</string>
-    <string name="maker_failed">Tách nền lỗi, đã lưu ảnh cắt vuông thay thế.</string>
+    <string name="maker_failed">Tách nền không được, kiểm tra mạng rồi bấm “Tách nền” thử lại nhé.</string>
     <string name="maker_pick_first">Chọn ảnh trước đã nhé</string>
 
     <string name="pack_bundled">Mèo</string>

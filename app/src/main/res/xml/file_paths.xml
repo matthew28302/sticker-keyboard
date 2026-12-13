@@ -3,4 +3,5 @@
     <!-- Sticker của tôi (files/stickers/mine) + cache Tenor (cache/tenor) -->
     <files-path name="stickers" path="stickers/" />
     <cache-path name="tenor" path="tenor/" />
+    <cache-path name="webp" path="webp/" />
 </paths>

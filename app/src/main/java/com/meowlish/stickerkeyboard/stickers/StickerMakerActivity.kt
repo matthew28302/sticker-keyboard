@@ -30,6 +30,7 @@ class StickerMakerActivity : AppCompatActivity() {
 
     private var pickedBitmap: Bitmap? = null
     private var segmentedBitmap: Bitmap? = null
+    private var segmentOk = false
 
     private val pickImage = registerForActivityResult(
         ActivityResultContracts.GetContent()
@@ -41,6 +42,7 @@ class StickerMakerActivity : AppCompatActivity() {
             } ?: return@registerForActivityResult
             pickedBitmap = downscale(bitmap, 1024)
             segmentedBitmap = null
+            segmentOk = false
             preview.setImageBitmap(pickedBitmap)
             status.text = "Đã chọn ảnh. Bấm “Tách nền” để lấy chủ thể như iMessage."
         } catch (e: Exception) {
@@ -91,6 +93,7 @@ class StickerMakerActivity : AppCompatActivity() {
                     val fg = result.foregroundBitmap
                     if (fg != null) {
                         segmentedBitmap = fg
+                        segmentOk = true
                         preview.setImageBitmap(fg)
                         status.text = "Đã tách nền xong. Bấm “Lưu thành sticker” nhé."
                     } else {
@@ -106,27 +109,32 @@ class StickerMakerActivity : AppCompatActivity() {
         }
     }
 
-    /** Dự phòng: cắt vuông giữa ảnh khi tách nền không chạy được. */
+    /** Tách nền không chạy được: báo rõ, không lưu ảnh vuông làm sticker. */
     private fun fallbackCrop() {
         val bitmap = pickedBitmap ?: return
-        val side = minOf(bitmap.width, bitmap.height)
-        val x = (bitmap.width - side) / 2
-        val y = (bitmap.height - side) / 2
-        segmentedBitmap = Bitmap.createBitmap(bitmap, x, y, side, side)
-        preview.setImageBitmap(segmentedBitmap)
+        segmentOk = false
+        segmentedBitmap = null
+        preview.setImageBitmap(bitmap)
         status.text = getString(R.string.maker_failed)
     }
 
     private fun saveSticker() {
-        val bitmap = segmentedBitmap ?: pickedBitmap
-        if (bitmap == null) {
-            Toast.makeText(this, R.string.maker_pick_first, Toast.LENGTH_SHORT).show()
+        // Chỉ lưu khi đã tách nền xong; không lưu ảnh gốc làm sticker
+        // (ảnh gốc gửi đi sẽ thành ảnh thường, không phải sticker).
+        val bitmap = segmentedBitmap
+        if (bitmap == null || !segmentOk) {
+            Toast.makeText(this, "Chưa tách nền xong — bấm “Tách nền” trước đã nhé", Toast.LENGTH_SHORT).show()
             return
         }
         try {
             val out = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-            StickerStore.addMySticker(this, out.toByteArray())
+            val format = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                Bitmap.CompressFormat.WEBP_LOSSLESS
+            } else {
+                Bitmap.CompressFormat.WEBP
+            }
+            bitmap.compress(format, 90, out)
+            StickerStore.addMySticker(this, out.toByteArray(), "webp")
             Toast.makeText(this, R.string.maker_saved, Toast.LENGTH_SHORT).show()
             finish()
         } catch (e: Exception) {

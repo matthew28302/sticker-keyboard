@@ -6,8 +6,10 @@ package com.meowlish.stickerkeyboard.telex
  *
  * Quy tắc hỗ trợ: aa→â, aw→ă, ee→ê, oo→ô, ow→ơ, uw→ư, dd→đ,
  * dấu s (sắc) f (huyền) r (hỏi) x (ngã) j (nặng).
- * Phím z (xóa dấu) và thay dấu đã có được xử lý ở Service bằng cách
- * sửa buffer thô, không qua đây.
+ * Phím z (xóa dấu), thay dấu và bấm trùng phím dấu để gỡ dấu được
+ * xử lý ở Service bằng cách sửa buffer thô, không qua đây.
+ * Phím dấu gõ giữa âm tiết (trước phụ âm cuối, vd "tern") vẫn giữ
+ * được dấu khi gõ tiếp.
  *
  * Hạn chế biết trước: cụm "iu" đặt dấu lên "u" (chịu, dịu đúng;
  * líu, ríu sẽ ra lìu, rìu — cần từ điển mới phân biệt được).
@@ -47,6 +49,28 @@ object TelexEngine {
         else -> 0
     }
 
+    /**
+     * Vị trí phím dấu trong buffer thô (để Service gỡ/thay dấu):
+     * phím dấu ở cuối (nếu có), còn không thì phím dấu ở giữa
+     * (ngay sau nguyên âm/'w', trước một phụ âm). -1 nếu không có dấu.
+     * Quy tắc giống hệt compose() để Service và Engine hiểu giống nhau.
+     */
+    fun findToneKeyIndex(raw: String): Int {
+        val text = raw.lowercase()
+        if (text.length > 1 && text.last() in TONE_KEYS) {
+            val before = text.dropLast(1)
+            if (before.any { isVowel(it) }) return text.length - 1
+        }
+        var idx = -1
+        for (i in 1 until text.length) {
+            val nextIsVowel = i + 1 < text.length && isVowel(text[i + 1])
+            if (text[i] in TONE_KEYS && (isVowel(text[i - 1]) || text[i - 1] == 'w') && !nextIsVowel) {
+                idx = i
+            }
+        }
+        return idx
+    }
+
     private fun isVowel(c: Char): Boolean =
         c in "aeiouyAEIOUY" || c in "ăâêôơưĂÂÊÔƠƯ"
 
@@ -63,6 +87,24 @@ object TelexEngine {
                 tone = toneIndex(text.last())
                 text = before
             }
+        }
+        // Phím dấu ở giữa (gõ dấu rồi gõ tiếp phụ âm cuối, vd "tern" → "tẻn"):
+        // s/f/r/x/j đứng ngay sau nguyên âm (hoặc 'w' của cụm aw/ow/uw) và
+        // đứng trước một phụ âm thì là phím dấu, không phải phụ âm
+        // (phụ âm cuối tiếng Việt không có s/f/r/x/j). Nếu đã có dấu ở
+        // cuối thì dấu giữa là dấu cũ, bỏ đi. Đứng trước nguyên âm thì
+        // giữ nguyên chữ (vd "sara" giữ "sara", không thành "sẩ").
+
+        var midIdx = -1
+        for (i in 1 until text.length) {
+            val nextIsVowel = i + 1 < text.length && isVowel(text[i + 1])
+            if (text[i] in TONE_KEYS && (isVowel(text[i - 1]) || text[i - 1] == 'w') && !nextIsVowel) {
+                midIdx = i
+            }
+        }
+        if (midIdx >= 0) {
+            if (tone == 0) tone = toneIndex(text[midIdx])
+            text = text.removeRange(midIdx, midIdx + 1)
         }
 
         // dd đầu âm tiết → đ.

@@ -9,7 +9,7 @@ import java.io.FileOutputStream
 /**
  * Quản lý các pack sticker:
  * - BUNDLED: 4 sticker mèo trong assets (copy ra files/ lần đầu để lấy File).
- * - MINE: sticker người dùng tự tạo, lưu ở files/stickers/mine/ dạng PNG.
+ * - MINE: sticker người dùng tự tạo, lưu ở files/stickers/mine/ dạng WebP.
  * - TENOR: file tải về cache, quản lý riêng ở TenorClient (không phải pack cố định).
  *
  * Gửi sticker dùng FileProvider để lấy content:// URI cho commitContent.
@@ -73,11 +73,11 @@ object StickerStore {
             ?: emptyList()
     }
 
-    /** Lưu 1 file PNG vào pack "Của tôi", trả về Sticker. */
-    fun addMySticker(context: Context, pngBytes: ByteArray): Sticker {
+    /** Lưu 1 sticker vào pack "Của tôi", trả về Sticker. */
+    fun addMySticker(context: Context, bytes: ByteArray, extension: String = "png"): Sticker {
         val dir = File(context.filesDir, MINE_DIR).apply { mkdirs() }
-        val file = File(dir, "sticker_${System.currentTimeMillis()}.png")
-        FileOutputStream(file).use { it.write(pngBytes) }
+        val file = File(dir, "sticker_${System.currentTimeMillis()}.$extension")
+        FileOutputStream(file).use { it.write(bytes) }
         return Sticker(id = "mine:${file.name}", file = file, source = Source.MINE)
     }
 

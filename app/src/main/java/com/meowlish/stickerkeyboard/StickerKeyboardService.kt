@@ -2,7 +2,10 @@ package com.meowlish.stickerkeyboard
 
 import android.content.ClipDescription
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.inputmethodservice.InputMethodService
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
@@ -25,6 +28,7 @@ import com.meowlish.stickerkeyboard.stickers.StickerStore
 import com.meowlish.stickerkeyboard.stickers.TenorClient
 import com.meowlish.stickerkeyboard.telex.TelexEngine
 import java.io.File
+import java.io.FileOutputStream
 
 /**
  * Bàn phím IME: gõ Telex + panel sticker (gửi bằng commitContent).
@@ -291,15 +295,25 @@ class StickerKeyboardService : InputMethodService() {
             shiftOn = false
             refreshKeyLabels()
         }
-        // Phím dấu: thay dấu đã có thay vì nối thêm.
-        if (ch.length == 1 && ch[0].lowercaseChar() in "sfrxj" && composing.isNotEmpty() &&
-            composing.last().lowercaseChar() in "sfrxj"
-        ) {
-            composing.setCharAt(composing.length - 1, ch[0])
+        // Phím dấu: bấm trùng phím dấu thì gỡ dấu (giống UniKey),
+        // bấm dấu khác thì thay dấu — dấu có thể ở cuối hoặc ở giữa
+        // buffer (vd "tern" đã có dấu hỏi ở 'r').
+        if (ch.length == 1 && ch[0].lowercaseChar() in "sfrxj" && composing.isNotEmpty()) {
+            val toneIdx = TelexEngine.findToneKeyIndex(composing.toString())
+            if (toneIdx >= 0) {
+                if (composing[toneIdx].lowercaseChar() == ch[0].lowercaseChar()) {
+                    composing.deleteCharAt(toneIdx)
+                } else {
+                    composing.setCharAt(toneIdx, ch[0])
+                }
+            } else {
+                composing.append(ch)
+            }
         } else if (ch == "z" || ch == "Z") {
             // z: xóa dấu của âm tiết đang gõ (nếu có), còn không thì gõ chữ z.
-            if (composing.isNotEmpty() && composing.last().lowercaseChar() in "sfrxj") {
-                composing.deleteCharAt(composing.length - 1)
+            val toneIdx = TelexEngine.findToneKeyIndex(composing.toString())
+            if (toneIdx >= 0) {
+                composing.deleteCharAt(toneIdx)
             } else {
                 composing.append(ch)
             }
@@ -529,15 +543,25 @@ class StickerKeyboardService : InputMethodService() {
         val ic = currentInputConnection ?: return
         val info = currentInputEditorInfo ?: return
         val supported = EditorInfoCompat.getContentMimeTypes(info)
-        if (!isMimeSupported(supported, mimeType)) {
+        // Telegram chỉ nhận dạng sticker với WebP; PNG gửi đi sẽ hiện thành ảnh.
+        // App nào hỗ trợ WebP thì đổi PNG sang WebP rồi gửi.
+        var sendFile = file
+        var sendMime = mimeType
+        if (mimeType == "image/png" && isMimeSupported(supported, "image/webp")) {
+            toWebPFile(file)?.let {
+                sendFile = it
+                sendMime = "image/webp"
+            }
+        }
+        if (!isMimeSupported(supported, sendMime)) {
             // App đang mở không nhận sticker từ bàn phím (Zalo bản cũ…).
             Toast.makeText(this, R.string.sticker_unsupported, Toast.LENGTH_LONG).show()
             return
         }
-        val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
+        val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", sendFile)
         val contentInfo = InputContentInfoCompat(
             uri,
-            ClipDescription("sticker", arrayOf(mimeType)),
+            ClipDescription("sticker", arrayOf(sendMime)),
             null,
         )
         val sent = InputConnectionCompat.commitContent(
@@ -547,6 +571,26 @@ class StickerKeyboardService : InputMethodService() {
         )
         if (!sent) {
             Toast.makeText(this, R.string.tenor_error, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Đổi PNG sang WebP (Telegram nhận dạng sticker), cache lại để khỏi đổi nhiều lần. */
+    private fun toWebPFile(pngFile: File): File? {
+        return try {
+            val dir = File(cacheDir, "webp").apply { mkdirs() }
+            val out = File(dir, pngFile.nameWithoutExtension + ".webp")
+            if (out.exists() && out.lastModified() >= pngFile.lastModified()) return out
+            val bitmap = BitmapFactory.decodeFile(pngFile.absolutePath) ?: return null
+            val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Bitmap.CompressFormat.WEBP_LOSSLESS
+            } else {
+                Bitmap.CompressFormat.WEBP
+            }
+            FileOutputStream(out).use { stream -> bitmap.compress(format, 90, stream) }
+            bitmap.recycle()
+            out
+        } catch (e: Exception) {
+            null
         }
     }
 
