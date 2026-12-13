@@ -339,22 +339,22 @@ class StickerKeyboardService : InputMethodService() {
                 val stickers = StickerStore.getBundledStickers(this)
                 stickerGrid.adapter = StickerAdapter(
                     items = stickers.map { StickerAdapter.Item.FileItem(it.file, it.mimeType) },
-                    onClick = { item -> onStickerFileClicked(item) },
-                    onLongClick = { item -> shareStickerFile(item) },
+                    onClick = { item -> if (item is StickerAdapter.Item.FileItem) onStickerFileClicked(item) },
+                    onLongClick = { item -> if (item is StickerAdapter.Item.FileItem) shareStickerFile(item) },
                 )
             }
             "mine" -> {
                 val stickers = StickerStore.getMyStickers(this)
                 stickerGrid.adapter = StickerAdapter(
                     items = stickers.map { StickerAdapter.Item.FileItem(it.file, it.mimeType) },
-                    onClick = { item -> onStickerFileClicked(item) },
-                    onLongClick = { item -> shareStickerFile(item) },
+                    onClick = { item -> if (item is StickerAdapter.Item.FileItem) onStickerFileClicked(item) },
+                    onLongClick = { item -> if (item is StickerAdapter.Item.FileItem) shareStickerFile(item) },
                 )
             }
             "tenor" -> {
                 stickerGrid.adapter = StickerAdapter(
                     items = tenorResults.map { StickerAdapter.Item.TenorItem(it) },
-                    onClick = { item -> onTenorClicked(item) },
+                    onClick = { item -> if (item is StickerAdapter.Item.TenorItem) onTenorClicked(item) },
                     onLongClick = { _ -> },
                 )
                 if (tenorResults.isEmpty() && prefs.getString("tenor_api_key", "").isNullOrBlank()) {
