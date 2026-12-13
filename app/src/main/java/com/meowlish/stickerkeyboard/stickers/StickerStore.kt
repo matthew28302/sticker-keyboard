@@ -8,9 +8,10 @@ import java.io.FileOutputStream
 
 /**
  * Quản lý các pack sticker:
- * - BUNDLED: 4 sticker mèo trong assets (copy ra files/ lần đầu để lấy File).
+ * - BUNDLED: 33 sticker trong assets (v2.0: WebP 512x512, copy ra files/
+ *   lần đầu để lấy File).
  * - MINE: sticker người dùng tự tạo, lưu ở files/stickers/mine/ dạng WebP.
- * - TENOR: file tải về cache, quản lý riêng ở TenorClient (không phải pack cố định).
+ * - KLIPY: file tải về cache, quản lý riêng ở KlipyClient (không phải pack cố định).
  *
  * Gửi sticker dùng FileProvider để lấy content:// URI cho commitContent.
  */
@@ -42,8 +43,12 @@ object StickerStore {
     fun getBundledStickers(context: Context): List<Sticker> {
         bundledCache?.let { return it }
         val dir = File(context.filesDir, BUNDLED_DIR).apply { mkdirs() }
+        // v2.0: assets decode từ *.webp.b64 nên file trong assets là *.webp,
+        // không còn *.png. Lọc cả hai để pack không bị trống nếu còn file cũ.
         val names = try {
-            context.assets.list("stickers")?.filter { it.endsWith(".png") } ?: emptyList()
+            context.assets.list("stickers")?.filter {
+                it.endsWith(".webp") || it.endsWith(".png")
+            } ?: emptyList()
         } catch (e: Exception) {
             emptyList()
         }

@@ -9,7 +9,7 @@ import com.bumptech.glide.Glide
 import com.meowlish.stickerkeyboard.R
 import java.io.File
 
-/** Adapter lưới sticker: file local (bundled / của tôi) hoặc kết quả Tenor (URL). */
+/** Adapter lưới sticker: file local (bundled / của tôi) hoặc kết quả KLIPY (URL). */
 class StickerAdapter(
     private var items: List<Item>,
     private val onClick: (Item) -> Unit,
@@ -24,7 +24,7 @@ class StickerAdapter(
 
     sealed class Item {
         data class FileItem(val file: File, val mimeType: String) : Item()
-        data class TenorItem(val result: TenorClient.TenorResult) : Item()
+        data class KlipyItem(val result: KlipyClient.KlipyResult) : Item()
     }
 
     class Holder(view: View) : RecyclerView.ViewHolder(view) {
@@ -45,7 +45,7 @@ class StickerAdapter(
         when (item) {
             is Item.FileItem -> Glide.with(holder.image).load(item.file)
                 .override(192, 192).into(holder.image)
-            is Item.TenorItem -> Glide.with(holder.image).load(item.result.thumbUrl)
+            is Item.KlipyItem -> Glide.with(holder.image).load(item.result.thumbUrl)
                 .override(192, 192).into(holder.image)
         }
         holder.image.setOnClickListener { onClick(item) }

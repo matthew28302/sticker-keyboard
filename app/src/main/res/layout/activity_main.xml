@@ -191,7 +191,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/tenor_title"
+                    android:text="@string/klipy_title"
                     android:textColor="@color/key_text"
                     android:textSize="16sp"
                     android:textStyle="bold" />
@@ -200,17 +200,17 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="@string/tenor_desc"
+                    android:text="@string/klipy_desc"
                     android:textColor="@color/tab_text"
                     android:textSize="14sp" />
 
                 <EditText
-                    android:id="@+id/tenor_key_input"
+                    android:id="@+id/klipy_key_input"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:background="@drawable/sticker_thumb_bg"
-                    android:hint="@string/tenor_hint"
+                    android:hint="@string/klipy_hint"
                     android:inputType="textNoSuggestions"
                     android:padding="12dp" />
 
@@ -219,7 +219,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:text="@string/tenor_save"
+                    android:text="@string/klipy_save"
                     android:textColor="@android:color/white"
                     app:backgroundTint="@color/teal"
                     app:cornerRadius="12dp" />

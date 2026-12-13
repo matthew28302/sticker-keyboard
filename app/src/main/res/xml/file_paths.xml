@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- Sticker của tôi (files/stickers/mine) + cache Tenor (cache/tenor) -->
+    <!-- Sticker của tôi (files/stickers/mine) + cache KLIPY (cache/klipy) + cache đổi định dạng -->
     <files-path name="stickers" path="stickers/" />
-    <cache-path name="tenor" path="tenor/" />
+    <cache-path name="klipy" path="klipy/" />
     <cache-path name="webp" path="webp/" />
+    <cache-path name="square" path="square/" />
+    <cache-path name="png" path="png/" />
 </paths>

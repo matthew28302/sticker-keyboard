@@ -13,7 +13,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.meowlish.stickerkeyboard.stickers.StickerMakerActivity
 
-/** Màn hình cài đặt: bật/chọn bàn phím, nhập Tenor key, mở tạo sticker. */
+/** Màn hình cài đặt: bật/chọn bàn phím, nhập KLIPY key, mở tạo sticker. */
 class MainActivity : AppCompatActivity() {
 
     private val prefs by lazy {
@@ -41,13 +41,13 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(this, StickerMakerActivity::class.java))
         }
 
-        val keyInput = findViewById<EditText>(R.id.tenor_key_input)
-        keyInput.setText(prefs.getString("tenor_api_key", "") ?: "")
+        val keyInput = findViewById<EditText>(R.id.klipy_key_input)
+        keyInput.setText(prefs.getString("klipy_api_key", "") ?: "")
         findViewById<Button>(R.id.btn_save_key).setOnClickListener {
             prefs.edit()
-                .putString("tenor_api_key", keyInput.text.toString().trim())
+                .putString("klipy_api_key", keyInput.text.toString().trim())
                 .apply()
-            Toast.makeText(this, R.string.tenor_saved, Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.klipy_saved, Toast.LENGTH_SHORT).show()
         }
     }
 

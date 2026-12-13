@@ -10,7 +10,6 @@ import android.graphics.BitmapFactory
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
-import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -27,20 +26,34 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.meowlish.stickerkeyboard.stickers.StickerAdapter
 import com.meowlish.stickerkeyboard.stickers.StickerStore
-import com.meowlish.stickerkeyboard.stickers.TenorClient
+import com.meowlish.stickerkeyboard.stickers.KlipyClient
+import com.meowlish.stickerkeyboard.stickers.MediaMime
 import com.meowlish.stickerkeyboard.telex.TelexEngine
 import java.io.File
 import java.io.FileOutputStream
 
 /**
- * Bàn phím IME: gõ Telex + panel sticker (gửi bằng commitContent).
+ * Bàn phím IME v2.0: gõ Telex chuẩn (UniKey/Laban) + panel sticker.
  *
+ * Nền logic làm lại theo nghiên cứu Gboard/Laban Key/wmkeyboard/
+ * FlorisBoard (xem báo cáo nghiên cứu 13/12/2026):
+ * - Telex: TelexEngine.compose() lo bấm đúp hủy dấu, thay dấu, w→ư,
+ *   tự ngừng khi không phải tiếng Việt; Service chỉ append phím.
+ * - Chế độ input view là 1 enum ImeMode (TEXT/MEDIA/SEARCH), reset về
+ *   TEXT khi đổi field/ẩn bàn phím (theo FlorisBoard).
+ * - Gửi sticker: thử MIME theo thứ tự (WhatsApp wasticker trước),
+ *   Messenger vuông hóa 512, GIF động giữ nguyên image/gif, cuối cùng
+ *   fallback clipboard (theo wmkeyboard).
+ * - Tìm sticker/GIF: KLIPY API v2 (Tenor API công khai đã chết
+ *   30/06/2026).
  * Mượt: view bàn phím chỉ dựng 1 lần rồi dùng lại; bấm Shift/chữ hoa chỉ đổi
  * nhãn phím chứ không dựng lại cả bàn phím; sticker load ở luồng nền.
  *
  * Gửi sticker: kiểm tra app đang mở có hỗ trợ nhận ảnh từ bàn phím không
  * (EditorInfo.contentMimeTypes). Telegram nhận như sticker; Zalo/Messenger
- * nhận như ảnh. Không hỗ trợ thì báo + cho bấm giữ để chia sẻ.
+ * nhận như ảnh (do app nhận quyết định, bàn phím chỉ gửi đúng định dạng
+ * nhất: WebP vuông 512, nền trong suốt). Không hỗ trợ thì báo + cho bấm
+ * giữ để chia sẻ.
  */
 class StickerKeyboardService : InputMethodService() {
 
@@ -62,7 +75,7 @@ class StickerKeyboardService : InputMethodService() {
     private lateinit var queryView: TextView
     private lateinit var tabBundled: Button
     private lateinit var tabMine: Button
-    private lateinit var tabTenor: Button
+    private lateinit var tabKlipy: Button
 
     // Phím cần đổi nhãn/trạng thái khi Shift (không dựng lại view).
     private val letterKeyButtons = mutableListOf<Button>()
@@ -70,11 +83,19 @@ class StickerKeyboardService : InputMethodService() {
 
     // --- Sticker ---
     private var currentPack = "bundled"
-    private var tenorResults: List<TenorClient.TenorResult> = emptyList()
-    private var tenorSearchMode = false
-    private val tenorQuery = StringBuilder()
+    private var klipyResults: List<KlipyClient.KlipyResult> = emptyList()
+    private var imeMode = ImeMode.TEXT
+    private val searchQuery = StringBuilder()
     private var stickerAdapter: StickerAdapter? = null
     private var packLoadSeq = 0
+
+    /**
+     * Chế độ của input view — 1 enum duy nhất, không dùng boolean rời
+     * rạc (theo FlorisBoard ImeUiMode). TEXT: bàn phím chữ. MEDIA:
+     * panel sticker. SEARCH: đang gõ từ khóa tìm kiếm (bàn phím chữ
+     * hiện lại dưới ô tìm). Đổi field / ẩn bàn phím thì reset về TEXT.
+     */
+    private enum class ImeMode { TEXT, MEDIA, SEARCH }
 
     private val prefs by lazy {
         getSharedPreferences("meowlish_keyboard", MODE_PRIVATE)
@@ -143,7 +164,7 @@ class StickerKeyboardService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         composing.clear()
-        tenorSearchMode = false
+        imeMode = ImeMode.TEXT
         // Load lại pack "Của tôi" (có thể vừa tạo sticker mới).
         if (stickerPanel.visibility == View.VISIBLE) showPack(currentPack)
     }
@@ -151,6 +172,7 @@ class StickerKeyboardService : InputMethodService() {
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         composing.clear()
+        imeMode = ImeMode.TEXT
     }
 
     // ================= Bàn phím =================
@@ -279,10 +301,10 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     private fun onTextKey(key: String) {
-        if (tenorSearchMode) {
-            // Đang tìm Tenor: gõ vào ô tìm kiếm thay vì app.
-            if (key.length == 1) tenorQuery.append(key)
-            queryView.text = tenorQuery.toString().ifEmpty { getString(R.string.tenor_search_hint) }
+        if (imeMode == ImeMode.SEARCH) {
+            // Đang tìm KLIPY: gõ vào ô tìm kiếm thay vì app.
+            if (key.length == 1) searchQuery.append(key)
+            queryView.text = searchQuery.toString().ifEmpty { getString(R.string.klipy_search_hint) }
             return
         }
         val ic = currentInputConnection ?: return
@@ -297,21 +319,7 @@ class StickerKeyboardService : InputMethodService() {
             shiftOn = false
             refreshKeyLabels()
         }
-        // Phím dấu: bấm trùng phím dấu thì gỡ dấu (giống UniKey),
-        // bấm dấu khác thì thay dấu — dấu có thể ở cuối hoặc ở giữa
-        // buffer (vd "tern" đã có dấu hỏi ở 'r').
-        if (ch.length == 1 && ch[0].lowercaseChar() in "sfrxj" && composing.isNotEmpty()) {
-            val toneIdx = TelexEngine.findToneKeyIndex(composing.toString())
-            if (toneIdx >= 0) {
-                if (composing[toneIdx].lowercaseChar() == ch[0].lowercaseChar()) {
-                    composing.deleteCharAt(toneIdx)
-                } else {
-                    composing.setCharAt(toneIdx, ch[0])
-                }
-            } else {
-                composing.append(ch)
-            }
-        } else if (ch == "z" || ch == "Z") {
+        if (ch == "z" || ch == "Z") {
             // z: xóa dấu của âm tiết đang gõ (nếu có), còn không thì gõ chữ z.
             val toneIdx = TelexEngine.findToneKeyIndex(composing.toString())
             if (toneIdx >= 0) {
@@ -320,6 +328,9 @@ class StickerKeyboardService : InputMethodService() {
                 composing.append(ch)
             }
         } else {
+            // Gõ thường — kể cả phím dấu (s/f/r/x/j): chỉ append vào
+            // buffer, TelexEngine.compose() lo bấm đúp thì hủy dấu,
+            // bấm dấu khác thì thay dấu, tự ngừng khi không phải tiếng Việt.
             composing.append(ch)
         }
         updateComposing()
@@ -343,14 +354,18 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     private fun onBackspace() {
-        if (tenorSearchMode) {
-            if (tenorQuery.isNotEmpty()) tenorQuery.deleteCharAt(tenorQuery.length - 1)
-            queryView.text = tenorQuery.toString().ifEmpty { getString(R.string.tenor_search_hint) }
+        if (imeMode == ImeMode.SEARCH) {
+            if (searchQuery.isNotEmpty()) searchQuery.deleteCharAt(searchQuery.length - 1)
+            queryView.text = searchQuery.toString().ifEmpty { getString(R.string.klipy_search_hint) }
             return
         }
         val ic = currentInputConnection ?: return
         if (composing.isNotEmpty()) {
-            composing.deleteCharAt(composing.length - 1)
+            // Xóa cả ký tự có dấu một lần (vd "cá"→"c", "ầ"→"", "â"→""),
+            // không xóa từng phím thô (giống Gboard/Laban).
+            val next = TelexEngine.backspace(composing.toString())
+            composing.clear()
+            composing.append(next)
             updateComposing()
         } else {
             ic.deleteSurroundingText(1, 0)
@@ -358,9 +373,9 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     private fun onSpace() {
-        if (tenorSearchMode) {
-            tenorQuery.append(' ')
-            queryView.text = tenorQuery.toString()
+        if (imeMode == ImeMode.SEARCH) {
+            searchQuery.append(' ')
+            queryView.text = searchQuery.toString()
             return
         }
         val ic = currentInputConnection ?: return
@@ -369,14 +384,19 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     private fun onEnter() {
-        if (tenorSearchMode) {
-            runTenorSearch()
+        if (imeMode == ImeMode.SEARCH) {
+            runKlipySearch()
             return
         }
         val ic = currentInputConnection ?: return
+        // Enter qua commitText như Space (onSpace): commit phần đang gõ
+        // rồi chèn "\n" bằng commitText, không dùng sendKeyEvent — vì
+        // commit + sendKeyEvent có thể khiến một số editor chèn lại chữ
+        // vừa commit (vd "hello" + Enter → "hellohello", lỗi đã ghi ở
+        // AnySoftKeyboard commit 3c2ae19). Lưu ý: hành vi Enter (xuống
+        // dòng hay gửi tin) ở app chat vẫn cần kiểm trên máy thật.
         commitComposing()
-        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
-        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+        ic.commitText("\n", 1)
     }
 
     // ================= Panel sticker =================
@@ -384,12 +404,12 @@ class StickerKeyboardService : InputMethodService() {
     private fun setupStickerPanel() {
         tabBundled = stickerPanel.findViewById(R.id.tab_bundled)
         tabMine = stickerPanel.findViewById(R.id.tab_mine)
-        tabTenor = stickerPanel.findViewById(R.id.tab_tenor)
+        tabKlipy = stickerPanel.findViewById(R.id.tab_klipy)
         val backBtn = stickerPanel.findViewById<Button>(R.id.btn_back_keyboard)
-        val searchBtn = stickerPanel.findViewById<Button>(R.id.btn_tenor_search)
-        val clearBtn = stickerPanel.findViewById<Button>(R.id.btn_tenor_clear)
-        searchRow = stickerPanel.findViewById(R.id.tenor_search_row)
-        queryView = stickerPanel.findViewById(R.id.tenor_query)
+        val searchBtn = stickerPanel.findViewById<Button>(R.id.btn_klipy_search)
+        val clearBtn = stickerPanel.findViewById<Button>(R.id.btn_klipy_clear)
+        searchRow = stickerPanel.findViewById(R.id.klipy_search_row)
+        queryView = stickerPanel.findViewById(R.id.klipy_query)
         stickerGrid = stickerPanel.findViewById(R.id.sticker_grid)
         stickerGrid.layoutManager = GridLayoutManager(this, 4)
         stickerGrid.setHasFixedSize(true)
@@ -398,7 +418,7 @@ class StickerKeyboardService : InputMethodService() {
             items = emptyList(),
             onClick = { item ->
                 if (item is StickerAdapter.Item.FileItem) onStickerFileClicked(item)
-                else if (item is StickerAdapter.Item.TenorItem) onTenorClicked(item)
+                else if (item is StickerAdapter.Item.KlipyItem) onKlipyClicked(item)
             },
             onLongClick = { item ->
                 if (item is StickerAdapter.Item.FileItem) shareStickerFile(item)
@@ -408,47 +428,49 @@ class StickerKeyboardService : InputMethodService() {
 
         tabBundled.setOnClickListener { showPack("bundled") }
         tabMine.setOnClickListener { showPack("mine") }
-        tabTenor.setOnClickListener { showPack("tenor") }
+        tabKlipy.setOnClickListener { showPack("klipy") }
         backBtn.setOnClickListener { showKeyboard() }
-        searchBtn.setOnClickListener { runTenorSearch() }
+        searchBtn.setOnClickListener { runKlipySearch() }
         clearBtn.setOnClickListener {
-            tenorQuery.clear()
-            queryView.text = getString(R.string.tenor_search_hint)
+            searchQuery.clear()
+            queryView.text = getString(R.string.klipy_search_hint)
         }
         queryView.setOnClickListener {
             // Bấm vào ô tìm kiếm: hiện bàn phím chữ để gõ từ khóa
             // (trước đây panel che mất bàn phím nên không gõ được).
-            tenorSearchMode = true
-            enterTenorSearchMode()
+            imeMode = ImeMode.SEARCH
+            enterSearchMode()
         }
         showPack("bundled")
     }
 
     private fun showStickers() {
         commitComposing()
+        imeMode = ImeMode.MEDIA
         keyboardContainer.visibility = View.GONE
         stickerPanel.visibility = View.VISIBLE
         showPack(currentPack)
     }
 
     private fun showKeyboard() {
-        tenorSearchMode = false
+        imeMode = ImeMode.TEXT
         stickerPanel.visibility = View.GONE
         keyboardContainer.visibility = View.VISIBLE
         stickerGrid.visibility = View.VISIBLE
         setPanelExpanded(true)
     }
 
-    /** Vào chế độ gõ tìm Tenor: hiện bàn phím chữ, thu panel lại chỉ còn ô tìm kiếm. */
-    private fun enterTenorSearchMode() {
+    /** Vào chế độ gõ tìm KLIPY: hiện bàn phím chữ, thu panel lại chỉ còn ô tìm kiếm. */
+    private fun enterSearchMode() {
+        imeMode = ImeMode.SEARCH
         keyboardContainer.visibility = View.VISIBLE
         stickerGrid.visibility = View.GONE
         setPanelExpanded(false)
     }
 
     /** Rời chế độ tìm: ẩn bàn phím chữ, hiện lại lưới sticker, panel về cỡ đầy đủ. */
-    private fun exitTenorSearchMode() {
-        tenorSearchMode = false
+    private fun exitSearchMode() {
+        imeMode = ImeMode.MEDIA
         keyboardContainer.visibility = View.GONE
         stickerGrid.visibility = View.VISIBLE
         setPanelExpanded(true)
@@ -465,7 +487,7 @@ class StickerKeyboardService : InputMethodService() {
         val tabs = listOf(
             tabBundled to "bundled",
             tabMine to "mine",
-            tabTenor to "tenor",
+            tabKlipy to "klipy",
         )
         for ((btn, id) in tabs) {
             val selected = id == packId
@@ -486,16 +508,15 @@ class StickerKeyboardService : InputMethodService() {
         currentPack = packId
         updateTabs(packId)
         // Đổi tab thì rời chế độ gõ tìm (nếu đang gõ).
-        if (tenorSearchMode) exitTenorSearchMode()
-        searchRow.visibility = if (packId == "tenor") View.VISIBLE else View.GONE
-        tenorSearchMode = false
+        if (imeMode == ImeMode.SEARCH) exitSearchMode()
+        searchRow.visibility = if (packId == "klipy") View.VISIBLE else View.GONE
         when (packId) {
-            "tenor" -> {
+            "klipy" -> {
                 stickerAdapter?.submitItems(
-                    tenorResults.map { StickerAdapter.Item.TenorItem(it) }
+                    klipyResults.map { StickerAdapter.Item.KlipyItem(it) }
                 )
-                if (tenorResults.isEmpty() && prefs.getString("tenor_api_key", "").isNullOrBlank()) {
-                    Toast.makeText(this, R.string.tenor_need_key, Toast.LENGTH_LONG).show()
+                if (klipyResults.isEmpty() && prefs.getString("klipy_api_key", "").isNullOrBlank()) {
+                    Toast.makeText(this, R.string.klipy_need_key, Toast.LENGTH_LONG).show()
                 }
             }
             else -> {
@@ -518,24 +539,32 @@ class StickerKeyboardService : InputMethodService() {
         }
     }
 
-    private fun runTenorSearch() {
-        val key = prefs.getString("tenor_api_key", "") ?: ""
+    private fun runKlipySearch() {
+        val key = prefs.getString("klipy_api_key", "") ?: ""
         if (key.isBlank()) {
-            Toast.makeText(this, R.string.tenor_need_key, Toast.LENGTH_LONG).show()
+            Toast.makeText(this, R.string.klipy_need_key, Toast.LENGTH_LONG).show()
             return
         }
-        val query = tenorQuery.toString().trim()
+        val query = searchQuery.toString().trim()
         if (query.isEmpty()) return
-        exitTenorSearchMode()
+        exitSearchMode()
         Toast.makeText(this, "Đang tìm…", Toast.LENGTH_SHORT).show()
         Thread {
-            val results = TenorClient.search(key, query)
+            val outcome = KlipyClient.searchWithStatus(key, query)
             mainHandler.post {
-                tenorResults = results
-                if (results.isEmpty()) {
-                    Toast.makeText(this, R.string.tenor_empty, Toast.LENGTH_SHORT).show()
+                klipyResults = outcome.results
+                when (outcome.error) {
+                    "invalid_key" -> Toast.makeText(
+                        this, R.string.klipy_invalid_key, Toast.LENGTH_LONG
+                    ).show()
+                    "network" -> Toast.makeText(
+                        this, R.string.klipy_error, Toast.LENGTH_SHORT
+                    ).show()
+                    "empty" -> Toast.makeText(
+                        this, R.string.klipy_empty, Toast.LENGTH_SHORT
+                    ).show()
                 }
-                showPack("tenor")
+                showPack("klipy")
             }
         }.start()
     }
@@ -546,13 +575,13 @@ class StickerKeyboardService : InputMethodService() {
         sendStickerFile(item.file, item.mimeType)
     }
 
-    private fun onTenorClicked(item: StickerAdapter.Item.TenorItem) {
+    private fun onKlipyClicked(item: StickerAdapter.Item.KlipyItem) {
         Toast.makeText(this, R.string.sticker_downloading, Toast.LENGTH_SHORT).show()
         Thread {
-            val file = TenorClient.downloadToCache(this, item.result)
+            val file = KlipyClient.downloadToCache(this, item.result)
             mainHandler.post {
                 if (file == null) {
-                    Toast.makeText(this, R.string.tenor_error, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, R.string.klipy_error, Toast.LENGTH_SHORT).show()
                 } else {
                     sendStickerFile(file, item.result.mimeType)
                 }
@@ -568,44 +597,94 @@ class StickerKeyboardService : InputMethodService() {
         }
     }
 
+    /**
+     * Gửi sticker — chuỗi gửi theo wmkeyboard (commitImageFile):
+     * 1. Chuẩn bị file: GIF động giữ nguyên dạng image/gif (không đổi
+     *    sang WebP tĩnh — app nhận chỉ hiện 1 frame); Messenger thì
+     *    vuông hóa 512×512 (Messenger bắt sticker vuông); PNG đổi sang
+     *    WebP nếu app nhận (Telegram nhận sticker dạng WebP).
+     * 2. Thử các MIME theo thứ tự ứng viên (MediaMime.candidatesFor):
+     *    WhatsApp: wasticker → webp → png; còn lại: webp → png.
+     *    MIME nào app từ chối thì thử MIME tiếp theo, không bỏ cuộc sớm.
+     * 3. Tất cả đều thất bại: copy vào clipboard để user dán vào khung
+     *    chat (cách các bàn phím khác vẫn làm).
+     * Lưu ý trung thực: app nhận (Messenger/Zalo) mới là bên quyết định
+     * hiện dạng sticker hay ảnh — bàn phím chỉ gửi đúng định dạng nhất
+     * có thể (WebP vuông 512, nền trong suốt).
+     */
     private fun sendStickerFile(file: File, mimeType: String) {
         val ic = currentInputConnection ?: return
         val info = currentInputEditorInfo ?: return
         val supported = EditorInfoCompat.getContentMimeTypes(info)
-        // Telegram chỉ nhận dạng sticker với WebP; PNG gửi đi sẽ hiện thành ảnh.
-        // App nào hỗ trợ WebP thì đổi PNG sang WebP rồi gửi.
+        val targetPkg = info.packageName ?: ""
+        val isGif = mimeType == "image/gif"
+
         var sendFile = file
         var sendMime = mimeType
-        if (mimeType == "image/png" && isMimeSupported(supported, "image/webp")) {
-            toWebPFile(file)?.let {
-                sendFile = it
-                sendMime = "image/webp"
+        if (!isGif) {
+            if (MediaMime.isMessenger(targetPkg)) {
+                toSquareWebPFile(file)?.let {
+                    sendFile = it
+                    sendMime = "image/webp"
+                }
+            } else if (mimeType == "image/png" && isMimeSupported(supported, "image/webp")) {
+                toWebPFile(file)?.let {
+                    sendFile = it
+                    sendMime = "image/webp"
+                }
             }
         }
-        if (!isMimeSupported(supported, sendMime)) {
-            // App không nhận sticker từ bàn phím: copy ảnh vào clipboard
-            // để user dán vào khung chat (cách các bàn phím khác vẫn làm).
-            if (copyStickerToClipboard(sendFile, sendMime)) {
-                Toast.makeText(this, "App này không nhận sticker, đã copy ảnh — dán vào khung chat nhé", Toast.LENGTH_LONG).show()
-            } else {
-                Toast.makeText(this, R.string.sticker_unsupported, Toast.LENGTH_LONG).show()
-            }
-            return
+
+        for (mime in MediaMime.candidatesFor(sendMime, targetPkg)) {
+            if (!isMimeSupported(supported, mime)) continue
+            val tryFile = fileForMime(sendFile, sendMime, mime) ?: continue
+            if (commitContentFile(ic, info, tryFile, mime)) return
         }
-        val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", sendFile)
-        val contentInfo = InputContentInfoCompat(
-            uri,
-            ClipDescription("sticker", arrayOf(sendMime)),
-            null,
-        )
-        val sent = InputConnectionCompat.commitContent(
-            ic, info, contentInfo,
-            InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
-            null,
-        )
-        if (!sent) {
-            Toast.makeText(this, R.string.tenor_error, Toast.LENGTH_SHORT).show()
+
+        if (copyStickerToClipboard(sendFile, sendMime)) {
+            Toast.makeText(this, "App này không nhận sticker, đã copy ảnh — dán vào khung chat nhé", Toast.LENGTH_LONG).show()
+        } else {
+            Toast.makeText(this, R.string.sticker_unsupported, Toast.LENGTH_LONG).show()
         }
+    }
+
+    /** Gửi 1 file bằng commitContent, trả về true nếu app nhận. */
+    private fun commitContentFile(
+        ic: android.view.inputmethod.InputConnection,
+        info: EditorInfo,
+        file: File,
+        mimeType: String,
+    ): Boolean {
+        return try {
+            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
+            val contentInfo = InputContentInfoCompat(
+                uri,
+                ClipDescription("sticker", arrayOf(mimeType)),
+                null,
+            )
+            InputConnectionCompat.commitContent(
+                ic, info, contentInfo,
+                InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
+                null,
+            )
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Lấy file đúng định dạng cho MIME cần gửi:
+     * - wasticker dùng chung file WebP (chỉ khác nhãn MIME).
+     * - png từ webp: transcode sang PNG (khi app từ chối WebP).
+     * - webp từ png: đổi sang WebP.
+     * Trả về null khi không đổi được.
+     */
+    private fun fileForMime(file: File, fileMime: String, targetMime: String): File? {
+        if (targetMime == fileMime) return file
+        if (targetMime == MediaMime.WHATSAPP_STICKER && fileMime == "image/webp") return file
+        if (targetMime == "image/png" && fileMime == "image/webp") return toPngFile(file)
+        if (targetMime == "image/webp" && fileMime == "image/png") return toWebPFile(file)
+        return null
     }
 
     /** Đổi PNG sang WebP (Telegram nhận dạng sticker), cache lại để khỏi đổi nhiều lần. */
@@ -619,6 +698,61 @@ class StickerKeyboardService : InputMethodService() {
             // lossless (file to, app chat có thể hạ thành ảnh).
             FileOutputStream(out).use { stream ->
                 bitmap.compress(Bitmap.CompressFormat.WEBP, 85, stream)
+            }
+            bitmap.recycle()
+            out
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Vuông hóa sticker về 512×512, nền trong suốt (Messenger bắt
+     * sticker vuông 512). Ảnh không vuông thì đặt vào giữa khung vuông,
+     * không cắt, không méo. Ép dung lượng ≤100KB (giới hạn sticker của
+     * app chat): nén lần lượt quality 85 → 70 → 55 → 40 cho tới khi
+     * đạt, cache lại để khỏi làm nhiều lần.
+     */
+    private fun toSquareWebPFile(srcFile: File): File? {
+        return try {
+            val dir = File(cacheDir, "square").apply { mkdirs() }
+            val out = File(dir, srcFile.nameWithoutExtension + "_512.webp")
+            if (out.exists() && out.lastModified() >= srcFile.lastModified()) return out
+            val src = BitmapFactory.decodeFile(srcFile.absolutePath) ?: return null
+            val square = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(square)
+            val scale = 512f / maxOf(src.width, src.height)
+            val w = (src.width * scale).toInt()
+            val h = (src.height * scale).toInt()
+            val dst = android.graphics.Rect((512 - w) / 2, (512 - h) / 2, (512 + w) / 2, (512 + h) / 2)
+            canvas.drawBitmap(src, null, dst, null)
+            var quality = 85
+            var bytes = ByteArray(0)
+            while (quality >= 40) {
+                val stream = java.io.ByteArrayOutputStream()
+                square.compress(Bitmap.CompressFormat.WEBP, quality, stream)
+                bytes = stream.toByteArray()
+                if (bytes.size <= 100 * 1024) break
+                quality -= 15
+            }
+            FileOutputStream(out).use { it.write(bytes) }
+            src.recycle()
+            square.recycle()
+            out
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Đổi WebP sang PNG (khi app nhận từ chối WebP nhưng nhận PNG). */
+    private fun toPngFile(webpFile: File): File? {
+        return try {
+            val dir = File(cacheDir, "png").apply { mkdirs() }
+            val out = File(dir, webpFile.nameWithoutExtension + ".png")
+            if (out.exists() && out.lastModified() >= webpFile.lastModified()) return out
+            val bitmap = BitmapFactory.decodeFile(webpFile.absolutePath) ?: return null
+            FileOutputStream(out).use { stream ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
             }
             bitmap.recycle()
             out

@@ -10,7 +10,7 @@
     <string name="setup_open_settings">Mở cài đặt hệ thống</string>
     <string name="setup_choose_keyboard">Chọn bàn phím</string>
     <string name="setup_tip">Mẹo: bấm 😀 trên bàn phím để mở sticker. App nào không nhận sticker thì bấm giữ sticker để chia sẻ dưới dạng ảnh nhé.</string>
-    <string name="tenor_desc">Tìm sticker và GIF trên Tenor. Không có key vẫn dùng được sticker có sẵn và sticker tự tạo.</string>
+    <string name="klipy_desc">Tìm sticker và GIF trên KLIPY. Không có key vẫn dùng được sticker có sẵn và sticker tự tạo.</string>
     <string name="setup_step1">1. Bật bàn phím</string>
     <string name="setup_step1_desc">Mở Cài đặt hệ thống → bật Meowlish Keyboard.</string>
     <string name="setup_step2">2. Chọn bàn phím</string>
@@ -20,11 +20,11 @@
     <string name="setup_selected">Đang dùng ✓</string>
     <string name="setup_not_selected">Chưa chọn</string>
 
-    <string name="tenor_title">Tenor API key (để tìm sticker/GIF)</string>
-    <string name="tenor_hint">Dán Tenor API key ở đây (lấy miễn phí ở Google Cloud Console)</string>
-    <string name="tenor_save">Lưu key</string>
-    <string name="tenor_saved">Đã lưu key</string>
-    <string name="tenor_no_key">Chưa có key — vẫn dùng được sticker có sẵn + sticker tự tạo.</string>
+    <string name="klipy_title">KLIPY API key (để tìm sticker/GIF)</string>
+    <string name="klipy_hint">Dán KLIPY API key ở đây (lấy miễn phí ở partner.klipy.com)</string>
+    <string name="klipy_save">Lưu key</string>
+    <string name="klipy_saved">Đã lưu key</string>
+    <string name="klipy_no_key">Chưa có key — vẫn dùng được sticker có sẵn + sticker tự tạo.</string>
 
     <string name="maker_title">Tạo sticker của tôi</string>
     <string name="maker_pick">Chọn ảnh từ máy</string>
@@ -37,12 +37,14 @@
 
     <string name="pack_bundled">Mèo</string>
     <string name="pack_mine">Của tôi</string>
-    <string name="pack_tenor">Tenor</string>
-    <string name="tenor_search_hint">Tìm sticker, GIF…</string>
-    <string name="tenor_search">Tìm</string>
-    <string name="tenor_need_key">Nhập Tenor API key ở màn hình chính để tìm.</string>
-    <string name="tenor_empty">Không tìm thấy, thử từ khác nhé.</string>
-    <string name="tenor_error">Lỗi mạng, thử lại sau.</string>
+    <string name="pack_klipy">KLIPY</string>
+    <string name="klipy_search_hint">Tìm sticker, GIF…</string>
+    <string name="klipy_search">Tìm</string>
+    <string name="klipy_need_key">Nhập KLIPY API key ở màn hình chính để tìm.</string>
+    <string name="klipy_empty">Không tìm thấy, thử từ khác nhé.</string>
+    <string name="klipy_error">Lỗi mạng, thử lại sau.</string>
+    <string name="klipy_invalid_key">Key KLIPY sai hoặc hết hạn — lấy key mới miễn phí ở partner.klipy.com rồi dán vào màn hình chính nhé.</string>
+    <string name="klipy_credit">Sticker &amp; GIF: KLIPY</string>
 
     <string name="sticker_sent">Đã gửi sticker</string>
     <string name="sticker_unsupported">App này không nhận sticker từ bàn phím. Bấm giữ sticker để chia sẻ dưới dạng ảnh nhé.</string>

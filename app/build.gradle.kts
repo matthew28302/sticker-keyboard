@@ -14,8 +14,8 @@ android {
         applicationId = "com.meowlish.stickerkeyboard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "2.0"
     }
 
     buildTypes {
@@ -41,6 +41,12 @@ android {
         viewBinding = true
     }
 
+    // File .b64 chỉ là nguồn để giải mã lúc build, không đóng gói vào APK
+    // (kẻo APK phình thêm ~7MB file .b64 cũ/mới).
+    androidResources {
+        ignoreAssetsPattern = "*.b64"
+    }
+
     sourceSets {
         getByName("main") {
             // Sticker giải mã từ base64 (xem task decodeBundledStickers).
@@ -55,7 +61,7 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
-    // Tải ảnh thumbnail Tenor
+    // Tải ảnh thumbnail KLIPY
     implementation("com.github.bumptech.glide:glide:4.16.0")
     // Tách nền chủ thể kiểu iMessage (cần Google Play Services trên máy).
     // Subject segmentation chỉ có bản unbundled qua Play Services, KHÔNG có
@@ -64,8 +70,8 @@ dependencies {
 }
 
 // Sticker có sẵn được lưu dạng base64 trong repo vì snapshot push GitHub
-// không nhận file nhị phân. Task này giải mã ra PNG trước khi build,
-// thành assets/stickers/*.png (nguồn duy nhất — đừng để PNG thật ở
+// không nhận file nhị phân. Task này giải mã ra WebP trước khi build,
+// thành assets/stickers/*.webp (nguồn duy nhất — đừng để file thật ở
 // src/main/assets/stickers/ kẻo trùng asset lúc merge).
 val decodeBundledStickers by tasks.registering {
     val srcDir = layout.projectDirectory.dir("src/main/assets/stickers-b64")
@@ -73,7 +79,9 @@ val decodeBundledStickers by tasks.registering {
     outputs.dir(outDir)
     doLast {
         val src = srcDir.asFile
-        val files = src.listFiles()?.filter { it.name.endsWith(".b64") } ?: emptyList()
+        // Chỉ giải mã *.webp.b64 (v2.0). File *.png.b64 cũ còn sót trong
+        // repo thì bỏ qua để không trùng sticker.
+        val files = src.listFiles()?.filter { it.name.endsWith(".webp.b64") } ?: emptyList()
         require(files.isNotEmpty()) {
             "Không tìm thấy sticker base64 ở ${src.path}"
         }
