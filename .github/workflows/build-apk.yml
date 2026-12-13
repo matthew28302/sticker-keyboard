@@ -9,19 +9,23 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          # v3 mac dinh cai package 'tools' ma Google da go nen fail.
+          # v4 bo 'tools' khoi mac dinh; chi ro cac package can dung.
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
 
-      # Không dùng ./gradlew ở CI vì snapshot push không giữ file nhị phân
-      # (gradle-wrapper.jar) lẫn quyền thực thi. Cài Gradle trực tiếp.
+      # Khong dung ./gradlew o CI vi snapshot push khong giu file nhi phan
+      # (gradle-wrapper.jar) lan quyen thuc thi. Cai Gradle truc tiep.
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v3
         with:
