@@ -1,10 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Meowlish: kem ấm + hồng đào + xanh ngọc -->
     <color name="teal">#0f766e</color>
-    <color name="teal_dark">#115e59</color>
-    <color name="bg">#eef6f5</color>
+    <color name="teal_dark">#0b5e57</color>
+    <color name="bg">#fff6ee</color>
+    <color name="keyboard_bg">#fff1e6</color>
     <color name="key_bg">#ffffff</color>
-    <color name="key_text">#1f2937</color>
-    <color name="key_func_bg">#dbe7e5</color>
+    <color name="key_pressed">#ffe3c2</color>
+    <color name="key_text">#33302e</color>
+    <color name="key_text_muted">#8a837c</color>
+    <color name="key_func_bg">#fdeceb</color>
+    <color name="key_func_pressed">#fadcdc</color>
+    <color name="key_stroke">#eadfd3</color>
     <color name="accent">#f59e0b</color>
+    <color name="pink">#ff8fa3</color>
+    <color name="pink_dark">#f2708a</color>
+    <color name="tab_text">#6b6560</color>
+    <color name="card_stroke">#f0e2d3</color>
 </resources>

@@ -36,14 +36,18 @@ object StickerStore {
     private const val BUNDLED_DIR = "stickers/bundled"
     private const val MINE_DIR = "stickers/mine"
 
+    // Pack mèo có sẵn không đổi trong lúc chạy, nhớ lại để khỏi copy file nhiều lần.
+    private var bundledCache: List<Sticker>? = null
+
     fun getBundledStickers(context: Context): List<Sticker> {
+        bundledCache?.let { return it }
         val dir = File(context.filesDir, BUNDLED_DIR).apply { mkdirs() }
         val names = try {
             context.assets.list("stickers")?.filter { it.endsWith(".png") } ?: emptyList()
         } catch (e: Exception) {
             emptyList()
         }
-        return names.mapNotNull { name ->
+        val result = names.mapNotNull { name ->
             try {
                 val out = File(dir, name)
                 if (!out.exists()) {
@@ -56,6 +60,8 @@ object StickerStore {
                 null
             }
         }
+        bundledCache = result
+        return result
     }
 
     fun getMyStickers(context: Context): List<Sticker> {

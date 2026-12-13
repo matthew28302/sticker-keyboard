@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/bg"
     android:orientation="vertical"
     android:padding="20dp">
 
@@ -10,7 +12,7 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:background="#ffffff"
+        android:background="@drawable/sticker_thumb_bg"
         android:scaleType="fitCenter" />
 
     <TextView
@@ -18,27 +20,37 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:text="@string/maker_pick_first" />
+        android:text="@string/maker_pick_first"
+        android:textColor="@color/tab_text" />
 
     <Button
         android:id="@+id/btn_pick"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:text="@string/maker_pick" />
+        android:text="@string/maker_pick"
+        android:textColor="@android:color/white"
+        app:backgroundTint="@color/teal"
+        app:cornerRadius="12dp" />
 
     <Button
         android:id="@+id/btn_segment"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="@string/maker_segment" />
+        android:text="@string/maker_segment"
+        android:textColor="@android:color/white"
+        app:backgroundTint="@color/pink"
+        app:cornerRadius="12dp" />
 
     <Button
         android:id="@+id/btn_save"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="@string/maker_save" />
+        android:text="@string/maker_save"
+        android:textColor="@android:color/white"
+        app:backgroundTint="@color/teal"
+        app:cornerRadius="12dp" />
 
 </LinearLayout>

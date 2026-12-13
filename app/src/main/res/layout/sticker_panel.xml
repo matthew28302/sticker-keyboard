@@ -1,42 +1,65 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="220dp"
-    android:background="@color/bg"
-    android:orientation="vertical">
+    android:layout_height="232dp"
+    android:background="@drawable/panel_background"
+    android:orientation="vertical"
+    android:paddingTop="8dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:paddingLeft="8dp"
+        android:paddingRight="8dp">
 
         <Button
             android:id="@+id/tab_bundled"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="40dp"
+            android:layout_margin="4dp"
             android:layout_weight="1"
-            android:text="@string/pack_bundled" />
+            android:background="@drawable/tab_selected"
+            android:backgroundTint="@null"
+            android:text="@string/pack_bundled"
+            android:textColor="@android:color/white"
+            android:textSize="14sp" />
 
         <Button
             android:id="@+id/tab_mine"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="40dp"
+            android:layout_margin="4dp"
             android:layout_weight="1"
-            android:text="@string/pack_mine" />
+            android:background="@drawable/tab_unselected"
+            android:backgroundTint="@null"
+            android:text="@string/pack_mine"
+            android:textColor="@color/tab_text"
+            android:textSize="14sp" />
 
         <Button
             android:id="@+id/tab_tenor"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="40dp"
+            android:layout_margin="4dp"
             android:layout_weight="1"
-            android:text="@string/pack_tenor" />
+            android:background="@drawable/tab_unselected"
+            android:backgroundTint="@null"
+            android:text="@string/pack_tenor"
+            android:textColor="@color/tab_text"
+            android:textSize="14sp" />
 
         <Button
             android:id="@+id/btn_back_keyboard"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="40dp"
+            android:layout_margin="4dp"
             android:layout_weight="1"
-            android:text="ABC" />
+            android:background="@drawable/tab_unselected"
+            android:backgroundTint="@null"
+            android:text="ABC"
+            android:textColor="@color/tab_text"
+            android:textSize="14sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -44,28 +67,42 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
+        android:paddingLeft="8dp"
+        android:paddingRight="8dp"
         android:visibility="gone">
 
         <TextView
             android:id="@+id/tenor_query"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="40dp"
             android:layout_gravity="center_vertical"
+            android:layout_margin="4dp"
             android:layout_weight="1"
-            android:padding="8dp"
-            android:text="@string/tenor_search_hint" />
+            android:background="@drawable/sticker_thumb_bg"
+            android:gravity="center_vertical"
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp"
+            android:text="@string/tenor_search_hint"
+            android:textColor="@color/tab_text" />
 
         <Button
             android:id="@+id/btn_tenor_search"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/tenor_search" />
+            android:layout_height="40dp"
+            android:layout_margin="4dp"
+            android:backgroundTint="@color/teal"
+            android:text="@string/tenor_search"
+            android:textColor="@android:color/white" />
 
         <Button
             android:id="@+id/btn_tenor_clear"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="✕" />
+            android:layout_width="48dp"
+            android:layout_height="40dp"
+            android:layout_margin="4dp"
+            android:background="@drawable/tab_unselected"
+            android:backgroundTint="@null"
+            android:text="✕"
+            android:textColor="@color/tab_text" />
     </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView

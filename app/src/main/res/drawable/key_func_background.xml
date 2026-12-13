@@ -1,9 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <solid android:color="@color/key_func_bg" />
-    <corners android:radius="6dp" />
-    <stroke
-        android:width="1dp"
-        android:color="#cbd5d1" />
-</shape>
+<!-- Phím chức năng (Shift, xóa, số…): nền hồng nhạt, bấm xuống đậm hơn. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/key_func_pressed" />
+            <corners android:radius="12dp" />
+            <stroke
+                android:width="1dp"
+                android:color="#eecfcf" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/key_func_bg" />
+            <corners android:radius="12dp" />
+            <stroke
+                android:width="1dp"
+                android:color="#f0dcd8" />
+        </shape>
+    </item>
+</selector>

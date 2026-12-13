@@ -5,7 +5,12 @@
     <string name="subtype_vi">Tiếng Việt (Telex)</string>
     <string name="subtype_en">English</string>
 
-    <string name="setup_title">Cài đặt bàn phím</string>
+    <string name="setup_title">Meowlish Keyboard</string>
+    <string name="setup_subtitle">Bàn phím tiếng Việt • Gõ Telex • Gửi sticker</string>
+    <string name="setup_open_settings">Mở cài đặt hệ thống</string>
+    <string name="setup_choose_keyboard">Chọn bàn phím</string>
+    <string name="setup_tip">Mẹo: bấm 😀 trên bàn phím để mở sticker. App nào không nhận sticker thì bấm giữ sticker để chia sẻ dưới dạng ảnh nhé.</string>
+    <string name="tenor_desc">Tìm sticker và GIF trên Tenor. Không có key vẫn dùng được sticker có sẵn và sticker tự tạo.</string>
     <string name="setup_step1">1. Bật bàn phím</string>
     <string name="setup_step1_desc">Mở Cài đặt hệ thống → bật Meowlish Keyboard.</string>
     <string name="setup_step2">2. Chọn bàn phím</string>

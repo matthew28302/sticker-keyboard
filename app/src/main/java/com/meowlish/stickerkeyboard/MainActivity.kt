@@ -10,6 +10,7 @@ import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import com.meowlish.stickerkeyboard.stickers.StickerMakerActivity
 
 /** Màn hình cài đặt: bật/chọn bàn phím, nhập Tenor key, mở tạo sticker. */
@@ -68,10 +69,28 @@ class MainActivity : AppCompatActivity() {
         } else {
             getString(R.string.setup_not_enabled)
         }
+        statusEnabled.setBackgroundResource(
+            if (enabled) R.drawable.status_pill_on else R.drawable.status_pill_off
+        )
+        statusEnabled.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (enabled) android.R.color.white else R.color.tab_text,
+            )
+        )
         statusSelected.text = if (current == myId) {
             getString(R.string.setup_selected)
         } else {
             getString(R.string.setup_not_selected)
         }
+        statusSelected.setBackgroundResource(
+            if (current == myId) R.drawable.status_pill_on else R.drawable.status_pill_off
+        )
+        statusSelected.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (current == myId) android.R.color.white else R.color.tab_text,
+            )
+        )
     }
 }

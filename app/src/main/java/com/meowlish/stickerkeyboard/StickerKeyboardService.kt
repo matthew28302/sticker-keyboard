@@ -10,10 +10,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.inputmethod.EditorInfoCompat
 import androidx.core.view.inputmethod.InputConnectionCompat
@@ -29,6 +29,9 @@ import java.io.File
 /**
  * Bàn phím IME: gõ Telex + panel sticker (gửi bằng commitContent).
  *
+ * Mượt: view bàn phím chỉ dựng 1 lần rồi dùng lại; bấm Shift/chữ hoa chỉ đổi
+ * nhãn phím chứ không dựng lại cả bàn phím; sticker load ở luồng nền.
+ *
  * Gửi sticker: kiểm tra app đang mở có hỗ trợ nhận ảnh từ bàn phím không
  * (EditorInfo.contentMimeTypes). Telegram nhận như sticker; Zalo/Messenger
  * nhận như ảnh. Không hỗ trợ thì báo + cho bấm giữ để chia sẻ.
@@ -42,33 +45,55 @@ class StickerKeyboardService : InputMethodService() {
     private var shiftOn = false
     private var symbolMode = false
 
-    // --- View ---
-    private lateinit var rootView: LinearLayout
+    // --- View (dựng 1 lần, dùng lại) ---
+    private var rootView: LinearLayout? = null
     private lateinit var keyboardContainer: LinearLayout
+    private lateinit var lettersContainer: LinearLayout
+    private lateinit var symbolsContainer: LinearLayout
     private lateinit var stickerPanel: View
     private lateinit var stickerGrid: RecyclerView
     private lateinit var searchRow: View
     private lateinit var queryView: TextView
+    private lateinit var tabBundled: Button
+    private lateinit var tabMine: Button
+    private lateinit var tabTenor: Button
+
+    // Phím cần đổi nhãn/trạng thái khi Shift (không dựng lại view).
+    private val letterKeyButtons = mutableListOf<Button>()
+    private val shiftButtons = mutableListOf<Button>()
 
     // --- Sticker ---
     private var currentPack = "bundled"
     private var tenorResults: List<TenorClient.TenorResult> = emptyList()
     private var tenorSearchMode = false
     private val tenorQuery = StringBuilder()
+    private var stickerAdapter: StickerAdapter? = null
+    private var packLoadSeq = 0
 
     private val prefs by lazy {
         getSharedPreferences("meowlish_keyboard", MODE_PRIVATE)
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        // Hâm nóng sticker mèo có sẵn ở luồng nền để mở panel không phải chờ copy file.
+        Thread { StickerStore.getBundledStickers(this) }.start()
+    }
+
     // ================= IME lifecycle =================
 
     override fun onCreateInputView(): View {
-        rootView = LinearLayout(this).apply {
+        rootView?.let { cached ->
+            (cached.parent as? ViewGroup)?.removeView(cached)
+            return cached
+        }
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             )
+            setBackgroundColor(ContextCompat.getColor(context, R.color.keyboard_bg))
         }
         keyboardContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -77,15 +102,36 @@ class StickerKeyboardService : InputMethodService() {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             )
         }
-        buildKeyboard()
+        lettersContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        symbolsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+            visibility = View.GONE
+        }
+        buildRows(lettersContainer, lettersRows)
+        buildRows(symbolsContainer, symbolsRows)
+        refreshKeyLabels()
 
-        stickerPanel = layoutInflater.inflate(R.layout.sticker_panel, rootView, false)
+        keyboardContainer.addView(lettersContainer)
+        keyboardContainer.addView(symbolsContainer)
+
+        stickerPanel = layoutInflater.inflate(R.layout.sticker_panel, root, false)
         setupStickerPanel()
 
-        rootView.addView(keyboardContainer)
-        rootView.addView(stickerPanel)
+        root.addView(keyboardContainer)
+        root.addView(stickerPanel)
         stickerPanel.visibility = View.GONE
-        return rootView
+        rootView = root
+        return root
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
@@ -117,9 +163,7 @@ class StickerKeyboardService : InputMethodService() {
         listOf("ABC", "STICKER", "SPACE", ".", "ENTER"),
     )
 
-    private fun buildKeyboard() {
-        keyboardContainer.removeAllViews()
-        val rows = if (symbolMode) symbolsRows else lettersRows
+    private fun buildRows(container: LinearLayout, rows: List<List<String>>) {
         for (row in rows) {
             val rowView = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -131,7 +175,7 @@ class StickerKeyboardService : InputMethodService() {
             for (key in row) {
                 rowView.addView(makeKeyButton(key))
             }
-            keyboardContainer.addView(rowView)
+            container.addView(rowView)
         }
     }
 
@@ -144,29 +188,68 @@ class StickerKeyboardService : InputMethodService() {
             else -> 1f
         }
         val label = when (key) {
-            "SHIFT" -> if (shiftOn) "⇧" else "⇧"
+            "SHIFT" -> "⇧"
             "DEL" -> "⌫"
-            "SPACE" -> "Tiếng Việt"
+            "SPACE" -> ""
             "STICKER" -> "\uD83D\uDE00"
             "ENTER" -> "⏎"
-            else -> if (!symbolMode && shiftOn && key.length == 1 && key[0].isLetter()) {
-                key.uppercase()
-            } else {
-                key
-            }
+            else -> key
         }
-        val isFunc = key in setOf("SHIFT", "DEL", "?123", "ABC", "ENTER", "STICKER")
+        val isEnter = key == "ENTER"
+        val isFunc = key in setOf("SHIFT", "DEL", "?123", "ABC", "STICKER")
         return Button(this).apply {
             text = label
-            textSize = if (key == "SPACE") 14f else 20f
+            textSize = 20f
+            // Dùng đúng màu drawable của mình, không để Material tự nhuộm.
+            backgroundTintList = null
             setBackgroundResource(
-                if (isFunc) R.drawable.key_func_background else R.drawable.key_background
+                when {
+                    isEnter -> R.drawable.key_enter_background
+                    isFunc -> R.drawable.key_func_background
+                    else -> R.drawable.key_background
+                }
+            )
+            setTextColor(
+                ContextCompat.getColor(
+                    context,
+                    if (isEnter) android.R.color.white else R.color.key_text,
+                )
             )
             layoutParams = LinearLayout.LayoutParams(0, dp(56), weight).apply {
-                setMargins(dp(2), dp(2), dp(2), dp(2))
+                setMargins(dp(3), dp(3), dp(3), dp(3))
             }
             setOnClickListener { onKey(key) }
+            if (key.length == 1 && key[0].isLetter()) {
+                tag = key
+                letterKeyButtons.add(this)
+            }
+            if (key == "SHIFT") shiftButtons.add(this)
         }
+    }
+
+    /** Chỉ đổi nhãn phím chữ + trạng thái phím Shift, không dựng lại bàn phím. */
+    private fun refreshKeyLabels() {
+        for (btn in letterKeyButtons) {
+            val base = btn.tag as? String ?: continue
+            btn.text = if (shiftOn) base.uppercase() else base
+        }
+        for (btn in shiftButtons) {
+            btn.setBackgroundResource(
+                if (shiftOn) R.drawable.key_shift_on else R.drawable.key_func_background
+            )
+            btn.setTextColor(
+                ContextCompat.getColor(
+                    btn.context,
+                    if (shiftOn) android.R.color.white else R.color.key_text,
+                )
+            )
+        }
+    }
+
+    private fun setSymbolMode(on: Boolean) {
+        symbolMode = on
+        lettersContainer.visibility = if (on) View.GONE else View.VISIBLE
+        symbolsContainer.visibility = if (on) View.VISIBLE else View.GONE
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -177,19 +260,13 @@ class StickerKeyboardService : InputMethodService() {
         when (key) {
             "SHIFT" -> {
                 shiftOn = !shiftOn
-                buildKeyboard()
+                refreshKeyLabels()
             }
             "DEL" -> onBackspace()
             "SPACE" -> onSpace()
             "ENTER" -> onEnter()
-            "?123" -> {
-                symbolMode = true
-                buildKeyboard()
-            }
-            "ABC" -> {
-                symbolMode = false
-                buildKeyboard()
-            }
+            "?123" -> setSymbolMode(true)
+            "ABC" -> setSymbolMode(false)
             "STICKER" -> showStickers()
             else -> onTextKey(key)
         }
@@ -212,7 +289,7 @@ class StickerKeyboardService : InputMethodService() {
         if (shiftOn && ch.length == 1 && ch[0].isLetter()) {
             ch = ch.uppercase()
             shiftOn = false
-            buildKeyboard()
+            refreshKeyLabels()
         }
         // Phím dấu: thay dấu đã có thay vì nối thêm.
         if (ch.length == 1 && ch[0].lowercaseChar() in "sfrxj" && composing.isNotEmpty() &&
@@ -289,9 +366,9 @@ class StickerKeyboardService : InputMethodService() {
     // ================= Panel sticker =================
 
     private fun setupStickerPanel() {
-        val tabBundled = stickerPanel.findViewById<Button>(R.id.tab_bundled)
-        val tabMine = stickerPanel.findViewById<Button>(R.id.tab_mine)
-        val tabTenor = stickerPanel.findViewById<Button>(R.id.tab_tenor)
+        tabBundled = stickerPanel.findViewById(R.id.tab_bundled)
+        tabMine = stickerPanel.findViewById(R.id.tab_mine)
+        tabTenor = stickerPanel.findViewById(R.id.tab_tenor)
         val backBtn = stickerPanel.findViewById<Button>(R.id.btn_back_keyboard)
         val searchBtn = stickerPanel.findViewById<Button>(R.id.btn_tenor_search)
         val clearBtn = stickerPanel.findViewById<Button>(R.id.btn_tenor_clear)
@@ -299,6 +376,19 @@ class StickerKeyboardService : InputMethodService() {
         queryView = stickerPanel.findViewById(R.id.tenor_query)
         stickerGrid = stickerPanel.findViewById(R.id.sticker_grid)
         stickerGrid.layoutManager = GridLayoutManager(this, 4)
+        stickerGrid.setHasFixedSize(true)
+
+        stickerAdapter = StickerAdapter(
+            items = emptyList(),
+            onClick = { item ->
+                if (item is StickerAdapter.Item.FileItem) onStickerFileClicked(item)
+                else if (item is StickerAdapter.Item.TenorItem) onTenorClicked(item)
+            },
+            onLongClick = { item ->
+                if (item is StickerAdapter.Item.FileItem) shareStickerFile(item)
+            },
+        )
+        stickerGrid.adapter = stickerAdapter
 
         tabBundled.setOnClickListener { showPack("bundled") }
         tabMine.setOnClickListener { showPack("mine") }
@@ -330,36 +420,57 @@ class StickerKeyboardService : InputMethodService() {
         keyboardContainer.visibility = View.VISIBLE
     }
 
+    private fun updateTabs(packId: String) {
+        val tabs = listOf(
+            tabBundled to "bundled",
+            tabMine to "mine",
+            tabTenor to "tenor",
+        )
+        for ((btn, id) in tabs) {
+            val selected = id == packId
+            btn.backgroundTintList = null
+            btn.setBackgroundResource(
+                if (selected) R.drawable.tab_selected else R.drawable.tab_unselected
+            )
+            btn.setTextColor(
+                ContextCompat.getColor(
+                    btn.context,
+                    if (selected) android.R.color.white else R.color.tab_text,
+                )
+            )
+        }
+    }
+
     private fun showPack(packId: String) {
         currentPack = packId
+        updateTabs(packId)
         searchRow.visibility = if (packId == "tenor") View.VISIBLE else View.GONE
         tenorSearchMode = false
         when (packId) {
-            "bundled" -> {
-                val stickers = StickerStore.getBundledStickers(this)
-                stickerGrid.adapter = StickerAdapter(
-                    items = stickers.map { StickerAdapter.Item.FileItem(it.file, it.mimeType) },
-                    onClick = { item -> if (item is StickerAdapter.Item.FileItem) onStickerFileClicked(item) },
-                    onLongClick = { item -> if (item is StickerAdapter.Item.FileItem) shareStickerFile(item) },
-                )
-            }
-            "mine" -> {
-                val stickers = StickerStore.getMyStickers(this)
-                stickerGrid.adapter = StickerAdapter(
-                    items = stickers.map { StickerAdapter.Item.FileItem(it.file, it.mimeType) },
-                    onClick = { item -> if (item is StickerAdapter.Item.FileItem) onStickerFileClicked(item) },
-                    onLongClick = { item -> if (item is StickerAdapter.Item.FileItem) shareStickerFile(item) },
-                )
-            }
             "tenor" -> {
-                stickerGrid.adapter = StickerAdapter(
-                    items = tenorResults.map { StickerAdapter.Item.TenorItem(it) },
-                    onClick = { item -> if (item is StickerAdapter.Item.TenorItem) onTenorClicked(item) },
-                    onLongClick = { _ -> },
+                stickerAdapter?.submitItems(
+                    tenorResults.map { StickerAdapter.Item.TenorItem(it) }
                 )
                 if (tenorResults.isEmpty() && prefs.getString("tenor_api_key", "").isNullOrBlank()) {
                     Toast.makeText(this, R.string.tenor_need_key, Toast.LENGTH_LONG).show()
                 }
+            }
+            else -> {
+                // Đọc/copy file ở luồng nền, xong mới gắn vào grid.
+                val seq = ++packLoadSeq
+                Thread {
+                    val stickers = if (packId == "bundled") {
+                        StickerStore.getBundledStickers(this)
+                    } else {
+                        StickerStore.getMyStickers(this)
+                    }
+                    val items = stickers.map {
+                        StickerAdapter.Item.FileItem(it.file, it.mimeType)
+                    }
+                    mainHandler.post {
+                        if (seq == packLoadSeq) stickerAdapter?.submitItems(items)
+                    }
+                }.start()
             }
         }
     }
