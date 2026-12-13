@@ -1,0 +1,89 @@
+package com.meowlish.stickerkeyboard.stickers
+
+import android.content.Context
+import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.FileOutputStream
+
+/**
+ * Quản lý các pack sticker:
+ * - BUNDLED: 4 sticker mèo trong assets (copy ra files/ lần đầu để lấy File).
+ * - MINE: sticker người dùng tự tạo, lưu ở files/stickers/mine/*.png.
+ * - TENOR: file tải về cache, quản lý riêng ở TenorClient (không phải pack cố định).
+ *
+ * Gửi sticker dùng FileProvider để lấy content:// URI cho commitContent.
+ */
+object StickerStore {
+
+    enum class Source { BUNDLED, MINE }
+
+    data class Sticker(
+        val id: String,
+        val file: File,
+        val source: Source,
+    ) {
+        val mimeType: String
+            get() = when (file.extension.lowercase()) {
+                "webp" -> "image/webp"
+                "gif" -> "image/gif"
+                else -> "image/png"
+            }
+    }
+
+    data class Pack(val id: String, val name: String, val stickers: List<Sticker>)
+
+    private const val BUNDLED_DIR = "stickers/bundled"
+    private const val MINE_DIR = "stickers/mine"
+
+    fun getBundledStickers(context: Context): List<Sticker> {
+        val dir = File(context.filesDir, BUNDLED_DIR).apply { mkdirs() }
+        val names = try {
+            context.assets.list("stickers")?.filter { it.endsWith(".png") } ?: emptyList()
+        } catch (e: Exception) {
+            emptyList()
+        }
+        return names.mapNotNull { name ->
+            try {
+                val out = File(dir, name)
+                if (!out.exists()) {
+                    context.assets.open("stickers/$name").use { input ->
+                        FileOutputStream(out).use { output -> input.copyTo(output) }
+                    }
+                }
+                Sticker(id = "bundled:$name", file = out, source = Source.BUNDLED)
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+
+    fun getMyStickers(context: Context): List<Sticker> {
+        val dir = File(context.filesDir, MINE_DIR).apply { mkdirs() }
+        return dir.listFiles()
+            ?.filter { it.isFile && it.extension.lowercase() in setOf("png", "webp") }
+            ?.sortedByDescending { it.lastModified() }
+            ?.map { Sticker(id = "mine:${it.name}", file = it, source = Source.MINE) }
+            ?: emptyList()
+    }
+
+    /** Lưu 1 file PNG vào pack "Của tôi", trả về Sticker. */
+    fun addMySticker(context: Context, pngBytes: ByteArray): Sticker {
+        val dir = File(context.filesDir, MINE_DIR).apply { mkdirs() }
+        val file = File(dir, "sticker_${System.currentTimeMillis()}.png")
+        FileOutputStream(file).use { it.write(pngBytes) }
+        return Sticker(id = "mine:${file.name}", file = file, source = Source.MINE)
+    }
+
+    fun getPacks(context: Context): List<Pack> = listOf(
+        Pack("bundled", "Mèo", getBundledStickers(context)),
+        Pack("mine", "Của tôi", getMyStickers(context)),
+    )
+
+    fun getContentUri(context: Context, sticker: Sticker): Uri =
+        FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            sticker.file,
+        )
+}
