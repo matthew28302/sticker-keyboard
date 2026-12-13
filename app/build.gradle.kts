@@ -1,0 +1,83 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "com.meowlish.stickerkeyboard"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "com.meowlish.stickerkeyboard"
+        minSdk = 24
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    buildFeatures {
+        viewBinding = true
+    }
+
+    sourceSets {
+        getByName("main") {
+            // Sticker giải mã từ base64 (xem task decodeBundledStickers).
+            assets.srcDir("build/generated/stickerAssets")
+        }
+    }
+}
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("com.google.android.material:material:1.12.0")
+    implementation("androidx.constraintlayout:constraintlayout:2.1.4")
+    implementation("androidx.recyclerview:recyclerview:1.3.2")
+    // Tải ảnh thumbnail Tenor
+    implementation("com.github.bumptech.glide:glide:4.16.0")
+    // Tách nền chủ thể kiểu iMessage (cần Google Play Services trên máy)
+    implementation("com.google.mlkit:subject-segmentation:16.0.0")
+}
+
+// Sticker có sẵn được lưu dạng base64 trong repo vì snapshot push GitHub
+// không nhận file nhị phân. Task này giải mã ra PNG trước khi build,
+// thành assets/stickers/*.png (nguồn duy nhất — đừng để PNG thật ở
+// src/main/assets/stickers/ kẻo trùng asset lúc merge).
+val decodeBundledStickers by tasks.registering {
+    val srcDir = layout.projectDirectory.dir("src/main/assets/stickers-b64")
+    val outDir = layout.buildDirectory.dir("generated/stickerAssets/stickers")
+    outputs.dir(outDir)
+    doLast {
+        val src = srcDir.asFile
+        val files = src.listFiles()?.filter { it.name.endsWith(".b64") } ?: emptyList()
+        require(files.isNotEmpty()) {
+            "Không tìm thấy sticker base64 ở ${src.path}"
+        }
+        val out = outDir.get().asFile.apply { mkdirs() }
+        files.forEach { f ->
+            val bytes = java.util.Base64.getDecoder().decode(f.readText().trim())
+            java.io.File(out, f.name.removeSuffix(".b64")).writeBytes(bytes)
+        }
+    }
+}
+
+tasks.named("preBuild") { dependsOn(decodeBundledStickers) }
