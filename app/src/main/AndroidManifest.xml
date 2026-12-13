@@ -14,6 +14,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MeowlishKeyboard">
 
+        <!-- Tải sẵn model tách nền ML Kit sau khi cài app -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="subject_segment" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true">
