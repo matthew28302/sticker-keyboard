@@ -57,8 +57,10 @@ dependencies {
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     // Tải ảnh thumbnail Tenor
     implementation("com.github.bumptech.glide:glide:4.16.0")
-    // Tách nền chủ thể kiểu iMessage (cần Google Play Services trên máy)
-    implementation("com.google.mlkit:subject-segmentation:16.0.0")
+    // Tách nền chủ thể kiểu iMessage (cần Google Play Services trên máy).
+    // Subject segmentation chỉ có bản unbundled qua Play Services, KHÔNG có
+    // artifact com.google.mlkit:subject-segmentation (bản đó không tồn tại).
+    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
 }
 
 // Sticker có sẵn được lưu dạng base64 trong repo vì snapshot push GitHub
