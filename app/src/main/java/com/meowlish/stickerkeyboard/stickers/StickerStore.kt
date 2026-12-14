@@ -8,7 +8,7 @@ import java.io.FileOutputStream
 
 /**
  * Quản lý các pack sticker:
- * - BUNDLED: 33 sticker trong assets (v2.0: WebP 512x512, copy ra files/
+ * - BUNDLED: 24 sticker mèo gốc vẽ vector (v2.2, thay bộ mờ cũ) trong assets (v2.0: WebP 512x512, copy ra files/
  *   lần đầu để lấy File).
  * - MINE: sticker người dùng tự tạo, lưu ở files/stickers/mine/ dạng WebP.
  * - KLIPY: file tải về cache, quản lý riêng ở KlipyClient (không phải pack cố định).
@@ -34,7 +34,8 @@ object StickerStore {
 
     data class Pack(val id: String, val name: String, val stickers: List<Sticker>)
 
-    private const val BUNDLED_DIR = "stickers/bundled"
+    // v2.2 đổi thư mục để máy đã cài bản cũ không giữ sticker mờ trong files/.
+    private const val BUNDLED_DIR = "stickers/bundled-v22"
     private const val MINE_DIR = "stickers/mine"
 
     // Pack mèo có sẵn không đổi trong lúc chạy, nhớ lại để khỏi copy file nhiều lần.
@@ -43,16 +44,21 @@ object StickerStore {
     fun getBundledStickers(context: Context): List<Sticker> {
         bundledCache?.let { return it }
         val dir = File(context.filesDir, BUNDLED_DIR).apply { mkdirs() }
-        // v2.0: assets decode từ *.webp.b64 nên file trong assets là *.webp,
-        // không còn *.png. Lọc cả hai để pack không bị trống nếu còn file cũ.
+        // Allowlist cứng khớp build.gradle.kts: chỉ nhận meo_*.webp
+        // (bộ mèo gốc v2.2). File sticker mờ cũ nếu còn sót trong assets
+        // vì bất cứ lý do gì cũng không được hiện trong pack.
         val names = try {
             context.assets.list("stickers")?.filter {
-                it.endsWith(".webp") || it.endsWith(".png")
+                it.startsWith("meo_") && it.endsWith(".webp")
             } ?: emptyList()
         } catch (e: Exception) {
             emptyList()
         }
-        val result = names.mapNotNull { name ->
+        // Dọn file lạ sót trong thư mục bundled trên máy (không phải meo_*).
+        dir.listFiles()?.forEach { f ->
+            if (f.isFile && f.name !in names) f.delete()
+        }
+        val result = names.sorted().mapNotNull { name ->
             try {
                 val out = File(dir, name)
                 if (!out.exists()) {

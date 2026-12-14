@@ -18,10 +18,11 @@ import java.io.ByteArrayOutputStream
 
 /**
  * Tạo sticker kiểu iMessage: chọn ảnh → tách nền chủ thể (ML Kit)
- * → lưu PNG nền trong suốt vào pack "Của tôi".
+ * → lưu WebP nền trong suốt vào pack "Của tôi".
  *
- * Tách nền cần Google Play Services (model tải lần đầu). Lỗi thì tự lưu
- * ảnh cắt vuông thay thế, không crash.
+ * Tách nền cần Google Play Services (model tải lần đầu). Tách nền lỗi
+ * thì báo rõ và KHÔNG lưu ảnh gốc/cắt vuông làm sticker (ảnh vuông gửi
+ * đi thành ảnh thường, không phải sticker).
  */
 class StickerMakerActivity : AppCompatActivity() {
 

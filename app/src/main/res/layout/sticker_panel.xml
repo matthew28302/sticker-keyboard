@@ -118,6 +118,35 @@
         android:textSize="14sp"
         android:visibility="gone" />
 
+    <LinearLayout
+        android:id="@+id/klipy_key_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingLeft="16dp"
+        android:paddingRight="16dp"
+        android:visibility="gone">
+
+        <Button
+            android:id="@+id/btn_klipy_get_key"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="@color/teal"
+            android:text="@string/klipy_get_key"
+            android:textColor="@android:color/white" />
+
+        <Button
+            android:id="@+id/btn_klipy_open_app"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/tab_unselected"
+            android:backgroundTint="@null"
+            android:text="@string/klipy_open_app"
+            android:textColor="@color/tab_text" />
+    </LinearLayout>
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/sticker_grid"
         android:layout_width="match_parent"
@@ -126,6 +155,7 @@
         android:padding="4dp" />
 
     <TextView
+        android:id="@+id/klipy_credit"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"

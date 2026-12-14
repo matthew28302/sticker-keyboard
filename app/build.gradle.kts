@@ -14,8 +14,8 @@ android {
         applicationId = "com.meowlish.stickerkeyboard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 7
-        versionName = "2.1"
+        versionCode = 9
+        versionName = "2.3"
     }
 
     buildTypes {
@@ -79,13 +79,21 @@ val decodeBundledStickers by tasks.registering {
     outputs.dir(outDir)
     doLast {
         val src = srcDir.asFile
-        // Chỉ giải mã *.webp.b64 (v2.0). File *.png.b64 cũ còn sót trong
-        // repo thì bỏ qua để không trùng sticker.
-        val files = src.listFiles()?.filter { it.name.endsWith(".webp.b64") } ?: emptyList()
+        // Allowlist cứng: CHỈ giải mã meo_*.webp.b64 (bộ mèo gốc v2.2).
+        // 33 file sticker mờ cũ còn sót trên remote (mèo bông/trứng/AI cũ,
+        // cả .png.b64 lẫn .webp.b64 không phải meo_*) tuyệt đối không được
+        // quay lại APK — lọc theo tiền tố meo_ chứ không chỉ đuôi file.
+        val files = src.listFiles()?.filter {
+            it.name.startsWith("meo_") && it.name.endsWith(".webp.b64")
+        } ?: emptyList()
         require(files.isNotEmpty()) {
             "Không tìm thấy sticker base64 ở ${src.path}"
         }
-        val out = outDir.get().asFile.apply { mkdirs() }
+        // Xóa outputs cũ trước khi ghi: file generated sót từ lần build
+        // trước (vd sticker đã loại) không được lọt vào APK.
+        val out = outDir.get().asFile
+        out.deleteRecursively()
+        out.mkdirs()
         files.forEach { f ->
             // Trong script Kotlin DSL, `java` là tên extension của plugin Java
             // nên không viết java.util/java.io trực tiếp được — dùng import ở đầu file.

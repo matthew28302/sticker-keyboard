@@ -3,13 +3,12 @@
     <string name="app_name">Meowlish Keyboard</string>
     <string name="keyboard_label">Meowlish Keyboard</string>
     <string name="subtype_vi">Tiếng Việt (Telex)</string>
-    <string name="subtype_en">English</string>
 
     <string name="setup_title">Meowlish Keyboard</string>
     <string name="setup_subtitle">Bàn phím tiếng Việt • Gõ Telex • Gửi sticker</string>
     <string name="setup_open_settings">Mở cài đặt hệ thống</string>
     <string name="setup_choose_keyboard">Chọn bàn phím</string>
-    <string name="setup_tip">Mẹo: bấm 😀 trên bàn phím để mở sticker. App nào không nhận sticker thì bấm giữ sticker để chia sẻ dưới dạng ảnh nhé.</string>
+    <string name="setup_tip">Mẹo: bấm 🐱 trên bàn phím để mở sticker. App nào không nhận sticker thì bấm giữ sticker để chia sẻ dưới dạng ảnh nhé.</string>
     <string name="klipy_desc">Tìm sticker và GIF trên KLIPY. Không có key vẫn dùng được sticker có sẵn và sticker tự tạo.</string>
     <string name="setup_step1">1. Bật bàn phím</string>
     <string name="setup_step1_desc">Mở Cài đặt hệ thống → bật Meowlish Keyboard.</string>
@@ -24,7 +23,6 @@
     <string name="klipy_hint">Dán KLIPY API key ở đây (lấy miễn phí ở partner.klipy.com)</string>
     <string name="klipy_save">Lưu key</string>
     <string name="klipy_saved">Đã lưu key</string>
-    <string name="klipy_no_key">Chưa có key — vẫn dùng được sticker có sẵn + sticker tự tạo.</string>
 
     <string name="maker_title">Tạo sticker của tôi</string>
     <string name="maker_pick">Chọn ảnh từ máy</string>
@@ -40,20 +38,100 @@
     <string name="pack_klipy">KLIPY</string>
     <string name="klipy_search_hint">Tìm sticker, GIF…</string>
     <string name="klipy_search">Tìm</string>
-    <string name="klipy_need_key">Nhập KLIPY API key ở màn hình chính để tìm.</string>
-    <string name="klipy_empty">Không tìm thấy, thử từ khác nhé.</string>
     <string name="klipy_error">Lỗi mạng, thử lại sau.</string>
-    <string name="klipy_invalid_key">Key KLIPY sai hoặc hết hạn — lấy key mới miễn phí ở partner.klipy.com rồi dán vào màn hình chính nhé.</string>
     <string name="klipy_credit">Sticker &amp; GIF: KLIPY</string>
-    <string name="klipy_status_no_key">Chưa có key KLIPY nên chưa tìm được.\nLấy key miễn phí tại partner.klipy.com,\nrồi mở app Meowlish Keyboard để dán key vào.</string>
+    <string name="klipy_status_no_key">Chưa có key KLIPY nên chưa tìm được.\n1. Bấm nút dưới để mở partner.klipy.com\n2. Đăng ký/đăng nhập, tạo app, copy API key\n3. Quay lại app Meowlish Keyboard, dán key, bấm Lưu</string>
     <string name="klipy_status_hint">Bấm vào ô tìm ở trên, gõ từ khóa (vd: haha, mèo, khóc) rồi bấm Tìm.</string>
     <string name="klipy_status_empty">Không tìm thấy sticker cho từ này, thử từ khác nhé.</string>
-    <string name="klipy_status_invalid">Key KLIPY sai hoặc hết hạn.\nLấy key mới miễn phí tại partner.klipy.com\nrồi dán lại trong app Meowlish Keyboard.</string>
+    <string name="klipy_status_invalid">Key KLIPY sai hoặc hết hạn.\nBấm nút dưới lấy key mới miễn phí,\nrồi dán lại trong app Meowlish Keyboard.</string>
     <string name="klipy_status_network">Lỗi mạng, thử lại sau nhé.</string>
     <string name="klipy_status_searching">Đang tìm…</string>
 
-    <string name="sticker_sent">Đã gửi sticker</string>
     <string name="sticker_unsupported">App này không nhận sticker từ bàn phím. Bấm giữ sticker để chia sẻ dưới dạng ảnh nhé.</string>
     <string name="sticker_share">Chia sẻ ảnh này qua…</string>
     <string name="sticker_downloading">Đang tải sticker…</string>
+    <string name="klipy_get_key">Lấy key miễn phí tại partner.klipy.com</string>
+    <string name="klipy_open_app">Mở app để dán key</string>
+    <string name="klipy_open_failed">Không mở được trình duyệt, hãy vào partner.klipy.com</string>
+    <string name="klipy_steps">Cách lấy key KLIPY (miễn phí, 1 phút):\n1. Bấm nút bên dưới, trang partner.klipy.com sẽ mở\n2. Đăng ký hoặc đăng nhập, tạo app mới\n3. Copy API key của app vừa tạo\n4. Quay lại đây, dán key vào ô trên rồi bấm Lưu key</string>
+    <string name="klipy_key_empty">Chưa nhập key — dán key vào ô trên rồi bấm Lưu nhé.</string>
+    <string name="klipy_key_short">Key này ngắn bất thường, kiểm tra lại đã copy đủ chưa nhé.</string>
+    <string name="settings_haptic">Rung khi bấm phím</string>
+    <string name="settings_autocap">Tự viết hoa đầu câu</string>
+    <string name="settings_double_space">Bấm đúp khoảng trắng ra dấu chấm</string>
+    <string name="settings_clear_learned">Xóa từ đã học</string>
+    <string name="settings_learned_cleared">Đã xóa từ đã học</string>
+    <string name="settings_try_title">Thử bàn phím tại đây</string>
+    <string name="settings_try_hint">Gõ thử tiếng Việt, sticker, Enter…</string>
+    <!-- Settings v2.3: nhóm theo Gboard (Preferences/Theme) + Laban (Kiểu gõ/Chủ đề/Hiệu ứng) -->
+    <string name="settings_group_appearance">Giao diện</string>
+    <string name="settings_preview_title">Xem trước bàn phím</string>
+    <string name="settings_preview_desc">Đổi chủ đề, chiều cao, cỡ chữ, hàng số hay phím sticker là hình này đổi ngay; bàn phím thật áp dụng khi mở lại.</string>
+    <string name="settings_theme">Chủ đề màu</string>
+    <string name="settings_theme_cream">Kem đào</string>
+    <string name="settings_theme_teal">Xanh ngọc</string>
+    <string name="settings_theme_pink">Hồng mèo</string>
+    <string name="settings_theme_dark">Đêm</string>
+    <string name="settings_keyboard_height">Chiều cao bàn phím</string>
+    <string name="settings_height_low">Thấp</string>
+    <string name="settings_height_medium">Vừa</string>
+    <string name="settings_height_high">Cao</string>
+    <string name="settings_height_extra_high">Rất cao</string>
+    <string name="settings_key_font_size">Cỡ chữ trên phím</string>
+    <string name="settings_font_small">Nhỏ</string>
+    <string name="settings_font_medium">Vừa</string>
+    <string name="settings_font_large">Lớn</string>
+
+    <string name="settings_group_vietnamese">Gõ tiếng Việt</string>
+    <string name="settings_input_method">Kiểu gõ: Telex</string>
+    <string name="settings_input_method_desc">Telex chuẩn UniKey (aa→â, aw→ă, dd→đ, s/f/r/x/j bỏ dấu, z xóa dấu). Kiểu gõ VNI chưa có trong bản này.</string>
+    <string name="settings_autocap_desc">Đầu câu tự bật Shift một chữ, theo khai báo của ô nhập.</string>
+    <string name="settings_double_space_desc">Gõ hai khoảng trắng liên tiếp thành dấu chấm + khoảng trắng.</string>
+    <string name="settings_space_after_punct">Khoảng trắng sau dấu câu</string>
+    <string name="settings_space_after_punct_desc">Gõ dấu câu xong tự thêm khoảng trắng, bấm khoảng trắng tiếp theo không bị đúp. Không chèn vào giữa email, địa chỉ web, số thập phân hay giờ; dấu chấm/hai chấm sau từ không dấu (vd tên miền) thì bấm khoảng trắng như thường.</string>
+
+    <string name="settings_group_suggestions">Gợi ý và học từ</string>
+    <string name="settings_show_suggestions">Hiện thanh gợi ý</string>
+    <string name="settings_show_suggestions_desc">Thanh gợi ý phía trên bàn phím. Tắt thì thanh ẩn hẳn.</string>
+    <string name="settings_learn_words">Học từ đã gõ</string>
+    <string name="settings_learn_words_desc">Lưu từ hay gõ trên máy này để gợi ý nhanh hơn. Tắt thì không lưu từ mới; từ cũ vẫn gợi ý tới khi xóa. Ô mật khẩu, email và ô riêng tư không bao giờ bị học.</string>
+    <string name="settings_learned_count">Đang lưu %1$d từ đã học trên máy này.</string>
+    <string name="settings_learned_none">Chưa có từ đã học nào.</string>
+
+    <string name="settings_group_keyboard">Bàn phím</string>
+    <string name="settings_number_row">Hàng số riêng</string>
+    <string name="settings_number_row_desc">Hiện hàng 1–0 trên cùng của trang chữ.</string>
+    <string name="settings_haptic_desc">Rung nhẹ mỗi lần bấm phím. Cài đặt rung của máy vẫn quyết định cuối cùng.</string>
+    <string name="settings_key_sound">Âm thanh khi gõ</string>
+    <string name="settings_key_sound_desc">Kêu tiếng phím hệ thống của Android. Máy tắt âm thanh chạm thì bàn phím cũng không kêu.</string>
+    <string name="settings_key_preview">Phóng to phím khi chạm</string>
+    <string name="settings_key_preview_desc">Hiện bong bóng ký tự phía trên phím đang chạm.</string>
+    <string name="settings_long_press">Nhấn giữ ra ký tự phụ</string>
+    <string name="settings_long_press_desc">Nhấn giữ phím để chọn số và ký tự phụ, trượt ngón rồi thả để chèn.</string>
+    <string name="settings_space_swipe">Vuốt phím cách dời con trỏ</string>
+    <string name="settings_space_swipe_desc">Trượt ngang trên phím cách để dời con trỏ. Tắt thì vuốt xong vẫn là khoảng trắng.</string>
+    <string name="settings_delete_swipe">Vuốt nút xóa để xóa cả từ</string>
+    <string name="settings_delete_swipe_desc">Vuốt trái từ nút xóa để xóa đúng một từ. Tắt thì chạm và giữ nút xóa vẫn hoạt động như thường.</string>
+    <string name="settings_sticker_key">Hiện phím sticker 🐱</string>
+    <string name="settings_sticker_key_desc">Phím mở panel sticker ở hàng dưới. Tắt thì quay lại đây bật lại khi cần.</string>
+
+    <string name="settings_group_sticker">Sticker và KLIPY</string>
+    <string name="klipy_key_status_saved">Đã lưu key ✓</string>
+    <string name="klipy_key_status_none">Chưa có key</string>
+    <string name="klipy_delete_key">Xóa key đã lưu</string>
+    <string name="klipy_key_deleted">Đã xóa key KLIPY</string>
+    <string name="klipy_key_whitespace">Key có khoảng trắng ở giữa, kiểm tra lại đã copy đúng chưa nhé.</string>
+    <string name="settings_clear_cache">Xóa cache sticker đã tải</string>
+    <string name="settings_cache_size">Cache sticker đã tải: %1$s. Xóa cache không mất sticker có sẵn, sticker tự tạo hay key.</string>
+    <string name="settings_cache_cleared">Đã xóa cache sticker</string>
+
+    <string name="settings_group_guide">Hướng dẫn và giới thiệu</string>
+    <string name="settings_about">Meowlish Keyboard là bàn phím tiếng Việt Telex kèm sticker mèo và tìm sticker/GIF qua KLIPY. Từ đã học và key KLIPY chỉ lưu trên máy này, không sao lưu lên đám mây.</string>
+    <string name="settings_version">Phiên bản %1$s (%2$d)</string>
+    <string name="settings_reset">Đặt lại cài đặt mặc định</string>
+    <string name="settings_reset_desc">Đặt lại mọi cài đặt ở trên về mặc định. Không xóa key KLIPY và không xóa từ đã học.</string>
+    <string name="settings_reset_confirm_title">Đặt lại cài đặt?</string>
+    <string name="settings_reset_confirm_msg">Mọi cài đặt bàn phím sẽ về mặc định. Key KLIPY và từ đã học được giữ nguyên.</string>
+    <string name="settings_reset_done">Đã đặt lại cài đặt mặc định</string>
+    <string name="settings_cancel">Hủy</string>
 </resources>

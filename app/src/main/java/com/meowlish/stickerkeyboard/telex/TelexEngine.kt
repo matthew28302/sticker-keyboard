@@ -14,8 +14,8 @@ package com.meowlish.stickerkeyboard.telex
  *   ooo→oo, aww→aw, ww→w, ddd→dd.
  * - Bấm dấu khác thì thay dấu (asf→à).
  * - Phím z xóa dấu (Service xử lý bằng cách sửa buffer thô).
- * - Backspace xóa cả ký tự có dấu một lần: ì → (rỗng), cá → c,
- *   ầ → (rỗng). Xem [backspace].
+ * - Backspace xóa đúng 1 ký tự hiển thị cuối: tiếng → tiến,
+ *   cá → c, ì → (rỗng). Xem [backspace].
  * - Tự ngừng bỏ dấu khi không phải tiếng Việt: phụ âm đầu / phụ âm
  *   cuối không đúng cấu trúc âm tiết Việt thì giữ nguyên chữ đã gõ
  *   (vd "class", "book", "web", "tenor", "test" không thành "cláss",
@@ -45,16 +45,6 @@ object TelexEngine {
         'ư' to "ưứừửữự",
         'y' to "yýỳỷỹỵ",
     )
-
-    /** Mọi ký tự có dấu (để backspace nhận biết "ký tự có dấu"). */
-    private val ACCENTED: Set<Char> = buildSet {
-        for ((base, row) in TONE_TABLE) {
-            add(base)
-            for (c in row) add(c)
-        }
-        add('đ')
-        add('Đ')
-    }
 
     private const val TONE_SAC = 1
     private const val TONE_HUYEN = 2
@@ -98,8 +88,6 @@ object TelexEngine {
 
     private fun isVowel(c: Char): Boolean =
         c in "aeiouyAEIOUY" || c in "ăâêôơưĂÂÊÔƠƯ"
-
-    private fun isAccented(c: Char): Boolean = c in ACCENTED
 
     /**
      * Các vị trí phím dấu hợp lệ trong buffer thô: phím dấu đứng sau
@@ -293,46 +281,37 @@ object TelexEngine {
      */
     fun backspace(raw: String): String {
         if (raw.isEmpty()) return raw
-        val text = raw.lowercase()
-
-        // 1. Phím dấu ở cuối: xóa từ đầu cụm nguyên âm mà dấu đó bỏ lên
-        // tới hết (cả dấu lẫn nguyên âm có dấu, kể cả phím dấu cũ bị
-        // thay). Bỏ qua các phím dấu cũ rồi mới tới cụm nguyên âm
-        // (vd "casf" → "c", "tieengs" → "tieeng").
-        val toneIdx = findToneKeyIndex(raw)
-        if (toneIdx == text.length - 1 && toneIdx > 0) {
-            var start = toneIdx - 1
-            while (start >= 0 && text[start] in TONE_KEYS) start--
-            while (start >= 0 &&
-                (isVowel(text[start]) || text[start] == 'w')
-            ) {
-                start--
-            }
-            return raw.substring(0, start + 1)
+        // Mục tiêu: chuỗi hiển thị bỏ đúng 1 ký tự cuối. Tìm cách bỏ
+        // ít phím thô nhất (1→3 phím, ưu tiên phím ở cuối) sao cho
+        // compose() ra đúng mục tiêu. Cách này đúng cho mọi cụm:
+        // tieengs (tiếng) → tieens (tiến), cans (cán) → cas (cá),
+        // hoaf (hoà) → ho, xoaif (xoài) → xoaf (xoà),
+        // ngooif (ngồi) → ngoof (ngồ), cas (cá) → c, aa (â) → "".
+        val target = compose(raw).dropLast(1)
+        for (removeCount in 1..minOf(3, raw.length)) {
+            val found = findRemoval(raw, target, removeCount)
+            if (found != null) return found
         }
-
-        // 2. Dấu ở giữa (gõ dấu rồi gõ tiếp phụ âm cuối): ký tự hiển thị
-        // cuối là phụ âm cuối thường → xóa 1 ký tự thô như thường.
-        // (Không làm gì thêm, rơi xuống bước 4.)
-
-        // 3. Không có phím dấu: ký tự hiển thị cuối có dấu thì do mũ
-        // (aa/ee/oo/aw/ow/uw) hoặc dd, hoặc w đơn (tw → tư).
-        val composed = compose(raw)
-        if (composed.isNotEmpty() && isAccented(composed.last())) {
-            val last2 = text.takeLast(2)
-            if (last2 in setOf("aa", "ee", "oo", "aw", "ow", "uw") ||
-                last2 == "dd"
-            ) {
-                return raw.dropLast(2)
-            }
-            if (text.last() == 'w') {
-                // w đơn làm nguyên âm (tw → tư) hoặc mũ lẻ: xóa nó.
-                return raw.dropLast(1)
-            }
-        }
-
-        // 4. Mặc định: xóa 1 ký tự thô cuối cùng.
         return raw.dropLast(1)
+    }
+
+    /** Thử bỏ [removeCount] phím thô (ưu tiên vị trí cuối) để compose ra [target]. */
+    private fun findRemoval(raw: String, target: String, removeCount: Int): String? {
+        val indices = raw.indices.toList()
+        // Sinh tổ hợp vị trí bỏ, tổ hợp chứa vị trí cuối xét trước.
+        fun combos(start: Int, left: Int, acc: List<Int>): List<List<Int>> {
+            if (left == 0) return listOf(acc)
+            val out = mutableListOf<List<Int>>()
+            for (i in indices.size - left downTo start) {
+                out += combos(i + 1, left - 1, acc + i)
+            }
+            return out
+        }
+        for (combo in combos(0, removeCount, emptyList())) {
+            val candidate = raw.filterIndexed { i, _ -> i !in combo }
+            if (compose(candidate) == target) return candidate
+        }
+        return null
     }
 
     /**
@@ -417,6 +396,11 @@ object TelexEngine {
     }
 
     private fun toneTargetIndex(cluster: String): Int {
+        // Cụm ưa/ua/ia: dấu lên nguyên âm đầu (cửa, của, bìa), không
+        // lên 'a' cuối (cưả/cuả là sai).
+        if (cluster.startsWith("ưa") || cluster.startsWith("ua") ||
+            cluster.startsWith("ia")
+        ) return 0
         // Ưu tiên: a/ă/â → e/ê → o/ô/ơ → (ui, ưi: âm đầu) → còn lại: âm cuối.
         for (c in listOf('a', 'ă', 'â')) {
             val i = cluster.indexOf(c)

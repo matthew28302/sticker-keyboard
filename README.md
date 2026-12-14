@@ -7,11 +7,21 @@ Zalo / Telegram / Messenger ngay từ bàn phím, giống kiểu sticker của i
 
 - **Gõ tiếng Việt Telex đầy đủ**: `aw` → ă, `aa` → â, `ee` → ê, `oo` → ô,
   `ow` → ơ, `uw` → ư, `dd` → đ, dấu `s f r x j`, `z` xóa dấu.
-- **Sticker có sẵn**: 4 sticker mèo vẽ sẵn, nền trong suốt.
+- **Sticker có sẵn**: 24 sticker mèo Meowlish gốc vẽ vector nét 512×512
+  (v2.2 thay toàn bộ bộ cũ cắt từ ảnh chụp bị mờ, giấy phép không rõ),
+  WebP 512×512 nền trong suốt, ≤100KB.
 - **Sticker tự tạo kiểu iMessage**: chọn ảnh → tách nền chủ thể bằng
   ML Kit (giống lift subject trên iPhone) → lưu thành sticker, nền trong suốt.
-- **Tìm sticker/GIF trên Tenor**: gõ từ khóa, bấm để gửi luôn.
+- **Tìm sticker/GIF trên KLIPY**: gõ từ khóa, bấm để gửi luôn. (Tenor API
+  công khai đã bị Google đóng 30/06/2026 nên từ v2.0 đổi sang KLIPY —
+  team Tenor cũ làm, tương thích Tenor v2.)
 - **Gửi thẳng từ bàn phím** bằng chuẩn `commitContent` của Android.
+- **Settings đầy đủ theo nhóm** (v2.3, như Gboard/Laban): giao diện
+  (4 chủ đề màu + xem trước, chiều cao, cỡ chữ), gõ tiếng Việt (Telex,
+  viết hoa đầu câu, double-space, khoảng trắng sau dấu câu), gợi ý/học
+  từ, bàn phím (hàng số, rung, âm thanh, popup, vuốt space/Delete,
+  phím sticker), sticker/KLIPY (key, cache), hướng dẫn/giới thiệu.
+  Mọi mục áp dụng thật khi mở lại bàn phím; VNI và emoji panel chưa có.
 
 ## Nói thẳng giới hạn (đọc trước khi dùng)
 
@@ -24,11 +34,14 @@ Zalo / Telegram / Messenger ngay từ bàn phím, giống kiểu sticker của i
     nhưng về kỹ thuật là tin nhắn ảnh). Nếu app đang mở không hỗ trợ nhận
     sticker từ bàn phím, bàn phím sẽ báo và cho bạn nút **Chia sẻ** để gửi
     qua share sheet của app đó.
-- **Tenor cần API key miễn phí.** Lấy key ở Google Cloud Console (bật Tenor
-  API), rồi nhập vào app ở màn hình chính. Không có key thì vẫn dùng được
-  sticker có sẵn + sticker tự tạo.
+- **KLIPY cần API key miễn phí.** Lấy key ở Partner Panel
+  https://partner.klipy.com → API Keys → Add Platform → Create Key
+  (Test key 100 calls/giờ, Production key không giới hạn, xin qua form
+  trong Panel), rồi nhập vào app ở màn hình chính. Không có key thì vẫn
+  dùng được sticker có sẵn + sticker tự tạo. Key sai thì app báo rõ
+  "Key KLIPY sai hoặc hết hạn" chứ không hiện lưới trống.
 - **Tách nền** cần Google Play Services trên máy (ML Kit tải model lần đầu).
-  Nếu tách nền lỗi thì app tự lưu ảnh cắt vuông thay thế.
+  Nếu tách nền lỗi thì app báo rõ và không lưu ảnh gốc làm sticker.
 
 ## Cài đặt
 
@@ -48,24 +61,26 @@ Zalo / Telegram / Messenger ngay từ bàn phím, giống kiểu sticker của i
 3. Cắm điện thoại Android (bật USB Debugging) → bấm Run.
 4. Làm tiếp bước 5 ở Cách 1.
 
-Lưu ý: 4 sticker mèo có sẵn được lưu trong repo dạng base64
-(`app/src/main/assets/stickers-b64/*.b64`) vì push GitHub qua API không
-nhận file nhị phân. Task Gradle `decodeBundledStickers` tự giải mã chúng
-thành PNG lúc build, nên đừng để file PNG thật ở `src/main/assets/stickers/`
-kẻo trùng asset.
+Lưu ý: 24 sticker có sẵn được lưu trong repo dạng base64
+(`app/src/main/assets/stickers-b64/*.webp.b64`) vì push GitHub qua API
+không nhận file nhị phân. Task Gradle `decodeBundledStickers` tự giải mã
+chúng thành WebP 512×512 lúc build, nên đừng để file thật ở
+`src/main/assets/stickers/` kẻo trùng asset.
 
-## Nhập Tenor API key
+## Nhập KLIPY API key
 
-1. Vào [Google Cloud Console](https://console.cloud.google.com/) → tạo project.
-2. **APIs & Services → Library** → tìm **Tenor API** → Enable.
-3. **APIs & Services → Credentials** → Create Credentials → API key.
-4. Mở app Meowlish Keyboard → dán key vào ô Tenor API key → Lưu.
+1. Vào [Partner Panel KLIPY](https://partner.klipy.com) → API Keys →
+   Add Platform → Create Key (Test key 100 calls/giờ).
+2. Mở app Meowlish Keyboard → dán key vào ô KLIPY API key → Lưu.
 
 ## Cấu trúc code
 
 - `StickerKeyboardService.kt` — IME: bàn phím + panel sticker + gửi `commitContent`.
 - `telex/TelexEngine.kt` — bộ gõ Telex (ghép dấu, bỏ dấu).
-- `stickers/StickerStore.kt` — quản lý pack sticker (có sẵn / của tôi / Tenor cache).
-- `stickers/TenorClient.kt` — gọi Tenor API v2, tải sticker về cache.
+- `stickers/StickerStore.kt` — quản lý pack sticker (có sẵn / của tôi).
+- `stickers/KlipyClient.kt` — gọi KLIPY API v2 (Tenor-compatible), tải sticker về cache.
+- `stickers/MediaMime.kt` — thứ tự MIME khi gửi sticker (theo wmkeyboard, MIT).
 - `stickers/StickerMakerActivity.kt` — tạo sticker từ ảnh (tách nền ML Kit).
-- `MainActivity.kt` — màn hình cài đặt: bật/chọn bàn phím, nhập Tenor key.
+- `MainActivity.kt` — màn hình chính + Settings theo nhóm, xem trước bàn phím.
+- `KeyboardSettings.kt` — nguồn sự thật cho Settings (khóa, mặc định,
+  chủ đề màu, validate key); IME đọc lại mỗi lần hiện.
