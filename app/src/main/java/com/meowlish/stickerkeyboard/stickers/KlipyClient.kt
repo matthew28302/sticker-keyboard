@@ -4,6 +4,7 @@ import android.content.Context
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -27,6 +28,18 @@ import java.net.URLEncoder
  * - Key sai trả về HTTP 404 kèm JSON lỗi (không phải 401/403) — mọi
  *   non-200 đều coi là lỗi.
  *
+ * Sticker động (v2.4, lỗi user báo "search ra động, gửi thành tĩnh"):
+ * một kết quả KLIPY có thể có cả "webp_transparent" lẫn "gif", và
+ * không format nào tự khai là động trong JSON. Bản cũ luôn chọn
+ * webp_transparent trước rồi đường gửi còn transcode PNG-first (Zalo)
+ * / vuông hóa WebP (Messenger) nên animation mất ở cả hai tầng.
+ * Nay [KlipyResult] giữ URL cả hai format; [prepareForSend] tải theo
+ * thứ tự ưu tiên của app đích (MediaMime.klipyFormatOrder), kiểm tra
+ * động/tĩnh bằng chính nội dung file (AnimatedImage đọc frame GIF /
+ * chunk ANIM của WebP), format động thật đầu tiên được gửi nguyên gốc.
+ * Thumbnail lưới ưu tiên tinygif khi có GIF để user thấy chuyển động
+ * đúng như thứ sẽ gửi (Glide chạy GIF động), thay vì tinywebp tĩnh.
+ *
  * Key miễn phí: Partner Panel https://partner.klipy.com → API Keys →
  * Add Platform → Create Key. Test key 100 calls/giờ, Production key
  * không giới hạn (xin qua form trong Panel). Key lưu ở
@@ -37,14 +50,45 @@ object KlipyClient {
 
     data class KlipyResult(
         val id: String,
-        /** URL ảnh để gửi (ưu tiên webp trong suốt, sau đó gif). */
-        val sendUrl: String,
-        /** URL thumbnail nhỏ để hiện lưới. */
+        /** URL WebP trong suốt (webp_transparent), null nếu KLIPY không trả. */
+        val webpUrl: String?,
+        /** URL GIF (gif), null nếu KLIPY không trả. */
+        val gifUrl: String?,
+        /** URL thumbnail nhỏ để hiện lưới (tinygif nếu có, để thấy động). */
         val thumbUrl: String,
+    ) {
+        /** URL gửi mặc định khi chưa biết app đích (tương thích cũ). */
+        val sendUrl: String get() = gifUrl ?: webpUrl ?: thumbUrl
+
+        /** MIME của [sendUrl] (tương thích cũ; đường gửi thật dùng [prepareForSend]). */
+        val mimeType: String get() = if (gifUrl != null) "image/gif" else "image/webp"
+
+        fun urlForMime(mime: String): String? = when (mime) {
+            "image/webp" -> webpUrl
+            "image/gif" -> gifUrl
+            else -> null
+        }
+    }
+
+    /** File đã sẵn sàng gửi kèm MIME đúng nội dung và cờ động thật. */
+    data class PreparedSticker(
+        val file: File,
         val mimeType: String,
+        val animated: Boolean,
     )
 
     private const val ENDPOINT = "https://api.klipy.com/v2/search"
+
+    /** Trần dung lượng 1 file sticker tải về (khớp trần đọc của AnimatedImage). */
+    private const val MAX_DOWNLOAD_BYTES = 16L * 1024 * 1024
+
+    /**
+     * Id từ API dùng làm tên file cache phải sanitize (vòng sửa 2):
+     * chỉ giữ [A-Za-z0-9_-], ký tự lạ (gồm "/" và ".") thành "_",
+     * chặn path traversal nếu API trả id lạ; cắt 64 ký tự.
+     */
+    private fun sanitizeId(id: String): String =
+        id.replace(Regex("[^A-Za-z0-9_-]"), "_").take(64).ifBlank { "klipy" }
 
     /** Kết quả tìm kiếm kèm mã lỗi (để app báo rõ, không im lặng):
      * null = ok, "no_key" = chưa nhập key, "invalid_key" = key sai/hết
@@ -100,45 +144,178 @@ object KlipyClient {
         for (i in 0 until results.length()) {
             val item = results.optJSONObject(i) ?: continue
             val formats = item.optJSONObject("media_formats") ?: continue
-            // Sticker trong suốt: webp_transparent (gửi) / tinywebp_transparent (xem trước).
-            // GIF động: gif (gửi) / tinygif (xem trước) — giữ nguyên image/gif, không đổi sang WebP.
-            val webpT = formats.optJSONObject("webp_transparent")
-            val tinyWebpT = formats.optJSONObject("tinywebp_transparent")
-            val gif = formats.optJSONObject("gif")
-            val tinyGif = formats.optJSONObject("tinygif")
-            val chosen = webpT ?: gif ?: continue
-            val sendUrl = chosen.optString("url").takeIf { it.isNotBlank() } ?: continue
-            val mime = if (webpT != null) "image/webp" else "image/gif"
-            val thumb = (if (webpT != null) tinyWebpT else tinyGif)
-                ?.optString("url").takeIf { !it.isNullOrBlank() } ?: sendUrl
+            // Giữ CẢ hai format gửi: webp_transparent (trong suốt, có
+            // thể tĩnh hoặc động) và gif (có thể động). Động/tĩnh chỉ
+            // biết chắc sau khi tải file và đọc header/frame, nên không
+            // chốt format ở bước parse như bản cũ.
+            val webpUrl = formats.optJSONObject("webp_transparent")
+                ?.optString("url")?.takeIf { it.isNotBlank() }
+            val gifUrl = formats.optJSONObject("gif")
+                ?.optString("url")?.takeIf { it.isNotBlank() }
+            if (webpUrl == null && gifUrl == null) continue
+            // Thumbnail: tinygif chỉ được xét khi thật sự có gifUrl để
+            // gửi — không có gifUrl mà lưới hiện GIF động thì hứa hơn
+            // thứ gửi đi (vòng sửa 2 + 3); khi đó tinywebp, thiếu nữa
+            // thì webpUrl tĩnh ở fallback cuối, không rơi tinygif.
+            val tinygifUrl = if (gifUrl == null) null else formats
+                .optJSONObject("tinygif")
+                ?.optString("url")?.takeIf { it.isNotBlank() }
+            val tinywebpUrl = formats.optJSONObject("tinywebp_transparent")
+                ?.optString("url")?.takeIf { it.isNotBlank() }
+            val thumb = if (gifUrl != null) {
+                tinygifUrl ?: tinywebpUrl
+            } else {
+                tinywebpUrl ?: tinygifUrl
+            } ?: gifUrl ?: webpUrl ?: continue
             out += KlipyResult(
                 id = item.optString("id", "klipy_$i"),
-                sendUrl = sendUrl,
+                webpUrl = webpUrl,
+                gifUrl = gifUrl,
                 thumbUrl = thumb,
-                mimeType = mime,
             )
         }
         return out
     }
 
-    /** Tải sticker về cache (cache/klipy/<id>.webp|.gif), trả về File. */
-    fun downloadToCache(context: Context, result: KlipyResult): File? {
+    /**
+     * Tải + chọn file gửi cho app đích (chạy ở background thread):
+     * thử format theo MediaMime.klipyFormatOrder, format nào động thật
+     * (đọc nội dung file) thì gửi nguyên gốc format đó; không format
+     * nào động thì gửi bản tĩnh WebP trong suốt nếu có (đường tĩnh cũ:
+     * Zalo PNG-first, Messenger vuông 512, Telegram WebP...), không có
+     * WebP mới gửi GIF tĩnh. Trả về null khi tải thất bại mọi format.
+     */
+    fun prepareForSend(
+        context: Context,
+        result: KlipyResult,
+        targetPackage: String,
+    ): PreparedSticker? {
+        var staticFallback: PreparedSticker? = null
+        for (mime in MediaMime.klipyFormatOrder(targetPackage)) {
+            // Mọi lỗi tải/đọc/nhận diện của 1 format chỉ bỏ qua format
+            // đó, không giết thread gửi trong im lặng (vòng sửa 2:
+            // file WebP hỏng từng làm isAnimated ném exception ở đây).
+            try {
+                val url = result.urlForMime(mime) ?: continue
+                val file = downloadFormatToCache(context, result.id, url, mime)
+                    ?: continue
+                if (file.length() > MAX_DOWNLOAD_BYTES) continue
+                val bytes = file.readBytes()
+                // MIME gửi theo nội dung thật, không theo nhãn format KLIPY.
+                val realMime = AnimatedImage.mimeOf(bytes) ?: mime
+                val animated = AnimatedImage.isAnimated(bytes)
+                if (animated) return PreparedSticker(file, realMime, animated = true)
+                // Tĩnh: ưu tiên giữ WebP trong suốt làm fallback, nhưng vẫn
+                // kiểm tra format còn lại xem có động không.
+                if (staticFallback == null || realMime == "image/webp") {
+                    staticFallback = PreparedSticker(file, realMime, animated = false)
+                }
+            } catch (e: Exception) {
+                continue
+            }
+        }
+        return staticFallback
+    }
+
+    /**
+     * Cache cũ còn dùng được không: đúng định dạng thật, trong trần
+     * dung lượng, và không cụt (WebP: kích thước RIFF khai báo không
+     * vượt file thật; GIF: byte cuối là trailer 0x3B). File cụt trong
+     * cache phải tải lại thay vì dùng mãi (vòng sửa 2).
+     */
+    private fun isCacheUsable(file: File, mime: String): Boolean {
         return try {
-            val ext = if (result.mimeType == "image/webp") "webp" else "gif"
+            val length = file.length()
+            if (!file.isFile || length <= 0 || length > MAX_DOWNLOAD_BYTES) {
+                return false
+            }
+            val head = ByteArray(16)
+            val read = file.inputStream().use { it.read(head) }
+            if (read <= 0 || AnimatedImage.mimeOf(head.copyOf(read)) != mime) {
+                return false
+            }
+            when (mime) {
+                "image/webp" -> {
+                    if (read < 8) return false
+                    val riffSize = (head[4].toLong() and 0xFF) or
+                        ((head[5].toLong() and 0xFF) shl 8) or
+                        ((head[6].toLong() and 0xFF) shl 16) or
+                        ((head[7].toLong() and 0xFF) shl 24)
+                    riffSize + 8 <= length
+                }
+                "image/gif" -> RandomAccessFile(file, "r").use { raf ->
+                    raf.seek(length - 1)
+                    raf.read() == 0x3B
+                }
+                else -> true
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Tải 1 format về cache (cache/klipy/<id đã sanitize>.webp|.gif). */
+    private fun downloadFormatToCache(
+        context: Context,
+        id: String,
+        url: String,
+        mime: String,
+    ): File? {
+        var tmp: File? = null
+        return try {
+            val ext = if (mime == "image/webp") "webp" else "gif"
+            val safeId = sanitizeId(id)
             val dir = File(context.cacheDir, "klipy").apply { mkdirs() }
-            val file = File(dir, "${result.id}.$ext")
-            if (file.exists() && file.length() > 0) return file
-            val conn = (URL(result.sendUrl).openConnection() as HttpURLConnection).apply {
+            val file = File(dir, "$safeId.$ext")
+            if (isCacheUsable(file, mime)) return file
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15_000
                 readTimeout = 15_000
             }
             if (conn.responseCode != HttpURLConnection.HTTP_OK) return null
+            if (conn.contentLengthLong > MAX_DOWNLOAD_BYTES) return null
+            val tmpFile = File(dir, "$safeId.$ext.tmp")
+            tmp = tmpFile
+            // Copy có trần: vượt MAX_DOWNLOAD_BYTES thì hủy, xóa file
+            // tạm, không để copyTo vô hạn làm đầy cache/treo máy.
+            var total = 0L
+            var tooBig = false
             conn.inputStream.use { input ->
-                FileOutputStream(file).use { output -> input.copyTo(output) }
+                FileOutputStream(tmpFile).use { output ->
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        total += n
+                        if (total > MAX_DOWNLOAD_BYTES) {
+                            tooBig = true
+                            break
+                        }
+                        output.write(buffer, 0, n)
+                    }
+                }
+            }
+            if (tooBig || tmpFile.length() == 0L) {
+                tmpFile.delete()
+                return null
+            }
+            if (file.exists()) file.delete()
+            if (!tmpFile.renameTo(file)) {
+                tmpFile.copyTo(file, overwrite = true)
+                tmpFile.delete()
             }
             file
         } catch (e: Exception) {
+            tmp?.delete()
             null
         }
+    }
+
+    /** Tương thích cũ: tải format mặc định về cache. Đường gửi thật
+     * dùng [prepareForSend] để giữ animation theo app đích. */
+    fun downloadToCache(context: Context, result: KlipyResult): File? {
+        val mime = result.mimeType
+        val url = result.urlForMime(mime) ?: return null
+        return downloadFormatToCache(context, result.id, url, mime)
     }
 }

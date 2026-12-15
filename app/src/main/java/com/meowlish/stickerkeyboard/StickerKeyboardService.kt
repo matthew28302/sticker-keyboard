@@ -14,6 +14,7 @@ import android.provider.Settings as AndroidSettings
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.net.Uri
 import android.text.InputType
 import android.view.Gravity
@@ -36,6 +37,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.meowlish.stickerkeyboard.stickers.StickerAdapter
 import com.meowlish.stickerkeyboard.stickers.StickerStore
+import com.meowlish.stickerkeyboard.stickers.AnimatedImage
 import com.meowlish.stickerkeyboard.stickers.KlipyClient
 import com.meowlish.stickerkeyboard.stickers.MediaMime
 import com.meowlish.stickerkeyboard.telex.TelexEngine
@@ -52,8 +54,9 @@ import java.io.FileOutputStream
  * - Chế độ input view là 1 enum ImeMode (TEXT/MEDIA/SEARCH), reset về
  *   TEXT khi đổi field/ẩn bàn phím (theo FlorisBoard).
  * - Gửi sticker: thử MIME theo thứ tự (WhatsApp wasticker trước),
- *   Messenger vuông hóa 512, GIF động giữ nguyên image/gif, cuối cùng
- *   fallback clipboard (theo wmkeyboard).
+ *   Messenger vuông hóa 512 cho sticker tĩnh; sticker ĐỘNG gửi file
+ *   gốc động (GIF/WebP động, không transcode/vuông hóa), cuối cùng
+ *   fallback clipboard bằng chính file gốc (theo wmkeyboard).
  * - Tìm sticker/GIF: KLIPY API v2 (Tenor API công khai đã chết
  *   30/06/2026).
  * Mượt: view bàn phím chỉ dựng 1 lần rồi dùng lại; bấm Shift/chữ hoa chỉ đổi
@@ -133,6 +136,13 @@ class StickerKeyboardService : InputMethodService() {
     // --- Sticker ---
     private var currentPack = "bundled"
     private var klipyResults: List<KlipyClient.KlipyResult> = emptyList()
+    // Đang tải/gửi 1 sticker KLIPY: bấm đúp trong lúc chờ không gửi trùng.
+    private var klipySendInFlight = false
+    // Chống bấm đúp sticker file local: gửi đồng bộ nên cờ in-flight
+    // không đủ (tap thứ hai xếp hàng chạy sau tap đầu), dùng mốc thời
+    // gian — cùng 1 file trong 600ms chỉ gửi 1 lần (vòng sửa 3).
+    private var lastFileSendPath: String? = null
+    private var lastFileSendAtMs = 0L
     private var imeMode = ImeMode.TEXT
     private val searchQuery = StringBuilder()
     private var stickerAdapter: StickerAdapter? = null
@@ -1004,10 +1014,12 @@ class StickerKeyboardService : InputMethodService() {
             }
         }
         if (ch == "z" || ch == "Z") {
-            // z: xóa dấu của âm tiết đang gõ (nếu có), còn không thì gõ chữ z.
-            val toneIdx = TelexEngine.findToneKeyIndex(composing.toString())
-            if (toneIdx >= 0) {
-                composing.deleteCharAt(toneIdx)
+            // z: gỡ toàn bộ dấu của âm tiết đang gõ (kể cả khi đã thay
+            // dấu: casf+z→ca, không hồi dấu cũ), còn không thì gõ chữ z.
+            val withoutTone = TelexEngine.removeTone(composing.toString())
+            if (withoutTone != null) {
+                composing.clear()
+                composing.append(withoutTone)
             } else {
                 composing.append(ch)
             }
@@ -2032,62 +2044,117 @@ class StickerKeyboardService : InputMethodService() {
     // ================= Gửi sticker =================
 
     private fun onStickerFileClicked(item: StickerAdapter.Item.FileItem) {
-        sendStickerFile(item.file, item.mimeType)
+        val nowMs = SystemClock.elapsedRealtime()
+        if (item.file.absolutePath == lastFileSendPath &&
+            nowMs - lastFileSendAtMs < 600L
+        ) return
+        lastFileSendPath = item.file.absolutePath
+        lastFileSendAtMs = nowMs
+        try {
+            sendStickerFile(item.file, item.mimeType)
+        } catch (e: Exception) {
+            Toast.makeText(this, R.string.klipy_error, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun onKlipyClicked(item: StickerAdapter.Item.KlipyItem) {
-        Toast.makeText(this, R.string.sticker_downloading, Toast.LENGTH_SHORT).show()
-        Thread {
-            val file = KlipyClient.downloadToCache(this, item.result)
-            mainHandler.post {
-                if (file == null) {
-                    Toast.makeText(this, R.string.klipy_error, Toast.LENGTH_SHORT).show()
-                } else {
-                    sendStickerFile(file, item.result.mimeType)
+        // Bấm đúp trong lúc đang tải/gửi: bỏ qua, không gửi trùng 2 lần.
+        if (klipySendInFlight) return
+        klipySendInFlight = true
+        // Toast/Thread.start nằm trong try: lỗi ở đây (trước khi thread
+        // chạy) phải reset cờ, không kẹt mọi lần bấm KLIPY sau tới khi
+        // service tạo lại (vòng sửa 3). Thread đã chạy thì finally ở
+        // mainHandler.post reset như cũ — không reset ngay sau start().
+        try {
+            Toast.makeText(this, R.string.sticker_downloading, Toast.LENGTH_SHORT).show()
+            // App đích quyết định format động ưu tiên (Telegram/WhatsApp:
+            // WebP động; Zalo/Messenger/khác: GIF động) nên lấy package
+            // trước khi tải, prepareForSend kiểm tra động thật trên file.
+            val targetPkg = currentInputEditorInfo?.packageName ?: ""
+            Thread {
+                // Lỗi tải/đọc file phải ra toast, không chết thread im lặng
+                // (vòng sửa 2: file WebP hỏng từng crash đúng đường này).
+                val prepared = try {
+                    KlipyClient.prepareForSend(this, item.result, targetPkg)
+                } catch (e: Exception) {
+                    null
                 }
+                mainHandler.post {
+                    try {
+                        if (prepared == null) {
+                            Toast.makeText(this, R.string.klipy_error, Toast.LENGTH_SHORT).show()
+                        } else {
+                            sendStickerFile(prepared.file, prepared.mimeType)
+                        }
+                    } catch (e: Exception) {
+                        Toast.makeText(this, R.string.klipy_error, Toast.LENGTH_SHORT).show()
+                    } finally {
+                        klipySendInFlight = false
+                    }
+                }
+            }.start()
+        } catch (e: Exception) {
+            klipySendInFlight = false
+            try {
+                Toast.makeText(this, R.string.klipy_error, Toast.LENGTH_SHORT).show()
+            } catch (ignored: Exception) {
+                // Toast lỗi thì thôi, cờ đã reset là đủ.
             }
-        }.start()
+        }
     }
 
     private fun isMimeSupported(supported: Array<String>?, mimeType: String): Boolean {
         if (supported == null) return false
         val type = mimeType.substringBefore("/")
+        // "*/*" = app nhận mọi loại (thiếu nó sticker động rơi clipboard).
         return supported.any {
-            it == mimeType || it == "$type/*" || it == "image/*"
+            it == mimeType || it == "*/*" || it == "$type/*" || it == "image/*"
         }
     }
 
     /**
      * Gửi sticker — chuỗi gửi theo wmkeyboard (commitImageFile):
-     * 1. Chuẩn bị file: GIF động giữ nguyên dạng image/gif (không đổi
-     *    sang WebP tĩnh — app nhận chỉ hiện 1 frame); Messenger thì
-     *    vuông hóa 512×512 (Messenger bắt sticker vuông); PNG đổi sang
-     *    WebP nếu app nhận (Telegram nhận sticker dạng WebP).
-     * 2. Thử các MIME theo thứ tự ứng viên (MediaMime.candidatesFor):
-     *    WhatsApp: wasticker → webp → png; còn lại: webp → png.
-     *    MIME nào app từ chối thì thử MIME tiếp theo, không bỏ cuộc sớm.
-     * 3. Tất cả đều thất bại: copy vào clipboard để user dán vào khung
-     *    chat (cách các bàn phím khác vẫn làm).
+     * 1. Nhận diện động/tĩnh bằng nội dung file thật (AnimatedImage đọc
+     *    frame GIF / chunk ANIM WebP, không đoán theo đuôi/MIME khai).
+     *    Sticker ĐỘNG: gửi file gốc động với MIME đúng, tuyệt đối không
+     *    transcode PNG-first (Zalo), không vuông hóa 512 (Messenger),
+     *    không đổi sang WebP tĩnh — cả ba đều giết animation (lỗi v2.3
+     *    user báo: KLIPY động gửi thành tĩnh).
+     * 2. Sticker tĩnh giữ đường cũ: Messenger vuông hóa 512×512, PNG đổi
+     *    sang WebP nếu app nhận (Telegram nhận sticker dạng WebP), thử
+     *    MIME theo MediaMime.candidatesFor (WhatsApp: wasticker → webp
+     *    → png; Zalo: png → webp; còn lại: webp → png).
+     * 3. Tất cả đều thất bại: copy chính file gốc vào clipboard để user
+     *    dán vào khung chat (sticker động vẫn là file động, không bị
+     *    hạ thành tĩnh trong im lặng).
      * Lưu ý trung thực: app nhận (Messenger/Zalo) mới là bên quyết định
-     * hiện dạng sticker hay ảnh — bàn phím chỉ gửi đúng định dạng nhất
-     * có thể (WebP vuông 512, nền trong suốt).
+     * hiện dạng sticker hay ảnh động — bàn phím gửi đúng file động gốc;
+     * app nào không nhận MIME động qua commitContent thì fallback
+     * clipboard ở bước 3 và toast báo rõ.
      */
     private fun sendStickerFile(file: File, mimeType: String) {
         val ic = currentInputConnection ?: return
         val info = currentInputEditorInfo ?: return
         val supported = EditorInfoCompat.getContentMimeTypes(info)
         val targetPkg = info.packageName ?: ""
-        val isGif = mimeType == "image/gif"
+        // Động/tĩnh theo nội dung thật: GIF/WebP động không bao giờ đi
+        // qua transcode/vuông hóa. GIF tĩnh vẫn gửi nguyên image/gif
+        // như cũ (không đổi sang WebP).
+        val animated = AnimatedImage.isAnimatedFile(file)
+        // MIME gửi theo nội dung thật, không theo nhãn đuôi file/tham số
+        // (FileItem lệch nhãn thì candidate từng sai, vòng sửa 2).
+        val contentMime = AnimatedImage.mimeOfFile(file) ?: mimeType
+        val isGif = contentMime == "image/gif"
 
         var sendFile = file
-        var sendMime = mimeType
-        if (!isGif) {
+        var sendMime = contentMime
+        if (!animated && !isGif) {
             if (MediaMime.isMessenger(targetPkg)) {
                 toSquareWebPFile(file)?.let {
                     sendFile = it
                     sendMime = "image/webp"
                 }
-            } else if (mimeType == "image/png" && isMimeSupported(supported, "image/webp")) {
+            } else if (contentMime == "image/png" && isMimeSupported(supported, "image/webp")) {
                 toWebPFile(file)?.let {
                     sendFile = it
                     sendMime = "image/webp"
@@ -2095,7 +2162,12 @@ class StickerKeyboardService : InputMethodService() {
             }
         }
 
-        for (mime in MediaMime.candidatesFor(sendMime, targetPkg)) {
+        val candidates = if (animated) {
+            MediaMime.candidatesForAnimated(sendMime, targetPkg)
+        } else {
+            MediaMime.candidatesFor(sendMime, targetPkg)
+        }
+        for (mime in candidates) {
             if (!isMimeSupported(supported, mime)) continue
             val tryFile = fileForMime(sendFile, sendMime, mime) ?: continue
             if (commitContentFile(ic, info, tryFile, mime)) return
@@ -2225,7 +2297,12 @@ class StickerKeyboardService : InputMethodService() {
     private fun copyStickerToClipboard(file: File, mimeType: String): Boolean {
         return try {
             val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
-            val clip = ClipData.newUri(contentResolver, "sticker", uri)
+            // Khai MIME thật trong ClipDescription thay vì để suy từ đuôi
+            // file qua FileProvider (đuôi và nội dung có thể lệch nhau).
+            val clip = ClipData(
+                ClipDescription("sticker", arrayOf(mimeType)),
+                ClipData.Item(uri),
+            )
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(clip)
             true

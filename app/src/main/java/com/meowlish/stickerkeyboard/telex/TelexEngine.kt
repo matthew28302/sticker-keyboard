@@ -1,30 +1,44 @@
 package com.meowlish.stickerkeyboard.telex
 
 /**
- * Bộ gõ Telex chuẩn (theo UniKey / Laban Key / VietTelex):
- * - aa→â, aw→ă, ee→ê, oo→ô, ow→ơ, uw→ư, uow→ươ, w→ư (Telex đầy đủ),
- *   dd→đ, uo→uô, ie→iê, ye→yê (ie chỉ ghép khi có phụ âm cuối /
- *   có dấu / còn nguyên âm theo sau — "tie" đứng một mình giữ nguyên).
- * - Dấu s (sắc) f (huyền) r (hỏi) x (ngã) j (nặng): gõ ở cuối âm
- *   tiết, ở giữa âm tiết (trước phụ âm cuối), hoặc sau phụ âm cuối
- *   đều được (vd "tieengs" → "tiếng").
- * - Bấm đúp phím dấu thì HỦY và giữ lại chữ gốc: ass→as, tess→tes,
- *   tieengss→tiêngs, ternor→tenor (giống UniKey: bấm lần 2 là
- *   "muốn chữ gốc"). Bấm đúp phím mũ thì hủy: aaa→aa, eee→ee,
- *   ooo→oo, aww→aw, ww→w, ddd→dd.
- * - Bấm dấu khác thì thay dấu (asf→à).
- * - Phím z xóa dấu (Service xử lý bằng cách sửa buffer thô).
- * - Backspace xóa đúng 1 ký tự hiển thị cuối: tiếng → tiến,
- *   cá → c, ì → (rỗng). Xem [backspace].
- * - Tự ngừng bỏ dấu khi không phải tiếng Việt: phụ âm đầu / phụ âm
- *   cuối không đúng cấu trúc âm tiết Việt thì giữ nguyên chữ đã gõ
- *   (vd "class", "book", "web", "tenor", "test" không thành "cláss",
- *   "bôk", "wéb", "tẻnor", "tét"). Giới hạn: từ vừa đúng cấu trúc
- *   Việt vừa là tiếng Anh (vd "chat" + s → "chát") vẫn bị bỏ dấu —
- *   cần từ điển mới phân biệt được.
+ * Bộ gõ Telex chuẩn (UniKey / Laban Key / Gboard), v2.4 viết lại thành
+ * máy trạng thái replay từng phím thô thay vì parse lại toàn bộ buffer:
  *
- * Hạn chế biết trước: cụm "iu" đặt dấu lên "u" (chịu, dịu đúng;
- * líu, ríu sẽ ra lìu, rìu — cần từ điển mới phân biệt được).
+ * - Dấu thanh (s/f/r/x/j) là TRẠNG THÁI RIÊNG của âm tiết, bấm ở bất kỳ
+ *   vị trí nào cũng ăn: trước/sau nguyên âm cuối, trước/sau phụ âm cuối
+ *   (chus+i = chúi, cas+n = cán, can+s = cán, vuowf+n = vườn).
+ *   Thêm chữ sau khi đã có dấu thì dấu giữ nguyên và tự đặt lại đúng vị
+ *   trí theo luật chính tả (chú+i = chúi, cá+i = cái, tuố+i = tuối).
+ *   Đây là lỗi v2.3: parser cũ coi phím dấu đứng trước nguyên âm là chữ
+ *   thường nên "chusi" vỡ thành "chusi"/"chusii" mất dấu, chữ s hiện lại.
+ * - Phím biến đổi nguyên âm (w, gấp đôi aa/ee/oo, dd) cũng thả tự do:
+ *   mọi thứ tự hợp lệ của vườn đều đúng (vuownf, vuwownf, vuonwf,
+ *   vuwonwf, vuowfn, vufown, vufonw); w thừa trong cụm ươ/ưa được bỏ qua
+ *   thay vì sinh chữ rác. Cụm ưa/ia/ua, iê/yê, uô/ươ, ơ/ư/ă/â/ê/ô/đ
+ *   gõ mọi thứ tự hợp lệ (nguyên âm theo thứ tự âm tiết, phím dấu/biến
+ *   đổi ở đâu cũng được) đều ra đúng.
+ * - Bấm dấu khác thì thay dấu (asf→à, chusif→chùi); bấm đúp cùng phím
+ *   dấu thì hủy dấu và hiện chữ gốc (ass→as, chusis→chuis, ternor→tenor);
+ *   z gỡ toàn bộ dấu (xem [removeTone], casf+z→ca chứ không hồi dấu cũ).
+ * - Bấm đúp phím mũ/móc thì hủy: aaa→aa, eee→ee, ooo→oo, aww→aw,
+ *   oww→ow, uww→uw, ww→w, ddd→dd.
+ * - Chữ thừa không thuộc âm tiết (nguyên âm/phụ âm lặp sau khi âm tiết
+ *   đã đủ) hiện nguyên văn ở đuôi, KHÔNG làm vỡ âm tiết đã gõ:
+ *   chusii→chúii, vuowfnnn→vườnnn (v2.3 ra "chusii"/"vuowfnnn" thô).
+ * - Tự ngừng bỏ dấu khi không phải tiếng Việt: phụ âm đầu không đúng
+ *   cấu trúc (class, blog, stress) giữ nguyên; cụm có mũ/móc gặp phụ âm
+ *   cuối không thể có trong tiếng Việt thì khôi phục chữ gốc
+ *   (book, google); blocklist từ tiếng Anh thường gặp (test, chat...);
+ *   phím dấu đứng trước nguyên âm không ghép được thành nguyên âm đôi
+ *   thì là chữ thường của âm tiết sau (sara, casa giữ nguyên).
+ * - Backspace xóa đúng 1 ký tự hiển thị cuối: tiếng→tiến, cán→cá,
+ *   hoà→ho, xoài→xoà, ngồi→ngồ, chúi→chú, vườn→vườ. Xem [backspace].
+ *
+ * Hạn chế biết trước: cụm "iu" đặt dấu lên "i" (chịu, dịu, líu đúng);
+ * gấp đôi nguyên âm sau phụ âm cuối không ghép mũ (cana giữ nguyên để
+ * không phá "banana"; cân gõ caan) — w sau phụ âm cuối thì ghép
+ * (canw→căn, vuonwf→vườn). Từ vừa đúng cấu trúc Việt vừa là tiếng Anh
+ * ngoài blocklist (vd "chat" đã có trong blocklist) vẫn có thể bị bỏ dấu.
  */
 object TelexEngine {
 
@@ -52,21 +66,52 @@ object TelexEngine {
     private const val TONE_NGA = 4
     private const val TONE_NANG = 5
 
-    /** Phụ âm đầu hợp lệ của âm tiết tiếng Việt ("q" chỉ đi với "qu" mà 'u' là nguyên âm). */
-    private val VALID_ONSETS = setOf(
-        "", "b", "c", "ch", "d", "đ", "f", "g", "gh", "gi", "h", "k", "kh",
-        "l", "m", "n", "ng", "ngh", "nh", "p", "ph", "q", "qu", "r", "s",
+    /** Phụ âm đầu hợp lệ (dạng thô, "dd" là đ; "gi"/"qu" xử lý riêng). */
+    private val ONSET_PREFIXES = setOf(
+        "b", "c", "ch", "d", "dd", "f", "g", "gh", "h", "k", "kh",
+        "l", "m", "n", "ng", "ngh", "nh", "p", "ph", "q", "r", "s",
         "t", "th", "tr", "v", "x",
     )
 
     /** Phụ âm cuối hợp lệ của âm tiết tiếng Việt. */
-    private val VALID_CODAS = setOf("", "c", "ch", "m", "n", "ng", "nh", "p", "t")
+    private val VALID_CODAS = setOf("c", "ch", "m", "n", "ng", "nh", "p", "t")
+
+    /**
+     * Cụm nguyên âm thô hợp lệ (nguyên âm + phím w biến đổi ở mọi vị trí
+     * hợp lệ). Cụm ứng viên chỉ được ghép vào âm tiết khi nó là cụm hợp
+     * lệ hoặc tiền tố của cụm hợp lệ; ngoài ra chữ mới là chữ thừa ở đuôi.
+     */
+    private val VOWEL_CLUSTERS = setOf(
+        "a", "e", "i", "o", "u", "y", "w",
+        "aa", "ee", "oo", "aw", "ow", "uw", "wa", "wo", "wi", "wu",
+        "ai", "ao", "au", "ay", "eo", "ia", "ie", "iu", "oa", "oe", "oi",
+        "ua", "ue", "ui", "uo", "uy", "ye",
+        "aau", "aay", "eeu", "iee", "yee", "ieu", "yeu", "uye", "uyee",
+        "uoi", "oai", "oay", "uay", "uya", "oeo", "ooi", "ieeu", "yeeu",
+        // Nguyên âm đệm u + gấp đôi, vòng sửa 2: uee thành uê như
+        // thuế/Huế, uoo thành uô như luôn/muốn, uooi thành uôi như
+        // tuổi, uaay thành uây như khuấy.
+        "uee", "uoo", "uooi", "uaay",
+        "uau", "oau",
+        "uow", "uwo", "wuo", "uwa", "uaw", "wua", "owi", "uwi", "uwu",
+        "oiw", "uiw", "uoiw", "uwoi", "uowi", "uowu", "uwou", "owu",
+    )
+
+    private val CLUSTER_PREFIXES: Set<String> = buildSet {
+        for (cluster in VOWEL_CLUSTERS) {
+            for (len in 1 until cluster.length) add(cluster.substring(0, len))
+        }
+    }
+
+    /** Cặp gấp đôi/biến đổi mà bấm thêm lần nữa thì hủy (aaa→aa...). */
+    private val CANCEL_PAIRS = setOf(
+        "aa", "ee", "oo", "aw", "ow", "uw",
+    )
 
     /**
      * Từ tiếng Anh thường gặp mà cấu trúc vừa khớp âm tiết Việt
-     * (vd "test"→"tét", "best"→"bést"): gặp thì giữ nguyên, không
-     * bỏ dấu. Đây là danh sách chữa cháy — muốn chuẩn hẳn thì cần
-     * từ điển như Laban.
+     * (vd "test"→"tét", "coffee" chứa ff): gặp thì giữ nguyên.
+     * Danh sách chữa cháy — muốn chuẩn hẳn thì cần từ điển như Laban.
      */
     private val ENGLISH_WORDS = setOf(
         "test", "best", "rest", "list", "cost", "most", "just", "must",
@@ -75,6 +120,7 @@ object TelexEngine {
         "face", "chat", "tenor", "check", "click", "send", "file", "task",
         "text", "next", "back", "link", "port", "font", "soft", "lost",
         "guest", "print", "short", "start", "smart", "heart", "part",
+        "coffee", "office", "offer", "effect",
     )
 
     private fun toneIndex(key: Char): Int = when (key) {
@@ -86,180 +132,252 @@ object TelexEngine {
         else -> 0
     }
 
-    private fun isVowel(c: Char): Boolean =
-        c in "aeiouyAEIOUY" || c in "ăâêôơưĂÂÊÔƠƯ"
+    private fun isVowel(c: Char): Boolean = c in "aeiouy"
 
-    /**
-     * Các vị trí phím dấu hợp lệ trong buffer thô: phím dấu đứng sau
-     * một nguyên âm (hoặc 'w') và là ký tự cuối hoặc đứng trước một
-     * phụ âm (dấu có thể ở cuối, ở giữa trước phụ âm cuối, hoặc sau
-     * phụ âm cuối). 'w' được tính như nguyên âm (Telex đầy đủ: w → ư).
-     */
-    private fun toneKeyPositions(text: String): List<Int> {
-        val out = mutableListOf<Int>()
-        for (i in text.indices) {
-            if (text[i] !in TONE_KEYS) continue
-            val before = text.substring(0, i)
-            val nextIsVowel = i + 1 < text.length && isVowel(text[i + 1])
-            if (before.any { isVowel(it) || it == 'w' } && !nextIsVowel) {
-                out.add(i)
+    /** Trạng thái âm tiết khi replay buffer thô từng phím. */
+    private class State {
+        var onset: String = ""          // phụ âm đầu thô ("dd" = đ)
+        var onsetCancelled: Boolean = false
+        var vowel: String = ""          // cụm nguyên âm thô (gồm w)
+        var clusterCancelled: Boolean = false
+        var coda: String = ""           // phụ âm cuối
+        var tone: Int = 0               // dấu thanh đang có hiệu lực
+        var toneKey: Char = '\u0000'    // phím dấu đã đặt dấu hiện tại
+        val toneIndices = mutableListOf<Int>() // vị trí phím đặt/thay dấu
+        var suffix: String = ""         // chữ thừa hiện nguyên văn ở đuôi
+        var literal: String? = null     // chế độ chữ thường (không bỏ dấu)
+    }
+
+    /** Cụm nguyên âm hiệu dụng: "gi"/"qu" lấy i/u làm phụ âm đầu. */
+    private fun effectiveCluster(st: State): String {
+        val v = st.vowel
+        if (st.onset == "g" && v.startsWith("i") && v.length >= 2) return v.drop(1)
+        if (st.onset == "q" && v.startsWith("u") && v.length >= 2) return v.drop(1)
+        return v
+    }
+
+    private fun effectiveOnset(st: State): String {
+        if (st.onset == "dd") return if (st.onsetCancelled) "dd" else "đ"
+        if (st.onset == "g" && st.vowel.startsWith("i") && st.vowel.length >= 2) return "gi"
+        if (st.onset == "q" && st.vowel.startsWith("u") && st.vowel.length >= 2) return "qu"
+        return st.onset
+    }
+
+    private fun replay(raw: String): State {
+        val text = raw.lowercase()
+        val st = State()
+        for (idx in text.indices) {
+            val ch = text[idx]
+            val literal = st.literal
+            if (literal != null) {
+                st.literal = literal + ch
+                continue
             }
+            // z trong buffer thô (Service thường chặn z trước): đang có
+            // dấu và chưa có chữ thừa thì khôi phục nguyên văn (casz).
+            if (ch == 'z' && st.tone != 0 && st.suffix.isEmpty()) {
+                st.literal = text.substring(0, idx + 1)
+                continue
+            }
+            // Phím dấu thanh: chỉ là dấu khi âm tiết đã có nguyên âm.
+            if (ch in TONE_KEYS && st.vowel.isNotEmpty() &&
+                !st.clusterCancelled && !st.onsetCancelled
+            ) {
+                if (st.suffix.isNotEmpty()) {
+                    when {
+                        // ternor: phím dấu trùng dấu hiện tại hủy dấu,
+                        // hiện chữ gốc ở đuôi.
+                        st.tone != 0 && ch == st.toneKey -> {
+                            st.tone = 0
+                            st.toneKey = '\u0000'
+                            st.toneIndices.clear()
+                            st.suffix += ch
+                        }
+                        // tenorr: phím dấu lặp sau đuôi có nguyên âm thì
+                        // nuốt, không nhân đôi chữ.
+                        st.suffix.last() == ch && st.suffix.any { isVowel(it) } -> Unit
+                        else -> st.suffix += ch
+                    }
+                    continue
+                }
+                // Phím dấu đứng trước nguyên âm không ghép được thành
+                // nguyên âm đôi (aa/ee/oo là gấp đôi mũ, không phải đôi)
+                // thì nó là chữ thường của âm tiết sau: sara/casa giữ
+                // nguyên. Ghép được thì dấu giữ nguyên, đặt lại vị trí:
+                // chus+i = chúi, cas+i = cái.
+                val next = if (idx + 1 < text.length) text[idx + 1] else '\u0000'
+                if (next != '\u0000' && isVowel(next) && st.coda.isEmpty()) {
+                    val cand = st.vowel + next
+                    val eff = when {
+                        st.onset == "g" && cand.startsWith("i") && cand.length >= 2 -> cand.drop(1)
+                        st.onset == "q" && cand.startsWith("u") && cand.length >= 2 -> cand.drop(1)
+                        else -> cand
+                    }
+                    if (eff in CANCEL_PAIRS ||
+                        (eff !in VOWEL_CLUSTERS && eff !in CLUSTER_PREFIXES)
+                    ) {
+                        st.literal = text.substring(0, idx + 1)
+                        continue
+                    }
+                }
+                if (st.tone != 0 && ch == st.toneKey) {
+                    // Bấm đúp cùng phím dấu: hủy dấu, hiện chữ gốc.
+                    st.tone = 0
+                    st.toneKey = '\u0000'
+                    st.toneIndices.clear()
+                    st.suffix += ch
+                } else {
+                    // Đặt dấu mới hoặc thay dấu cũ.
+                    st.tone = toneIndex(ch)
+                    st.toneKey = ch
+                    st.toneIndices.add(idx)
+                }
+                continue
+            }
+            if (st.suffix.isNotEmpty() || st.clusterCancelled || st.onsetCancelled) {
+                st.suffix += ch
+                continue
+            }
+            if (isVowel(ch) || ch == 'w') {
+                if (st.vowel.isEmpty() && st.coda.isEmpty()) {
+                    st.vowel = ch.toString()
+                    continue
+                }
+                if (st.coda.isNotEmpty()) {
+                    // w biến đổi sau phụ âm cuối vẫn ghép: vuonw→vươn,
+                    // canw→căn. w thừa trong cụm ươ/ưa thì bỏ qua.
+                    if (ch == 'w' && 'w' in st.vowel && effectiveCluster(st).length >= 3) {
+                        continue
+                    }
+                    if (ch == 'w') {
+                        val cand = st.vowel + 'w'
+                        val eff = when {
+                            st.onset == "g" && cand.startsWith("i") && cand.length >= 2 -> cand.drop(1)
+                            st.onset == "q" && cand.startsWith("u") && cand.length >= 2 -> cand.drop(1)
+                            else -> cand
+                        }
+                        if (eff in VOWEL_CLUSTERS) {
+                            st.vowel = cand
+                            continue
+                        }
+                    }
+                    st.suffix += ch
+                    continue
+                }
+                // w thừa trong cụm ươ/ưa/ươi (vuwownf) bỏ qua, không rác.
+                if (ch == 'w' && 'w' in st.vowel && effectiveCluster(st).length >= 3) {
+                    continue
+                }
+                // Bấm đúp phím mũ/móc thì hủy: aaa→aa, aww→aw, ww→w.
+                // Chỉ hủy khi lặp đúng phím biến đổi (ký tự thứ hai của
+                // cặp: aa+a, ee+e, oo+o, aw/ow/uw+w). Phím nguyên âm
+                // thật theo sau không phải hủy: uw+u là cụm ưu
+                // (lưu/hữu/cứu), không được nuốt thành uw (vòng sửa 2).
+                if (st.vowel == "w" && ch == 'w') {
+                    st.clusterCancelled = true
+                    continue
+                }
+                if (st.vowel.length == 2 && st.vowel in CANCEL_PAIRS &&
+                    ch == st.vowel[1]
+                ) {
+                    st.clusterCancelled = true
+                    continue
+                }
+                val cand = st.vowel + ch
+                val eff = when {
+                    st.onset == "g" && cand.startsWith("i") && cand.length >= 2 -> cand.drop(1)
+                    st.onset == "q" && cand.startsWith("u") && cand.length >= 2 -> cand.drop(1)
+                    else -> cand
+                }
+                if (eff in VOWEL_CLUSTERS || eff in CLUSTER_PREFIXES) {
+                    st.vowel = cand
+                } else {
+                    // Nguyên âm thừa: hiện nguyên văn, dấu giữ nguyên.
+                    st.suffix += ch
+                }
+                continue
+            }
+            // Phụ âm.
+            if (st.vowel.isEmpty()) {
+                when {
+                    st.onset == "dd" && ch == 'd' -> st.onsetCancelled = true
+                    (st.onset + ch) in ONSET_PREFIXES -> st.onset += ch
+                    // Phụ âm đầu không phải cấu trúc Việt: chữ thường.
+                    else -> st.literal = text.substring(0, idx + 1)
+                }
+                continue
+            }
+            val candCoda = st.coda + ch
+            if (candCoda in VALID_CODAS) {
+                st.coda = candCoda
+                continue
+            }
+            // Cụm có mũ/móc gặp phụ âm cuối không thể có trong tiếng
+            // Việt và chưa có dấu thanh: khôi phục chữ gốc (book,
+            // google). Đã có dấu thanh thì giữ dấu, chữ thừa ở đuôi.
+            if (st.coda.isEmpty() && st.tone == 0) {
+                val cluster = applyVowelMarks(effectiveCluster(st), allowIe = false)
+                if (cluster.any { it in "ăâêôơư" }) {
+                    st.literal = text.substring(0, idx + 1)
+                    continue
+                }
+            }
+            st.suffix += ch
         }
-        return out
+        return st
     }
 
     /**
-     * Vị trí phím dấu đang có hiệu lực (để Service gỡ dấu bằng phím z):
-     * phím dấu hợp lệ cuối cùng trong buffer. -1 nếu không có dấu.
+     * Vị trí phím dấu đang có hiệu lực (phím đặt dấu gần nhất), -1 nếu
+     * không có dấu. Giữ cho tương thích; Service dùng [removeTone] để
+     * gỡ sạch dấu kể cả khi đã thay dấu (casf+z→ca).
      */
     fun findToneKeyIndex(raw: String): Int {
-        return toneKeyPositions(raw.lowercase()).lastOrNull() ?: -1
+        return replay(raw).toneIndices.lastOrNull() ?: -1
+    }
+
+    /**
+     * Buffer thô sau khi gỡ toàn bộ dấu thanh bằng phím z: xóa mọi phím
+     * đã đặt/thay dấu, giữ nguyên phần còn lại (casf→ca, chusi→chui,
+     * vuowfn→vuown). Trả về null khi âm tiết không có dấu (z là chữ z).
+     */
+    fun removeTone(raw: String): String? {
+        val st = replay(raw)
+        if (st.tone == 0 || st.toneIndices.isEmpty()) return null
+        val drop = st.toneIndices.toSet()
+        return raw.filterIndexed { i, _ -> i !in drop }
     }
 
     fun compose(raw: String): String {
         if (raw.isEmpty()) return raw
         val capitalized = raw[0].isUpperCase()
         val allCaps = raw.all { !it.isLetter() || it.isUpperCase() }
-        val original = raw
-        var text = raw.lowercase()
-
+        val text = raw.lowercase()
         // Từ tiếng Anh thường gặp: giữ nguyên, không bỏ dấu.
         // Cả dạng số nhiều (vd "chats", "tests").
         if (text in ENGLISH_WORDS ||
             (text.length > 1 && text.last() == 's' &&
                 text.dropLast(1) in ENGLISH_WORDS)
         ) {
-            return original
+            return raw
         }
-
-        // --- Xử lý phím dấu ---
-        // Lấy các phím dấu ở vị trí hợp lệ. Phím cuối cùng là dấu đang
-        // có hiệu lực; nếu 2 phím cuối cùng trùng nhau thì HỦY dấu và
-        // giữ phím cuối làm chữ gốc (vd "ass"→"as", "ternor"→"tenor").
-        // Phím dấu cũ khác loại thì bỏ đi (vd "asf"→"à").
-        var tone = 0
-        var cancelled = false
-        val positions = toneKeyPositions(text)
-        if (positions.isNotEmpty()) {
-            val lastPos = positions.last()
-            val lastKey = text[lastPos]
-            if (positions.size >= 2) {
-                val prevPos = positions[positions.size - 2]
-                val prevKey = text[prevPos]
-                if (prevKey == lastKey) {
-                    // Bấm đúp cùng phím dấu: hủy dấu, giữ phím cuối làm chữ gốc.
-                    cancelled = true
-                    // Xóa mọi phím dấu trừ phím cuối (phím cuối ở lại làm chữ gốc).
-                    val sb = StringBuilder()
-                    for (i in text.indices) {
-                        if (i in positions && i != lastPos) continue
-                        sb.append(text[i])
-                    }
-                    text = sb.toString()
-                } else {
-                    // Dấu khác loại: dấu mới thắng, xóa hết phím dấu
-                    // (kể cả phím cuối, vì nó là dấu chứ không phải chữ).
-                    tone = toneIndex(lastKey)
-                    val sb = StringBuilder()
-                    for (i in text.indices) {
-                        if (i in positions) continue
-                        sb.append(text[i])
-                    }
-                    text = sb.toString()
-                }
-            } else {
-                // Chỉ 1 phím dấu: nó là dấu của âm tiết.
-                tone = toneIndex(lastKey)
-                text = text.removeRange(lastPos, lastPos + 1)
-            }
-        }
-
-        // dd đầu âm tiết → đ. Bấm d lần 3 thì hủy: ddd → "dd" literal.
-        var prefix = ""
-        var ddCancelled = false
-        if (text.startsWith("ddd")) {
-            ddCancelled = true
-            text = "dd" + text.drop(3)
-        } else if (text.startsWith("dd")) {
-            prefix = "đ"
-            text = text.drop(2)
-            if (text.isEmpty()) return if (capitalized) "Đ" else "đ"
-        }
-
-        // Tìm cụm nguyên âm. "qu" và "gi" có phụ âm đầu chứa u/i.
-        var clusterStart = text.indexOfFirst { isVowel(it) }
-        var onsetEnd = clusterStart
-        if (clusterStart >= 0) {
-            if (text.startsWith("qu") && clusterStart == 1) {
-                // u trong "qu" là phụ âm đầu, cụm nguyên âm bắt đầu sau nó.
-                val afterQu = text.drop(2).indexOfFirst { isVowel(it) }
-                if (afterQu >= 0) {
-                    clusterStart = 2 + afterQu
-                    onsetEnd = clusterStart
-                } else {
-                    // "qu" + dấu: u là nguyên âm duy nhất.
-                    clusterStart = 1
-                    onsetEnd = 1
-                }
-            } else if (text.startsWith("gi") && clusterStart == 1 && text.length > 2) {
-                // "gi" + nguyên âm khác: i là phụ âm đầu.
-                val afterGi = text.drop(2).indexOfFirst { isVowel(it) }
-                if (afterGi >= 0) {
-                    clusterStart = 2 + afterGi
-                    onsetEnd = clusterStart
-                }
-            }
-        }
-        // Không có nguyên âm: 'w' có thể là nguyên âm (Telex đầy đủ:
-        // w → ư, vd "tw" → "tư", "w" → "ư").
-        if (clusterStart < 0) {
-            val wIdx = text.indexOf('w')
-            if (wIdx < 0) {
-                // Vừa hủy "ddd" thì trả lại chữ gốc "dd", không trả raw.
-                if (ddCancelled) {
-                    return applyCase(text, capitalized, allCaps)
-                }
-                return original
-            }
-            clusterStart = wIdx
-            onsetEnd = wIdx
-        }
-
-        val onset = text.substring(0, onsetEnd)
-        // Cụm nguyên âm: các nguyên âm liên tiếp + 'w' bổ trợ.
-        var clusterEnd = clusterStart
-        while (clusterEnd < text.length &&
-            (isVowel(text[clusterEnd]) || text[clusterEnd] == 'w')
-        ) {
-            clusterEnd++
-        }
-        val clusterRaw = text.substring(clusterStart, clusterEnd)
-        val coda = text.substring(clusterEnd)
-
-        // Tự ngừng bỏ dấu khi không phải tiếng Việt: phụ âm đầu / cuối
-        // không đúng cấu trúc âm tiết Việt thì giữ nguyên chữ đã gõ.
-        // ("dd" literal sau khi hủy thì được miễn kiểm tra phụ âm đầu.
-        // Khi vừa hủy dấu thì người dùng muốn chữ gốc nên chỉ kiểm tra
-        // phụ âm đầu, bỏ qua phụ âm cuối.)
-        if (cancelled) {
-            val onsetOk = onset.isEmpty() || onset in VALID_ONSETS ||
-                (ddCancelled && onset == "dd")
-            if (!onsetOk) return original
+        val st = replay(raw)
+        val literal = st.literal
+        val result = if (literal != null) {
+            literal
         } else {
-            val onsetOk = onset.isEmpty() || onset in VALID_ONSETS ||
-                (ddCancelled && onset == "dd")
-            val codaOk = coda.isEmpty() || coda in VALID_CODAS
-            if (!onsetOk || !codaOk) return original
+            val cluster = if (st.clusterCancelled) {
+                // Cụm đã hủy mũ/móc hiện nguyên văn cặp gốc (aa/aw/w).
+                st.vowel
+            } else {
+                // "ie"/"ye" chỉ thành "iê"/"yê" khi có dấu, có phụ âm
+                // cuối hoặc còn nguyên âm theo sau (tie giữ nguyên,
+                // tien→tiên, hieu→hiêu).
+                val allowIe = st.tone != 0 || st.coda.isNotEmpty()
+                applyTone(applyVowelMarks(effectiveCluster(st), allowIe), st.tone)
+            }
+            effectiveOnset(st) + cluster + st.coda + st.suffix
         }
-
-        // "ie" chỉ thành "iê" khi có phụ âm cuối, có dấu, hoặc còn
-        // nguyên âm theo sau (vd "tien"→"tiên", "hieu"→"hiêu");
-        // "tie" đứng một mình thì giữ nguyên (từ tiếng Anh "tie").
-        val allowIe = tone != 0 || coda.isNotEmpty()
-        val cluster = applyVowelMarks(clusterRaw, allowIe)
-        val toned = applyTone(cluster, tone)
-        val body = onset + toned + coda
-        val result = prefix + body
         return applyCase(result, capitalized, allCaps)
     }
 
@@ -273,20 +391,16 @@ object TelexEngine {
     }
 
     /**
-     * Một lần bấm Backspace trên buffer thô đang gõ: nếu ký tự hiển thị
-     * cuối cùng là ký tự có dấu thì xóa CẢ ký tự đó (cả dấu lẫn nguyên
-     * âm tạo ra nó), còn không thì xóa 1 ký tự thô như thường.
-     * vd "if" (ì) → "", "cas" (cá) → "c", "aaf" (ầ) → "",
-     * "aa" (â) → "", "dd" (đ) → "", "tieengs" (tiếng) → "tieeng".
+     * Một lần bấm Backspace trên buffer thô đang gõ: xóa đúng 1 ký tự
+     * hiển thị cuối. Tìm cách bỏ ít phím thô nhất (1→3 phím, ưu tiên
+     * phím ở cuối) sao cho compose() ra đúng chuỗi mục tiêu:
+     * tieengs (tiếng) → tieens (tiến), cans (cán) → cas (cá),
+     * hoaf (hoà) → ho, xoaif (xoài) → xoaf (xoà),
+     * ngooif (ngồi) → ngoof (ngồ), chusi (chúi) → chus (chú),
+     * vuowfn (vườn) → vuowf (vườ), cas (cá) → c, aa (â) → "".
      */
     fun backspace(raw: String): String {
         if (raw.isEmpty()) return raw
-        // Mục tiêu: chuỗi hiển thị bỏ đúng 1 ký tự cuối. Tìm cách bỏ
-        // ít phím thô nhất (1→3 phím, ưu tiên phím ở cuối) sao cho
-        // compose() ra đúng mục tiêu. Cách này đúng cho mọi cụm:
-        // tieengs (tiếng) → tieens (tiến), cans (cán) → cas (cá),
-        // hoaf (hoà) → ho, xoaif (xoài) → xoaf (xoà),
-        // ngooif (ngồi) → ngoof (ngồ), cas (cá) → c, aa (â) → "".
         val target = compose(raw).dropLast(1)
         for (removeCount in 1..minOf(3, raw.length)) {
             val found = findRemoval(raw, target, removeCount)
@@ -298,7 +412,6 @@ object TelexEngine {
     /** Thử bỏ [removeCount] phím thô (ưu tiên vị trí cuối) để compose ra [target]. */
     private fun findRemoval(raw: String, target: String, removeCount: Int): String? {
         val indices = raw.indices.toList()
-        // Sinh tổ hợp vị trí bỏ, tổ hợp chứa vị trí cuối xét trước.
         fun combos(start: Int, left: Int, acc: List<Int>): List<List<Int>> {
             if (left == 0) return listOf(acc)
             val out = mutableListOf<List<Int>>()
@@ -315,12 +428,31 @@ object TelexEngine {
     }
 
     /**
-     * Ghép aa→â, aw→ă, ee→ê, oo→ô, ow→ơ, uw→ư, uow→ươ, w→ư,
-     * ie→iê, ye→yê (nguyên âm đôi "iê"/"yê" luôn có mũ).
-     * Bấm đúp phím mũ thì hủy: aaa→aa, eee→ee, ooo→oo, aww→aw,
-     * oww→ow, uww→uw, ww→w (giống UniKey: bấm lần 2 trả lại chữ gốc).
+     * Ghép cụm nguyên âm thô thành cụm hiển thị: aa→â, aw→ă, ee→ê,
+     * oo→ô, ow→ơ, uw→ư, mọi thứ tự của ươ/ưa/ươi/ươu (uow/uwo/wuo,
+     * uwa/uaw/wua, uoiw/uwoi/uowi, uowu/uwou), uo→uô, ie→iê, ye→yê
+     * (khi [allowIe] hoặc còn nguyên âm theo sau), w→ư.
      */
     private fun applyVowelMarks(clusterRaw: String, allowIe: Boolean = true): String {
+        val special = when (clusterRaw) {
+            "uow", "uwo", "wuo", "wo" -> "ươ"
+            "uwa", "uaw", "wua", "wa" -> "ưa"
+            "wi", "uwi", "uiw" -> "ưi"
+            "wu", "uwu" -> "ưu"
+            "owi", "oiw" -> "ơi"
+            "uoiw", "uwoi", "uowi" -> "ươi"
+            "uowu", "uwou" -> "ươu"
+            "owu" -> "ơu"
+            // Đệm u + gấp đôi: vòng lặp dưới sẽ ra uôo/uôoi nếu không
+            // chốt thẳng ở đây (uee/uaay qua vòng lặp cũng đúng nhưng
+            // chốt cùng chỗ cho rõ).
+            "uee" -> "uê"
+            "uoo" -> "uô"
+            "uooi" -> "uôi"
+            "uaay" -> "uây"
+            else -> null
+        }
+        if (special != null) return special
         if (clusterRaw == "w") return "ư"
         val out = StringBuilder()
         var i = 0
@@ -328,29 +460,14 @@ object TelexEngine {
             val c = clusterRaw[i]
             val n = if (i + 1 < clusterRaw.length) clusterRaw[i + 1] else '\u0000'
             val after = if (i + 2 < clusterRaw.length) clusterRaw[i + 2] else '\u0000'
-            // "ww" → "w": bấm w lần 2 hủy dấu ư, trả lại chữ w gốc.
-            if (c == 'w' && n == 'w') {
-                out.append('w')
-                i += 2
-                continue
-            }
-            // "u" + "ow" → "ươ" (vd "duowng" → "dương").
-            if (c == 'u' && n == 'o' && after == 'w') {
-                out.append("ươ")
-                i += 3
-                continue
-            }
-            // "uo" → "uô" (vd "muon" → "muôn", "tuoi" → "tuôi",
-            // "muons" → "muốn") — như UniKey tự ghép "uo" thành "uô".
+            // "uo" → "uô" (muon→muôn, tuoi→tuôi) như UniKey tự ghép.
             if (c == 'u' && n == 'o') {
                 out.append("uô")
                 i += 2
                 continue
             }
-            // "ie" → "iê", "ye" → "yê" (trừ khi sau đó còn 'e' nữa
-            // thì để cặp "ee"→"ê" xử lý, vd "iee" → "iê").
-            // Chỉ ghép khi còn nguyên âm theo sau, có phụ âm cuối
-            // hoặc có dấu (allowIe); "tie" đứng một mình giữ nguyên.
+            // "ie" → "iê", "ye" → "yê" (trừ khi sau đó còn 'e' nữa thì
+            // để cặp "ee"→"ê" xử lý, vd "iee" → "iê").
             if ((c == 'i' || c == 'y') && n == 'e' && after != 'e' &&
                 (after != '\u0000' || allowIe)
             ) {
@@ -368,15 +485,11 @@ object TelexEngine {
                 else -> null
             }
             if (combined != null) {
-                // Bấm đúp phím mũ thì hủy: cặp vừa ghép + cùng phím lần nữa
-                // → trả lại 2 chữ gốc (vd "aaa" → "aa").
-                if (after == c || (n == 'w' && after == 'w')) {
-                    out.append(c).append(n)
-                    i += 3
-                } else {
-                    out.append(combined)
-                    i += 2
-                }
+                out.append(combined)
+                i += 2
+            } else if (c == 'w') {
+                out.append('ư')
+                i += 1
             } else {
                 out.append(c)
                 i += 1
@@ -396,12 +509,12 @@ object TelexEngine {
     }
 
     private fun toneTargetIndex(cluster: String): Int {
-        // Cụm ưa/ua/ia: dấu lên nguyên âm đầu (cửa, của, bìa), không
-        // lên 'a' cuối (cưả/cuả là sai).
+        // Cụm ưa/ua/ia: dấu lên nguyên âm đầu (cửa, của, bìa).
         if (cluster.startsWith("ưa") || cluster.startsWith("ua") ||
             cluster.startsWith("ia")
         ) return 0
-        // Ưu tiên: a/ă/â → e/ê → o/ô/ơ → (ui, ưi: âm đầu) → còn lại: âm cuối.
+        // Ưu tiên: a/ă/â → e/ê → o/ô/ơ → (ui, ưi, iu, iư: âm đầu)
+        // → còn lại: âm cuối (uy→y, oe→e qua ưu tiên e).
         for (c in listOf('a', 'ă', 'â')) {
             val i = cluster.indexOf(c)
             if (i >= 0) return i
@@ -414,9 +527,12 @@ object TelexEngine {
             val i = cluster.indexOf(c)
             if (i >= 0) return i
         }
-        if (cluster.startsWith("ui") || cluster.startsWith("ưi")) return 0
-        // "iu"/"iư" (chịu, dịu, líu): dấu lên nguyên âm đầu 'i'.
-        if (cluster.startsWith("iu") || cluster.startsWith("iư")) return 0
+        // ui/ưi/iu/iư/ưu: dấu lên âm đầu (túi, gửi, chịu, hữu/cứu —
+        // ưu thiếu trong danh sách này thì hữu thành hưũ, vòng sửa 2).
+        if (cluster.startsWith("ui") || cluster.startsWith("ưi") ||
+            cluster.startsWith("iu") || cluster.startsWith("iư") ||
+            cluster.startsWith("ưu")
+        ) return 0
         return cluster.length - 1
     }
 }
