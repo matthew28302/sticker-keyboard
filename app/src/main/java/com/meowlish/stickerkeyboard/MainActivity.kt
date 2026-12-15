@@ -616,7 +616,7 @@ class MainActivity : AppCompatActivity() {
                 // thread) để panel không còn hiện ảnh cache cũ sau khi
                 // cache đĩa đã về 0.
                 try {
-                    Glide.get(this@MainActivity).clearMemoryCache()
+                    Glide.get(this@MainActivity).clearMemory()
                 } catch (e: Exception) {
                     // Không chặn báo hoàn thành nếu Glide chưa khởi tạo.
                 }
