@@ -30,6 +30,12 @@ object KeyboardSettings {
     const val KEY_LEARN_WORDS = "learn_words"
     const val KEY_LEARNED_WORDS = "learned_words"
 
+    // Clipboard (v2.5): lịch sử copy kiểu Gboard. KEY_CLIPBOARD_HISTORY
+    // là dữ liệu (không reset cùng settings, xóa bằng nút riêng);
+    // KEY_CLIPBOARD_ENABLED là công tắc, tắt thì xóa lịch sử luôn.
+    const val KEY_CLIPBOARD_ENABLED = "clipboard_enabled"
+    const val KEY_CLIPBOARD_HISTORY = "clipboard_history"
+
     // Bàn phím
     const val KEY_NUMBER_ROW = "number_row"
     const val KEY_HAPTIC = "haptic"
@@ -56,13 +62,14 @@ object KeyboardSettings {
         KEY_NUMBER_ROW, KEY_HAPTIC, KEY_KEY_SOUND, KEY_KEY_PREVIEW,
         KEY_LONG_PRESS_ALTERNATES, KEY_SPACE_SWIPE_CURSOR,
         KEY_DELETE_SWIPE_WORD, KEY_SHOW_STICKER_KEY, KEY_KEYBOARD_HEIGHT,
-        KEY_THEME, KEY_KEY_FONT_SIZE,
+        KEY_THEME, KEY_KEY_FONT_SIZE, KEY_CLIPBOARD_ENABLED,
     )
 
     /** Thư mục cache sticker thật trong cacheDir (xóa được ở Settings).
      *  Không gồm filesDir (sticker có sẵn + sticker tự tạo giữ nguyên). */
     val STICKER_CACHE_DIRS: List<String> = listOf(
-        "klipy", "webp", "square", "png", "image_manager_disk_cache",
+        "klipy", "webp", "square", "png", "resized",
+        "image_manager_disk_cache",
     )
 
     enum class ThemeId(val storage: String) {
@@ -196,11 +203,17 @@ object KeyboardSettings {
         val spaceSwipeCursor: Boolean = true,
         val deleteSwipeWord: Boolean = true,
         val showStickerKey: Boolean = true,
+        val clipboardEnabled: Boolean = true,
         val keyboardHeight: KeyboardHeight = KeyboardHeight.MEDIUM,
         val theme: ThemeId = ThemeId.CREAM,
         val keyFontSize: KeyFontSize = KeyFontSize.MEDIUM,
     ) {
-        val palette: Palette get() = paletteFor(theme)
+        // Cache palette trong snapshot (v2.5): trước đây mỗi lần đọc
+        // settings.palette là paletteFor() chạy lại 13 lần
+        // Color.parseColor(String) — mà palette bị đọc ở refresh nhãn
+        // Shift, tô sáng popup ký tự phụ (mỗi MOVE), preview phím...
+        // Nay parse đúng 1 lần cho mỗi snapshot.
+        val palette: Palette by lazy { paletteFor(theme) }
     }
 
     fun load(prefs: SharedPreferences): Snapshot = Snapshot(
@@ -219,6 +232,7 @@ object KeyboardSettings {
         spaceSwipeCursor = prefs.getBoolean(KEY_SPACE_SWIPE_CURSOR, true),
         deleteSwipeWord = prefs.getBoolean(KEY_DELETE_SWIPE_WORD, true),
         showStickerKey = prefs.getBoolean(KEY_SHOW_STICKER_KEY, true),
+        clipboardEnabled = prefs.getBoolean(KEY_CLIPBOARD_ENABLED, true),
         keyboardHeight = KeyboardHeight.fromStorage(
             prefs.getString(KEY_KEYBOARD_HEIGHT, null),
         ),

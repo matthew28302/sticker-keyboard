@@ -39,9 +39,32 @@ object StickerStore {
     private const val MINE_DIR = "stickers/mine"
 
     // Pack mèo có sẵn không đổi trong lúc chạy, nhớ lại để khỏi copy file nhiều lần.
+    @Volatile
     private var bundledCache: List<Sticker>? = null
 
-    fun getBundledStickers(context: Context): List<Sticker> {
+    // Khóa copy bundled: thread hâm nóng onCreate và thread showPack
+    // cùng gọi lần đầu không copy chồng cùng file (audit v2.5).
+    private val bundledLock = Any()
+
+    fun getBundledStickers(context: Context): List<Sticker> =
+        synchronized(bundledLock) { getBundledStickersLocked(context) }
+
+    /** File bundled còn nguyên vẹn không: RIFF/WEBP + đủ dài. File
+     *  cụt (exists nhưng hỏng) phải copy lại, không dùng mãi. */
+    private fun isValidWebP(file: File): Boolean {
+        return try {
+            if (!file.isFile || file.length() < 12) return false
+            val head = ByteArray(12)
+            val read = file.inputStream().use { it.read(head) }
+            read == 12 &&
+                String(head, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+                String(head, 8, 4, Charsets.US_ASCII) == "WEBP"
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun getBundledStickersLocked(context: Context): List<Sticker> {
         bundledCache?.let { return it }
         val dir = File(context.filesDir, BUNDLED_DIR).apply { mkdirs() }
         // Allowlist cứng khớp build.gradle.kts: chỉ nhận meo_*.webp
@@ -61,12 +84,26 @@ object StickerStore {
         val result = names.sorted().mapNotNull { name ->
             try {
                 val out = File(dir, name)
-                if (!out.exists()) {
+                if (!isValidWebP(out)) {
+                    // Copy qua file tạm rồi rename: không để file cụt
+                    // nếu tiến trình chết giữa lúc copy lần đầu.
+                    val tmp = File(dir, "$name.tmp")
                     context.assets.open("stickers/$name").use { input ->
-                        FileOutputStream(out).use { output -> input.copyTo(output) }
+                        FileOutputStream(tmp).use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                    if (out.exists()) out.delete()
+                    if (!tmp.renameTo(out)) {
+                        tmp.copyTo(out, overwrite = true)
+                        tmp.delete()
                     }
                 }
-                Sticker(id = "bundled:$name", file = out, source = Source.BUNDLED)
+                if (isValidWebP(out)) {
+                    Sticker(id = "bundled:$name", file = out, source = Source.BUNDLED)
+                } else {
+                    null
+                }
             } catch (e: Exception) {
                 null
             }
@@ -96,6 +133,21 @@ object StickerStore {
         Pack("bundled", "Mèo", getBundledStickers(context)),
         Pack("mine", "Của tôi", getMyStickers(context)),
     )
+
+    /**
+     * Xóa 1 sticker tự tạo. Chỉ xóa file nằm trong thư mục mine
+     * (canonical path), không xóa file ngoài pack.
+     */
+    fun deleteMySticker(context: Context, file: File): Boolean {
+        return try {
+            val mineDir = File(context.filesDir, MINE_DIR).canonicalFile
+            val target = file.canonicalFile
+            if (target.parentFile != mineDir) return false
+            target.delete()
+        } catch (e: Exception) {
+            false
+        }
+    }
 
     fun getContentUri(context: Context, sticker: Sticker): Uri =
         FileProvider.getUriForFile(

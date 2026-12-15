@@ -37,7 +37,8 @@ import java.net.URLEncoder
  * thứ tự ưu tiên của app đích (MediaMime.klipyFormatOrder), kiểm tra
  * động/tĩnh bằng chính nội dung file (AnimatedImage đọc frame GIF /
  * chunk ANIM của WebP), format động thật đầu tiên được gửi nguyên gốc.
- * Thumbnail lưới ưu tiên tinygif khi có GIF để user thấy chuyển động
+ * v2.5 chọn format gửi theo StickerSendPlanner (WebP động trong suốt
+ * dáng nhỏ trước GIF to nền đen ở Zalo). Thumbnail lưới ưu tiên tinygif khi có GIF để user thấy chuyển động
  * đúng như thứ sẽ gửi (Glide chạy GIF động), thay vì tinywebp tĩnh.
  *
  * Key miễn phí: Partner Panel https://partner.klipy.com → API Keys →
@@ -56,6 +57,11 @@ object KlipyClient {
         val gifUrl: String?,
         /** URL thumbnail nhỏ để hiện lưới (tinygif nếu có, để thấy động). */
         val thumbUrl: String,
+        /** URL WebP trong suốt bản tiny (tinywebp_transparent): phương
+         *  án dáng sticker nhỏ <=512 khi bản thường động nhưng quá to. */
+        val tinyWebpUrl: String? = null,
+        /** URL GIF bản tiny (tinygif): phương án nhỏ khi chỉ có GIF động. */
+        val tinyGifUrl: String? = null,
     ) {
         /** URL gửi mặc định khi chưa biết app đích (tương thích cũ). */
         val sendUrl: String get() = gifUrl ?: webpUrl ?: thumbUrl
@@ -68,6 +74,18 @@ object KlipyClient {
             "image/gif" -> gifUrl
             else -> null
         }
+
+        /** URL theo format key KLIPY (webp/tinywebp/gif/tinygif). */
+        fun urlForFormatKey(key: String): String? = when (key) {
+            "webp" -> webpUrl
+            "tinywebp" -> tinyWebpUrl
+            "gif" -> gifUrl
+            "tinygif" -> tinyGifUrl
+            else -> null
+        }
+
+        fun mimeForFormatKey(key: String): String =
+            if (key.contains("gif")) "image/gif" else "image/webp"
     }
 
     /** File đã sẵn sàng gửi kèm MIME đúng nội dung và cờ động thật. */
@@ -75,6 +93,12 @@ object KlipyClient {
         val file: File,
         val mimeType: String,
         val animated: Boolean,
+        /** Kích thước canvas thật (0 = không đọc được header). */
+        val width: Int = 0,
+        val height: Int = 0,
+        /** true khi có bản động nhưng app đích không nhận MIME động
+         *  nào nên phải gửi tĩnh — Service báo user, không im lặng. */
+        val staticFallback: Boolean = false,
     )
 
     private const val ENDPOINT = "https://api.klipy.com/v2/search"
@@ -157,9 +181,10 @@ object KlipyClient {
             // gửi — không có gifUrl mà lưới hiện GIF động thì hứa hơn
             // thứ gửi đi (vòng sửa 2 + 3); khi đó tinywebp, thiếu nữa
             // thì webpUrl tĩnh ở fallback cuối, không rơi tinygif.
-            val tinygifUrl = if (gifUrl == null) null else formats
+            val tinygifRawUrl = formats
                 .optJSONObject("tinygif")
                 ?.optString("url")?.takeIf { it.isNotBlank() }
+            val tinygifUrl = if (gifUrl == null) null else tinygifRawUrl
             val tinywebpUrl = formats.optJSONObject("tinywebp_transparent")
                 ?.optString("url")?.takeIf { it.isNotBlank() }
             val thumb = if (gifUrl != null) {
@@ -172,49 +197,100 @@ object KlipyClient {
                 webpUrl = webpUrl,
                 gifUrl = gifUrl,
                 thumbUrl = thumb,
+                tinyWebpUrl = tinywebpUrl,
+                tinyGifUrl = tinygifRawUrl,
             )
         }
         return out
     }
 
     /**
-     * Tải + chọn file gửi cho app đích (chạy ở background thread):
-     * thử format theo MediaMime.klipyFormatOrder, format nào động thật
-     * (đọc nội dung file) thì gửi nguyên gốc format đó; không format
-     * nào động thì gửi bản tĩnh WebP trong suốt nếu có (đường tĩnh cũ:
-     * Zalo PNG-first, Messenger vuông 512, Telegram WebP...), không có
-     * WebP mới gửi GIF tĩnh. Trả về null khi tải thất bại mọi format.
+     * Tải + chọn file gửi cho app đích (chạy ở background thread,
+     * v2.5): tải format theo MediaMime.klipyFormatKeysOrder (WebP
+     * trong suốt trước, gồm bản tiny dáng nhỏ), nhận diện động/tĩnh
+     * + kích thước từ nội dung file thật, rồi StickerSendPlanner
+     * chọn theo contentMimeTypes app đích khai báo: động WebP nhỏ
+     * trong suốt thắng GIF to nền đen ở Zalo; app không nhận MIME
+     * động nào thì bản tĩnh trong suốt kèm cờ staticFallback để
+     * Service báo rõ, không hạ tĩnh trong im lặng. Dừng tải sớm khi
+     * đã có ứng viên lý tưởng (động WebP <=512 app nhận được).
+     * Trả về null khi tải thất bại mọi format.
      */
     fun prepareForSend(
         context: Context,
         result: KlipyResult,
         targetPackage: String,
+        supportedMimes: Array<String>? = null,
     ): PreparedSticker? {
-        var staticFallback: PreparedSticker? = null
-        for (mime in MediaMime.klipyFormatOrder(targetPackage)) {
+        val downloaded = mutableListOf<Pair<StickerSendPlanner.Candidate, File>>()
+        for (key in MediaMime.klipyFormatKeysOrder(targetPackage)) {
             // Mọi lỗi tải/đọc/nhận diện của 1 format chỉ bỏ qua format
             // đó, không giết thread gửi trong im lặng (vòng sửa 2:
             // file WebP hỏng từng làm isAnimated ném exception ở đây).
             try {
-                val url = result.urlForMime(mime) ?: continue
-                val file = downloadFormatToCache(context, result.id, url, mime)
-                    ?: continue
+                val url = result.urlForFormatKey(key) ?: continue
+                val mime = result.mimeForFormatKey(key)
+                val file = downloadFormatToCache(
+                    context, result.id + "_" + key, url, mime,
+                ) ?: continue
                 if (file.length() > MAX_DOWNLOAD_BYTES) continue
                 val bytes = file.readBytes()
-                // MIME gửi theo nội dung thật, không theo nhãn format KLIPY.
+                // MIME/động/kích thước theo nội dung thật, không theo
+                // nhãn format KLIPY.
                 val realMime = AnimatedImage.mimeOf(bytes) ?: mime
-                val animated = AnimatedImage.isAnimated(bytes)
-                if (animated) return PreparedSticker(file, realMime, animated = true)
-                // Tĩnh: ưu tiên giữ WebP trong suốt làm fallback, nhưng vẫn
-                // kiểm tra format còn lại xem có động không.
-                if (staticFallback == null || realMime == "image/webp") {
-                    staticFallback = PreparedSticker(file, realMime, animated = false)
+                val dims = AnimatedImage.dimensions(bytes)
+                val candidate = StickerSendPlanner.Candidate(
+                    id = key,
+                    mimeType = realMime,
+                    animated = AnimatedImage.isAnimated(bytes),
+                    width = dims?.first ?: 0,
+                    height = dims?.second ?: 0,
+                )
+                downloaded.add(candidate to file)
+                // Đủ tốt rồi thì không tải thêm format thừa: bản lý
+                // tưởng (động WebP <=512 app nhận), hoặc đã có bản
+                // động <=512 app nhận và format còn lại chỉ là GIF
+                // (MIME kém hơn/không nét hơn trong cùng nhóm cỡ).
+                val remaining = MediaMime.klipyFormatKeysOrder(targetPackage)
+                    .dropWhile { it != key }.drop(1)
+                val animatedSmallSupported = candidate.animated &&
+                    candidate.maxDim in 1..StickerSendPlanner.STICKER_MAX_PX &&
+                    StickerSendPlanner.isSupported(
+                        supportedMimes, candidate, targetPackage,
+                    )
+                if (StickerSendPlanner.isIdeal(candidate) &&
+                    StickerSendPlanner.isSupported(
+                        supportedMimes, candidate, targetPackage,
+                    ) ||
+                    animatedSmallSupported &&
+                    remaining.all { it.contains("gif") }
+                ) {
+                    break
                 }
             } catch (e: Exception) {
                 continue
             }
         }
-        return staticFallback
+        if (downloaded.isEmpty()) return null
+        val candidates = downloaded.map { it.first }
+        val decision = StickerSendPlanner.choose(
+            targetPackage, supportedMimes, candidates,
+        )
+        // App không nhận format nào qua commitContent: vẫn trả bản
+        // động tốt nhất (hoặc tĩnh tốt nhất) để Service fallback
+        // clipboard bằng chính file đó + toast, không gửi tĩnh lặng lẽ.
+        val chosen = decision?.candidate
+            ?: StickerSendPlanner.bestAnimatedForClipboard(candidates)
+            ?: candidates.first()
+        val file = downloaded.first { it.first == chosen }.second
+        return PreparedSticker(
+            file = file,
+            mimeType = chosen.mimeType,
+            animated = chosen.animated,
+            width = chosen.width,
+            height = chosen.height,
+            staticFallback = decision?.staticFallback ?: false,
+        )
     }
 
     /**
@@ -295,7 +371,12 @@ object KlipyClient {
                     }
                 }
             }
-            if (tooBig || tmpFile.length() == 0L) {
+            // File vừa tải phải qua isCacheUsable ngay lần dùng đầu:
+            // tải cụt (mạng đứt giữa chừng) không được rename thành
+            // cache rồi dùng mãi (residual audit v2.4/v2.5).
+            if (tooBig || tmpFile.length() == 0L ||
+                !isCacheUsable(tmpFile, mime)
+            ) {
                 tmpFile.delete()
                 return null
             }

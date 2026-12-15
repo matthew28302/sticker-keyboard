@@ -6,4 +6,5 @@
     <cache-path name="webp" path="webp/" />
     <cache-path name="square" path="square/" />
     <cache-path name="png" path="png/" />
+    <cache-path name="resized" path="resized/" />
 </paths>

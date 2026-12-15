@@ -8,7 +8,7 @@
     <string name="setup_subtitle">Bàn phím tiếng Việt • Gõ Telex • Gửi sticker</string>
     <string name="setup_open_settings">Mở cài đặt hệ thống</string>
     <string name="setup_choose_keyboard">Chọn bàn phím</string>
-    <string name="setup_tip">Mẹo: bấm 🐱 trên bàn phím để mở sticker. App nào không nhận sticker thì bấm giữ sticker để chia sẻ dưới dạng ảnh nhé.</string>
+    <string name="setup_tip">Mẹo: bấm 🐱 để mở sticker, bấm 📋 để mở bảng tạm. App nào không nhận sticker thì bấm giữ sticker để chia sẻ dưới dạng ảnh nhé.</string>
     <string name="klipy_desc">Tìm sticker và GIF trên KLIPY. Không có key vẫn dùng được sticker có sẵn và sticker tự tạo.</string>
     <string name="setup_step1">1. Bật bàn phím</string>
     <string name="setup_step1_desc">Mở Cài đặt hệ thống → bật Meowlish Keyboard.</string>
@@ -92,7 +92,7 @@
 
     <string name="settings_group_suggestions">Gợi ý và học từ</string>
     <string name="settings_show_suggestions">Hiện thanh gợi ý</string>
-    <string name="settings_show_suggestions_desc">Thanh gợi ý phía trên bàn phím. Tắt thì thanh ẩn hẳn.</string>
+    <string name="settings_show_suggestions_desc">Thanh gợi ý phía trên bàn phím. Tắt gợi ý mà vẫn bật phóng to phím thì thanh trống giữ chỗ cho bong bóng ký tự; tắt cả hai thì thanh ẩn hẳn.</string>
     <string name="settings_learn_words">Học từ đã gõ</string>
     <string name="settings_learn_words_desc">Lưu từ hay gõ trên máy này để gợi ý nhanh hơn. Tắt thì không lưu từ mới; từ cũ vẫn gợi ý tới khi xóa. Ô mật khẩu, email và ô riêng tư không bao giờ bị học.</string>
     <string name="settings_learned_count">Đang lưu %1$d từ đã học trên máy này.</string>
@@ -126,12 +126,42 @@
     <string name="settings_cache_cleared">Đã xóa cache sticker</string>
 
     <string name="settings_group_guide">Hướng dẫn và giới thiệu</string>
-    <string name="settings_about">Meowlish Keyboard là bàn phím tiếng Việt Telex kèm sticker mèo và tìm sticker/GIF qua KLIPY. Từ đã học và key KLIPY chỉ lưu trên máy này, không sao lưu lên đám mây.</string>
+    <string name="settings_about">Meowlish Keyboard là bàn phím tiếng Việt Telex kèm sticker mèo và tìm sticker/GIF qua KLIPY. Từ đã học, lịch sử bảng tạm và key KLIPY chỉ lưu trên máy này, không sao lưu lên đám mây.</string>
     <string name="settings_version">Phiên bản %1$s (%2$d)</string>
     <string name="settings_reset">Đặt lại cài đặt mặc định</string>
-    <string name="settings_reset_desc">Đặt lại mọi cài đặt ở trên về mặc định. Không xóa key KLIPY và không xóa từ đã học.</string>
+    <string name="settings_reset_desc">Đặt lại mọi cài đặt ở trên về mặc định. Không xóa key KLIPY, từ đã học và lịch sử bảng tạm.</string>
     <string name="settings_reset_confirm_title">Đặt lại cài đặt?</string>
-    <string name="settings_reset_confirm_msg">Mọi cài đặt bàn phím sẽ về mặc định. Key KLIPY và từ đã học được giữ nguyên.</string>
+    <string name="settings_reset_confirm_msg">Mọi cài đặt bàn phím sẽ về mặc định. Key KLIPY, từ đã học và lịch sử bảng tạm được giữ nguyên.</string>
     <string name="settings_reset_done">Đã đặt lại cài đặt mặc định</string>
     <string name="settings_cancel">Hủy</string>
+    <!-- Clipboard v2.5 -->
+    <string name="clipboard_title">Bảng tạm</string>
+    <string name="clipboard_clear_all">Xóa tất cả</string>
+    <string name="clipboard_back">Về bàn phím</string>
+    <string name="clipboard_pin">Ghim đoạn này</string>
+    <string name="clipboard_unpin">Bỏ ghim đoạn này</string>
+    <string name="clipboard_delete">Xóa đoạn này</string>
+    <string name="clipboard_empty">Chưa có đoạn nào đã copy.\nCopy chữ ở app bất kỳ khi bàn phím đang mở, hoặc copy rồi mở Bảng tạm, đoạn copy sẽ hiện ở đây. Đoạn chưa ghim tự xóa sau 1 giờ; ghim để giữ lâu hơn.</string>
+    <string name="clipboard_disabled">Lịch sử bảng tạm đang tắt.\nBật lại trong app Meowlish Keyboard, mục Gợi ý và học từ.</string>
+    <string name="settings_clipboard">Lịch sử bảng tạm</string>
+    <string name="settings_clipboard_desc">Lưu đoạn chữ đã copy gần đây trên máy này để dán nhanh bằng phím 📋, ghim đoạn quan trọng. Đoạn chưa ghim tự xóa sau 1 giờ. Copy từ ô mật khẩu/ô riêng tư, hoặc nội dung app đánh dấu nhạy cảm (Android 13+), sẽ không được lưu; app không đánh dấu thì bàn phím không phân biệt được mật khẩu copy từ nơi khác. Tắt thì lịch sử bị xóa luôn.</string>
+    <string name="settings_clipboard_count">Đang lưu %1$d đoạn trong bảng tạm trên máy này.</string>
+    <string name="settings_clipboard_none">Bảng tạm đang trống.</string>
+    <string name="settings_clear_clipboard">Xóa lịch sử bảng tạm</string>
+    <string name="settings_clipboard_cleared">Đã xóa lịch sử bảng tạm</string>
+    <string name="sticker_animated_static_fallback">App này không nhận sticker động từ bàn phím nên đã gửi bản tĩnh nhỏ, nền trong suốt.</string>
+    <string name="sticker_animated_clipboard_fallback">App này không nhận sticker động, đã copy sticker động — dán vào khung chat nhé.</string>
+    <string name="sticker_clipboard_fallback">App này không nhận sticker, đã copy ảnh — dán vào khung chat nhé.</string>
+    <string name="clipboard_pin_full">Đã đủ 50 đoạn ghim. Bỏ ghim đoạn cũ trước rồi ghim đoạn này nhé.</string>
+    <string name="sticker_share_option">Chia sẻ sticker</string>
+    <string name="sticker_delete_option">Xóa sticker này</string>
+    <string name="sticker_deleted">Đã xóa sticker</string>
+    <string name="mine_empty">Chưa có sticker tự tạo nào.\nTạo sticker từ ảnh của bạn, tách nền kiểu iMessage, rồi gửi từ đây. Nhấn giữ sticker để chia sẻ hoặc xóa.</string>
+    <string name="mine_create_sticker">Tạo sticker của tôi</string>
+    <string name="maker_loading">Đang đọc ảnh…</string>
+    <string name="maker_picked">Đã chọn ảnh. Bấm “Tách nền” để lấy chủ thể như iMessage.</string>
+    <string name="maker_segmented">Đã tách nền xong. Bấm “Lưu thành sticker” nhé.</string>
+    <string name="maker_read_failed">Không đọc được ảnh</string>
+    <string name="maker_segment_first">Chưa tách nền xong — bấm “Tách nền” trước đã nhé</string>
+    <string name="maker_save_failed">Lưu lỗi, thử lại sau.</string>
 </resources>

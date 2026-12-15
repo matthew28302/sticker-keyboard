@@ -69,6 +69,124 @@ object AnimatedImage {
         }
     }
 
+    /**
+     * Kích thước canvas (rộng, cao) đọc từ header file, null nếu
+     * không nhận diện được/hỏng. Dùng để chọn sticker dáng nhỏ
+     * (<=512px như sticker thật) thay vì ảnh to hết chiều ngang
+     * chat (v2.5: GIF KLIPY gửi Zalo thành ảnh chữ nhật to, nền
+     * đen). Chỉ đọc header, không decode ảnh.
+     * - GIF: Logical Screen Descriptor, 2x uint16 little-endian.
+     * - PNG: IHDR, 2x uint32 big-endian sau chữ ký + độ dài/type.
+     * - WebP VP8X: canvas-1 dạng 24-bit LE trong payload.
+     * - WebP VP8L: chữ ký 0x2F rồi (rộng-1)/(cao-1) mỗi 14 bit.
+     * - WebP VP8 (lossy): frame tag 3 byte + magic 9D 01 2A rồi
+     *   scale/dimension 14 bit little-endian.
+     */
+    fun dimensions(bytes: ByteArray): Pair<Int, Int>? {
+        return try {
+            when (detectFormat(bytes)) {
+                Format.GIF -> {
+                    if (bytes.size < 10) return null
+                    val w = le16(bytes, 6)
+                    val h = le16(bytes, 8)
+                    if (w > 0 && h > 0) w to h else null
+                }
+                Format.PNG -> {
+                    if (bytes.size < 24) return null
+                    val w = be32(bytes, 16)
+                    val h = be32(bytes, 20)
+                    if (w in 1..100_000 && h in 1..100_000) {
+                        w.toInt() to h.toInt()
+                    } else {
+                        null
+                    }
+                }
+                Format.WEBP -> webpDimensions(bytes)
+                else -> null
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Kích thước canvas của file (đọc tối đa 64KB đầu), null nếu lạ. */
+    fun dimensionsOfFile(file: File): Pair<Int, Int>? {
+        return try {
+            if (!file.isFile || file.length() == 0L) {
+                null
+            } else {
+                val head = ByteArray(64 * 1024)
+                val read = file.inputStream().use { input ->
+                    var total = 0
+                    while (total < head.size) {
+                        val n = input.read(head, total, head.size - total)
+                        if (n < 0) break
+                        total += n
+                    }
+                    total
+                }
+                if (read <= 0) null else dimensions(head.copyOf(read))
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun le16(bytes: ByteArray, offset: Int): Int =
+        (bytes[offset].toInt() and 0xFF) or
+            ((bytes[offset + 1].toInt() and 0xFF) shl 8)
+
+    private fun be32(bytes: ByteArray, offset: Int): Long =
+        ((bytes[offset].toLong() and 0xFF) shl 24) or
+            ((bytes[offset + 1].toLong() and 0xFF) shl 16) or
+            ((bytes[offset + 2].toLong() and 0xFF) shl 8) or
+            (bytes[offset + 3].toLong() and 0xFF)
+
+    private fun webpDimensions(bytes: ByteArray): Pair<Int, Int>? {
+        if (bytes.size < 21) return null
+        val fourCc = String(bytes, 12, 4, Charsets.US_ASCII)
+        val payload = 20 // RIFF(12) + chunk header(8)
+        return when (fourCc) {
+            "VP8X" -> {
+                // Payload: cờ(1) + dự trữ(3) + (rộng-1)24LE + (cao-1)24LE.
+                if (bytes.size < payload + 10) return null
+                val w = 1 + (bytes[payload + 4].toInt() and 0xFF) +
+                    ((bytes[payload + 5].toInt() and 0xFF) shl 8) +
+                    ((bytes[payload + 6].toInt() and 0xFF) shl 16)
+                val h = 1 + (bytes[payload + 7].toInt() and 0xFF) +
+                    ((bytes[payload + 8].toInt() and 0xFF) shl 8) +
+                    ((bytes[payload + 9].toInt() and 0xFF) shl 16)
+                w to h
+            }
+            "VP8L" -> {
+                if (bytes.size < payload + 5) return null
+                if ((bytes[payload].toInt() and 0xFF) != 0x2F) return null
+                val bits = (bytes[payload + 1].toLong() and 0xFF) or
+                    ((bytes[payload + 2].toLong() and 0xFF) shl 8) or
+                    ((bytes[payload + 3].toLong() and 0xFF) shl 16) or
+                    ((bytes[payload + 4].toLong() and 0xFF) shl 24)
+                val w = 1 + (bits and 0x3FFF).toInt()
+                val h = 1 + ((bits shr 14) and 0x3FFF).toInt()
+                w to h
+            }
+            "VP8 " -> {
+                // Frame tag(3) + magic 9D 01 2A(3) + scale/rộng(2) +
+                // scale/cao(2), mỗi dimension 14 bit thấp.
+                if (bytes.size < payload + 10) return null
+                if ((bytes[payload + 3].toInt() and 0xFF) != 0x9D ||
+                    (bytes[payload + 4].toInt() and 0xFF) != 0x01 ||
+                    (bytes[payload + 5].toInt() and 0xFF) != 0x2A
+                ) {
+                    return null
+                }
+                val w = le16(bytes, payload + 6) and 0x3FFF
+                val h = le16(bytes, payload + 8) and 0x3FFF
+                if (w > 0 && h > 0) w to h else null
+            }
+            else -> null
+        }
+    }
+
     /** true khi file chứa nhiều frame thật (GIF >= 2 / WebP ANIM / APNG). */
     fun isAnimated(bytes: ByteArray): Boolean = when (detectFormat(bytes)) {
         Format.GIF -> countGifFrames(bytes) >= 2

@@ -1,10 +1,14 @@
 package com.meowlish.stickerkeyboard
 
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
+import android.util.Log
+import android.view.WindowManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.drawable.GradientDrawable
@@ -14,6 +18,7 @@ import android.provider.Settings as AndroidSettings
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
+import android.os.Build
 import android.os.SystemClock
 import android.net.Uri
 import android.text.InputType
@@ -25,6 +30,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -40,6 +46,10 @@ import com.meowlish.stickerkeyboard.stickers.StickerStore
 import com.meowlish.stickerkeyboard.stickers.AnimatedImage
 import com.meowlish.stickerkeyboard.stickers.KlipyClient
 import com.meowlish.stickerkeyboard.stickers.MediaMime
+import com.meowlish.stickerkeyboard.clipboard.ClipboardAdapter
+import com.meowlish.stickerkeyboard.clipboard.ClipboardHistory
+import com.meowlish.stickerkeyboard.clipboard.ClipboardSyncState
+import com.meowlish.stickerkeyboard.stickers.StickerSendPlanner
 import com.meowlish.stickerkeyboard.telex.TelexEngine
 import java.io.File
 import java.io.FileOutputStream
@@ -59,8 +69,17 @@ import java.io.FileOutputStream
  *   fallback clipboard bằng chính file gốc (theo wmkeyboard).
  * - Tìm sticker/GIF: KLIPY API v2 (Tenor API công khai đã chết
  *   30/06/2026).
- * Mượt: view bàn phím chỉ dựng 1 lần rồi dùng lại; bấm Shift/chữ hoa chỉ đổi
- * nhãn phím chứ không dựng lại cả bàn phím; sticker load ở luồng nền.
+ * Mượt (v2.5, ưu tiên số một): phím chữ commit ngay khi chạm xuống
+ * (ACTION_DOWN như Gboard/FlorisBoard, không chờ thả ngón); đường
+ * mỗi phím không I/O, không đọc SharedPreferences, không dựng lại
+ * view/drawable, không Normalizer/Regex cho từng ứng viên gợi ý,
+ * không PopupWindow cho preview phím (vẽ overlay trong cùng cửa sổ
+ * IME), không truy vấn Settings.System/getSystemService theo phím.
+ * Settings snapshot + palette + từ đã học + gợi ý đều cache và chỉ
+ * áp dụng lại khi thật sự đổi. View bàn phím dựng 1 lần; lưới
+ * sticker/clipboard dùng RecyclerView + DiffUtil + thumbnail đúng
+ * cỡ. Clipboard lịch sử kiểu Gboard (ghim, hết hạn 1 giờ, không lưu
+ * nội dung nhạy cảm) mở bằng phím 📋.
  *
  * Gửi sticker: kiểm tra app đang mở có hỗ trợ nhận ảnh từ bàn phím không
  * (EditorInfo.contentMimeTypes). Telegram nhận như sticker; Zalo/Messenger
@@ -74,6 +93,14 @@ class StickerKeyboardService : InputMethodService() {
 
     // --- Trạng thái gõ ---
     private val composing = StringBuilder()
+    // Đuôi token dài literal (vòng sửa 4): buffer chạm trần
+    // MAX_COMPOSING_RAW thì phần đầu chốt thành chữ thường, phần
+    // đuôi còn lại của CÙNG token giữ nguyên văn, không bị Telex
+    // ăn dấu (accessibilities...tions không thành ...tión).
+    // Cờ tắt ở mọi biên token: space/dấu câu/số thường/Enter/
+    // gợi ý/đổi field/ẩn bàn phím (commitComposing/
+    // finishComposingKeepText/acceptSuggestion).
+    private var composingLiteralTail = false
     // Shift 3 trạng thái như Gboard: tắt / hoa 1 chữ / khóa hoa (double-tap).
     private enum class ShiftState { OFF, ONCE, LOCKED }
     private var shiftState = ShiftState.OFF
@@ -99,7 +126,7 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     // --- View (dựng 1 lần, dùng lại) ---
-    private var rootView: LinearLayout? = null
+    private var rootView: FrameLayout? = null
     private lateinit var keyboardContainer: LinearLayout
     private lateinit var lettersContainer: LinearLayout
     private lateinit var symbolsContainer: LinearLayout
@@ -130,8 +157,11 @@ class StickerKeyboardService : InputMethodService() {
     // đồng bộ, không phụ thuộc row.post{} đã chạy hay chưa.
     private var alternateRow: LinearLayout? = null
     private var alternateCellPx = 0f
-    private var keyPreviewPopup: PopupWindow? = null
+    // Preview phím là overlay trong cùng cửa sổ IME (v2.5), không
+    // còn PopupWindow riêng: mỗi lần chạm không thêm/gỡ cửa sổ hệ
+    // thống (binder + window manager) như bản cũ.
     private var keyPreviewLabel: TextView? = null
+    private var keyPreviewText: String? = null
 
     // --- Sticker ---
     private var currentPack = "bundled"
@@ -144,9 +174,27 @@ class StickerKeyboardService : InputMethodService() {
     private var lastFileSendPath: String? = null
     private var lastFileSendAtMs = 0L
     private var imeMode = ImeMode.TEXT
+    // Cache pack mèo có sẵn: mở panel lần sau không đọc đĩa lại.
+    @Volatile
+    private var bundledItemsCache: List<StickerAdapter.Item>? = null
     private val searchQuery = StringBuilder()
+    // Buffer Telex đang gõ trong ô tìm KLIPY (sửa audit v2.5: ô tìm
+    // không gõ được tiếng Việt có dấu, "mèo" thành "meof").
+    private val searchComposing = StringBuilder()
+    // Đuôi token dài literal trong ô tìm KLIPY, như composing chính.
+    private var searchLiteralTail = false
     private var stickerAdapter: StickerAdapter? = null
     private var packLoadSeq = 0
+    private var klipySearchSeq = 0
+    // Cache pack "Của tôi": mở panel không đọc đĩa mỗi lần; vô hiệu
+    // khi bàn phím hiện lại (user có thể vừa tạo sticker trong app)
+    // và sau khi xóa sticker trong panel.
+    @Volatile
+    private var mineItemsCache: List<StickerAdapter.Item>? = null
+    private var mineEmptyRow: View? = null
+    // Gửi sticker file local đang chuẩn bị ở luồng nền: bấm đúp
+    // trong lúc chờ không gửi trùng.
+    private var fileSendInFlight = false
 
     /**
      * Chế độ của input view — 1 enum duy nhất, không dùng boolean rời
@@ -154,7 +202,7 @@ class StickerKeyboardService : InputMethodService() {
      * panel sticker. SEARCH: đang gõ từ khóa tìm kiếm (bàn phím chữ
      * hiện lại dưới ô tìm). Đổi field / ẩn bàn phím thì reset về TEXT.
      */
-    private enum class ImeMode { TEXT, MEDIA, SEARCH }
+    private enum class ImeMode { TEXT, MEDIA, SEARCH, CLIPBOARD }
 
     private val prefs by lazy {
         getSharedPreferences(KeyboardSettings.PREFS_NAME, MODE_PRIVATE)
@@ -164,6 +212,114 @@ class StickerKeyboardService : InputMethodService() {
     // để đổi trong app rồi mở lại bàn phím là ăn ngay.
     private var settings: KeyboardSettings.Snapshot =
         KeyboardSettings.Snapshot()
+
+    // Snapshot đã áp dụng lên view: applySettings() được gọi ở cả
+    // onStartInputView lẫn onWindowShown mỗi lần mở bàn phím; nếu
+    // snapshot không đổi thì bỏ qua toàn bộ việc dựng drawable/gán
+    // layoutParams cho ~80 phím (v2.5).
+    private var appliedSnapshot: KeyboardSettings.Snapshot? = null
+
+    // Âm thanh phím: AudioManager + cờ hệ thống cache, không
+    // getSystemService/truy vấn content provider mỗi phím.
+    private var audioManager: AudioManager? = null
+    private var systemSoundOn = true
+    private var systemSoundCheckedAtMs = 0L
+
+    // Cache chuỗi đã compose: updateComposing + refreshSuggestions
+    // dùng chung 1 lần TelexEngine.compose mỗi phím thay vì 2-3 lần.
+    private var composedCacheRaw: String? = null
+    private var composedCacheValue: String = ""
+    private var composedCacheLiteralTail: Boolean = false
+
+    // Từ đã học: cache bộ nhớ là nguồn sự thật (LearnedWordsState,
+    // sửa B1 audit v2.5 — bản cũ refresh đọc prefs cũ revert cache,
+    // từ vừa học mất). Refresh gợi ý chỉ đọc cache, không đọc prefs
+    // mỗi phím; sync với prefs chỉ khi bàn phím hiện/settings đổi.
+    private val learnedState = LearnedWordsState()
+    private var learnedPersistPending = false
+
+    // Settings đổi từ app (hoặc chính IME ghi prefs): listener đánh
+    // dấu dirty, applySettings không nạp prefs lại khi không đổi.
+    @Volatile
+    private var settingsDirty = true
+    private val prefsListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            settingsDirty = true
+        }
+
+    // Thế hệ field hiện tại + thứ tự phím xuống: chống residual
+    // touch khi đổi field giữa cử chỉ và hoàn tác nhấn giữ sai khi
+    // ngón thứ hai gõ chen (B7 audit v2.5).
+    private var inputGeneration = 0
+    private var keyDownSeq = 0
+
+    // Space chờ chốt (B4): space xuống chưa commit ngay để vuốt
+    // cursor/thả ngoài phím hủy được, nhưng phím kế tiếp xuống thì
+    // flush space TRƯỚC phím đó — thứ tự a-space-b ra "a b".
+    private var pendingSpace = false
+
+    // Shift ONCE do auto-cap tự bật (phân biệt Shift user tự bấm):
+    // con trỏ nhảy khỏi đầu câu thì tự tắt lại.
+    private var autoCapShift = false
+
+    // Preview phím thuộc phím nào: rollover ngón đầu thả không tắt
+    // preview của ngón còn lại.
+    private var previewOwnerKey: String? = null
+    private val previewAnchorLoc = IntArray(2)
+    private val previewRootLoc = IntArray(2)
+
+    // Cache thanh gợi ý: chỉ chạm vào nút khi nội dung thật sự đổi.
+    private var lastSuggestionWords: List<String>? = null
+    private var lastSuggestionStripVisible: Int? = null
+
+    // Cache "clipboard có chữ": không gọi binder clipboard mỗi lần
+    // refresh gợi ý; vô hiệu khi clip đổi/bàn phím hiện lại.
+    private var clipHasTextCache: Boolean? = null
+
+    // --- Clipboard lịch sử (v2.5) ---
+    // Đồng bộ với Settings qua ClipboardSyncState (sửa B2 audit
+    // v2.5: đoạn đã xóa/tắt trong Settings hiện lại từ bộ nhớ IME).
+    private val clipboardSync = ClipboardSyncState()
+    private var clipboardPanel: LinearLayout? = null
+    private var clipboardList: RecyclerView? = null
+    private var clipboardAdapter: ClipboardAdapter? = null
+    private var clipboardEmptyView: TextView? = null
+    private var clipboardClearAllBtn: Button? = null
+    private var clipboardBackBtn: Button? = null
+    private var clipboardTitleView: TextView? = null
+    private var imeWindowShown = false
+
+    // Panel clipboard mở lâu: đoạn quá 1 giờ phải tự biến mất, không
+    // dán được nữa (audit v2.5). Timer 30s chỉ chạy khi panel mở.
+    private val clipboardExpiryRunnable = object : Runnable {
+        override fun run() {
+            if (imeMode != ImeMode.CLIPBOARD) return
+            refreshClipboardPanel()
+            mainHandler.postDelayed(this, 30_000L)
+        }
+    }
+
+    private fun startClipboardExpiryTimer() {
+        mainHandler.removeCallbacks(clipboardExpiryRunnable)
+        mainHandler.postDelayed(clipboardExpiryRunnable, 30_000L)
+    }
+
+    private fun stopClipboardExpiryTimer() {
+        mainHandler.removeCallbacks(clipboardExpiryRunnable)
+    }
+
+    /**
+     * Nghe copy mới khi IME đang hiển thị. Android 10+ chặn app
+     * không focus đọc clipboard; bàn phím mặc định đang hiện thì đọc
+     * được qua listener này. Copy lúc bàn phím ẩn không đọc lén —
+     * đoạn đó được nạp khi user tự mở panel clipboard (hành động rõ
+     * ràng), giống cách Gboard chỉ hiện lịch sử trong panel.
+     */
+    private val clipChangedListener =
+        ClipboardManager.OnPrimaryClipChangedListener {
+            clipHasTextCache = null
+            if (imeWindowShown) captureCurrentClip()
+        }
 
     // Mọi phím + vai trò màu để theme/chiều cao/cỡ chữ áp dụng đồng loạt.
     private enum class KeyKind { NORMAL, FUNC, ENTER }
@@ -182,12 +338,53 @@ class StickerKeyboardService : InputMethodService() {
     companion object {
         /** Giữ nút xóa đủ số lần lặp này thì chuyển sang xóa cả từ (như Gboard). */
         private const val WORD_DELETE_AFTER = 10
+
+        /**
+         * Trần buffer composing thô. Âm tiết Việt tối đa ~9 phím,
+         * nhưng token Anh dài (accessibilities 15,
+         * responsibilities 16, congratulations 15) phải đối chiếu
+         * từ điển trên TOÀN token nên trần nâng 12 -> 48 (vòng sửa
+         * 4, audit r3: trần 12 làm đuôi -tions thành -tión).
+         * Compose/backspace vẫn O(n) với n <= 48, token literal
+         * xóa thẳng ký tự cuối; vượt trần thì chốt phần đầu +
+         * cờ đuôi literal, buffer không phình vô hạn.
+         */
+        private const val MAX_COMPOSING_RAW = 48
     }
 
     override fun onCreate() {
         super.onCreate()
-        // Hâm nóng sticker mèo có sẵn ở luồng nền để mở panel không phải chờ copy file.
-        Thread { StickerStore.getBundledStickers(this) }.start()
+        settings = KeyboardSettings.load(prefs)
+        prefs.registerOnSharedPreferenceChangeListener(prefsListener)
+        audioManager =
+            getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE)
+            as? ClipboardManager
+        cm?.addPrimaryClipChangedListener(clipChangedListener)
+        // Từ điển Anh hâm nóng ở luồng RIÊNG ngay từ đầu, không
+        // xếp sau copy sticker: dựng HashSet 5.589 từ ngoài main
+        // thread, phím gõ trước khi xong không chờ (contains trả
+        // false ngay khi chưa sẵn, token tự đúng lại ở phím sau).
+        Thread { TelexEngine.warmUp() }.start()
+        // Hâm nóng ngoài main thread: sticker mèo có sẵn (mở panel
+        // không chờ copy file), cache fold gợi ý, parse từ đã học,
+        // nạp lịch sử clipboard (dọn đoạn hết hạn).
+        Thread {
+            StickerStore.getBundledStickers(this)
+            SuggestionEngine.warmUp()
+            syncLearnedFromPrefs()
+            clipboardHistory()
+        }.start()
+    }
+
+    override fun onDestroy() {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE)
+            as? ClipboardManager
+        cm?.removePrimaryClipChangedListener(clipChangedListener)
+        prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        flushLearnedWords()
+        mainHandler.removeCallbacksAndMessages(null)
+        super.onDestroy()
     }
 
     // ================= IME lifecycle =================
@@ -195,15 +392,24 @@ class StickerKeyboardService : InputMethodService() {
     override fun onCreateInputView(): View {
         rootView?.let { cached ->
             (cached.parent as? ViewGroup)?.removeView(cached)
+            applySettings()
             return cached
         }
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        // Root là FrameLayout: cột chính (panel + gợi ý + bàn phím)
+        // cộng overlay preview phím vẽ trong cùng cửa sổ IME.
+        val root = FrameLayout(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             )
             setBackgroundColor(ContextCompat.getColor(context, R.color.keyboard_bg))
+        }
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
         }
         keyboardContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -239,7 +445,7 @@ class StickerKeyboardService : InputMethodService() {
         keyboardContainer.addView(lettersContainer)
         keyboardContainer.addView(symbolsContainer)
 
-        stickerPanel = layoutInflater.inflate(R.layout.sticker_panel, root, false)
+        stickerPanel = layoutInflater.inflate(R.layout.sticker_panel, column, false)
         setupStickerPanel()
 
         suggestionStrip = LinearLayout(this).apply {
@@ -260,6 +466,7 @@ class StickerKeyboardService : InputMethodService() {
                 }
                 visibility = View.INVISIBLE
                 setOnClickListener { v ->
+                    haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
                     val word = (v as Button).text.toString()
                     if (word.isNotEmpty()) acceptSuggestion(word)
                 }
@@ -271,27 +478,70 @@ class StickerKeyboardService : InputMethodService() {
         // Panel ở TRÊN, bàn phím ở DƯỚI: khi tìm KLIPY (SEARCH) ô tìm
         // nằm trên bàn phím như Gboard, không bị bàn phím che ở trên
         // còn ô tìm tụt xuống đáy.
-        root.addView(stickerPanel)
-        root.addView(suggestionStrip)
-        root.addView(keyboardContainer)
+        column.addView(stickerPanel)
+        column.addView(suggestionStrip)
+        column.addView(keyboardContainer)
         stickerPanel.visibility = View.GONE
+        root.addView(column)
+        // Overlay preview phím: 1 TextView duy nhất, ẩn/hiện + dời
+        // vị trí bằng translation, không PopupWindow mỗi lần chạm.
+        keyPreviewLabel = TextView(this).apply {
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            // Kích thước cố định (sửa B5 audit v2.5): showKeyPreview
+            // không measure()/bringToFront() mỗi chạm nữa — hai việc
+            // đó hẹn layout toàn bàn phím ở mọi phím bấm. Label là
+            // child cuối của root nên luôn nằm trên cùng sẵn.
+            layoutParams = FrameLayout.LayoutParams(dp(56), dp(44))
+            setPadding(dp(4), dp(2), dp(4), dp(2))
+            elevation = dp(6).toFloat()
+        }
+        root.addView(keyPreviewLabel)
         rootView = root
+        // View mới dựng: bắt buộc áp settings lên view này kể cả
+        // snapshot không đổi (applySettings trước khi có view không
+        // được đánh dấu đã áp dụng — audit v2.5).
+        appliedSnapshot = null
+        settingsDirty = true
         applySettings()
         return root
     }
 
     override fun onWindowShown() {
         super.onWindowShown()
-        // Đổi Settings trong app rồi quay lại gõ: nạp lại + áp dụng ngay.
+        imeWindowShown = true
+        clipHasTextCache = null
+        mineItemsCache = null
+        // Đổi Settings trong app rồi quay lại gõ: nạp lại + áp dụng
+        // ngay (applySettings tự bỏ qua nếu snapshot không đổi).
         if (rootView != null) {
             applySettings()
             refreshSuggestions()
         }
     }
 
+    override fun onWindowHidden() {
+        imeWindowShown = false
+        hideKeyPreview()
+        flushLearnedWords()
+        super.onWindowHidden()
+    }
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         applySettings()
+        // Đổi field: tăng thế hệ để touch stream đang giữ (popup ký
+        // tự phụ/Delete/space) không chèn/xóa vào field mới.
+        inputGeneration++
+        pendingSpace = false
+        // Shift không mang qua field khác (LOCKED ở ô cũ không khóa
+        // hoa ô mới); auto-cap tính lại theo field mới ở dưới.
+        if (!restarting) {
+            shiftState = ShiftState.OFF
+            autoCapShift = false
+            refreshKeyLabels()
+        }
         // Đổi field giữa chừng (app tự chuyển ô) cũng phải dừng repeat/
         // popup như khi ẩn bàn phím, kẻo repeat xóa tiếp ở ô mới.
         stopBackspaceRepeat()
@@ -331,6 +581,7 @@ class StickerKeyboardService : InputMethodService() {
             currentInputConnection?.finishComposingText()
         }
         composing.clear()
+        composingLiteralTail = false
     }
 
     /**
@@ -347,6 +598,7 @@ class StickerKeyboardService : InputMethodService() {
     /** Reset visibility về bàn phím chữ, khớp imeMode = TEXT. */
     private fun resetInputViewToText() {
         imeMode = ImeMode.TEXT
+        stopClipboardExpiryTimer()
         if (::stickerPanel.isInitialized) {
             stickerPanel.visibility = View.GONE
             setPanelExpanded(true)
@@ -357,32 +609,56 @@ class StickerKeyboardService : InputMethodService() {
         if (::stickerGrid.isInitialized) {
             stickerGrid.visibility = View.VISIBLE
         }
+        clipboardPanel?.let { it.visibility = View.GONE }
     }
 
     /** Loại ô đang nhập: mật khẩu / email-url / số / thường. */
     private fun fieldVariation(): Int =
         (currentInputEditorInfo?.inputType ?: 0) and InputType.TYPE_MASK_VARIATION
 
-    private fun isPasswordField(): Boolean = fieldVariation() in setOf(
-        InputType.TYPE_TEXT_VARIATION_PASSWORD,
-        InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
-        InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
-    ) || (currentInputEditorInfo?.inputType ?: 0) and InputType.TYPE_MASK_CLASS ==
-        InputType.TYPE_CLASS_NUMBER &&
-        fieldVariation() == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+    private fun isPasswordField(): Boolean {
+        // when thay setOf: không cấp phát Set ở mỗi phím (hot path).
+        val variation = fieldVariation()
+        if (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+            variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+            variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+        ) {
+            return true
+        }
+        return (currentInputEditorInfo?.inputType ?: 0) and
+            InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_NUMBER &&
+            variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+    }
 
-    /** Ô có cấu trúc (email/url/mật khẩu/số): tắt double-space, gợi ý, auto-cap. */
+    /**
+     * Ô username/email khai qua hintText (app thường không khai
+     * variation riêng cho username): tắt Telex/gợi ý/học từ/auto-cap
+     * như ô email, kẻo gõ "maisa" thành "máia" (audit v2.5).
+     */
+    private fun isUsernameLikeField(): Boolean {
+        val hint = currentInputEditorInfo?.hintText?.toString()
+            ?.lowercase() ?: return false
+        return "username" in hint || "user name" in hint ||
+            "tên đăng nhập" in hint || "ten dang nhap" in hint ||
+            "email" in hint || "e-mail" in hint || "tài khoản" in hint
+    }
+
+    /** Ô có cấu trúc (email/url/username/mật khẩu/số): tắt Telex,
+     *  double-space, gợi ý, học từ, auto-cap. */
     private fun isStructuredField(): Boolean {
         val info = currentInputEditorInfo ?: return false
         if (isPasswordField()) return true
         if (info.inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) {
             return true
         }
-        return fieldVariation() in setOf(
-            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
-            InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
-            InputType.TYPE_TEXT_VARIATION_URI,
-        )
+        val variation = fieldVariation()
+        if (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+            variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS ||
+            variation == InputType.TYPE_TEXT_VARIATION_URI
+        ) {
+            return true
+        }
+        return isUsernameLikeField()
     }
 
     private fun suggestionsAllowed(): Boolean {
@@ -420,10 +696,18 @@ class StickerKeyboardService : InputMethodService() {
             finishComposingKeepText()
             refreshSuggestions()
         }
+        // Con trỏ nhảy/dán/xóa về đầu câu: auto-cap tính lại (chỉ khi
+        // không đang composing để không đọc IPC mỗi phím).
+        if (composing.isEmpty() && imeMode == ImeMode.TEXT) {
+            maybeAutoCapitalize()
+        }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        inputGeneration++
+        pendingSpace = false
+        stopClipboardExpiryTimer()
         stopBackspaceRepeat()
         resetDeleteGesture()
         clearAutoSpace()
@@ -442,14 +726,14 @@ class StickerKeyboardService : InputMethodService() {
         listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
         listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
         listOf("SHIFT", "z", "x", "c", "v", "b", "n", "m", "DEL"),
-        listOf("?123", ",", "STICKER", "SPACE", ".", "ENTER"),
+        listOf("?123", ",", "STICKER", "CLIP", "SPACE", ".", "ENTER"),
     )
 
     private val symbolsRows = listOf(
         listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
         listOf("@", "#", "$", "%", "&", "*", "-", "+", "(", ")"),
         listOf("SHIFT", "!", "\"", "'", ":", ";", "/", "?", "DEL"),
-        listOf("ABC", ",", "STICKER", "SPACE", ".", "ENTER"),
+        listOf("ABC", ",", "STICKER", "CLIP", "SPACE", ".", "ENTER"),
     )
 
     private fun buildRows(container: LinearLayout, rows: List<List<String>>) {
@@ -470,10 +754,10 @@ class StickerKeyboardService : InputMethodService() {
 
     private fun makeKeyButton(key: String): Button {
         val weight = when (key) {
-            "SPACE" -> 3.4f
+            "SPACE" -> 2.8f
             "SHIFT", "DEL", "?123", "ABC" -> 1.5f
             "ENTER" -> 1.5f
-            "STICKER" -> 1.2f
+            "STICKER", "CLIP" -> 1.1f
             else -> 1f
         }
         val label = when (key) {
@@ -481,11 +765,13 @@ class StickerKeyboardService : InputMethodService() {
             "DEL" -> "⌫"
             "SPACE" -> ""
             "STICKER" -> "\uD83D\uDC31"
+            "CLIP" -> "\uD83D\uDCCB"
             "ENTER" -> "⏎"
             else -> key
         }
         val isEnter = key == "ENTER"
-        val isFunc = key in setOf("SHIFT", "DEL", "?123", "ABC", "STICKER")
+        val isFunc = key == "SHIFT" || key == "DEL" || key == "?123" ||
+            key == "ABC" || key == "STICKER" || key == "CLIP"
         return Button(this).apply {
             text = label
             textSize = 20f
@@ -514,11 +800,14 @@ class StickerKeyboardService : InputMethodService() {
                 // Trạng thái cử chỉ để ở field (delDownRawX/delSwiped/
                 // delDriftPaused...) để onStart/onFinishInputView dừng
                 // được cả repeat lẫn hẹn giờ resume khi đổi field.
+                var delDownGeneration = -1
                 setOnTouchListener { v, event ->
                     when (event.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
                             v.isPressed = true
                             keyFeedback(v, "DEL")
+                            keyDownSeq++
+                            delDownGeneration = inputGeneration
                             delDownRawX = event.rawX
                             delStationaryRawX = event.rawX
                             delResumeAnchorRawX = event.rawX
@@ -578,7 +867,14 @@ class StickerKeyboardService : InputMethodService() {
                             stopBackspaceRepeat()
                             // Chạm nhanh (thả trước khi lần xóa đầu kịp
                             // chạy) hoặc trượt nhẹ rồi thả: xóa đúng 1.
-                            if (!delSwiped && !delFirstDeleteFired) onBackspace()
+                            // Thả ngoài phím hoặc field đã đổi giữa cử
+                            // chỉ thì không xóa (audit v2.5).
+                            if (!delSwiped && !delFirstDeleteFired &&
+                                delDownGeneration == inputGeneration &&
+                                insideBounds(v, event)
+                            ) {
+                                onBackspace()
+                            }
                             resetDeleteGesture()
                             true
                         }
@@ -592,27 +888,43 @@ class StickerKeyboardService : InputMethodService() {
                     }
                 }
             } else if (key == "SPACE") {
-                // Vuốt ngang trên spacebar di chuyển con trỏ (Gboard);
-                // chạm thả tại chỗ vẫn là khoảng trắng.
+                // Space chờ chốt + khóa thứ tự phím (B4 audit v2.5):
+                // chạm xuống chưa commit ngay để vuốt cursor/thả
+                // ngoài phím hủy được, nhưng phím kế tiếp chạm xuống
+                // thì flushPendingSpace() commit space TRƯỚC phím đó
+                // — gõ nhanh a↓ space↓ b↓ space↑ ra "a b", không còn
+                // "ab " như bản cũ commit space lúc thả.
+                // Vuốt ngang trên spacebar di chuyển con trỏ (Gboard).
                 var downX = 0f
                 var cursorSteps = 0
                 var cursorMoved = false
+                var spaceDownGeneration = -1
                 setOnTouchListener { v, event ->
                     when (event.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
                             v.isPressed = true
                             keyFeedback(v, "SPACE")
+                            keyDownSeq++
+                            spaceDownGeneration = inputGeneration
                             downX = event.x
                             cursorSteps = 0
                             cursorMoved = false
+                            pendingSpace = true
                             true
                         }
                         MotionEvent.ACTION_MOVE -> {
                             // SEARCH: không dời con trỏ, cũng không đếm
-                            // bước — thả ra vẫn chèn khoảng trắng.
-                            if (imeMode != ImeMode.SEARCH && settings.spaceSwipeCursor) {
+                            // bước — thả trong phím vẫn chèn khoảng
+                            // trắng, thả ngoài thì hủy.
+                            if (pendingSpace &&
+                                imeMode != ImeMode.SEARCH &&
+                                settings.spaceSwipeCursor
+                            ) {
                                 val steps = ((event.x - downX) / dp(18)).toInt()
-                                if (steps != 0) cursorMoved = true
+                                if (steps != 0) {
+                                    cursorMoved = true
+                                    pendingSpace = false
+                                }
                                 while (cursorSteps < steps) { moveCursor(1); cursorSteps++ }
                                 while (cursorSteps > steps) { moveCursor(-1); cursorSteps-- }
                             }
@@ -621,28 +933,65 @@ class StickerKeyboardService : InputMethodService() {
                         MotionEvent.ACTION_UP -> {
                             v.isPressed = false
                             // Vuốt đi rồi về net 0 bước vẫn là vuốt
-                            // con trỏ, không chèn khoảng trắng.
-                            if (!cursorMoved) onKey(key)
+                            // con trỏ, không chèn khoảng trắng. Thả
+                            // ngoài phím/field đã đổi: hủy space.
+                            if (pendingSpace && !cursorMoved &&
+                                spaceDownGeneration == inputGeneration &&
+                                insideBounds(v, event)
+                            ) {
+                                pendingSpace = false
+                                onSpace()
+                            } else {
+                                pendingSpace = false
+                            }
                             true
                         }
-                        MotionEvent.ACTION_CANCEL -> { v.isPressed = false; true }
+                        MotionEvent.ACTION_CANCEL -> {
+                            v.isPressed = false
+                            pendingSpace = false
+                            true
+                        }
                         else -> false
                     }
                 }
             } else {
+                // Commit ngay khi chạm xuống (ACTION_DOWN) như
+                // Gboard/FlorisBoard — MỌI phím kể cả Enter/?123/ABC/
+                // STICKER/CLIP (B4 audit v2.5: bản cũ Enter/function
+                // commit lúc thả nên chữ gõ chen trong lúc giữ Enter
+                // bị chốt vào trước action). Chữ hiện tức thì, gõ
+                // nhanh hai ngón (rollover) không chờ thả ngón.
+                // Nhấn giữ ký tự phụ: ký tự đã commit lúc chạm xuống
+                // được hoàn tác trước khi chèn ký tự phụ, trừ khi
+                // ngón thứ hai đã gõ chen/field đã đổi (B7).
+                var suppressClick = false
+                var altActive = false
+                var downSeqSnapshot = -1
+                var downGeneration = -1
                 setOnClickListener { v ->
+                    if (suppressClick) {
+                        suppressClick = false
+                        return@setOnClickListener
+                    }
                     keyFeedback(v, key)
                     onKey(key)
                 }
-                // Popup phóng to ký tự khi chạm (Gboard); nhấn giữ ra ký
-                // tự phụ/số, trượt ngón chọn, thả ra chèn.
                 val alternates = longPressAlternates(key)
-                var altActive = false
                 setOnTouchListener { v, event ->
                     when (event.actionMasked) {
-                        MotionEvent.ACTION_DOWN -> {
+                        MotionEvent.ACTION_DOWN,
+                        MotionEvent.ACTION_POINTER_DOWN -> {
                             altActive = false
+                            downGeneration = inputGeneration
                             showKeyPreview(v as Button, key)
+                            suppressClick = true
+                            keyFeedback(v, key)
+                            captureDownUndo(key, alternates)
+                            onKey(key)
+                            downUndoState.committedChars =
+                                lastDownCommittedChars
+                            downUndoState.seq = keyDownSeq
+                            downSeqSnapshot = keyDownSeq
                             false
                         }
                         MotionEvent.ACTION_MOVE -> {
@@ -651,16 +1000,23 @@ class StickerKeyboardService : InputMethodService() {
                                 true
                             } else false
                         }
-                        MotionEvent.ACTION_UP -> {
-                            hideKeyPreview()
+                        MotionEvent.ACTION_UP,
+                        MotionEvent.ACTION_POINTER_UP -> {
+                            hideKeyPreview(key)
                             if (altActive) {
                                 altActive = false
-                                pickAlternate(event.rawX)
+                                suppressClick = false
+                                pickAlternate(
+                                    event.rawX,
+                                    downSeqSnapshot,
+                                    downGeneration,
+                                )
                                 true
                             } else false
                         }
                         MotionEvent.ACTION_CANCEL -> {
-                            hideKeyPreview()
+                            hideKeyPreview(key)
+                            suppressClick = false
                             if (altActive) {
                                 altActive = false
                                 longPressPopup?.dismiss()
@@ -672,12 +1028,24 @@ class StickerKeyboardService : InputMethodService() {
                 }
                 if (alternates.isNotEmpty()) {
                     setOnLongClickListener { v ->
+                        // Field đã đổi giữa lúc giữ: không mở popup,
+                        // không chèn ký tự phụ vào field mới.
+                        if (downGeneration != inputGeneration) {
+                            suppressClick = false
+                            return@setOnLongClickListener true
+                        }
                         // Tắt popup ký tự phụ trong Settings: nhấn giữ
-                        // không hiện popup, cũng không chèn chữ khi thả.
-                        if (!settings.longPressAlternates) return@setOnLongClickListener true
+                        // không hiện popup; ký tự gốc đã commit lúc
+                        // chạm xuống vẫn giữ nguyên như Gboard.
+                        if (!settings.longPressAlternates) {
+                            suppressClick = false
+                            return@setOnLongClickListener true
+                        }
                         haptic(v, HapticFeedbackConstants.LONG_PRESS)
                         hideKeyPreview()
                         altActive = true
+                        alternateDownSeq = downSeqSnapshot
+                        alternateDownGeneration = downGeneration
                         showAlternatesPopup(v, alternates)
                         true
                     }
@@ -690,6 +1058,7 @@ class StickerKeyboardService : InputMethodService() {
                 "SPACE" -> "Khoảng trắng"
                 "ENTER" -> "Enter"
                 "STICKER" -> "Sticker mèo"
+                "CLIP" -> "Bảng tạm"
                 "?123" -> "Số và ký tự"
                 "ABC" -> "Chữ cái"
                 else -> key
@@ -746,7 +1115,34 @@ class StickerKeyboardService : InputMethodService() {
      * phím. Gọi ở onCreateInputView/onStartInputView/onWindowShown.
      */
     private fun applySettings() {
-        settings = KeyboardSettings.load(prefs)
+        // Đồng bộ dữ liệu Settings có thể đã đổi ngoài IME (xóa từ
+        // đã học, tắt/xóa clipboard): chỉ ở đây khi bàn phím hiện,
+        // không phải mỗi phím. Cache bộ nhớ là nguồn sự thật khi
+        // prefs không đổi từ bên ngoài (B1/B2 audit v2.5).
+        syncLearnedFromPrefs()
+        syncClipboardFromPrefs()
+        if (rootView == null) {
+            // Chưa có view: nạp snapshot hành vi nhưng KHÔNG đánh dấu
+            // đã áp dụng — onCreateInputView sẽ áp lên view mới dựng
+            // (bản cũ đánh dấu rồi bỏ qua, theme/chiều cao không ăn).
+            settings = KeyboardSettings.load(prefs)
+            appliedSnapshot = null
+            return
+        }
+        if (!settingsDirty && appliedSnapshot != null) {
+            // Mở bàn phím gọi applySettings 2 lần (onStartInputView +
+            // onWindowShown) và prefs không đổi: không nạp prefs,
+            // không dựng lại drawable/layout cho ~80 phím.
+            return
+        }
+        val loaded = KeyboardSettings.load(prefs)
+        settingsDirty = false
+        if (loaded == appliedSnapshot) {
+            settings = loaded
+            return
+        }
+        settings = loaded
+        appliedSnapshot = loaded
         val pal = settings.palette
         rootView?.setBackgroundColor(pal.keyboardBg)
         if (::suggestionStrip.isInitialized) {
@@ -797,12 +1193,25 @@ class StickerKeyboardService : InputMethodService() {
         }
         refreshKeyLabels()
         applyPanelTheme()
-        // Popup xem trước đang tồn tại: đổi màu/cỡ theo theme mới.
+        // Overlay xem trước: đổi màu/cỡ theo theme mới, 1 lần ở đây
+        // thay vì tạo drawable mới mỗi lần chạm phím như bản cũ.
         keyPreviewLabel?.let { label ->
             label.background = keyBackground(KeyKind.NORMAL)
             label.setTextColor(pal.keyText)
             label.textSize = settings.keyFontSize.previewSp
+            // Cỡ cố định theo cỡ chữ, đặt 1 lần ở đây: hot path
+            // showKeyPreview không measure nữa (B5 audit v2.5).
+            val lp = label.layoutParams as? FrameLayout.LayoutParams
+            if (lp != null) {
+                lp.width = dp(
+                    (settings.keyFontSize.previewSp * 1.9f).toInt(),
+                )
+                lp.height = dp(44)
+                label.layoutParams = lp
+            }
         }
+        keyPreviewText = null
+        applyClipboardTheme()
     }
 
     /** Màu panel sticker theo theme: nền, tab, ô tìm, nút, chữ phụ. */
@@ -845,10 +1254,23 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     /** Chỉ đổi nhãn phím chữ + trạng thái phím Shift, không dựng lại bàn phím. */
+    private var renderedShiftState: ShiftState? = null
+    private var renderedShiftTheme: KeyboardSettings.ThemeId? = null
+
     private fun refreshKeyLabels() {
+        // Chỉ chạm view khi trạng thái Shift/theme thật sự đổi:
+        // setText 26 phím + tạo drawable mỗi lần gọi là layout thừa.
+        if (renderedShiftState == shiftState &&
+            renderedShiftTheme == settings.theme
+        ) {
+            return
+        }
+        renderedShiftState = shiftState
+        renderedShiftTheme = settings.theme
         for (btn in letterKeyButtons) {
             val base = btn.tag as? String ?: continue
-            btn.text = if (shiftOn) base.uppercase() else base
+            val label = if (shiftOn) base.uppercase() else base
+            if (btn.text != label) btn.text = label
         }
         val pal = settings.palette
         for (btn in shiftButtons) {
@@ -880,18 +1302,27 @@ class StickerKeyboardService : InputMethodService() {
      */
     private fun keySound(key: String) {
         if (!settings.keySound) return
-        val systemOn = AndroidSettings.System.getInt(
-            contentResolver, AndroidSettings.System.SOUND_EFFECTS_ENABLED, 1,
-        ) != 0
-        if (!systemOn) return
+        // Cờ âm thanh hệ thống cache 5 giây: bản cũ truy vấn content
+        // provider + getSystemService ở MỖI phím bấm.
+        val now = SystemClock.elapsedRealtime()
+        if (now - systemSoundCheckedAtMs > 5_000L) {
+            systemSoundCheckedAtMs = now
+            systemSoundOn = AndroidSettings.System.getInt(
+                contentResolver,
+                AndroidSettings.System.SOUND_EFFECTS_ENABLED, 1,
+            ) != 0
+        }
+        if (!systemSoundOn) return
         val effect = when (key) {
             "DEL" -> AudioManager.FX_KEYPRESS_DELETE
             "SPACE" -> AudioManager.FX_KEYPRESS_SPACEBAR
             "ENTER" -> AudioManager.FX_KEYPRESS_RETURN
             else -> AudioManager.FX_KEYPRESS_STANDARD
         }
-        (getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
-            ?.playSoundEffect(effect)
+        val manager = audioManager
+            ?: (getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
+                .also { audioManager = it }
+        manager?.playSoundEffect(effect)
     }
 
     /** Phản hồi 1 lần bấm phím: rung + âm thanh theo Settings. */
@@ -904,10 +1335,37 @@ class StickerKeyboardService : InputMethodService() {
 
     // ================= Xử lý phím =================
 
+    /** Chốt space đang chờ trước phím kế tiếp (khóa thứ tự B4). */
+    private fun flushPendingSpace() {
+        if (pendingSpace) {
+            pendingSpace = false
+            onSpace()
+        }
+    }
+
+    /** Ngón thả còn trong bounds phím không (thả ngoài = hủy). */
+    private fun insideBounds(v: View, event: MotionEvent): Boolean =
+        event.x >= 0f && event.x <= v.width &&
+            event.y >= 0f && event.y <= v.height
+
+    /** Tiêu thụ Shift ONCE (chữ/số/dấu câu/ký tự phụ đều tiêu thụ). */
+    private fun consumeShiftOnce() {
+        if (shiftState == ShiftState.ONCE) {
+            shiftState = ShiftState.OFF
+            autoCapShift = false
+            refreshKeyLabels()
+        }
+    }
+
     private fun onKey(key: String) {
-        if (key != "SPACE") clearAutoSpace()
+        if (key != "SPACE") {
+            flushPendingSpace()
+            clearAutoSpace()
+        }
+        keyDownSeq++
         when (key) {
             "SHIFT" -> {
+                autoCapShift = false
                 val now = System.currentTimeMillis()
                 shiftState = when {
                     shiftState == ShiftState.LOCKED -> ShiftState.OFF
@@ -925,46 +1383,48 @@ class StickerKeyboardService : InputMethodService() {
             "?123" -> setSymbolMode(true)
             "ABC" -> setSymbolMode(false)
             "STICKER" -> showStickers()
-            else -> onTextKey(key)
+            "CLIP" -> showClipboard()
+            else -> lastDownCommittedChars = onTextKey(key)
         }
     }
 
-    private fun onTextKey(key: String) {
+    /**
+     * Xử lý 1 phím ký tự. Trả về số ký tự đã commit thẳng vào editor
+     * (dấu câu/ký tự/số/mật khẩu/ô có cấu trúc); 0 khi phím đi vào
+     * buffer composing Telex (kể cả ô tìm KLIPY). Số này để hoàn tác
+     * đúng khi nhấn giữ chọn ký tự phụ sau khi đã commit lúc chạm
+     * xuống (v2.5).
+     */
+    private fun onTextKey(key: String): Int {
         if (imeMode == ImeMode.SEARCH) {
-            // Đang tìm KLIPY: gõ vào ô tìm kiếm thay vì app (Shift vẫn ăn).
-            if (key.length == 1) {
-                var ch = key
-                if (shiftOn && ch[0].isLetter()) {
-                    ch = ch.uppercase()
-                    if (shiftState == ShiftState.ONCE) {
-                        shiftState = ShiftState.OFF
-                        refreshKeyLabels()
-                    }
-                }
-                searchQuery.append(ch)
-            }
-            queryView.text = searchQuery.toString().ifEmpty { getString(R.string.klipy_search_hint) }
-            return
+            return onSearchTextKey(key)
         }
-        if (isPasswordField()) {
-            // Mật khẩu: commit thẳng từng ký tự, không composing lộ chữ,
-            // không Telex, không gợi ý.
-            val ic = currentInputConnection ?: return
+        if (imeMode == ImeMode.MEDIA || imeMode == ImeMode.CLIPBOARD) {
+            // Rollover: phím chữ chạm xuống đúng lúc panel vừa mở
+            // bằng ngón kia — không gõ xuyên qua panel vào app.
+            return 0
+        }
+        if (isPasswordField() || isStructuredField()) {
+            // Mật khẩu/email/url/username/số: commit thẳng từng ký
+            // tự, không composing lộ chữ, không Telex bỏ dấu
+            // ("maisa" ở ô username giữ nguyên), không gợi ý.
+            val ic = currentInputConnection ?: return 0
             var ch = key
             if (shiftOn && ch.length == 1 && ch[0].isLetter()) {
                 ch = ch.uppercase()
-                if (shiftState == ShiftState.ONCE) {
-                    shiftState = ShiftState.OFF
-                    refreshKeyLabels()
-                }
+                consumeShiftOnce()
             }
             ic.commitText(ch, 1)
-            return
+            return ch.length
         }
-        val ic = currentInputConnection ?: return
-        if (key in setOf(".", ",", "!", "?", ";", ":")) {
-            // Dấu câu dính vào từ trước: xóa khoảng trắng thừa ("từ ." → "từ.").
-            commitComposing()
+        val ic = currentInputConnection ?: return 0
+        if (key == "." || key == "," || key == "!" || key == "?" ||
+            key == ";" || key == ":"
+        ) {
+            // Dấu câu dính vào từ trước: xóa khoảng trắng thừa
+            // ("từ ." → "từ."). Chốt từ bằng dấu câu cũng học từ.
+            commitComposing(learn = true)
+            consumeShiftOnce()
             val before = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
             if (before.endsWith(" ") && before.length >= 2 &&
                 (before[before.length - 2].isLetterOrDigit())
@@ -975,62 +1435,307 @@ class StickerKeyboardService : InputMethodService() {
             // dùng chung PunctuationSpacing nhận diện token email/url/
             // domain/scheme/số thập phân/giờ trong cả ô chat thường,
             // không chèn khoảng trắng phá token.
-            val textBefore = ic.getTextBeforeCursor(64, 0)?.toString() ?: ""
-            val addSpace = PunctuationSpacing.shouldAutoSpace(
-                enabled = settings.spaceAfterPunctuation,
-                structuredField = isStructuredField(),
-                punct = key,
-                textBeforePunct = textBefore,
-            )
+            // Chỉ đọc 64 ký tự trước con trỏ (IPC sang app đích) khi
+            // setting khoảng trắng sau dấu câu đang bật.
+            val addSpace = settings.spaceAfterPunctuation &&
+                PunctuationSpacing.shouldAutoSpace(
+                    enabled = true,
+                    structuredField = isStructuredField(),
+                    punct = key,
+                    textBeforePunct =
+                        ic.getTextBeforeCursor(64, 0)?.toString() ?: "",
+                )
             ic.commitText(if (addSpace) "$key " else key, 1)
-            if (key in setOf(".", "!", "?")) lastSpaceMs = 0L
+            if (key == "." || key == "!" || key == "?") lastSpaceMs = 0L
             if (addSpace) {
                 markAutoSpace()
                 maybeAutoCapitalize()
             }
             refreshSuggestions()
-            return
+            return if (addSpace) 2 else 1
         }
         if (key.length == 1 && key[0].isDigit()) {
             // Hàng số riêng: số commit thẳng, không vào buffer Telex
             // (trang ký tự số cũng vậy qua nhánh symbolMode dưới).
-            commitComposing()
+            // Số nằm giữa token dài literal (username123tions) thì
+            // đuôi chữ sau số vẫn literal; số sau âm tiết Việt
+            // thường thì biên token như cũ.
+            val digitInLongToken = composingLiteralTail ||
+                (composing.length > 12 &&
+                    composedText() == composing.toString())
+            commitComposing(learn = true)
+            consumeShiftOnce()
             ic.commitText(key, 1)
+            if (digitInLongToken) composingLiteralTail = true
             refreshSuggestions()
-            return
+            return 1
         }
         if (symbolMode) {
-            commitComposing()
+            commitComposing(learn = true)
+            consumeShiftOnce()
             ic.commitText(key, 1)
             refreshSuggestions()
-            return
+            return 1
         }
         var ch = key
         if (shiftOn && ch.length == 1 && ch[0].isLetter()) {
             ch = ch.uppercase()
-            if (shiftState == ShiftState.ONCE) {
-                shiftState = ShiftState.OFF
-                refreshKeyLabels()
+            consumeShiftOnce()
+        }
+        // Đuôi literal mà buffer đã xóa hết: chỉ còn literal khi
+        // ký tự ngay trước con trỏ vẫn là chữ/số của token dài
+        // (xóa lùi qua phần đã chốt); đã về khoảng trắng/đầu ô
+        // hoặc con trỏ nhảy chỗ khác thì tắt cờ, gõ Việt bình
+        // thường. Chỉ đọc IPC ở trạng thái hiếm này.
+        if (composing.isEmpty() && composingLiteralTail) {
+            val before = ic.getTextBeforeCursor(1, 0)?.toString()
+            if (before.isNullOrEmpty() ||
+                !before[before.length - 1].isLetterOrDigit()
+            ) {
+                composingLiteralTail = false
             }
+        }
+        composingLiteralTail = appendTelexKey(
+            composing, ch, composingLiteralTail,
+        ) { commitComposing() }
+        updateComposing()
+        refreshSuggestions()
+        return 0
+    }
+
+    /**
+     * Thêm 1 phím chữ vào buffer Telex [buffer] (composing chính
+     * hoặc ô tìm KLIPY), gồm 'z' gỡ dấu và trần buffer. Trả về cờ
+     * đuôi literal mới: buffer đạt [MAX_COMPOSING_RAW] thì chốt
+     * phần đầu qua [commitOverflow] và phần đuôi của cùng token
+     * giữ nguyên văn ([literalTail] true: append thẳng, 'z' cũng
+     * là chữ z) — token dài hơn trần không bị Telex ăn đuôi như
+     * trần 12 cũ (accessibilities -> accessibilitiế, audit r3),
+     * đồng thời buffer không phình vô hạn làm compose/
+     * setComposingText toàn chuỗi mỗi phím chậm dần.
+     */
+    private fun appendTelexKey(
+        buffer: StringBuilder,
+        ch: String,
+        literalTail: Boolean,
+        commitOverflow: () -> Unit,
+    ): Boolean {
+        var tail = literalTail
+        if (buffer.length >= MAX_COMPOSING_RAW) {
+            commitOverflow()
+            tail = true
+        }
+        if (tail) {
+            buffer.append(ch)
+            return true
         }
         if (ch == "z" || ch == "Z") {
             // z: gỡ toàn bộ dấu của âm tiết đang gõ (kể cả khi đã thay
-            // dấu: casf+z→ca, không hồi dấu cũ), còn không thì gõ chữ z.
-            val withoutTone = TelexEngine.removeTone(composing.toString())
+            // dấu: casf+z→ca, không hồi dấu cũ), còn không thì gõ z.
+            val withoutTone = TelexEngine.removeTone(buffer.toString())
             if (withoutTone != null) {
-                composing.clear()
-                composing.append(withoutTone)
+                buffer.clear()
+                buffer.append(withoutTone)
             } else {
-                composing.append(ch)
+                buffer.append(ch)
             }
         } else {
             // Gõ thường — kể cả phím dấu (s/f/r/x/j): chỉ append vào
             // buffer, TelexEngine.compose() lo bấm đúp thì hủy dấu,
-            // bấm dấu khác thì thay dấu, tự ngừng khi không phải tiếng Việt.
-            composing.append(ch)
+            // bấm dấu khác thì thay dấu, tự ngừng khi không phải
+            // tiếng Việt.
+            buffer.append(ch)
         }
-        updateComposing()
-        refreshSuggestions()
+        return false
+    }
+
+    /** Chuỗi ô tìm đang compose, đuôi token dài giữ nguyên văn. */
+    private fun searchComposedText(): String =
+        if (searchLiteralTail) {
+            searchComposing.toString()
+        } else {
+            TelexEngine.compose(searchComposing.toString())
+        }
+
+    /** Chốt buffer Telex ô tìm KLIPY vào query đã commit. */
+    private fun commitSearchComposing() {
+        if (searchComposing.isEmpty()) {
+            searchLiteralTail = false
+            return
+        }
+        searchQuery.append(searchComposedText())
+        searchComposing.clear()
+        searchLiteralTail = false
+    }
+
+    /** Vẽ lại ô tìm KLIPY: query đã chốt + âm tiết đang compose. */
+    private fun updateSearchQueryView() {
+        if (!::queryView.isInitialized) return
+        val display = searchQuery.toString() +
+            if (searchComposing.isEmpty()) "" else searchComposedText()
+        queryView.text = display.ifEmpty {
+            getString(R.string.klipy_search_hint)
+        }
+    }
+
+    /**
+     * Gõ trong ô tìm KLIPY: Telex compose như ô thường (gõ "meof"
+     * ra "mèo" khớp hint), dấu câu/số/ký tự chốt âm tiết rồi thêm
+     * thẳng. Trả về 0 khi phím vào buffer (hoàn tác nhấn giữ khôi
+     * phục buffer), 1 khi commit thẳng vào query.
+     */
+    private fun onSearchTextKey(key: String): Int {
+        if (key.length != 1) return 0
+        val c = key[0]
+        if (c.isLetter() && !symbolMode) {
+            var ch = key
+            if (shiftOn) {
+                ch = ch.uppercase()
+                consumeShiftOnce()
+            }
+            // Đuôi literal đã xóa hết buffer: chỉ còn literal khi
+            // query đã chốt vẫn kết thúc bằng chữ/số của token dài.
+            if (searchComposing.isEmpty() && searchLiteralTail &&
+                (searchQuery.isEmpty() ||
+                    !searchQuery[searchQuery.length - 1].isLetterOrDigit())
+            ) {
+                searchLiteralTail = false
+            }
+            searchLiteralTail = appendTelexKey(
+                searchComposing, ch, searchLiteralTail,
+            ) { commitSearchComposing() }
+            updateSearchQueryView()
+            return 0
+        }
+        // Số/ký tự giữa token dài literal: đuôi chữ sau vẫn literal.
+        val keyInLongToken = c.isDigit() && (searchLiteralTail ||
+            (searchComposing.length > 12 &&
+                searchComposedText() == searchComposing.toString()))
+        commitSearchComposing()
+        consumeShiftOnce()
+        searchQuery.append(key)
+        if (keyInLongToken) searchLiteralTail = true
+        updateSearchQueryView()
+        return 1
+    }
+
+    /**
+     * Trạng thái hoàn tác nhấn giữ ký tự phụ, dùng chung 1 instance
+     * (chỉ 1 popup tại một thời điểm; ngón thứ hai gõ chen làm
+     * [seq] lệch nên hoàn tác tự hủy — B7 audit v2.5, bản cũ khôi
+     * phục buffer cũ làm mất chữ ngón kia vừa gõ). Chụp trước khi
+     * commit lúc chạm xuống; [committedChars]/[seq] điền sau onKey.
+     */
+    private class DownUndoState {
+        var valid = false
+        var mode: ImeMode = ImeMode.TEXT
+        var composingBefore: String = ""
+        var composingLiteralTailBefore: Boolean = false
+        var searchQueryLenBefore: Int = 0
+        var searchComposingBefore: String = ""
+        var searchLiteralTailBefore: Boolean = false
+        var shiftBefore: ShiftState = ShiftState.OFF
+        var committedChars: Int = 0
+        var seq: Int = -1
+    }
+
+    private val downUndoState = DownUndoState()
+    private var lastDownCommittedChars = 0
+
+    private fun captureDownUndo(key: String, alternates: List<String>) {
+        val st = downUndoState
+        st.valid = alternates.isNotEmpty()
+        if (!st.valid) return
+        st.mode = imeMode
+        st.composingBefore = composing.toString()
+        st.composingLiteralTailBefore = composingLiteralTail
+        st.searchQueryLenBefore = searchQuery.length
+        st.searchComposingBefore = searchComposing.toString()
+        st.searchLiteralTailBefore = searchLiteralTail
+        st.shiftBefore = shiftState
+        st.committedChars = 0
+    }
+
+    /**
+     * Hoàn tác ký tự đã commit lúc chạm xuống (chỉ gọi khi không có
+     * phím chen vào và field không đổi). Khôi phục Shift ở MỌI
+     * nhánh — bản cũ chỉ nhánh Telex khôi phục, ô tìm/mật khẩu mất
+     * Shift ONCE (B7 audit v2.5).
+     */
+    private fun undoDownCommit() {
+        val st = downUndoState
+        when {
+            st.mode == ImeMode.SEARCH -> {
+                if (searchQuery.length > st.searchQueryLenBefore) {
+                    searchQuery.delete(
+                        st.searchQueryLenBefore, searchQuery.length,
+                    )
+                }
+                searchComposing.clear()
+                searchComposing.append(st.searchComposingBefore)
+                searchLiteralTail = st.searchLiteralTailBefore
+                updateSearchQueryView()
+            }
+            st.committedChars > 0 -> {
+                // Dấu câu/ký tự/mật khẩu đã commit thẳng: xóa đúng số
+                // ký tự đó, phần composing trước đó đã chốt thành chữ
+                // thường và giữ nguyên.
+                currentInputConnection?.deleteSurroundingText(
+                    st.committedChars, 0,
+                )
+                clearAutoSpace()
+            }
+            else -> {
+                // Chữ Telex trong buffer: khôi phục buffer như trước
+                // khi chạm, rồi cập nhật vùng composing.
+                composing.clear()
+                composing.append(st.composingBefore)
+                composingLiteralTail = st.composingLiteralTailBefore
+                val ic = currentInputConnection
+                if (ic != null) {
+                    if (composing.isEmpty()) {
+                        deleteComposingFromEditor(ic)
+                    } else {
+                        ic.setComposingText(composedText(), 1)
+                    }
+                }
+            }
+        }
+        if (shiftState != st.shiftBefore) {
+            shiftState = st.shiftBefore
+            refreshKeyLabels()
+        }
+        st.valid = false
+    }
+
+    /** Chuỗi composing đã compose, cache theo buffer thô hiện tại. */
+    private fun composedText(): String {
+        // So sánh tại chỗ với snapshot cache, không toString buffer
+        // 2 lần/phím như bản cũ (hot path audit v2.5).
+        val cachedRaw = composedCacheRaw
+        if (cachedRaw != null && cachedRaw.length == composing.length &&
+            composedCacheLiteralTail == composingLiteralTail
+        ) {
+            var same = true
+            for (i in cachedRaw.indices) {
+                if (cachedRaw[i] != composing[i]) {
+                    same = false
+                    break
+                }
+            }
+            if (same) return composedCacheValue
+        }
+        val raw = composing.toString()
+        // Đuôi token dài: nguyên văn, không compose Telex.
+        val composed = if (composingLiteralTail) {
+            raw
+        } else {
+            TelexEngine.compose(raw)
+        }
+        composedCacheRaw = raw
+        composedCacheValue = composed
+        composedCacheLiteralTail = composingLiteralTail
+        return composed
     }
 
     private fun updateComposing() {
@@ -1044,17 +1749,33 @@ class StickerKeyboardService : InputMethodService() {
             deleteComposingFromEditor(ic)
             return
         }
-        val composed = TelexEngine.compose(composing.toString())
-        ic.setComposingText(composed, 1)
+        ic.setComposingText(composedText(), 1)
     }
 
-    private fun commitComposing() {
+    /**
+     * Chốt âm tiết composing thành chữ thường. [learn] = chốt bằng
+     * dấu câu/số/Enter/sticker/clipboard cũng học từ như bấm space
+     * (audit v2.5: bản cũ chỉ học khi space/chạm gợi ý).
+     */
+    private fun commitComposing(learn: Boolean = false) {
         val ic = currentInputConnection ?: return
-        if (composing.isEmpty()) return
+        if (composing.isEmpty()) {
+            // Biên token (space/dấu câu/Enter...) kể cả khi đuôi
+            // literal đã bị xóa hết buffer: tắt cờ đuôi.
+            composingLiteralTail = false
+            return
+        }
+        val word = composedText()
+        val wasLiteralTail = composingLiteralTail
         // Ý định (3) COMMIT THAY THẾ: commitText thay vùng composing
         // bằng chữ đã compose, không finish trước (kẻo nhân đôi).
-        ic.commitText(TelexEngine.compose(composing.toString()), 1)
+        ic.commitText(word, 1)
         composing.clear()
+        composingLiteralTail = false
+        // Đuôi token dài là mảnh token, không học thành từ.
+        if (learn && !wasLiteralTail && word.length >= 2) {
+            learnWord(word)
+        }
     }
 
     /**
@@ -1063,11 +1784,41 @@ class StickerKeyboardService : InputMethodService() {
      */
     private fun onBackspace(): Int {
         clearAutoSpace()
+        flushPendingSpace()
         if (imeMode == ImeMode.SEARCH) {
+            if (searchComposing.isNotEmpty()) {
+                // Xóa 1 ký tự hiển thị của âm tiết đang compose;
+                // đuôi literal xóa thẳng ký tự cuối (backspace
+                // Telex trên mảnh đuôi có thể bỏ hơn 1 phím).
+                val beforeLen = searchComposedText().length
+                // Xóa lùi từ token Anh/literal: tiền tố còn lại
+                // giữ literal (congratulations -> congr... không
+                // thành cỏng, way -> wa không thành ưa).
+                if (!searchLiteralTail &&
+                    TelexEngine.isLiteralToken(searchComposing.toString())
+                ) {
+                    searchLiteralTail = true
+                }
+                val next = if (searchLiteralTail) {
+                    searchComposing.toString().dropLast(1)
+                } else {
+                    TelexEngine.backspace(searchComposing.toString())
+                }
+                searchComposing.clear()
+                searchComposing.append(next)
+                updateSearchQueryView()
+                val count = maxOf(
+                    0,
+                    beforeLen - if (next.isEmpty()) 0 else
+                        searchComposedText().length,
+                )
+                noteGestureDeleted(count)
+                return count
+            }
             if (searchQuery.isEmpty()) return 0
             val count = graphemeLengthBefore(searchQuery.toString())
             searchQuery.delete(searchQuery.length - count, searchQuery.length)
-            queryView.text = searchQuery.toString().ifEmpty { getString(R.string.klipy_search_hint) }
+            updateSearchQueryView()
             noteGestureDeleted(count)
             return count
         }
@@ -1077,13 +1828,29 @@ class StickerKeyboardService : InputMethodService() {
             // Xóa cả ký tự có dấu một lần (vd "cá"→"c", "ầ"→"", "â"→""),
             // không xóa từng phím thô (giống Gboard/Laban). Buffer hết
             // thì updateComposing xóa vùng composing khỏi editor.
-            val beforeLen = TelexEngine.compose(composing.toString()).length
-            val next = TelexEngine.backspace(composing.toString())
+            val beforeLen = composedText().length
+            // Xóa lùi từ token Anh/literal: tiền tố còn lại giữ
+            // literal (congratulations xóa dần nguyên văn, way ->
+            // wa không thành ưa, different -> dif không thành dì).
+            // Âm tiết Việt không dấu không vào nhánh này.
+            if (!composingLiteralTail &&
+                TelexEngine.isLiteralToken(composing.toString())
+            ) {
+                composingLiteralTail = true
+            }
+            // Đuôi literal xóa thẳng ký tự cuối, nhanh và đúng
+            // (backspace Telex trên mảnh đuôi "tions" có thể bỏ
+            // phím dấu và xóa lố hơn 1 ký tự hiển thị).
+            val next = if (composingLiteralTail) {
+                composing.toString().dropLast(1)
+            } else {
+                TelexEngine.backspace(composing.toString())
+            }
             composing.clear()
             composing.append(next)
             updateComposing()
             val afterLen = if (next.isEmpty()) 0
-                else TelexEngine.compose(next).length
+                else composedText().length
             count = maxOf(0, beforeLen - afterLen)
         } else {
             // Xóa theo grapheme cơ bản: emoji surrogate pair / ZWJ /
@@ -1097,6 +1864,9 @@ class StickerKeyboardService : InputMethodService() {
             if (count > 0) ic.deleteSurroundingText(count, 0)
         }
         noteGestureDeleted(count)
+        // Xóa về đầu câu thì auto-cap bật lại; xóa khỏi đầu câu thì
+        // Shift auto-cap tự tắt (maybeAutoCapitalize tính lại).
+        if (composing.isEmpty()) maybeAutoCapitalize()
         refreshSuggestions()
         return count
     }
@@ -1262,10 +2032,13 @@ class StickerKeyboardService : InputMethodService() {
     /** Độ dài từ/âm tiết đích của cử chỉ, chụp lúc ACTION_DOWN. */
     private fun deleteUnitCharsAtDown(): Int {
         if (imeMode == ImeMode.SEARCH) {
+            if (searchComposing.isNotEmpty()) {
+                return searchComposedText().length
+            }
             return wordDeleteCount(searchQuery.toString())
         }
         if (composing.isNotEmpty()) {
-            return TelexEngine.compose(composing.toString()).length
+            return composedText().length
         }
         val before = currentInputConnection
             ?.getTextBeforeCursor(64, 0)?.toString() ?: return 0
@@ -1288,12 +2061,15 @@ class StickerKeyboardService : InputMethodService() {
      */
     private fun initialDeleteIsWholeWord(): Boolean {
         if (imeMode == ImeMode.SEARCH) {
+            if (searchComposing.isNotEmpty()) {
+                return searchComposedText().length == 1
+            }
             if (searchQuery.isEmpty()) return true
             return wordDeleteCount(searchQuery.toString()) <=
                 graphemeLengthBefore(searchQuery.toString())
         }
         if (composing.isNotEmpty()) {
-            return TelexEngine.compose(composing.toString()).length == 1
+            return composedText().length == 1
         }
         val before = currentInputConnection
             ?.getTextBeforeCursor(64, 0)?.toString() ?: return true
@@ -1330,11 +2106,21 @@ class StickerKeyboardService : InputMethodService() {
      */
     private fun deleteWord(): Int {
         clearAutoSpace()
+        flushPendingSpace()
         if (imeMode == ImeMode.SEARCH) {
+            if (searchComposing.isNotEmpty()) {
+                val count = searchComposedText().length
+                searchComposing.clear()
+                updateSearchQueryView()
+                noteGestureDeleted(count)
+                return count
+            }
             val count = wordDeleteCount(searchQuery.toString())
             if (count == 0) return 0
             searchQuery.delete(searchQuery.length - count, searchQuery.length)
-            queryView.text = searchQuery.toString().ifEmpty { getString(R.string.klipy_search_hint) }
+            // Đã xóa cả từ đã chốt: tắt cờ đuôi literal
+            searchLiteralTail = false
+            updateSearchQueryView()
             noteGestureDeleted(count)
             return count
         }
@@ -1342,7 +2128,7 @@ class StickerKeyboardService : InputMethodService() {
         if (composing.isNotEmpty()) {
             // Xóa âm tiết composing khỏi editor (ý định 2):
             // setComposingText("", 1), KHÔNG finish (finish chốt chữ).
-            val count = TelexEngine.compose(composing.toString()).length
+            val count = composedText().length
             deleteComposingFromEditor(ic)
             noteGestureDeleted(count)
             refreshSuggestions()
@@ -1351,6 +2137,9 @@ class StickerKeyboardService : InputMethodService() {
         val before = ic.getTextBeforeCursor(64, 0)?.toString() ?: return 0
         val count = wordDeleteCount(before)
         if (count > 0) ic.deleteSurroundingText(count, 0)
+        // Đã xóa cả từ đã chốt (kể cả phần đầu token dài): tắt cờ
+        // đuôi literal, từ gõ tiếp theo là từ mới.
+        composingLiteralTail = false
         noteGestureDeleted(count)
         refreshSuggestions()
         return count
@@ -1359,8 +2148,9 @@ class StickerKeyboardService : InputMethodService() {
     private fun onSpace() {
         if (imeMode == ImeMode.SEARCH) {
             clearAutoSpace()
+            commitSearchComposing()
             searchQuery.append(' ')
-            queryView.text = searchQuery.toString()
+            updateSearchQueryView()
             return
         }
         val ic = currentInputConnection ?: return
@@ -1380,16 +2170,19 @@ class StickerKeyboardService : InputMethodService() {
             // Con trỏ không còn ở chỗ cũ: rơi xuống chèn space bình thường.
         }
         val now = System.currentTimeMillis()
-        val word = if (composing.isEmpty()) "" else
-            TelexEngine.compose(composing.toString())
-        commitComposing()
-        if (word.length >= 2) learnWord(word)
-        // Double-space ra dấu chấm (Gboard/Laban): "từ␣␣" → "từ. "
-        val before = ic.getTextBeforeCursor(3, 0)?.toString() ?: ""
-        if (word.isEmpty() && now - lastSpaceMs < 700 &&
-            !isStructuredField() &&
-            settings.doubleSpacePeriod &&
-            before.length >= 2 && before.endsWith(" ") &&
+        val word = if (composing.isEmpty()) "" else composedText()
+        commitComposing(learn = true)
+        // Double-space ra dấu chấm (Gboard/Laban): "từ␣␣" → "từ. ".
+        // Chỉ đọc văn bản trước con trỏ (IPC) khi các điều kiện rẻ
+        // đã thỏa, không đọc ở mọi lần bấm space.
+        val before = if (word.isEmpty() && now - lastSpaceMs < 700 &&
+            settings.doubleSpacePeriod && !isStructuredField()
+        ) {
+            ic.getTextBeforeCursor(3, 0)?.toString() ?: ""
+        } else {
+            ""
+        }
+        if (before.length >= 2 && before.endsWith(" ") &&
             before[before.length - 2].isLetterOrDigit()
         ) {
             ic.deleteSurroundingText(1, 0)
@@ -1413,7 +2206,7 @@ class StickerKeyboardService : InputMethodService() {
             return
         }
         val ic = currentInputConnection ?: return
-        commitComposing()
+        commitComposing(learn = true)
         val info = currentInputEditorInfo
         val decision = if (info == null)
             EnterAction.Decision(EnterAction.Kind.KEY_ENTER, 0, "⏎")
@@ -1465,21 +2258,38 @@ class StickerKeyboardService : InputMethodService() {
             refreshKeyLabels()
             return
         }
-        val ic = currentInputConnection ?: return
-        val before = ic.getTextBeforeCursor(4, 0)?.toString() ?: ""
-        // Chỉ hoa đầu câu khi ô khai CAP_SENTENCES (ô username/tên người
-        // không khai thì không tự hoa); CAP_WORDS hoa đầu mỗi từ.
+        // Chỉ hoa đầu câu khi ô khai CAP_SENTENCES (ô username/tên
+        // người không khai thì không tự hoa); CAP_WORDS hoa đầu mỗi
+        // từ. Ô không khai cờ nào hoặc Shift đã bật sẵn thì thoát
+        // trước khi đọc văn bản qua IPC; không biên dịch Regex mỗi
+        // lần gọi như bản cũ.
         val capSentences = type and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES != 0
+        val capWords = type and InputType.TYPE_TEXT_FLAG_CAP_WORDS != 0
+        if (!capSentences && !capWords) return
+        // Shift user tự bấm (ONCE không phải auto-cap) thì không đụng.
+        if (shiftState == ShiftState.ONCE && !autoCapShift) return
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(8, 0)?.toString() ?: ""
+        val trimmed = before.trimEnd()
         val sentenceStart = capSentences &&
             (before.isEmpty() || before.endsWith("\n") ||
-                Regex("[.!?]\\s+$").containsMatchIn(before))
-        val wordStart = type and InputType.TYPE_TEXT_FLAG_CAP_WORDS != 0 &&
+                (before.length > trimmed.length &&
+                    trimmed.isNotEmpty() &&
+                    trimmed[trimmed.length - 1] in ".!?"))
+        val wordStart = capWords &&
             (before.isEmpty() || before.endsWith(" "))
         if (sentenceStart || wordStart) {
             if (shiftState == ShiftState.OFF) {
                 shiftState = ShiftState.ONCE
+                autoCapShift = true
                 refreshKeyLabels()
             }
+        } else if (shiftState == ShiftState.ONCE && autoCapShift) {
+            // Con trỏ nhảy/xóa/dán khỏi đầu câu: tắt Shift auto-cap,
+            // không hoa chữ giữa câu (audit v2.5).
+            shiftState = ShiftState.OFF
+            autoCapShift = false
+            refreshKeyLabels()
         }
     }
 
@@ -1564,6 +2374,7 @@ class StickerKeyboardService : InputMethodService() {
             ViewGroup.LayoutParams.WRAP_CONTENT, false,
         )
         alternateButtons.clear()
+        lastAlternateIndex = -1
         for (alt in placed) {
             val altBtn = Button(this).apply {
                 text = alt
@@ -1578,7 +2389,9 @@ class StickerKeyboardService : InputMethodService() {
                 }
                 setOnClickListener {
                     popup.dismiss()
-                    onAlternatePicked(alt)
+                    pickAlternateText(
+                        alt, alternateDownSeq, alternateDownGeneration,
+                    )
                 }
             }
             alternateButtons.add(altBtn)
@@ -1599,21 +2412,55 @@ class StickerKeyboardService : InputMethodService() {
         }
     }
 
+    private var lastAlternateIndex = -1
+    // Seq/generation của lần nhấn giữ đang mở popup: chạm thẳng vào
+    // ô popup (ngón thứ hai/accessibility) cũng qua pickAlternateText
+    // để hoàn tác/chen ngón/đổi field xử lý như thả ngón.
+    private var alternateDownSeq = -1
+    private var alternateDownGeneration = -1
+    private var alternateNormalBg: StateListDrawable? = null
+    private var alternateAccentBg: GradientDrawable? = null
+    private var alternateBgTheme: KeyboardSettings.ThemeId? = null
+
     /** Tô sáng ký tự phụ dưới ngón tay khi trượt chọn. */
     private fun highlightAlternate(rawX: Float) {
         alternateLastRawX = rawX
         if (alternateButtons.isEmpty()) return
         val idx = alternateIndex(rawX)
+        // Mỗi MOVE chỉ đổi 2 ô (ô cũ tắt, ô mới sáng) với drawable
+        // cache theo theme; bản cũ tạo drawable mới cho mọi ô ở
+        // mỗi sự kiện MOVE.
+        if (idx == lastAlternateIndex &&
+            alternateBgTheme == settings.theme
+        ) {
+            return
+        }
+        if (alternateBgTheme != settings.theme) {
+            alternateBgTheme = settings.theme
+            alternateNormalBg = null
+            alternateAccentBg = null
+            lastAlternateIndex = -1
+        }
         val pal = settings.palette
+        val normalBg = alternateNormalBg
+            ?: keyBackground(KeyKind.NORMAL).also { alternateNormalBg = it }
+        val accentBg = alternateAccentBg
+            ?: roundedBg(pal.accent).also { alternateAccentBg = it }
         for ((i, btn) in alternateButtons.withIndex()) {
-            btn.backgroundTintList = null
-            btn.background = if (i == idx) {
-                roundedBg(pal.accent)
-            } else {
-                keyBackground(KeyKind.NORMAL)
+            if (i != idx && i != lastAlternateIndex &&
+                lastAlternateIndex != -1
+            ) {
+                continue
             }
+            btn.backgroundTintList = null
+            // Drawable dùng chung cần bản sao trạng thái riêng cho
+            // từng nút (constantState.newDrawable), vẫn rẻ hơn dựng
+            // GradientDrawable + parse màu lại mỗi MOVE.
+            btn.background = (if (i == idx) accentBg else normalBg)
+                .constantState?.newDrawable() ?: normalBg
             btn.setTextColor(if (i == idx) pal.onAccent else pal.keyText)
         }
+        lastAlternateIndex = idx
     }
 
     private fun alternateIndex(rawX: Float): Int {
@@ -1635,59 +2482,108 @@ class StickerKeyboardService : InputMethodService() {
         return idx.coerceIn(0, maxOf(0, alternateButtons.size - 1))
     }
 
-    /** Thả ngón: chèn ký tự phụ đang tô sáng. */
-    private fun pickAlternate(rawX: Float) {
+    /**
+     * Thả ngón chọn ký tự phụ. Hoàn tác ký tự commit lúc chạm xuống
+     * CHỈ khi không có phím nào chen vào trong lúc giữ ([seq] còn
+     * khớp) và field không đổi ([generation] còn khớp) — B7 audit
+     * v2.5: bản cũ khôi phục buffer cũ làm mất chữ ngón kia vừa gõ
+     * (giữ a, bấm s thành á, thả a chọn @ mất á; ô mật khẩu xóa
+     * nhầm ký tự chen). Có phím chen: giữ nguyên chữ đã gõ, chèn ký
+     * tự phụ tại vị trí hiện tại, không khôi phục Shift.
+     */
+    private fun pickAlternate(rawX: Float, seq: Int, generation: Int) {
         val idx = alternateIndex(rawX)
         val alt = alternateButtons.getOrNull(idx)?.text?.toString()
         longPressPopup?.dismiss()
-        if (!alt.isNullOrEmpty()) onAlternatePicked(alt)
+        if (alt.isNullOrEmpty()) return
+        pickAlternateText(alt, seq, generation)
+    }
+
+    private fun pickAlternateText(alt: String, seq: Int, generation: Int) {
+        if (generation != inputGeneration) return
+        flushPendingSpace()
+        keyDownSeq++
+        if (downUndoState.valid && downUndoState.seq == seq &&
+            seq == keyDownSeq - 1
+        ) {
+            undoDownCommit()
+        } else {
+            downUndoState.valid = false
+        }
+        onAlternatePicked(alt)
     }
 
     /**
-     * Bong bóng phóng to ký tự phía trên phím đang chạm. Chỉ phím ký tự
-     * (1 ký tự) mới có preview — phím chức năng (Shift/Enter/?123…)
-     * không hiện. Tái dùng 1 PopupWindow + 1 TextView, không tạo mới
-     * mỗi lần chạm.
+     * Bong bóng phóng to ký tự phía trên phím đang chạm, vẽ overlay
+     * trong cùng cửa sổ IME: chỉ dời translation + ẩn/hiện 1
+     * TextView cỡ cố định dựng sẵn. Sửa B5 audit v2.5: không
+     * measure()/bringToFront() mỗi chạm (hai việc đó hẹn layout
+     * toàn bàn phím ở mọi phím), không cấp phát IntArray/phím.
+     * Hàng trên cùng: nhãn cao 44dp nằm gọn trong thanh gợi ý
+     * 42dp + lề phím phía trên, không che phím; tắt gợi ý mà bật
+     * preview thì thanh giữ chỗ INVISIBLE (refreshSuggestions),
+     * không đủ chỗ thì ẩn preview thay vì đè phím. Chỉ phím ký
+     * tự mới có preview.
      */
     private fun showKeyPreview(anchor: Button, key: String) {
         if (!settings.keyPreview) return
         if (key.length != 1 || anchor.text.isNullOrEmpty()) return
-        val label = keyPreviewLabel ?: TextView(this).apply {
-            gravity = Gravity.CENTER
-        }.also {
-            it.textSize = settings.keyFontSize.previewSp
-            it.setTextColor(settings.palette.keyText)
-            it.background = keyBackground(KeyKind.NORMAL)
-            it.setPadding(dp(14), dp(6), dp(14), dp(6))
-        }.also { keyPreviewLabel = it }
-        // Theme/cỡ chữ có thể đã đổi từ lần hiện trước.
-        label.textSize = settings.keyFontSize.previewSp
-        label.setTextColor(settings.palette.keyText)
-        label.background = keyBackground(KeyKind.NORMAL)
-        label.text = anchor.text
-        val popup = keyPreviewPopup ?: PopupWindow(
-            label, ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT, false,
-        ).apply { isTouchable = false }.also { keyPreviewPopup = it }
-        if (popup.isShowing) popup.dismiss()
-        popup.showAsDropDown(anchor, 0, -anchor.height - dp(58), Gravity.CENTER)
+        val label = keyPreviewLabel ?: return
+        val root = rootView ?: return
+        previewOwnerKey = key
+        val text = anchor.text.toString()
+        if (keyPreviewText != text) {
+            keyPreviewText = text
+            label.text = text
+        }
+        val labelW = (label.layoutParams?.width ?: dp(56)).toFloat()
+        val labelH = (label.layoutParams?.height ?: dp(44)).toFloat()
+        anchor.getLocationOnScreen(previewAnchorLoc)
+        root.getLocationOnScreen(previewRootLoc)
+        val anchorLeft = previewAnchorLoc[0] - previewRootLoc[0]
+        val anchorTop = previewAnchorLoc[1] - previewRootLoc[1]
+        // Không đủ khoảng trống phía trên phím (thanh gợi ý ẩn và
+        // không giữ chỗ, vd đang mở panel): ẩn preview thay vì che
+        // phím hàng trên (audit r2 L2). Chỉ so sánh số, không
+        // measure/layout thêm vào hot path.
+        if (anchorTop < labelH + dp(1)) {
+            hideKeyPreview()
+            return
+        }
+        val maxX = maxOf(0f, root.width - labelW)
+        label.translationX = (anchorLeft + (anchor.width - labelW) / 2f)
+            .coerceIn(0f, maxX)
+        label.translationY = anchorTop - labelH - dp(1).toFloat()
+        if (label.visibility != View.VISIBLE) {
+            label.visibility = View.VISIBLE
+        }
     }
 
-    private fun hideKeyPreview() {
-        // Giữ lại popup/label để tái dùng lần chạm sau.
-        keyPreviewPopup?.dismiss()
+    /** Ẩn preview; [ownerKey] khác phím đang sở hữu thì giữ nguyên
+     *  (rollover: ngón đầu thả không tắt preview ngón còn lại). */
+    private fun hideKeyPreview(ownerKey: String? = null) {
+        if (ownerKey != null && previewOwnerKey != ownerKey) return
+        previewOwnerKey = null
+        keyPreviewLabel?.let {
+            if (it.visibility != View.GONE) it.visibility = View.GONE
+        }
     }
 
     private fun onAlternatePicked(text: String) {
         clearAutoSpace()
         if (imeMode == ImeMode.SEARCH) {
+            commitSearchComposing()
+            consumeShiftOnce()
             searchQuery.append(text)
-            queryView.text = searchQuery.toString()
+            updateSearchQueryView()
             return
         }
         val ic = currentInputConnection ?: return
-        commitComposing()
-        if (text in setOf(".", ",", "!", "?", ";", ":", "…")) {
+        commitComposing(learn = true)
+        consumeShiftOnce()
+        val isPunct = text == "." || text == "," || text == "!" ||
+            text == "?" || text == ";" || text == ":" || text == "…"
+        if (isPunct) {
             // Dấu câu từ popup nhấn giữ cũng ăn khoảng trắng thừa như
             // gõ phím dấu câu trực tiếp ("từ !" -> "từ!").
             val before = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
@@ -1696,16 +2592,20 @@ class StickerKeyboardService : InputMethodService() {
             ) {
                 ic.deleteSurroundingText(1, 0)
             }
-            if (text in setOf(".", "!", "?")) lastSpaceMs = 0L
+            if (text == "." || text == "!" || text == "?") {
+                lastSpaceMs = 0L
+            }
         }
-        // Popup dấu câu dùng cùng logic nhận diện token như phím trực tiếp.
-        val textBeforeAlt = ic.getTextBeforeCursor(64, 0)?.toString() ?: ""
-        val addSpaceAlt = PunctuationSpacing.shouldAutoSpace(
-            enabled = settings.spaceAfterPunctuation,
-            structuredField = isStructuredField(),
-            punct = text,
-            textBeforePunct = textBeforeAlt,
-        )
+        // Popup dấu câu dùng cùng logic nhận diện token như phím
+        // trực tiếp; chỉ đọc 64 ký tự (IPC) khi setting đang bật.
+        val addSpaceAlt = settings.spaceAfterPunctuation &&
+            PunctuationSpacing.shouldAutoSpace(
+                enabled = true,
+                structuredField = isStructuredField(),
+                punct = text,
+                textBeforePunct =
+                    ic.getTextBeforeCursor(64, 0)?.toString() ?: "",
+            )
         ic.commitText(if (addSpaceAlt) "$text " else text, 1)
         if (addSpaceAlt) {
             markAutoSpace()
@@ -1715,13 +2615,55 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     // --- Thanh gợi ý: hoàn thiện tiền tố + từ đã học ---
-    private fun learnedWords(): Map<String, Int> {
-        val raw = prefs.getString(KeyboardSettings.KEY_LEARNED_WORDS, "") ?: ""
-        if (raw.isEmpty()) return emptyMap()
-        return raw.split("\n").mapNotNull { line ->
-            val parts = line.split("\t")
-            if (parts.size == 2) parts[0] to (parts[1].toIntOrNull() ?: 0) else null
-        }.toMap()
+    /**
+     * Từ đã học từ cache bộ nhớ (nguồn sự thật, B1 audit v2.5):
+     * refresh gợi ý mỗi phím chỉ đọc cache, KHÔNG đọc prefs — bản
+     * cũ đọc prefs cũ revert từ vừa học. Sync với prefs chỉ ở
+     * [syncLearnedFromPrefs] khi bàn phím hiện/settings đổi.
+     */
+    private fun learnedWords(): Map<String, Int> = learnedState.words
+
+    /** Đối chiếu cache từ đã học với prefs (xóa từ trong Settings
+     *  thắng persist đang chờ, không ghi ngược lại). */
+    private fun syncLearnedFromPrefs() {
+        val changed = learnedState.syncFromPrefs(
+            prefs.getString(KeyboardSettings.KEY_LEARNED_WORDS, ""),
+        )
+        if (changed && !learnedState.dirty) {
+            mainHandler.removeCallbacks(learnedPersistRunnable)
+            learnedPersistPending = false
+        }
+    }
+
+    /** Ghi từ đã học xuống prefs, gộp nhiều lần học liên tiếp. */
+    private val learnedPersistRunnable = Runnable {
+        learnedPersistPending = false
+        // Bên ngoài vừa xóa từ đã học trong cửa sổ debounce: không
+        // ghi ngược bản cache cũ vào prefs.
+        val prefsRaw =
+            prefs.getString(KeyboardSettings.KEY_LEARNED_WORDS, "") ?: ""
+        if (prefsRaw != learnedState.persistedRaw && prefsRaw.isEmpty()) {
+            syncLearnedFromPrefs()
+            return@Runnable
+        }
+        val raw = learnedState.pendingPersistRaw() ?: return@Runnable
+        prefs.edit()
+            .putString(KeyboardSettings.KEY_LEARNED_WORDS, raw)
+            .apply()
+        learnedState.markPersisted(raw)
+    }
+
+    private fun scheduleLearnedPersist() {
+        if (learnedPersistPending) return
+        learnedPersistPending = true
+        mainHandler.postDelayed(learnedPersistRunnable, 800L)
+    }
+
+    /** Ghi ngay từ đã học đang chờ (ẩn bàn phím/hủy service). */
+    private fun flushLearnedWords() {
+        if (!learnedPersistPending) return
+        mainHandler.removeCallbacks(learnedPersistRunnable)
+        learnedPersistRunnable.run()
     }
 
     /**
@@ -1748,37 +2690,59 @@ class StickerKeyboardService : InputMethodService() {
         if (!canLearnWords()) return
         val w = word.lowercase()
         if (w.length < 2 || !w.all { it.isLetter() }) return
-        val map = learnedWords().toMutableMap()
-        map[w] = (map[w] ?: 0) + 1
-        val trimmed = map.entries.sortedByDescending { it.value }.take(200)
-        prefs.edit().putString(
-            KeyboardSettings.KEY_LEARNED_WORDS,
-            trimmed.joinToString("\n") { "${it.key}\t${it.value}" },
-        ).apply()
+        // Cập nhật cache bộ nhớ ngay (gợi ý dùng liền, nguồn sự
+        // thật), serialize + ghi prefs gộp sau 800ms ở runnable —
+        // không sort/serialize 200 từ mỗi lần bấm space như bản cũ.
+        learnedState.learn(w)
+        scheduleLearnedPersist()
     }
 
     /** Clipboard có chữ không — chỉ xem mô tả, không đọc nội dung. */
     private fun clipboardHasText(): Boolean {
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        if (!cm.hasPrimaryClip()) return false
-        val desc = cm.primaryClipDescription ?: return false
-        return desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) ||
-            desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML)
+        clipHasTextCache?.let { return it }
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE)
+            as? ClipboardManager
+        val has = if (cm == null || !cm.hasPrimaryClip()) {
+            false
+        } else {
+            val desc = cm.primaryClipDescription
+            desc != null &&
+                (desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) ||
+                    desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML))
+        }
+        clipHasTextCache = has
+        return has
     }
 
     private fun refreshSuggestions() {
         if (!::suggestionStrip.isInitialized) return
-        // Ô không cho gợi ý (password/email/url/số/NO_SUGGESTIONS):
-        // strip GONE hẳn, không chiếm 42dp trống.
+        // Ô không cho gợi ý (password/email/url/số/NO_SUGGESTIONS)
+        // hoặc tắt gợi ý: strip ẩn nội dung. Nhưng preview phóng to
+        // phím cần khoảng trống phía trên hàng phím đầu — tắt gợi
+        // ý mà bật preview thì giữ chỗ INVISIBLE 42dp cho bong
+        // bóng, không che phím hàng trên (audit r2 L2); tắt cả
+        // preview thì GONE hẳn, bàn phím gọn lại. Đang mở panel/
+        // ô tìm thì phía trên đã có panel, không giữ chỗ thừa.
         val show = imeMode == ImeMode.TEXT && settings.showSuggestions &&
             suggestionsAllowed()
-        suggestionStrip.visibility = if (show) View.VISIBLE else View.GONE
-        if (!show) return
+        val stripVisibility = when {
+            show -> View.VISIBLE
+            imeMode == ImeMode.TEXT && settings.keyPreview ->
+                View.INVISIBLE
+            else -> View.GONE
+        }
+        if (lastSuggestionStripVisible != stripVisibility) {
+            lastSuggestionStripVisible = stripVisibility
+            suggestionStrip.visibility = stripVisibility
+        }
+        if (!show) {
+            lastSuggestionWords = null
+            return
+        }
         // Ô ẩn danh (NO_PERSONALIZED_LEARNING): không hiện gợi ý cá
         // nhân — từ đã học và nút Dán đều ẩn, chỉ còn từ điển chung.
         val personalized = !isNoPersonalizedLearning()
-        val prefix = if (composing.isEmpty()) "" else
-            TelexEngine.compose(composing.toString())
+        val prefix = if (composing.isEmpty()) "" else composedText()
         var suggestions = SuggestionEngine.suggest(
             prefix,
             if (personalized) learnedWords() else emptyMap(),
@@ -1790,21 +2754,31 @@ class StickerKeyboardService : InputMethodService() {
             // đọc khi user bấm Dán trong acceptSuggestion().
             suggestions = listOf("📋 Dán")
         }
+        // Chỉ chạm vào nút khi danh sách thật sự đổi: setText/
+        // visibility thừa mỗi phím là đo/layout lại thanh gợi ý.
+        if (suggestions == lastSuggestionWords) return
+        lastSuggestionWords = suggestions
         for ((i, btn) in suggestionButtons.withIndex()) {
             val word = suggestions.getOrNull(i)
-            btn.text = word ?: ""
-            btn.visibility = if (word == null) View.INVISIBLE else View.VISIBLE
+            val label = word ?: ""
+            if (btn.text != label) btn.text = label
+            val visibility =
+                if (word == null) View.INVISIBLE else View.VISIBLE
+            if (btn.visibility != visibility) btn.visibility = visibility
         }
     }
 
     private fun acceptSuggestion(word: String) {
+        flushPendingSpace()
         clearAutoSpace()
+        keyDownSeq++
         val ic = currentInputConnection ?: return
         if (word == "📋 Dán") {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val text = cm.primaryClip?.takeIf { it.itemCount > 0 }
                 ?.getItemAt(0)?.coerceToText(this)?.toString()
             if (!text.isNullOrEmpty()) ic.commitText(text, 1)
+            maybeAutoCapitalize()
             refreshSuggestions()
             return
         }
@@ -1817,11 +2791,9 @@ class StickerKeyboardService : InputMethodService() {
             ShiftState.ONCE -> word.replaceFirstChar { it.uppercaseChar() }
             ShiftState.OFF -> word
         }
-        if (shiftState == ShiftState.ONCE) {
-            shiftState = ShiftState.OFF
-            refreshKeyLabels()
-        }
+        consumeShiftOnce()
         composing.clear()
+        composingLiteralTail = false
         ic.commitText(cased + " ", 1)
         learnWord(word)
         maybeAutoCapitalize()
@@ -1843,15 +2815,36 @@ class StickerKeyboardService : InputMethodService() {
         stickerGrid = stickerPanel.findViewById(R.id.sticker_grid)
         stickerGrid.layoutManager = GridLayoutManager(this, 4)
         stickerGrid.setHasFixedSize(true)
+        // Cuộn mượt: không animation đổi item, giữ sẵn vài ô ngoài
+        // màn hình để cuộn ngược không bind/decode lại từ đầu.
+        stickerGrid.itemAnimator = null
+        stickerGrid.setItemViewCacheSize(12)
 
         stickerAdapter = StickerAdapter(
             items = emptyList(),
+            // Thumbnail đúng cỡ ô lưới (màn hình/4), trần 256px.
+            thumbPx = (resources.displayMetrics.widthPixels / 4)
+                .coerceIn(96, 256),
             onClick = { item ->
+                stickerPanel.let {
+                    haptic(it, HapticFeedbackConstants.KEYBOARD_TAP)
+                }
                 if (item is StickerAdapter.Item.FileItem) onStickerFileClicked(item)
                 else if (item is StickerAdapter.Item.KlipyItem) onKlipyClicked(item)
             },
             onLongClick = { item ->
-                if (item is StickerAdapter.Item.FileItem) shareStickerFile(item)
+                // Sticker file: pack Của tôi có Chia sẻ/Xóa, pack mèo
+                // chia sẻ. KLIPY: không nuốt thao tác (trả false).
+                if (item is StickerAdapter.Item.FileItem) {
+                    if (currentPack == "mine") {
+                        showMineStickerOptions(item)
+                    } else {
+                        shareStickerFile(item)
+                    }
+                    true
+                } else {
+                    false
+                }
             },
         )
         stickerGrid.adapter = stickerAdapter
@@ -1860,14 +2853,55 @@ class StickerKeyboardService : InputMethodService() {
         panelSearchBtn = searchBtn
         panelClearBtn = clearBtn
         panelCreditView = stickerPanel.findViewById(R.id.klipy_credit)
-        tabBundled.setOnClickListener { showPack("bundled") }
-        tabMine.setOnClickListener { showPack("mine") }
-        tabKlipy.setOnClickListener { showPack("klipy") }
-        backBtn.setOnClickListener { showKeyboard() }
-        searchBtn.setOnClickListener { runKlipySearch() }
-        clearBtn.setOnClickListener {
+        mineEmptyRow = stickerPanel.findViewById(R.id.mine_empty_row)
+        stickerPanel.findViewById<Button>(R.id.btn_create_sticker)
+            ?.setOnClickListener { v ->
+                haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+                try {
+                    startActivity(
+                        Intent(
+                            this,
+                            com.meowlish.stickerkeyboard.stickers
+                                .StickerMakerActivity::class.java,
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        this, R.string.klipy_error, Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        tabBundled.setOnClickListener { v ->
+            haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+            showPack("bundled")
+        }
+        tabMine.setOnClickListener { v ->
+            haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+            showPack("mine")
+        }
+        tabKlipy.setOnClickListener { v ->
+            haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+            showPack("klipy")
+        }
+        backBtn.setOnClickListener { v ->
+            haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+            showKeyboard()
+        }
+        searchBtn.setOnClickListener { v ->
+            haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+            runKlipySearch()
+        }
+        clearBtn.setOnClickListener { v ->
+            haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
             searchQuery.clear()
-            queryView.text = getString(R.string.klipy_search_hint)
+            searchComposing.clear()
+            searchLiteralTail = false
+            klipyResults = emptyList()
+            updateSearchQueryView()
+            if (currentPack == "klipy") {
+                stickerAdapter?.submitItems(emptyList())
+                setKlipyStatus(R.string.klipy_status_hint)
+            }
         }
         panelGetKeyBtn = stickerPanel.findViewById(R.id.btn_klipy_get_key)
         panelGetKeyBtn?.setOnClickListener { openKlipyPartner() }
@@ -1888,10 +2922,11 @@ class StickerKeyboardService : InputMethodService() {
 
     private fun showStickers() {
         clearAutoSpace()
-        commitComposing()
+        commitComposing(learn = true)
         imeMode = ImeMode.MEDIA
         refreshSuggestions()
         keyboardContainer.visibility = View.GONE
+        clipboardPanel?.let { it.visibility = View.GONE }
         stickerPanel.visibility = View.VISIBLE
         showPack(currentPack)
     }
@@ -1899,6 +2934,307 @@ class StickerKeyboardService : InputMethodService() {
     private fun showKeyboard() {
         resetInputViewToText()
         refreshSuggestions()
+    }
+
+    // ================= Panel clipboard (v2.5, kiểu Gboard) =================
+
+    /**
+     * Lịch sử clipboard hiện tại, đã đối chiếu prefs: Settings
+     * tắt/xóa/reset đổi prefs từ bên ngoài thì bản bộ nhớ cũ bị bỏ
+     * hẳn, đoạn đã xóa không hiện lại/ghi ngược (B2 audit v2.5).
+     */
+    private fun clipboardHistory(): ClipboardHistory {
+        syncClipboardFromPrefs()
+        return clipboardSync.history
+    }
+
+    private fun syncClipboardFromPrefs() {
+        clipboardSync.syncFromPrefs(
+            prefs.getString(KeyboardSettings.KEY_CLIPBOARD_HISTORY, null),
+            System.currentTimeMillis(),
+        )
+    }
+
+    /** Lưu lịch sử xuống prefs + ghi nhận chuỗi đã lưu để sync
+     *  không coi chính lần ghi này là đổi từ bên ngoài. */
+    private fun saveClipboardHistory() {
+        val raw = clipboardSync.history.serialize()
+        prefs.edit()
+            .putString(KeyboardSettings.KEY_CLIPBOARD_HISTORY, raw)
+            .apply()
+        clipboardSync.markSaved(raw)
+    }
+
+    /**
+     * Nạp đoạn copy hiện tại vào lịch sử nếu được phép: công tắc
+     * đang bật, ô hiện tại không phải mật khẩu/riêng tư, clip không
+     * gắn cờ nhạy cảm (EXTRA_IS_SENSITIVE của Android 13+, vd mật
+     * khẩu/OTP từ trình quản lý mật khẩu), nội dung là chữ thật
+     * (không lấy URI ảnh sticker của chính bàn phím). Chỉ gọi khi
+     * IME đang hiển thị (listener) hoặc user tự mở panel clipboard.
+     */
+    private fun captureCurrentClip() {
+        if (!settings.clipboardEnabled) return
+        if (isPasswordField() || isNoPersonalizedLearning()) return
+        try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE)
+                as? ClipboardManager ?: return
+            val clip = cm.primaryClip ?: return
+            if (clip.itemCount == 0) return
+            val desc = clip.description
+            val sensitive = Build.VERSION.SDK_INT >=
+                Build.VERSION_CODES.TIRAMISU &&
+                desc.extras?.getBoolean(
+                    ClipDescription.EXTRA_IS_SENSITIVE, false,
+                ) == true
+            if (sensitive) return
+            val hasTextMime = desc.hasMimeType(
+                ClipDescription.MIMETYPE_TEXT_PLAIN,
+            ) || desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML)
+            if (!hasTextMime) return
+            // Chỉ lấy text trực tiếp, không coerce URI/nội dung lạ.
+            val text = clip.getItemAt(0).text?.toString() ?: return
+            // clipboardHistory() đã sync prefs: đoạn vừa xóa trong
+            // Settings không bị ghi ngược lại ở lần capture này.
+            val history = clipboardHistory()
+            if (history.add(text, System.currentTimeMillis())) {
+                saveClipboardHistory()
+                if (imeMode == ImeMode.CLIPBOARD) {
+                    refreshClipboardPanel()
+                }
+            }
+        } catch (e: Exception) {
+            // Android 10+ có thể chặn đọc khi IME chưa focus thật:
+            // bỏ qua lần này, mở panel sẽ nạp lại.
+        }
+    }
+
+    /** Mở panel clipboard từ phím 📋 (dựng view lười ở lần đầu). */
+    private fun showClipboard() {
+        clearAutoSpace()
+        commitComposing(learn = true)
+        imeMode = ImeMode.CLIPBOARD
+        startClipboardExpiryTimer()
+        // User tự mở panel: nạp đoạn vừa copy lúc bàn phím ẩn.
+        captureCurrentClip()
+        val panel = clipboardPanel ?: buildClipboardPanel()
+        refreshSuggestions()
+        keyboardContainer.visibility = View.GONE
+        if (::stickerPanel.isInitialized) {
+            stickerPanel.visibility = View.GONE
+        }
+        panel.visibility = View.VISIBLE
+        refreshClipboardPanel()
+    }
+
+    private fun buildClipboardPanel(): LinearLayout {
+        val pal = settings.palette
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(232),
+            )
+            setPadding(dp(8), dp(8), dp(8), dp(4))
+            setBackgroundColor(pal.panelBg)
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        clipboardTitleView = TextView(this).apply {
+            text = getString(R.string.clipboard_title)
+            textSize = 16f
+            setTextColor(pal.keyText)
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
+            ).apply { leftMargin = dp(8) }
+        }
+        clipboardClearAllBtn = Button(this).apply {
+            text = getString(R.string.clipboard_clear_all)
+            textSize = 14f
+            backgroundTintList = null
+            background = keyBackground(KeyKind.NORMAL)
+            setTextColor(pal.mutedText)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40),
+            ).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
+            setOnClickListener { v ->
+                haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+                val history = clipboardHistory()
+                history.clear()
+                saveClipboardHistory()
+                refreshClipboardPanel()
+            }
+        }
+        clipboardBackBtn = Button(this).apply {
+            text = "ABC"
+            textSize = 14f
+            backgroundTintList = null
+            background = keyBackground(KeyKind.NORMAL)
+            setTextColor(pal.mutedText)
+            contentDescription = getString(R.string.clipboard_back)
+            layoutParams = LinearLayout.LayoutParams(dp(64), dp(40))
+                .apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
+            setOnClickListener { v ->
+                haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+                showKeyboard()
+            }
+        }
+        header.addView(clipboardTitleView)
+        header.addView(clipboardClearAllBtn)
+        header.addView(clipboardBackBtn)
+        panel.addView(header)
+
+        clipboardEmptyView = TextView(this).apply {
+            gravity = Gravity.CENTER
+            textSize = 14f
+            setTextColor(pal.mutedText)
+            setPadding(dp(16), dp(24), dp(16), dp(16))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        panel.addView(clipboardEmptyView)
+
+        clipboardAdapter = ClipboardAdapter(
+            palette = { settings.palette },
+            pinLabel = getString(R.string.clipboard_pin),
+            unpinLabel = getString(R.string.clipboard_unpin),
+            deleteLabel = getString(R.string.clipboard_delete),
+            onPaste = { entry -> pasteClipboardEntry(entry) },
+            onTogglePin = { entry ->
+                clipboardPanel?.let {
+                    haptic(it, HapticFeedbackConstants.KEYBOARD_TAP)
+                }
+                val history = clipboardHistory()
+                when (history.setPinned(
+                    entry.text, !entry.pinned,
+                    System.currentTimeMillis(),
+                )) {
+                    ClipboardHistory.PinResult.PINNED_FULL -> {
+                        // Đủ 50 đoạn ghim: báo rõ, đoạn giữ nguyên
+                        // chưa ghim, không biến mất im lặng.
+                        Toast.makeText(
+                            this,
+                            R.string.clipboard_pin_full,
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                    ClipboardHistory.PinResult.CHANGED,
+                    ClipboardHistory.PinResult.EXPIRED_REMOVED -> {
+                        saveClipboardHistory()
+                        refreshClipboardPanel()
+                    }
+                    ClipboardHistory.PinResult.UNCHANGED -> Unit
+                }
+            },
+            onDelete = { entry ->
+                clipboardPanel?.let {
+                    haptic(it, HapticFeedbackConstants.KEYBOARD_TAP)
+                }
+                val history = clipboardHistory()
+                if (history.remove(entry.text)) {
+                    saveClipboardHistory()
+                    refreshClipboardPanel()
+                }
+            },
+        )
+        clipboardList = RecyclerView(this).apply {
+            layoutManager =
+                androidx.recyclerview.widget.LinearLayoutManager(
+                    this@StickerKeyboardService,
+                )
+            setHasFixedSize(true)
+            itemAnimator = null
+            setItemViewCacheSize(8)
+            adapter = clipboardAdapter
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f,
+            )
+        }
+        panel.addView(clipboardList)
+
+        // Chèn panel vào cột chính ngay trên thanh gợi ý/bàn phím,
+        // cùng vị trí panel sticker.
+        val column = stickerPanel.parent as? LinearLayout
+        if (column != null) {
+            column.addView(panel, 0)
+        }
+        clipboardPanel = panel
+        return panel
+    }
+
+    private fun refreshClipboardPanel() {
+        val history = clipboardHistory()
+        val now = System.currentTimeMillis()
+        // Đoạn hết hạn bị prune thì ghi lại prefs ngay: bản cũ chỉ
+        // prune trong bộ nhớ, đoạn quá 1 giờ nằm mãi trong prefs.
+        if (history.prune(now)) saveClipboardHistory()
+        val entries = if (settings.clipboardEnabled) {
+            history.entries(now)
+        } else {
+            emptyList()
+        }
+        clipboardAdapter?.submitItems(entries)
+        val empty = entries.isEmpty()
+        clipboardEmptyView?.let {
+            it.visibility = if (empty) View.VISIBLE else View.GONE
+        }
+        clipboardList?.let {
+            it.visibility = if (empty) View.GONE else View.VISIBLE
+        }
+        clipboardEmptyView?.let { view -> view.text = getString(
+            if (settings.clipboardEnabled) {
+                R.string.clipboard_empty
+            } else {
+                R.string.clipboard_disabled
+            },
+        ) }
+        clipboardClearAllBtn?.let { it.isEnabled = !empty }
+    }
+
+    /** Chạm đoạn clipboard: dán vào ô đang nhập rồi về bàn phím. */
+    private fun pasteClipboardEntry(entry: ClipboardHistory.Entry) {
+        // Panel mở lâu, đoạn chưa ghim có thể vừa quá 1 giờ: không
+        // dán đoạn đã hết hạn, vẽ lại panel cho đúng.
+        if (!entry.pinned &&
+            System.currentTimeMillis() - entry.copiedAtMs >=
+            ClipboardHistory.EXPIRY_MS
+        ) {
+            refreshClipboardPanel()
+            return
+        }
+        clipboardPanel?.let {
+            haptic(it, HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+        val ic = currentInputConnection ?: return
+        commitComposing(learn = true)
+        ic.commitText(entry.text, 1)
+        showKeyboard()
+        maybeAutoCapitalize()
+    }
+
+    /** Màu panel clipboard theo theme (gọi từ applySettings). */
+    private fun applyClipboardTheme() {
+        val panel = clipboardPanel ?: return
+        val pal = settings.palette
+        panel.setBackgroundColor(pal.panelBg)
+        clipboardTitleView?.setTextColor(pal.keyText)
+        clipboardEmptyView?.setTextColor(pal.mutedText)
+        for (btn in listOfNotNull(
+            clipboardClearAllBtn, clipboardBackBtn,
+        )) {
+            btn.backgroundTintList = null
+            btn.background = keyBackground(KeyKind.NORMAL)
+            btn.setTextColor(pal.mutedText)
+        }
+        // Hàng clipboard đọc palette lúc bind: theme đổi thì bind lại.
+        clipboardAdapter?.notifyDataSetChanged()
     }
 
     /** Vào chế độ gõ tìm KLIPY: hiện bàn phím chữ, thu panel lại chỉ còn ô tìm kiếm. */
@@ -1961,12 +3297,24 @@ class StickerKeyboardService : InputMethodService() {
             if (needKey) View.VISIBLE else View.GONE
     }
 
+    /** Hàng hướng dẫn pack "Của tôi" trống: hiện khi pack mine rỗng. */
+    private fun updateMineEmptyRow(items: List<StickerAdapter.Item>?) {
+        val show = currentPack == "mine" && items != null && items.isEmpty()
+        mineEmptyRow?.visibility = if (show) View.VISIBLE else View.GONE
+        if (show) {
+            stickerGrid.visibility = View.GONE
+        } else if (imeMode != ImeMode.SEARCH) {
+            stickerGrid.visibility = View.VISIBLE
+        }
+    }
+
     private fun showPack(packId: String) {
         currentPack = packId
         updateTabs(packId)
         // Đổi tab thì rời chế độ gõ tìm (nếu đang gõ).
         if (imeMode == ImeMode.SEARCH) exitSearchMode()
         searchRow.visibility = if (packId == "klipy") View.VISIBLE else View.GONE
+        if (packId != "mine") updateMineEmptyRow(null)
         when (packId) {
             "klipy" -> {
                 stickerAdapter?.submitItems(
@@ -1981,22 +3329,99 @@ class StickerKeyboardService : InputMethodService() {
             }
             else -> {
                 setKlipyStatus(null)
-                // Đọc/copy file ở luồng nền, xong mới gắn vào grid.
-                val seq = ++packLoadSeq
-                Thread {
-                    val stickers = if (packId == "bundled") {
-                        StickerStore.getBundledStickers(this)
-                    } else {
-                        StickerStore.getMyStickers(this)
-                    }
-                    val items = stickers.map {
-                        StickerAdapter.Item.FileItem(it.file, it.mimeType)
-                    }
-                    mainHandler.post {
-                        if (seq == packLoadSeq) stickerAdapter?.submitItems(items)
-                    }
-                }.start()
+                // Pack mèo + pack Của tôi đều cache trong phiên: mở
+                // panel không đọc đĩa lại. Cache mine vô hiệu khi bàn
+                // phím hiện lại/sau khi xóa sticker (audit v2.5).
+                val cached = if (packId == "bundled") {
+                    bundledItemsCache
+                } else {
+                    mineItemsCache
+                }
+                if (cached != null) {
+                    stickerAdapter?.submitItems(cached)
+                    updateMineEmptyRow(cached)
+                } else {
+                    val seq = ++packLoadSeq
+                    Thread {
+                        val stickers = if (packId == "bundled") {
+                            StickerStore.getBundledStickers(this)
+                        } else {
+                            StickerStore.getMyStickers(this)
+                        }
+                        val items = stickers.map {
+                            StickerAdapter.Item.FileItem(it.file, it.mimeType)
+                        }
+                        if (packId == "bundled") {
+                            bundledItemsCache = items
+                        } else {
+                            mineItemsCache = items
+                        }
+                        mainHandler.post {
+                            if (seq == packLoadSeq) {
+                                stickerAdapter?.submitItems(items)
+                                updateMineEmptyRow(items)
+                            }
+                        }
+                    }.start()
+                }
             }
+        }
+    }
+
+    /**
+     * Nhấn giữ sticker tự tạo: Chia sẻ hoặc Xóa (audit v2.5: bản cũ
+     * không có cách xóa sticker tự tạo). Dialog gắn vào cửa sổ IME
+     * bằng TYPE_APPLICATION_ATTACHED_DIALOG.
+     */
+    private fun showMineStickerOptions(item: StickerAdapter.Item.FileItem) {
+        try {
+            val dialog = AlertDialog.Builder(this)
+                .setItems(
+                    arrayOf(
+                        getString(R.string.sticker_share_option),
+                        getString(R.string.sticker_delete_option),
+                    ),
+                ) { _, which ->
+                    if (which == 0) {
+                        shareStickerFile(item)
+                    } else {
+                        Thread {
+                            val deleted =
+                                StickerStore.deleteMySticker(this, item.file)
+                            mainHandler.post {
+                                if (deleted) {
+                                    mineItemsCache = null
+                                    Toast.makeText(
+                                        this,
+                                        R.string.sticker_deleted,
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                    if (currentPack == "mine") {
+                                        showPack("mine")
+                                    }
+                                } else {
+                                    Toast.makeText(
+                                        this,
+                                        R.string.klipy_error,
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            }
+                        }.start()
+                    }
+                }
+                .create()
+            dialog.window?.setType(
+                WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG,
+            )
+            // Gắn token cửa sổ IME để dialog hiện được từ service.
+            window?.window?.attributes?.token?.let { token ->
+                dialog.window?.attributes?.token = token
+            }
+            dialog.show()
+        } catch (e: Exception) {
+            Log.w("MeowlishKeyboard", "mine options dialog failed", e)
+            shareStickerFile(item)
         }
     }
 
@@ -2013,6 +3438,7 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     private fun runKlipySearch() {
+        commitSearchComposing()
         val key = prefs.getString(KeyboardSettings.KEY_KLIPY_API_KEY, "") ?: ""
         if (key.isBlank()) {
             // Chưa có key: thoát chế độ gõ, hiện hướng dẫn ngay trong panel.
@@ -2022,12 +3448,24 @@ class StickerKeyboardService : InputMethodService() {
             return
         }
         val query = searchQuery.toString().trim()
-        if (query.isEmpty()) return
+        if (query.isEmpty()) {
+            // Bấm Tìm khi query rỗng: phản hồi rõ + vào ô gõ tìm,
+            // không im lặng như bản cũ (audit v2.5).
+            setKlipyStatus(R.string.klipy_status_hint)
+            if (imeMode != ImeMode.SEARCH) enterSearchMode()
+            return
+        }
         exitSearchMode()
+        // Xóa kết quả cũ dưới dòng "Đang tìm…" và chống tìm chồng:
+        // chỉ kết quả của lần tìm mới nhất được áp dụng.
+        klipyResults = emptyList()
+        stickerAdapter?.submitItems(emptyList())
         setKlipyStatus(R.string.klipy_status_searching)
+        val seq = ++klipySearchSeq
         Thread {
             val outcome = KlipyClient.searchWithStatus(key, query)
             mainHandler.post {
+                if (seq != klipySearchSeq) return@post
                 klipyResults = outcome.results
                 showPack("klipy")
                 // Ghi đè trạng thái theo lý do thật (showPack không biết
@@ -2045,16 +3483,38 @@ class StickerKeyboardService : InputMethodService() {
 
     private fun onStickerFileClicked(item: StickerAdapter.Item.FileItem) {
         val nowMs = SystemClock.elapsedRealtime()
+        if (fileSendInFlight) return
         if (item.file.absolutePath == lastFileSendPath &&
             nowMs - lastFileSendAtMs < 600L
         ) return
         lastFileSendPath = item.file.absolutePath
         lastFileSendAtMs = nowMs
-        try {
-            sendStickerFile(item.file, item.mimeType)
-        } catch (e: Exception) {
-            Toast.makeText(this, R.string.klipy_error, Toast.LENGTH_SHORT).show()
-        }
+        val info = currentInputEditorInfo ?: return
+        val targetPkg = info.packageName ?: ""
+        val supported = EditorInfoCompat.getContentMimeTypes(info)
+        val generation = inputGeneration
+        fileSendInFlight = true
+        // Chuẩn bị gửi (đọc file nhận diện động, decode/transcode
+        // tĩnh) ở luồng nền: bản cũ chạy trên main thread làm khựng
+        // panel (audit v2.5). Commit vẫn trên main thread.
+        Thread {
+            val plan = try {
+                prepareSendPlan(item.file, item.mimeType, targetPkg, supported)
+            } catch (e: Exception) {
+                Log.w("MeowlishKeyboard", "prepare sticker failed", e)
+                null
+            }
+            mainHandler.post {
+                fileSendInFlight = false
+                if (plan == null) {
+                    Toast.makeText(
+                        this, R.string.klipy_error, Toast.LENGTH_SHORT,
+                    ).show()
+                } else if (generation == inputGeneration) {
+                    commitSendPlan(plan)
+                }
+            }
+        }.start()
     }
 
     private fun onKlipyClicked(item: StickerAdapter.Item.KlipyItem) {
@@ -2067,24 +3527,50 @@ class StickerKeyboardService : InputMethodService() {
         // mainHandler.post reset như cũ — không reset ngay sau start().
         try {
             Toast.makeText(this, R.string.sticker_downloading, Toast.LENGTH_SHORT).show()
-            // App đích quyết định format động ưu tiên (Telegram/WhatsApp:
-            // WebP động; Zalo/Messenger/khác: GIF động) nên lấy package
-            // trước khi tải, prepareForSend kiểm tra động thật trên file.
-            val targetPkg = currentInputEditorInfo?.packageName ?: ""
+            val info = currentInputEditorInfo
+            val targetPkg = info?.packageName ?: ""
+            val supportedMimes = if (info == null) {
+                null
+            } else {
+                EditorInfoCompat.getContentMimeTypes(info)
+            }
+            val generation = inputGeneration
             Thread {
-                // Lỗi tải/đọc file phải ra toast, không chết thread im lặng
-                // (vòng sửa 2: file WebP hỏng từng crash đúng đường này).
+                // Tải + chọn format + chuẩn bị transcode đều ở luồng
+                // nền; main thread chỉ commit + toast.
                 val prepared = try {
-                    KlipyClient.prepareForSend(this, item.result, targetPkg)
+                    KlipyClient.prepareForSend(
+                        this, item.result, targetPkg, supportedMimes,
+                    )
                 } catch (e: Exception) {
                     null
                 }
+                val plan = prepared?.let {
+                    try {
+                        prepareSendPlan(
+                            it.file, it.mimeType, targetPkg, supportedMimes,
+                        )
+                    } catch (e: Exception) {
+                        Log.w("MeowlishKeyboard", "prepare klipy failed", e)
+                        null
+                    }
+                }
                 mainHandler.post {
                     try {
-                        if (prepared == null) {
+                        if (prepared == null || plan == null) {
                             Toast.makeText(this, R.string.klipy_error, Toast.LENGTH_SHORT).show()
-                        } else {
-                            sendStickerFile(prepared.file, prepared.mimeType)
+                        } else if (generation == inputGeneration) {
+                            if (prepared.staticFallback) {
+                                // Có bản động nhưng app không nhận
+                                // MIME động: báo rõ, không gửi tĩnh
+                                // trong im lặng.
+                                Toast.makeText(
+                                    this,
+                                    R.string.sticker_animated_static_fallback,
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                            commitSendPlan(plan)
                         }
                     } catch (e: Exception) {
                         Toast.makeText(this, R.string.klipy_error, Toast.LENGTH_SHORT).show()
@@ -2112,34 +3598,30 @@ class StickerKeyboardService : InputMethodService() {
         }
     }
 
+    /** Kế hoạch gửi đã chuẩn bị ở luồng nền: file/MIME chính +
+     *  ứng viên commit theo thứ tự (đã transcode sẵn). */
+    private data class SendPlan(
+        val file: File,
+        val mimeType: String,
+        val animated: Boolean,
+        val candidates: List<Pair<File, String>>,
+    )
+
     /**
-     * Gửi sticker — chuỗi gửi theo wmkeyboard (commitImageFile):
-     * 1. Nhận diện động/tĩnh bằng nội dung file thật (AnimatedImage đọc
-     *    frame GIF / chunk ANIM WebP, không đoán theo đuôi/MIME khai).
-     *    Sticker ĐỘNG: gửi file gốc động với MIME đúng, tuyệt đối không
-     *    transcode PNG-first (Zalo), không vuông hóa 512 (Messenger),
-     *    không đổi sang WebP tĩnh — cả ba đều giết animation (lỗi v2.3
-     *    user báo: KLIPY động gửi thành tĩnh).
-     * 2. Sticker tĩnh giữ đường cũ: Messenger vuông hóa 512×512, PNG đổi
-     *    sang WebP nếu app nhận (Telegram nhận sticker dạng WebP), thử
-     *    MIME theo MediaMime.candidatesFor (WhatsApp: wasticker → webp
-     *    → png; Zalo: png → webp; còn lại: webp → png).
-     * 3. Tất cả đều thất bại: copy chính file gốc vào clipboard để user
-     *    dán vào khung chat (sticker động vẫn là file động, không bị
-     *    hạ thành tĩnh trong im lặng).
-     * Lưu ý trung thực: app nhận (Messenger/Zalo) mới là bên quyết định
-     * hiện dạng sticker hay ảnh động — bàn phím gửi đúng file động gốc;
-     * app nào không nhận MIME động qua commitContent thì fallback
-     * clipboard ở bước 3 và toast báo rõ.
+     * Chuẩn bị gửi sticker (CHẠY Ở LUỒNG NỀN — đọc file, decode,
+     * transcode): nhận diện động/tĩnh bằng nội dung thật, sticker
+     * tĩnh về dáng <=512 trong suốt (Messenger vuông 512 theo MIME
+     * app nhận, GIF tĩnh luôn sang PNG trong suốt ở mọi app vì GIF
+     * 1-bit dễ bệt đen, bản >512 thu nhỏ), sticker động giữ nguyên
+     * file gốc không transcode/vuông hóa. Ứng viên MIME theo
+     * MediaMime, file từng ứng viên transcode sẵn ở đây.
      */
-    private fun sendStickerFile(file: File, mimeType: String) {
-        val ic = currentInputConnection ?: return
-        val info = currentInputEditorInfo ?: return
-        val supported = EditorInfoCompat.getContentMimeTypes(info)
-        val targetPkg = info.packageName ?: ""
-        // Động/tĩnh theo nội dung thật: GIF/WebP động không bao giờ đi
-        // qua transcode/vuông hóa. GIF tĩnh vẫn gửi nguyên image/gif
-        // như cũ (không đổi sang WebP).
+    private fun prepareSendPlan(
+        file: File,
+        mimeType: String,
+        targetPkg: String,
+        supported: Array<String>?,
+    ): SendPlan {
         val animated = AnimatedImage.isAnimatedFile(file)
         // MIME gửi theo nội dung thật, không theo nhãn đuôi file/tham số
         // (FileItem lệch nhãn thì candidate từng sai, vòng sửa 2).
@@ -2148,33 +3630,99 @@ class StickerKeyboardService : InputMethodService() {
 
         var sendFile = file
         var sendMime = contentMime
-        if (!animated && !isGif) {
-            if (MediaMime.isMessenger(targetPkg)) {
-                toSquareWebPFile(file)?.let {
-                    sendFile = it
-                    sendMime = "image/webp"
+        if (!animated) {
+            val dims = AnimatedImage.dimensionsOfFile(file)
+            val maxDim = maxOf(dims?.first ?: 0, dims?.second ?: 0)
+            when {
+                MediaMime.isMessenger(targetPkg) -> {
+                    // Vuông 512; app không nhận WebP thì vuông thẳng
+                    // PNG, không vuông WebP rồi transcode vòng.
+                    val squareMime = if (
+                        isMimeSupported(supported, "image/webp")
+                    ) {
+                        "image/webp"
+                    } else {
+                        "image/png"
+                    }
+                    toSquareWebPFile(file, squareMime)?.let {
+                        sendFile = it
+                        sendMime = squareMime
+                    }
                 }
-            } else if (contentMime == "image/png" && isMimeSupported(supported, "image/webp")) {
-                toWebPFile(file)?.let {
-                    sendFile = it
-                    sendMime = "image/webp"
+                isGif -> {
+                    // GIF tĩnh ở MỌI app sang PNG trong suốt <=512
+                    // (bản cũ chỉ Zalo/>512, app khác còn bệt đen).
+                    toResizedTransparentFile(file, "image/png")?.let {
+                        sendFile = it
+                        sendMime = "image/png"
+                    }
+                }
+                maxDim > StickerSendPlanner.STICKER_MAX_PX -> {
+                    // Zalo ưu tiên PNG (alpha chắc chắn), app khác WebP.
+                    val targetMime = if (MediaMime.isZalo(targetPkg)) {
+                        "image/png"
+                    } else {
+                        "image/webp"
+                    }
+                    toResizedTransparentFile(file, targetMime)?.let {
+                        sendFile = it
+                        sendMime = targetMime
+                    }
+                }
+                contentMime == "image/png" &&
+                    isMimeSupported(supported, "image/webp") -> {
+                    toWebPFile(file)?.let {
+                        sendFile = it
+                        sendMime = "image/webp"
+                    }
                 }
             }
         }
 
-        val candidates = if (animated) {
+        val candidateMimes = if (animated) {
             MediaMime.candidatesForAnimated(sendMime, targetPkg)
         } else {
             MediaMime.candidatesFor(sendMime, targetPkg)
         }
-        for (mime in candidates) {
+        val candidates = mutableListOf<Pair<File, String>>()
+        for (mime in candidateMimes) {
             if (!isMimeSupported(supported, mime)) continue
             val tryFile = fileForMime(sendFile, sendMime, mime) ?: continue
+            candidates.add(tryFile to mime)
+        }
+        // GIF tĩnh đã sang PNG mà app chỉ nhận GIF: thử file GIF gốc
+        // cuối cùng thay vì rơi thẳng clipboard.
+        if (!animated && isGif && sendMime != "image/gif" &&
+            isMimeSupported(supported, "image/gif")
+        ) {
+            candidates.add(file to "image/gif")
+        }
+        return SendPlan(sendFile, sendMime, animated, candidates)
+    }
+
+    /**
+     * Commit kế hoạch gửi trên main thread: thử ứng viên theo thứ
+     * tự, tất cả thất bại thì copy chính file đã chọn vào clipboard
+     * (sticker động vẫn là file động) + toast báo rõ.
+     * Lưu ý trung thực: app nhận (Messenger/Zalo) quyết định hiện
+     * dạng sticker hay ảnh — bàn phím gửi đúng file dáng sticker.
+     */
+    private fun commitSendPlan(plan: SendPlan) {
+        val ic = currentInputConnection ?: return
+        val info = currentInputEditorInfo ?: return
+        for ((tryFile, mime) in plan.candidates) {
             if (commitContentFile(ic, info, tryFile, mime)) return
         }
-
-        if (copyStickerToClipboard(sendFile, sendMime)) {
-            Toast.makeText(this, "App này không nhận sticker, đã copy ảnh — dán vào khung chat nhé", Toast.LENGTH_LONG).show()
+        if (copyStickerToClipboard(plan.file, plan.mimeType)) {
+            Toast.makeText(
+                this,
+                if (plan.animated) {
+                    R.string.sticker_animated_clipboard_fallback
+                } else {
+                    R.string.sticker_clipboard_fallback
+                },
+                Toast.LENGTH_LONG,
+            ).show()
         } else {
             Toast.makeText(this, R.string.sticker_unsupported, Toast.LENGTH_LONG).show()
         }
@@ -2200,6 +3748,9 @@ class StickerKeyboardService : InputMethodService() {
                 null,
             )
         } catch (e: Exception) {
+            // Không nuốt exception im lặng (B3 audit v2.5: thiếu
+            // FileProvider path từng bị nuốt thành "app không nhận").
+            Log.w("MeowlishKeyboard", "commitContent failed: $mimeType", e)
             false
         }
     }
@@ -2219,12 +3770,32 @@ class StickerKeyboardService : InputMethodService() {
         return null
     }
 
+    /**
+     * File cache transcode: tên gồm hash đường dẫn + độ dài + mốc
+     * sửa của file nguồn — trùng basename khác pack/format không
+     * lấy nhầm bản cũ, nguồn đổi thì tên đổi (audit v2.5).
+     */
+    private fun transcodeCacheFile(
+        dirName: String,
+        src: File,
+        suffix: String,
+        ext: String,
+    ): File {
+        val dir = File(cacheDir, dirName).apply { mkdirs() }
+        val hash = (src.absolutePath.hashCode().toLong() and 0xFFFFFFFFL)
+            .toString(16)
+        return File(
+            dir,
+            src.nameWithoutExtension + "_" + hash + "_" +
+                src.length() + "_" + src.lastModified() + suffix + "." + ext,
+        )
+    }
+
     /** Đổi PNG sang WebP (Telegram nhận dạng sticker), cache lại để khỏi đổi nhiều lần. */
     private fun toWebPFile(pngFile: File): File? {
         return try {
-            val dir = File(cacheDir, "webp").apply { mkdirs() }
-            val out = File(dir, pngFile.nameWithoutExtension + ".webp")
-            if (out.exists() && out.lastModified() >= pngFile.lastModified()) return out
+            val out = transcodeCacheFile("webp", pngFile, "", "webp")
+            if (out.exists() && out.length() > 0) return out
             val bitmap = BitmapFactory.decodeFile(pngFile.absolutePath) ?: return null
             // WebP lossy cho nhẹ (dưới giới hạn sticker của app chat) thay vì
             // lossless (file to, app chat có thể hạ thành ảnh).
@@ -2245,11 +3816,14 @@ class StickerKeyboardService : InputMethodService() {
      * app chat): nén lần lượt quality 85 → 70 → 55 → 40 cho tới khi
      * đạt, cache lại để khỏi làm nhiều lần.
      */
-    private fun toSquareWebPFile(srcFile: File): File? {
+    private fun toSquareWebPFile(
+        srcFile: File,
+        targetMime: String = "image/webp",
+    ): File? {
         return try {
-            val dir = File(cacheDir, "square").apply { mkdirs() }
-            val out = File(dir, srcFile.nameWithoutExtension + "_512.webp")
-            if (out.exists() && out.lastModified() >= srcFile.lastModified()) return out
+            val ext = if (targetMime == "image/png") "png" else "webp"
+            val out = transcodeCacheFile("square", srcFile, "_512", ext)
+            if (out.exists() && out.length() > 0) return out
             val src = BitmapFactory.decodeFile(srcFile.absolutePath) ?: return null
             val square = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
             val canvas = android.graphics.Canvas(square)
@@ -2258,14 +3832,20 @@ class StickerKeyboardService : InputMethodService() {
             val h = (src.height * scale).toInt()
             val dst = android.graphics.Rect((512 - w) / 2, (512 - h) / 2, (512 + w) / 2, (512 + h) / 2)
             canvas.drawBitmap(src, null, dst, null)
-            var quality = 85
             var bytes = ByteArray(0)
-            while (quality >= 40) {
+            if (targetMime == "image/png") {
                 val stream = java.io.ByteArrayOutputStream()
-                square.compress(Bitmap.CompressFormat.WEBP, quality, stream)
+                square.compress(Bitmap.CompressFormat.PNG, 100, stream)
                 bytes = stream.toByteArray()
-                if (bytes.size <= 100 * 1024) break
-                quality -= 15
+            } else {
+                var quality = 85
+                while (quality >= 40) {
+                    val stream = java.io.ByteArrayOutputStream()
+                    square.compress(Bitmap.CompressFormat.WEBP, quality, stream)
+                    bytes = stream.toByteArray()
+                    if (bytes.size <= 100 * 1024) break
+                    quality -= 15
+                }
             }
             FileOutputStream(out).use { it.write(bytes) }
             src.recycle()
@@ -2279,14 +3859,76 @@ class StickerKeyboardService : InputMethodService() {
     /** Đổi WebP sang PNG (khi app nhận từ chối WebP nhưng nhận PNG). */
     private fun toPngFile(webpFile: File): File? {
         return try {
-            val dir = File(cacheDir, "png").apply { mkdirs() }
-            val out = File(dir, webpFile.nameWithoutExtension + ".png")
-            if (out.exists() && out.lastModified() >= webpFile.lastModified()) return out
+            val out = transcodeCacheFile("png", webpFile, "", "png")
+            if (out.exists() && out.length() > 0) return out
             val bitmap = BitmapFactory.decodeFile(webpFile.absolutePath) ?: return null
             FileOutputStream(out).use { stream ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
             }
             bitmap.recycle()
+            out
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Thu sticker tĩnh về cạnh dài <=512, giữ nền trong suốt, xuất
+     * PNG (Zalo) hoặc WebP lossy (app khác). Decode có lấy mẫu
+     * (inSampleSize) để ảnh gốc to không tốn bộ nhớ; cache theo tên
+     * + mốc sửa file. Chỉ dùng cho ảnh tĩnh — ảnh động không đi qua
+     * đây (Android không encode lại được WebP/GIF động).
+     */
+    private fun toResizedTransparentFile(
+        srcFile: File,
+        targetMime: String,
+    ): File? {
+        return try {
+            val ext = if (targetMime == "image/png") "png" else "webp"
+            val out = transcodeCacheFile("resized", srcFile, "_512", ext)
+            if (out.exists() && out.length() > 0) {
+                return out
+            }
+            val bounds = BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+            BitmapFactory.decodeFile(srcFile.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                return null
+            }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) /
+                (sample * 2) >= StickerSendPlanner.STICKER_MAX_PX
+            ) {
+                sample *= 2
+            }
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sample
+            }
+            val decoded = BitmapFactory.decodeFile(
+                srcFile.absolutePath, options,
+            ) ?: return null
+            val scale = StickerSendPlanner.STICKER_MAX_PX.toFloat() /
+                maxOf(decoded.width, decoded.height)
+            val bitmap = if (scale < 1f) {
+                Bitmap.createScaledBitmap(
+                    decoded,
+                    maxOf(1, (decoded.width * scale).toInt()),
+                    maxOf(1, (decoded.height * scale).toInt()),
+                    true,
+                )
+            } else {
+                decoded
+            }
+            FileOutputStream(out).use { stream ->
+                if (targetMime == "image/png") {
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+                } else {
+                    bitmap.compress(Bitmap.CompressFormat.WEBP, 90, stream)
+                }
+            }
+            if (bitmap !== decoded) bitmap.recycle()
+            decoded.recycle()
             out
         } catch (e: Exception) {
             null
@@ -2307,22 +3949,29 @@ class StickerKeyboardService : InputMethodService() {
             cm.setPrimaryClip(clip)
             true
         } catch (e: Exception) {
+            Log.w("MeowlishKeyboard", "copy sticker clipboard failed", e)
             false
         }
     }
 
     /** Bấm giữ sticker: chia sẻ qua share sheet (dự phòng khi app không nhận commitContent). */
     private fun shareStickerFile(item: StickerAdapter.Item.FileItem) {
-        val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", item.file)
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = item.mimeType
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", item.file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = item.mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(
+                Intent.createChooser(intent, getString(R.string.sticker_share))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (e: Exception) {
+            Log.w("MeowlishKeyboard", "share sticker failed", e)
+            Toast.makeText(this, R.string.klipy_error, Toast.LENGTH_SHORT)
+                .show()
         }
-        startActivity(
-            Intent.createChooser(intent, getString(R.string.sticker_share))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
     }
 }

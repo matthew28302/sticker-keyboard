@@ -277,6 +277,23 @@
                     android:textColor="@android:color/white"
                     app:backgroundTint="@color/teal"
                     app:cornerRadius="12dp" />
+                <TextView
+                    android:id="@+id/clipboard_count"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:textColor="@color/tab_text"
+                    android:textSize="14sp" />
+
+                <Button
+                    android:id="@+id/btn_clear_clipboard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/settings_clear_clipboard"
+                    android:textColor="@android:color/white"
+                    app:backgroundTint="@color/teal"
+                    app:cornerRadius="12dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
         <com.google.android.material.card.MaterialCardView
@@ -391,7 +408,7 @@
                     android:layout_marginTop="8dp"
                     android:background="@drawable/sticker_thumb_bg"
                     android:hint="@string/klipy_hint"
-                    android:inputType="textNoSuggestions"
+                    android:inputType="textPassword|textNoSuggestions"
                     android:textColor="@color/key_text"
                     android:textColorHint="@color/tab_text"
                     android:padding="12dp" />

@@ -21,6 +21,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.bumptech.glide.Glide
+import com.meowlish.stickerkeyboard.clipboard.ClipboardStore
 import com.meowlish.stickerkeyboard.stickers.StickerMakerActivity
 import java.io.File
 
@@ -44,6 +45,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusEnabled: TextView
     private lateinit var statusSelected: TextView
     private lateinit var learnedCount: TextView
+    private lateinit var clipboardCount: TextView
     private lateinit var klipyKeyStatus: TextView
     private lateinit var cacheSize: TextView
     private lateinit var clearCacheBtn: Button
@@ -55,6 +57,10 @@ class MainActivity : AppCompatActivity() {
     private val choiceBindings =
         mutableListOf<Triple<RadioGroup, String, String>>()
 
+    // Đang đồng bộ UI sau reset: listener không ghi lại prefs/không
+    // kích hoạt onChange (audit v2.5).
+    private var refreshingBindings = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -62,6 +68,7 @@ class MainActivity : AppCompatActivity() {
         statusEnabled = findViewById(R.id.status_enabled)
         statusSelected = findViewById(R.id.status_selected)
         learnedCount = findViewById(R.id.learned_count)
+        clipboardCount = findViewById(R.id.clipboard_count)
         klipyKeyStatus = findViewById(R.id.klipy_key_status)
         cacheSize = findViewById(R.id.cache_size)
         clearCacheBtn = findViewById(R.id.btn_clear_cache)
@@ -93,6 +100,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         refreshStatus()
         refreshLearnedCount()
+        refreshClipboardCount()
         refreshKlipyStatus()
         refreshCacheSize()
     }
@@ -181,6 +189,28 @@ class MainActivity : AppCompatActivity() {
             R.string.settings_learn_words_desc,
             KeyboardSettings.KEY_LEARN_WORDS, true,
         )
+        addSwitch(
+            group, R.string.settings_clipboard,
+            R.string.settings_clipboard_desc,
+            KeyboardSettings.KEY_CLIPBOARD_ENABLED, true,
+            onChange = { checked ->
+                // Tắt lịch sử bảng tạm thì xóa luôn lịch sử đã lưu
+                // (như Gboard), không giữ dữ liệu copy cũ trên máy.
+                if (!checked) {
+                    ClipboardStore.clear(prefs)
+                    refreshClipboardCount()
+                }
+            },
+        )
+        findViewById<Button>(R.id.btn_clear_clipboard)
+            .setOnClickListener {
+                ClipboardStore.clear(prefs)
+                refreshClipboardCount()
+                Toast.makeText(
+                    this, R.string.settings_clipboard_cleared,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
         findViewById<Button>(R.id.btn_clear_learned).setOnClickListener {
             prefs.edit()
                 .remove(KeyboardSettings.KEY_LEARNED_WORDS).apply()
@@ -310,6 +340,10 @@ class MainActivity : AppCompatActivity() {
                     editor.apply()
                     refreshAllBindings()
                     refreshPreview()
+                    // Reset không xóa lịch sử/từ đã học (giữ nguyên
+                    // theo mô tả), đếm phải vẽ lại cho khớp thực tế.
+                    refreshClipboardCount()
+                    refreshLearnedCount()
                     Toast.makeText(
                         this, R.string.settings_reset_done, Toast.LENGTH_SHORT,
                     ).show()
@@ -352,6 +386,7 @@ class MainActivity : AppCompatActivity() {
         prefKey: String,
         default: Boolean,
         refreshPreview: Boolean = false,
+        onChange: ((Boolean) -> Unit)? = null,
     ) {
         val toggle = Switch(this).apply {
             setText(titleRes)
@@ -364,8 +399,10 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(10) }
             setOnCheckedChangeListener { _, checked ->
+                if (refreshingBindings) return@setOnCheckedChangeListener
                 prefs.edit().putBoolean(prefKey, checked).apply()
                 if (refreshPreview) refreshPreview()
+                onChange?.invoke(checked)
             }
         }
         switchBindings.add(Triple(toggle, prefKey, default))
@@ -411,6 +448,7 @@ class MainActivity : AppCompatActivity() {
             radioGroup.addView(radio)
         }
         radioGroup.setOnCheckedChangeListener { group, checkedId ->
+            if (refreshingBindings) return@setOnCheckedChangeListener
             val value = group.findViewById<RadioButton>(checkedId)
                 ?.tag as? String ?: return@setOnCheckedChangeListener
             prefs.edit().putString(prefKey, value).apply()
@@ -420,18 +458,24 @@ class MainActivity : AppCompatActivity() {
         parent.addView(radioGroup)
     }
 
-    /** Sau khi đặt lại mặc định: đồng bộ lại mọi công tắc/lựa chọn. */
+    /** Sau khi đặt lại mặc định: đồng bộ lại mọi công tắc/lựa chọn
+     *  mà không kích hoạt listener ghi prefs/onChange. */
     private fun refreshAllBindings() {
-        for ((toggle, key, default) in switchBindings) {
-            val value = prefs.getBoolean(key, default)
-            if (toggle.isChecked != value) toggle.isChecked = value
-        }
-        for ((group, key, default) in choiceBindings) {
-            val current = prefs.getString(key, default) ?: default
-            for (i in 0 until group.childCount) {
-                val radio = group.getChildAt(i) as? RadioButton ?: continue
-                radio.isChecked = radio.tag == current
+        refreshingBindings = true
+        try {
+            for ((toggle, key, default) in switchBindings) {
+                val value = prefs.getBoolean(key, default)
+                if (toggle.isChecked != value) toggle.isChecked = value
             }
+            for ((group, key, default) in choiceBindings) {
+                val current = prefs.getString(key, default) ?: default
+                for (i in 0 until group.childCount) {
+                    val radio = group.getChildAt(i) as? RadioButton ?: continue
+                    radio.isChecked = radio.tag == current
+                }
+            }
+        } finally {
+            refreshingBindings = false
         }
     }
 
@@ -465,6 +509,7 @@ class MainActivity : AppCompatActivity() {
         rows.add(listOf("⇧", "z", "x", "c", "v", "b", "n", "m", "⌫"))
         val bottom = mutableListOf("?123", ",")
         if (snap.showStickerKey) bottom.add("🐱")
+        bottom.add("📋")
         bottom.addAll(listOf(" ", ".", "⏎"))
         rows.add(bottom)
 
@@ -478,11 +523,11 @@ class MainActivity : AppCompatActivity() {
             }
             for (key in row) {
                 val isEnter = key == "⏎"
-                val isFunc = key in setOf("⇧", "⌫", "?123", "🐱")
+                val isFunc = key in setOf("⇧", "⌫", "?123", "🐱", "📋")
                 val weight = when (key) {
-                    " " -> 3.4f
+                    " " -> 2.8f
                     "⇧", "⌫", "?123", "⏎" -> 1.5f
-                    "🐱" -> 1.2f
+                    "🐱", "📋" -> 1.1f
                     else -> 1f
                 }
                 rowView.addView(TextView(this).apply {
@@ -559,6 +604,19 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btn_clear_learned).isEnabled = count > 0
     }
 
+    private fun refreshClipboardCount() {
+        val count = ClipboardStore.count(
+            prefs, System.currentTimeMillis(),
+        )
+        clipboardCount.text = if (count == 0) {
+            getString(R.string.settings_clipboard_none)
+        } else {
+            getString(R.string.settings_clipboard_count, count)
+        }
+        findViewById<Button>(R.id.btn_clear_clipboard).isEnabled =
+            count > 0
+    }
+
     private fun refreshKlipyStatus() {
         val hasKey = !prefs.getString(
             KeyboardSettings.KEY_KLIPY_API_KEY, "",
@@ -588,11 +646,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshCacheSize() {
-        val bytes = stickerCacheBytes()
-        cacheSize.text = getString(
-            R.string.settings_cache_size, formatBytes(bytes),
-        )
-        clearCacheBtn.isEnabled = bytes > 0
+        // Quét đệ quy dung lượng cache ở luồng nền: bản cũ quét trên
+        // main thread mỗi onResume (audit v2.5).
+        Thread {
+            val bytes = stickerCacheBytes()
+            runOnUiThread {
+                cacheSize.text = getString(
+                    R.string.settings_cache_size, formatBytes(bytes),
+                )
+                clearCacheBtn.isEnabled = bytes > 0
+            }
+        }.start()
     }
 
     /**

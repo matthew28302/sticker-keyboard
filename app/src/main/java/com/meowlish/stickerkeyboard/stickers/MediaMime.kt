@@ -11,10 +11,12 @@ package com.meowlish.stickerkeyboard.stickers
  * - Messenger (com.facebook.orca / com.facebook.mlite) bắt sticker
  *   phải vuông 512×512 — nhận diện bằng package name, không dựa vào
  *   MIME (vì Messenger quảng cáo webp thường, không lộ yêu cầu vuông).
- * - Sticker ĐỘNG (v2.4): gửi file gốc động với MIME đúng, tuyệt đối
- *   không transcode/vuông hóa thành tĩnh (PNG-first cho Zalo và vuông
- *   512 cho Messenger đều giết animation — lỗi user báo ở v2.3).
- *   Xem [candidatesForAnimated] và [klipyFormatOrder].
+ * - Sticker ĐỘNG (v2.4, chọn format lại ở v2.5): gửi file gốc động
+ *   với MIME đúng, tuyệt đối không transcode/vuông hóa thành tĩnh
+ *   (PNG-first cho Zalo và vuông 512 cho Messenger đều giết
+ *   animation). Ưu tiên WebP động trong suốt dáng nhỏ thay GIF to
+ *   nền đen ở Zalo. Xem [candidatesForAnimated],
+ *   [klipyFormatKeysOrder] và StickerSendPlanner.
  * - Khớp tên chính xác thắng khớp wildcard khi chọn MIME.
  */
 object MediaMime {
@@ -86,19 +88,30 @@ object MediaMime {
     }
 
     /**
-     * Thứ tự format KLIPY cần tải/kiểm tra động cho từng app đích
-     * (v2.4): Telegram/WhatsApp ưu tiên WebP động dạng sticker, chỉ có
-     * GIF động thì gửi GIF; Zalo/Messenger/app khác ưu tiên GIF động
-     * (app chat hiển thị GIF động ổn định qua commitContent), WebP động
-     * là lựa chọn thứ hai. Format đầu tiên kiểm tra thấy động thật
-     * (AnimatedImage đọc header/frame) sẽ được gửi nguyên gốc; không
-     * format nào động thì gửi bản tĩnh trong suốt như cũ.
+     * Thứ tự MIME format KLIPY cần tải/kiểm tra động cho từng app
+     * đích. v2.5 đảo ưu tiên cho Zalo/Messenger/app khác: WebP động
+     * trong suốt TRƯỚC GIF — GIF KLIPY to và trong suốt 1-bit nên
+     * Zalo hiển thị thành ảnh chữ nhật to hết chiều ngang, nền đen
+     * (lỗi user báo ở v2.4). WebP giữ alpha thật và dáng sticker
+     * nhỏ. Chọn cuối cùng theo contentMimeTypes + kích thước thật
+     * do StickerSendPlanner quyết, thứ tự này chỉ là thứ tự tải.
      */
-    fun klipyFormatOrder(targetPackage: String): List<String> {
+    fun klipyFormatOrder(targetPackage: String): List<String> =
+        listOf("image/webp", "image/gif")
+
+    /**
+     * Thứ tự format key KLIPY cần tải (gồm bản tiny): bản thường
+     * trước để nét, bản tiny động là phương án dáng nhỏ <=512 khi
+     * bản thường động nhưng quá to (Android không resize được ảnh
+     * động). Zalo/Messenger xét tinywebp trước GIF; Telegram/
+     * WhatsApp xét GIF trước tinywebp vì hai app này hiển thị GIF
+     * động tử tế và WebP thường đã là sticker native.
+     */
+    fun klipyFormatKeysOrder(targetPackage: String): List<String> {
         return if (isTelegram(targetPackage) || isWhatsApp(targetPackage)) {
-            listOf("image/webp", "image/gif")
+            listOf("webp", "gif", "tinywebp", "tinygif")
         } else {
-            listOf("image/gif", "image/webp")
+            listOf("webp", "tinywebp", "gif", "tinygif")
         }
     }
 

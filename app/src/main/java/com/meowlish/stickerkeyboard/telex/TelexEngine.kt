@@ -109,19 +109,278 @@ object TelexEngine {
     )
 
     /**
-     * Từ tiếng Anh thường gặp mà cấu trúc vừa khớp âm tiết Việt
-     * (vd "test"→"tét", "coffee" chứa ff): gặp thì giữ nguyên.
-     * Danh sách chữa cháy — muốn chuẩn hẳn thì cần từ điển như Laban.
+     * Nhận diện từ Anh: khớp từ điển đóng gói [EnglishWordlist]
+     * (5.816 từ chức năng/thường gặp + IT/support/hosting, tra
+     * HashSet O(1)), hoặc gốc trong từ điển + hậu tố Anh thông
+     * dụng (songs, working, teachers, quickly, darkness,
+     * wireless...). Hậu tố Anh không xuất hiện trong âm tiết
+     * Việt thô nên không phá tiếng Việt; homograph Việt thông
+     * dụng cố ý không có trong từ điển để been=bên, teen=tên,
+     * moon=môn, too=tô, queen=quên, cats=cát, longs=lóng,
+     * room=rôm, beer=bể vẫn đúng, trong khi từ chức năng Anh
+     * has/is/as/us/if/of/its/we giữ nguyên (nguyên tắc đầy đủ
+     * ở EnglishWordlist + STATUS vòng sửa 4).
+     *
+     * Hot path: không cấp phát list nào mỗi compose (bản cũ dựng
+     * 2 list bases/variants ở mọi lần gọi kể cả tiếng Việt — lỗi
+     * vặt audit r2). Chỉ khi hậu tố Anh thật sự khớp mới substring
+     * gốc để tra; tiếng Việt thường chỉ tốn vài endsWith rẻ.
      */
-    private val ENGLISH_WORDS = setOf(
-        "test", "best", "rest", "list", "cost", "most", "just", "must",
-        "first", "last", "past", "fast", "west", "east", "post", "host",
-        "ghost", "trust", "class", "book", "web", "wow", "hello", "good",
-        "face", "chat", "tenor", "check", "click", "send", "file", "task",
-        "text", "next", "back", "link", "port", "font", "soft", "lost",
-        "guest", "print", "short", "start", "smart", "heart", "part",
-        "coffee", "office", "offer", "effect",
-    )
+    private fun isEnglishWord(text: String): Boolean {
+        if (EnglishWordlist.contains(text)) return true
+        val len = text.length
+        if (len < 4) return false
+        // Dispatch theo ký tự cuối: tiếng Việt thường kết thúc bằng
+        // phím dấu/phụ âm cuối/nguyên âm không thuộc hậu tố Anh nào
+        // thì thoát ngay, không quét 41 endsWith mỗi compose.
+        return when (text[len - 1]) {
+            's' ->
+                (len > 7 && text.endsWith("ness") &&
+                    isEnglishBase(text.substring(0, len - 4))) ||
+                (len > 7 && text.endsWith("less") &&
+                    isEnglishBase(text.substring(0, len - 4))) ||
+                (len > 7 && text.endsWith("ments") &&
+                    isEnglishBase(text.substring(0, len - 5))) ||
+                (len > 6 && text.endsWith("nesses") &&
+                    isEnglishBase(text.substring(0, len - 6))) ||
+                (len > 5 && text.endsWith("eous") &&
+                    isEnglishBase(text.substring(0, len - 4))) ||
+                (len > 5 && text.endsWith("ious") &&
+                    isEnglishBase(text.substring(0, len - 4))) ||
+                (len > 4 && text.endsWith("ous") &&
+                    isEnglishBase(text.substring(0, len - 3))) ||
+                (len > 4 && text.endsWith("ists") &&
+                    isEnglishBase(text.substring(0, len - 4))) ||
+                (len > 4 && text.endsWith("ies") &&
+                    isEnglishBase(text.substring(0, len - 3) + "y")) ||
+                (len > 5 && text.endsWith("ers") &&
+                    isEnglishBase(text.substring(0, len - 3))) ||
+                (len > 4 && text.endsWith("es") &&
+                    (isEnglishBase(text.substring(0, len - 2)) ||
+                        isEnglishBase(text.substring(0, len - 1)))) ||
+                isEnglishBase(text.substring(0, len - 1))
+            'g' -> len > 5 && text.endsWith("ing") &&
+                (isEnglishBase(text.substring(0, len - 3)) ||
+                    isEnglishBase(text.substring(0, len - 3) + "e"))
+            'd' ->
+                (len > 5 && text.endsWith("hood") &&
+                    isEnglishBase(text.substring(0, len - 4))) ||
+                (len > 4 && text.endsWith("ed") &&
+                    (isEnglishBase(text.substring(0, len - 2)) ||
+                        isEnglishBase(text.substring(0, len - 1))))
+            'r' -> len > 4 && text.endsWith("er") &&
+                (isEnglishBase(text.substring(0, len - 2)) ||
+                    isEnglishBase(text.substring(0, len - 1)))
+            'y' ->
+                (len > 6 && text.endsWith("fully") &&
+                    isEnglishBase(text.substring(0, len - 5))) ||
+                (len > 5 && text.endsWith("ally") &&
+                    (isEnglishBase(text.substring(0, len - 4)) ||
+                        isEnglishBase(text.substring(0, len - 2)))) ||
+                (len > 4 && text.endsWith("ity") &&
+                    (isEnglishBase(text.substring(0, len - 3)) ||
+                        isEnglishBase(text.substring(0, len - 3) + "e"))) ||
+                (len > 4 && (text.endsWith("ory") ||
+                    text.endsWith("ary") || text.endsWith("ery")) &&
+                    isEnglishBase(text.substring(0, len - 3))) ||
+                (len > 4 && text.endsWith("ly") &&
+                    isEnglishBase(text.substring(0, len - 2)))
+            't' ->
+                (len > 6 && text.endsWith("ment") &&
+                    isEnglishBase(text.substring(0, len - 4))) ||
+                (len > 5 && text.endsWith("est") &&
+                    isEnglishBase(text.substring(0, len - 3))) ||
+                (len > 4 && text.endsWith("ist") &&
+                    isEnglishBase(text.substring(0, len - 3)))
+            'l' -> len > 4 && text.endsWith("ful") &&
+                isEnglishBase(text.substring(0, len - 3))
+            'e' ->
+                (len > 5 && (text.endsWith("able") ||
+                    text.endsWith("ible") || text.endsWith("ence") ||
+                    text.endsWith("ance")) &&
+                    isEnglishBase(text.substring(0, len - 4))) ||
+                (len > 4 && (text.endsWith("ive") ||
+                    text.endsWith("ize") || text.endsWith("ise") ||
+                    text.endsWith("age") || text.endsWith("ure")) &&
+                    isEnglishBase(text.substring(0, len - 3)))
+            'n' -> len > 5 && (text.endsWith("tion") ||
+                text.endsWith("sion")) &&
+                isEnglishBase(text.substring(0, len - 4))
+            'p' -> len > 5 && text.endsWith("ship") &&
+                isEnglishBase(text.substring(0, len - 4))
+            'm' -> len > 4 && text.endsWith("ism") &&
+                isEnglishBase(text.substring(0, len - 3))
+            else -> false
+        }
+    }
+
+    /**
+     * Gốc ứng viên có trong từ điển không, kể cả biến thể gấp đôi
+     * phụ âm (running->run, bigger->big, happiness->happy qua
+     * happi->happy) và i->y. Chỉ gọi khi hậu tố Anh đã khớp.
+     */
+    private fun isEnglishBase(base: String): Boolean {
+        if (EnglishWordlist.contains(base)) return true
+        val len = base.length
+        if (len > 2 && base[len - 1] == base[len - 2] &&
+            EnglishWordlist.contains(base.substring(0, len - 1))
+        ) {
+            return true
+        }
+        // i->y chỉ cho gốc >= 4 ký tự (happi->happy, easi->easy):
+        // gốc 3 ký tự mai/tai/sai là âm tiết Việt, mais=mái,
+        // tais=tái, sais=sái không được thành tiếng Anh qua
+        // may/tay/say trong từ điển (vòng sửa 4).
+        if (len > 3 && base[len - 1] == 'i' &&
+            EnglishWordlist.contains(base.substring(0, len - 1) + "y")
+        ) {
+            return true
+        }
+        return false
+    }
+
+    /**
+     * Token không thể là âm tiết tiếng Việt thô thì giữ nguyên văn,
+     * không bỏ dấu/không ăn phím đôi (lỗi chặn audit r2: access->
+     * acces, excellent->ẽcellent, wordpress->ươdpres, info->ìno).
+     * Nhận diện cấu trúc, bổ sung cho từ điển để từ Anh ngoài
+     * từ điển vẫn không mất chữ:
+     * - chứa ký tự không phải chữ cái (số trong username/token).
+     * - bắt đầu "www" (ww đơn độc vẫn là hủy móc = w).
+     * - phụ âm đôi ss/ff/rr/ll/tt/pp/cc...: tiếng Việt thô chỉ có
+     *   dd=đ đầu âm tiết, đúp phím dấu hủy dấu ở cuối (ass->as,
+     *   tieengss->tiengs), lặp phụ âm cuối (vuowfnnn->vườnnn),
+     *   hủy móc ww ở cuối cặp (aww->aw). Ngoài các ca đó là Anh.
+     * - đuôi thừa (suffix) trộn nguyên âm + phụ âm: âm tiết Việt
+     *   đã đủ mà còn cả nguyên âm lẫn phụ âm thì là âm tiết/từ
+     *   khác (access, excellent, wordpress, different, error,
+     *   kietvu, fishball). Đuôi thừa hợp lệ chỉ gồm 1 loại:
+     *   nguyên âm lặp (chusii), phụ âm cuối lặp (vuowfnnn),
+     *   1 phụ âm đơn (casb->cáb), phím hủy dấu (chusis->chuis).
+     * - đuôi thừa >=2 phụ âm khác nhau (month, mysql, darkn...).
+     * - đã có phụ âm cuối mà còn thừa 1 phụ âm khác (bank, send,
+     *   want, camp): âm tiết Việt đã đóng, thừa là Anh. Trừ lặp
+     *   phụ âm cuối và phím hủy dấu ở trên.
+     * - phụ âm cuối + phím dấu + nguyên âm (info, cansa): phím
+     *   dấu ở đó là phụ âm đầu của âm tiết sau, không phải dấu.
+     * - kết thúc "sh" với s là phím dấu (fish, cash): h không
+     *   phải phụ âm cuối Việt, cụm sh là Anh.
+     */
+    private fun isImpossibleVietnamese(text: String, st: State): Boolean {
+        for (c in text) {
+            if (c !in 'a'..'z') return true
+        }
+        if (text.startsWith("www")) return true
+        // Phụ âm đôi.
+        for (i in 1 until text.length) {
+            val c = text[i]
+            if (c != text[i - 1] || isVowel(c)) continue
+            // dd/ddd đầu âm tiết là đ / hủy đ.
+            if (c == 'd' && i <= 2 && text[0] == 'd') continue
+            // Hủy móc: aww/oww/uww/ww (cụm đã hủy, ww ở cuối).
+            if (c == 'w' && st.clusterCancelled && i == text.length - 1) {
+                continue
+            }
+            // Đúp phím dấu hủy dấu ở cuối, âm tiết trước đó sạch:
+            // ass->as, terr->ter, tieengss->tiengs (tess la ten
+            // trong tu dien tu vong sua 5, giu nguyen).
+            if (i == text.length - 1 && c in TONE_KEYS && st.tone == 0 &&
+                st.suffix.isNotEmpty() &&
+                st.suffix[st.suffix.length - 1] == c &&
+                (st.suffix.length == 1 ||
+                    (st.suffix.length == 2 && isVowel(st.suffix[0])))
+            ) {
+                continue
+            }
+            // Lặp phụ âm cuối: vuowfnnn, cann, camm, catt.
+            if (st.coda.isNotEmpty() && st.coda[st.coda.length - 1] == c &&
+                st.suffix.isNotEmpty() && st.suffix.all { it == c }
+            ) {
+                continue
+            }
+            return true
+        }
+        val suffix = st.suffix
+        if (suffix.isEmpty()) return false
+        var suffixHasVowel = false
+        var suffixHasConsonant = false
+        for (c in suffix) {
+            if (isVowel(c)) suffixHasVowel = true else suffixHasConsonant = true
+        }
+        if (suffixHasVowel && suffixHasConsonant) {
+            // ternor/tenorr -> tenor: đuôi nguyên âm + phím hủy dấu
+            // là hủy dấu thả tự do, không phải từ Anh (error/horror
+            // đuôi dài hơn nên vẫn literal, bonus/virus không có
+            // phím hủy dấu nên vẫn literal).
+            val cancelSuffix = suffix.length == 2 && isVowel(suffix[0]) &&
+                suffix[1] in TONE_KEYS && st.tone == 0 &&
+                (st.toneCancelledBy == suffix[1] ||
+                    (text.length >= 2 &&
+                        text[text.length - 1] == suffix[1] &&
+                        text[text.length - 2] == suffix[1]))
+            if (!cancelSuffix) return true
+            return false
+        }
+        if (suffixHasConsonant) {
+            // >=2 phụ âm thừa khác nhau: month/mysql/wordp.
+            if (suffix.length >= 2 && !suffix.all { it == suffix[0] }) {
+                return true
+            }
+            // Đã đóng âm tiết bằng phụ âm cuối mà thừa phụ âm khác.
+            if (st.coda.isNotEmpty() &&
+                !(suffix.length == 1 && st.tone == 0 && suffix[0] in TONE_KEYS) &&
+                !suffix.all { it == st.coda[st.coda.length - 1] }
+            ) {
+                return true
+            }
+            // fish/cash: s là dấu sắc, h thừa không phải coda Việt.
+            if (suffix == "h" && text.endsWith("sh") && st.tone == TONE_SAC) {
+                return true
+            }
+        }
+        if (suffixHasVowel && st.coda.isNotEmpty() && st.tone != 0) {
+            // info/cansa: phím dấu đứng ngay trước nguyên âm thừa
+            // sau phụ âm cuối là phụ âm của âm tiết sau.
+            val beforeSuffix = text.length - suffix.length - 1
+            if (beforeSuffix >= 0 && text[beforeSuffix] in TONE_KEYS) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /** Token giữ nguyên văn (Anh/cấu trúc lạ): compose trả raw. */
+    private fun isLiteralToken(text: String, st: State): Boolean =
+        // st.literal: replay đã vào chế độ chữ thường (class/
+        // blog/sara/casa/banana/characteristics) — compose
+        // nguyên văn dù không khớp từ điển/cấu trúc, z/backspace
+        // vẫn literal.
+        st.literal != null || isEnglishWord(text) ||
+            isImpossibleVietnamese(text, st)
+
+    /**
+     * Buffer thô có phải token Anh/cấu trúc lạ giữ nguyên văn
+     * không (Service dùng khi backspace: xóa lùi từ token Anh
+     * như congratulations/way/different thì tiền tố còn lại giữ
+     * literal, không nhấp nháy dấu congr->cỏng, wa->ưa, dif->dì).
+     * Âm tiết Việt không dấu (can/tam/xinh) trả false nên
+     * backspace + gõ tiếp dấu vẫn bình thường.
+     */
+    fun isLiteralToken(raw: String): Boolean {
+        if (raw.isEmpty()) return false
+        return isLiteralToken(raw.lowercase(), replay(raw))
+    }
+
+    /**
+     * Hâm nóng từ điển Anh ngoài main thread (Service onCreate,
+     * luồng riêng): dựng HashSet 5.816 từ 1 lần trên luồng gọi.
+     * Phím gõ trước khi dựng xong không chờ: contains() trả
+     * false ngay khi chưa sẵn (xem EnglishWordlist), token đang
+     * gõ tự đúng lại ở phím sau vì compose chạy trên buffer thô.
+     */
+    fun warmUp() {
+        EnglishWordlist.warmUp()
+    }
 
     private fun toneIndex(key: Char): Int = when (key) {
         's' -> TONE_SAC
@@ -143,6 +402,7 @@ object TelexEngine {
         var coda: String = ""           // phụ âm cuối
         var tone: Int = 0               // dấu thanh đang có hiệu lực
         var toneKey: Char = '\u0000'    // phím dấu đã đặt dấu hiện tại
+        var toneCancelledBy: Char = '\u0000' // phím vừa hủy dấu (ternor)
         val toneIndices = mutableListOf<Int>() // vị trí phím đặt/thay dấu
         var suffix: String = ""         // chữ thừa hiện nguyên văn ở đuôi
         var literal: String? = null     // chế độ chữ thường (không bỏ dấu)
@@ -189,6 +449,7 @@ object TelexEngine {
                         // hiện chữ gốc ở đuôi.
                         st.tone != 0 && ch == st.toneKey -> {
                             st.tone = 0
+                            st.toneCancelledBy = ch
                             st.toneKey = '\u0000'
                             st.toneIndices.clear()
                             st.suffix += ch
@@ -223,6 +484,7 @@ object TelexEngine {
                 if (st.tone != 0 && ch == st.toneKey) {
                     // Bấm đúp cùng phím dấu: hủy dấu, hiện chữ gốc.
                     st.tone = 0
+                    st.toneCancelledBy = ch
                     st.toneKey = '\u0000'
                     st.toneIndices.clear()
                     st.suffix += ch
@@ -333,7 +595,12 @@ object TelexEngine {
      * gỡ sạch dấu kể cả khi đã thay dấu (casf+z→ca).
      */
     fun findToneKeyIndex(raw: String): Int {
-        return replay(raw).toneIndices.lastOrNull() ?: -1
+        val st = replay(raw)
+        // Token Anh/cấu trúc lạ hiển thị nguyên văn: không có dấu
+        // hiển thị để gỡ (excellent + z phải ra excellentz, không
+        // được xóa chữ x).
+        if (isLiteralToken(raw.lowercase(), st)) return -1
+        return st.toneIndices.lastOrNull() ?: -1
     }
 
     /**
@@ -344,6 +611,20 @@ object TelexEngine {
     fun removeTone(raw: String): String? {
         val st = replay(raw)
         if (st.tone == 0 || st.toneIndices.isEmpty()) return null
+        // Token Anh/cấu trúc lạ: z là chữ z, không gỡ chữ nào
+        // (excellent->excellentz, wordpress->wordpressz).
+        if (isLiteralToken(raw.lowercase(), st)) return null
+        // Buffer dở + z là tiền tố của từ Anh trong từ điển thì
+        // z là chữ của từ Anh, không gỡ phím dấu của âm tiết
+        // dở (vòng sửa 7 audit r6: hori+z của horizon từng gỡ
+        // mất r thành hoion, maximi+z của maximize gỡ mất x
+        // thành maimie; tương tự coraz/ariz/marz/hertz/berz).
+        // Chỉ tra tập tiền tố khi bấm z, hot path phím thường
+        // không đổi. casz/cansz/chusiz/casfz không phải tiền tố
+        // từ Anh nào nên vẫn gỡ dấu Việt như cũ.
+        if (EnglishWordlist.hasWordWithPrefix(raw.lowercase() + "z")) {
+            return null
+        }
         val drop = st.toneIndices.toSet()
         return raw.filterIndexed { i, _ -> i !in drop }
     }
@@ -353,15 +634,15 @@ object TelexEngine {
         val capitalized = raw[0].isUpperCase()
         val allCaps = raw.all { !it.isLetter() || it.isUpperCase() }
         val text = raw.lowercase()
-        // Từ tiếng Anh thường gặp: giữ nguyên, không bỏ dấu.
-        // Cả dạng số nhiều (vd "chats", "tests").
-        if (text in ENGLISH_WORDS ||
-            (text.length > 1 && text.last() == 's' &&
-                text.dropLast(1) in ENGLISH_WORDS)
-        ) {
+        // Từ tiếng Anh (từ điển + hậu tố): giữ nguyên, khỏi replay.
+        if (isEnglishWord(text)) {
             return raw
         }
         val st = replay(raw)
+        // Cụm không thể là âm tiết Việt: giữ nguyên, không mất chữ.
+        if (isImpossibleVietnamese(text, st)) {
+            return raw
+        }
         val literal = st.literal
         val result = if (literal != null) {
             literal
@@ -401,7 +682,17 @@ object TelexEngine {
      */
     fun backspace(raw: String): String {
         if (raw.isEmpty()) return raw
-        val target = compose(raw).dropLast(1)
+        // Token dài không dấu (hashtag/username/link, buffer bị trần
+        // ở Service nhưng hàm này vẫn phải rẻ): compose nguyên văn
+        // thì xóa thẳng ký tự cuối, không thử tổ hợp O(n^3) như bản
+        // cũ (buffer 34 ký tự ~168µs JVM, giữ Delete lặp là khựng).
+        val composed = compose(raw)
+        // Token Anh/cấu trúc lạ (accessibilit, hashtagusern,
+        // password1234) compose nguyên văn nhờ isLiteralToken:
+        // xóa thẳng, không thử tổ hợp (vòng sửa 3: token lạ 12 ký
+        // tự từng 156-252µs JVM vì findRemoval thử hết tổ hợp).
+        if (composed == raw) return raw.dropLast(1)
+        val target = composed.dropLast(1)
         for (removeCount in 1..minOf(3, raw.length)) {
             val found = findRemoval(raw, target, removeCount)
             if (found != null) return found
@@ -409,22 +700,41 @@ object TelexEngine {
         return raw.dropLast(1)
     }
 
-    /** Thử bỏ [removeCount] phím thô (ưu tiên vị trí cuối) để compose ra [target]. */
+    /**
+     * Thử bỏ [removeCount] phím thô (ưu tiên vị trí cuối) để compose
+     * ra [target]. Ký tự hiển thị cuối chỉ phụ thuộc tối đa ~7 phím
+     * cuối (cụm nguyên âm + phụ âm cuối + phím dấu/hủy), nên chỉ xét
+     * 7 phím cuối thay vì 10: tổ hợp tối đa 7+21+35 thay vì
+     * 10+45+120, token lạ không còn khựng khi giữ Delete (audit r2:
+     * 156-252µs JVM). Không dựng list tổ hợp: đệ quy thử trực tiếp,
+     * dừng ngay khi khớp, ứng viên dựng bằng StringBuilder 1 lần.
+     */
     private fun findRemoval(raw: String, target: String, removeCount: Int): String? {
-        val indices = raw.indices.toList()
-        fun combos(start: Int, left: Int, acc: List<Int>): List<List<Int>> {
-            if (left == 0) return listOf(acc)
-            val out = mutableListOf<List<Int>>()
-            for (i in indices.size - left downTo start) {
-                out += combos(i + 1, left - 1, acc + i)
+        val from = maxOf(0, raw.length - 7)
+        val drop = BooleanArray(raw.length)
+        fun candidate(): String {
+            val sb = StringBuilder(raw.length - removeCount)
+            for (i in raw.indices) {
+                if (!drop[i]) sb.append(raw[i])
             }
-            return out
+            return sb.toString()
         }
-        for (combo in combos(0, removeCount, emptyList())) {
-            val candidate = raw.filterIndexed { i, _ -> i !in combo }
-            if (compose(candidate) == target) return candidate
+        fun search(start: Int, left: Int): String? {
+            if (left == 0) {
+                val cand = candidate()
+                return if (compose(cand) == target) cand else null
+            }
+            // Ưu tiên bỏ phím ở cuối trước (đúng ca thường gặp nhất:
+            // bỏ phím cuối/áp cuối là xong ngay tổ hợp đầu).
+            for (i in raw.length - left downTo start) {
+                drop[i] = true
+                val found = search(i + 1, left - 1)
+                if (found != null) return found
+                drop[i] = false
+            }
+            return null
         }
-        return null
+        return search(from, removeCount)
     }
 
     /**
