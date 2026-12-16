@@ -124,8 +124,8 @@ object StickerStore {
     fun isBundledName(name: String): Boolean =
         name.startsWith("pack27_") && name.endsWith(".webp")
 
-    /** Nhóm của sticker đóng gói: pack27_<nhóm>_* -> nhóm. Tên cũ
-     *  meo_*/pack_* không qua allowlist nên rơi vào "khac". */
+    /** Nhóm của sticker đóng gói theo tiền tố pack27_ rồi tới tên
+     *  nhóm. Tên cũ không qua allowlist nên rơi vào "khac". */
     fun groupOf(fileName: String): String = when {
         fileName.startsWith("pack27_") ->
             fileName.removePrefix("pack27_").substringBefore('_')
