@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="232dp"
+    android:layout_height="272dp"
     android:background="@drawable/panel_background"
     android:orientation="vertical"
     android:paddingTop="8dp">
@@ -61,6 +61,21 @@
             android:textColor="@color/tab_text"
             android:textSize="14sp" />
     </LinearLayout>
+
+    <HorizontalScrollView
+        android:id="@+id/group_chips_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/group_chips"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp" />
+    </HorizontalScrollView>
 
     <LinearLayout
         android:id="@+id/klipy_search_row"

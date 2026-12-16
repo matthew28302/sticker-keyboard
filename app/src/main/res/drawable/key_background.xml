@@ -4,16 +4,16 @@
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/key_pressed" />
-            <corners android:radius="12dp" />
+            <corners android:radius="8dp" />
             <stroke
                 android:width="1dp"
-                android:color="#e5d5c3" />
+                android:color="#c9d2de" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
             <solid android:color="@color/key_bg" />
-            <corners android:radius="12dp" />
+            <corners android:radius="8dp" />
             <stroke
                 android:width="1dp"
                 android:color="@color/key_stroke" />

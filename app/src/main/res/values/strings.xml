@@ -33,7 +33,7 @@
     <string name="maker_failed">Tách nền không được, kiểm tra mạng rồi bấm “Tách nền” thử lại nhé.</string>
     <string name="maker_pick_first">Chọn ảnh trước đã nhé</string>
 
-    <string name="pack_bundled">Mèo</string>
+    <string name="pack_bundled">Sticker</string>
     <string name="pack_mine">Của tôi</string>
     <string name="pack_klipy">KLIPY</string>
     <string name="klipy_search_hint">Tìm sticker, GIF…</string>
@@ -68,10 +68,10 @@
     <string name="settings_preview_title">Xem trước bàn phím</string>
     <string name="settings_preview_desc">Đổi chủ đề, chiều cao, cỡ chữ, hàng số hay phím sticker là hình này đổi ngay; bàn phím thật áp dụng khi mở lại.</string>
     <string name="settings_theme">Chủ đề màu</string>
-    <string name="settings_theme_cream">Kem đào</string>
+    <string name="settings_theme_cream">Sáng</string>
     <string name="settings_theme_teal">Xanh ngọc</string>
-    <string name="settings_theme_pink">Hồng mèo</string>
-    <string name="settings_theme_dark">Đêm</string>
+    <string name="settings_theme_pink">Hồng</string>
+    <string name="settings_theme_dark">Tối</string>
     <string name="settings_keyboard_height">Chiều cao bàn phím</string>
     <string name="settings_height_low">Thấp</string>
     <string name="settings_height_medium">Vừa</string>

@@ -92,6 +92,7 @@ class StickerAdapter(
         }
         request
             .override(thumbPx, thumbPx)
+            .placeholder(R.drawable.sticker_thumb_bg)
             .diskCacheStrategy(DiskCacheStrategy.ALL)
             .into(holder.image)
         holder.image.setOnClickListener { onClick(item) }

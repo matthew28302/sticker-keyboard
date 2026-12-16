@@ -14,8 +14,8 @@ android {
         applicationId = "com.meowlish.stickerkeyboard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 11
-        versionName = "2.5"
+        versionCode = 12
+        versionName = "2.6"
     }
 
     buildTypes {
@@ -79,12 +79,13 @@ val decodeBundledStickers by tasks.registering {
     outputs.dir(outDir)
     doLast {
         val src = srcDir.asFile
-        // Allowlist cứng: CHỈ giải mã meo_*.webp.b64 (bộ mèo gốc v2.2).
-        // 33 file sticker mờ cũ còn sót trên remote (mèo bông/trứng/AI cũ,
-        // cả .png.b64 lẫn .webp.b64 không phải meo_*) tuyệt đối không được
-        // quay lại APK — lọc theo tiền tố meo_ chứ không chỉ đuôi file.
+        // Allowlist cứng: CHỈ giải mã meo_*.webp.b64 (mèo v2.2) và
+        // pack_<nhóm>_*.webp.b64 (bộ 100 sticker AI v2.6). 33 file
+        // sticker mờ cũ còn sót trên remote (mèo bông/trứng/AI cũ)
+        // không khớp hai tiền tố này nên tuyệt đối không quay lại APK.
         val files = src.listFiles()?.filter {
-            it.name.startsWith("meo_") && it.name.endsWith(".webp.b64")
+            (it.name.startsWith("meo_") || it.name.startsWith("pack_")) &&
+                it.name.endsWith(".webp.b64")
         } ?: emptyList()
         require(files.isNotEmpty()) {
             "Không tìm thấy sticker base64 ở ${src.path}"

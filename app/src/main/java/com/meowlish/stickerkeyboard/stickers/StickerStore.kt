@@ -8,8 +8,9 @@ import java.io.FileOutputStream
 
 /**
  * Quản lý các pack sticker:
- * - BUNDLED: 24 sticker mèo gốc vẽ vector (v2.2, thay bộ mờ cũ) trong assets (v2.0: WebP 512x512, copy ra files/
- *   lần đầu để lấy File).
+ * - BUNDLED: sticker đóng gói trong assets (WebP 512x512, copy ra
+ *   files/ lần đầu để lấy File): 24 mèo meo_* (v2.2) + bộ 100
+ *   sticker AI pack_<nhóm>_<tên> (v2.6, chia nhóm trong panel).
  * - MINE: sticker người dùng tự tạo, lưu ở files/stickers/mine/ dạng WebP.
  * - KLIPY: file tải về cache, quản lý riêng ở KlipyClient (không phải pack cố định).
  *
@@ -35,7 +36,8 @@ object StickerStore {
     data class Pack(val id: String, val name: String, val stickers: List<Sticker>)
 
     // v2.2 đổi thư mục để máy đã cài bản cũ không giữ sticker mờ trong files/.
-    private const val BUNDLED_DIR = "stickers/bundled-v22"
+    // v2.6 đổi thư mục để bộ pack_* mới copy đủ, không lẫn bản cũ.
+    private const val BUNDLED_DIR = "stickers/bundled-v26"
     private const val MINE_DIR = "stickers/mine"
 
     // Pack mèo có sẵn không đổi trong lúc chạy, nhớ lại để khỏi copy file nhiều lần.
@@ -68,16 +70,16 @@ object StickerStore {
         bundledCache?.let { return it }
         val dir = File(context.filesDir, BUNDLED_DIR).apply { mkdirs() }
         // Allowlist cứng khớp build.gradle.kts: chỉ nhận meo_*.webp
-        // (bộ mèo gốc v2.2). File sticker mờ cũ nếu còn sót trong assets
-        // vì bất cứ lý do gì cũng không được hiện trong pack.
+        // (mèo v2.2) và pack_<nhóm>_*.webp (bộ 100 sticker AI v2.6).
+        // Sticker mờ cũ (maotuan/egg/ai_*...) không khớp tiền tố nào
+        // nên không bao giờ quay lại pack.
         val names = try {
-            context.assets.list("stickers")?.filter {
-                it.startsWith("meo_") && it.endsWith(".webp")
-            } ?: emptyList()
+            context.assets.list("stickers")?.filter { isBundledName(it) }
+                ?: emptyList()
         } catch (e: Exception) {
             emptyList()
         }
-        // Dọn file lạ sót trong thư mục bundled trên máy (không phải meo_*).
+        // Dọn file lạ sót trong thư mục bundled trên máy.
         dir.listFiles()?.forEach { f ->
             if (f.isFile && f.name !in names) f.delete()
         }
@@ -111,6 +113,53 @@ object StickerStore {
         bundledCache = result
         return result
     }
+
+    /** Tên file sticker đóng gói hợp lệ (khớp allowlist build). */
+    fun isBundledName(name: String): Boolean =
+        (name.startsWith("meo_") || name.startsWith("pack_")) &&
+            name.endsWith(".webp")
+
+    /** Nhóm của sticker đóng gói: meo_* -> "meo", pack_<nhóm>_* -> nhóm. */
+    fun groupOf(fileName: String): String = when {
+        fileName.startsWith("meo_") -> "meo"
+        fileName.startsWith("pack_") ->
+            fileName.removePrefix("pack_").substringBefore('_')
+                .ifEmpty { "khac" }
+        else -> "khac"
+    }
+
+    /** Nhãn chip nhóm trong panel, đúng thứ tự hiển thị. Nhóm lạ
+     *  (agent sticker đặt tên khác dự kiến) vẫn hiện chip với nhãn
+     *  viết hoa tên nhóm, không bị giấu sticker. */
+    val GROUP_LABELS: Map<String, String> = linkedMapOf(
+        "camxuc" to "Cảm xúc",
+        "meme" to "Meme",
+        "genz" to "Meme Gen Z",
+        "chu" to "Kèm chữ",
+        "dilam" to "Đi làm",
+        "nguoiyeu" to "Người yêu",
+        "dongvat" to "Động vật",
+        "anuong" to "Ăn uống",
+        "hoatdong" to "Hoạt động",
+        "chucmung" to "Chúc mừng",
+        "meo" to "Mèo",
+        "bieucam" to "Biểu cảm",
+        "dethuong" to "Dễ thương",
+        "kemchu" to "Kèm chữ",
+        "ngunghi" to "Ngủ nghỉ",
+        "ngu" to "Ngủ nghỉ",
+        "lamviec" to "Làm việc",
+        "hoc" to "Học tập",
+        "yeuthuong" to "Yêu thương",
+        "sinhnhat" to "Sinh nhật",
+        "thethao" to "Thể thao",
+        "thoitiet" to "Thời tiết",
+        "tienbac" to "Tiền bạc",
+        "congnghe" to "Công nghệ",
+        "khac" to "Khác",
+    )
+    fun groupLabel(group: String): String =
+        GROUP_LABELS[group] ?: group.replaceFirstChar { it.uppercase() }
 
     fun getMyStickers(context: Context): List<Sticker> {
         val dir = File(context.filesDir, MINE_DIR).apply { mkdirs() }

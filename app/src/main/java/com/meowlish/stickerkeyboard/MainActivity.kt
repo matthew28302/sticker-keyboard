@@ -490,75 +490,20 @@ class MainActivity : AppCompatActivity() {
         val container = findViewById<LinearLayout>(R.id.preview_container)
             ?: return
         val snap = KeyboardSettings.load(prefs)
-        val pal = snap.palette
         container.removeAllViews()
-        container.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(14).toFloat()
-            setColor(pal.keyboardBg)
-        }
-        container.setPadding(dp(6), dp(6), dp(6), dp(6))
-
-        val keyH = dp((snap.keyboardHeight.keyHeightDp * 0.62f).toInt())
-        val rows = mutableListOf<List<String>>()
-        if (snap.numberRow) {
-            rows.add(listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"))
-        }
-        rows.add(listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"))
-        rows.add(listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"))
-        rows.add(listOf("⇧", "z", "x", "c", "v", "b", "n", "m", "⌫"))
-        val bottom = mutableListOf("?123", ",")
-        if (snap.showStickerKey) bottom.add("🐱")
-        bottom.add("📋")
-        bottom.addAll(listOf(" ", ".", "⏎"))
-        rows.add(bottom)
-
-        for (row in rows) {
-            val rowView = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                )
-            }
-            for (key in row) {
-                val isEnter = key == "⏎"
-                val isFunc = key in setOf("⇧", "⌫", "?123", "🐱", "📋")
-                val weight = when (key) {
-                    " " -> 2.8f
-                    "⇧", "⌫", "?123", "⏎" -> 1.5f
-                    "🐱", "📋" -> 1.1f
-                    else -> 1f
-                }
-                rowView.addView(TextView(this).apply {
-                    text = key
-                    gravity = Gravity.CENTER
-                    textSize = snap.keyFontSize.keySp * 0.8f
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = dp(8).toFloat()
-                        setColor(
-                            when {
-                                isEnter -> pal.accent
-                                isFunc -> pal.funcBg
-                                else -> pal.keyBg
-                            },
-                        )
-                        if (!isEnter) setStroke(dp(1), pal.keyStroke)
-                    }
-                    setTextColor(
-                        when {
-                            isEnter -> pal.onAccent
-                            isFunc -> pal.funcText
-                            else -> pal.keyText
-                        },
-                    )
-                    layoutParams = LinearLayout.LayoutParams(0, keyH, weight)
-                        .apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
-                })
-            }
-            container.addView(rowView)
-        }
+        container.setPadding(0, 0, 0, 0)
+        // Xem trước bằng đúng KeyboardCanvasView của IME (v2.6):
+        // theme/chiều cao/cỡ chữ/hàng số/phím sticker khớp bàn phím
+        // thật từng pixel, không còn bản vẽ tay lệch giao diện.
+        container.addView(KeyboardCanvasView(this).apply {
+            interactive = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+            applyStyle(snap)
+            setStripMode(KeyboardCanvasView.StripMode.TOOLBAR)
+        })
     }
 
     // ================= Trạng thái =================

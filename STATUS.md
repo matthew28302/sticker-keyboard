@@ -1,0 +1,1553 @@
+# Meowlish Keyboard v2.6 — vòng sửa lỗi chặn audit (16/12/2026, CHƯA push/build/gửi)
+
+Tester độc lập kết luận v2.6 CHƯA ĐẠT với 4 lỗi chặn
+(`sticker-keyboard-review/audit-v26.md`). Vòng sửa (coder, giữ
+version 12/2.6, không push/build/gửi, không đụng workflow, không
+ghi cứng key KLIPY):
+
+- **B1 Delete rollover**: `flushPendingDelete()` — phím kế tiếp
+  xuống trong 100ms chờ xóa đầu thì xóa ngay TRƯỚC phím đó rồi
+  tiêu thụ cử chỉ (hủy repeat/vuốt/resume của lần giữ này, đối
+  xứng space đã flush; thả bấm lại nếu muốn xóa tiếp). DEL xuống
+  flush pending space, SPACE xuống flush pending delete, phím
+  khác/gợi ý/toolbar/popup ký tự phụ flush theo thứ tự xuống
+  (seq). a-DEL↓-b↓ ra "b", SPACE→DEL và DEL→SPACE/DEL→phím dấu
+  đúng thứ tự. Chạm nhanh xóa 1, giữ repeat tăng tốc từ 350ms,
+  vuốt xóa đúng 1 từ, composing/ô tìm giữ nguyên ngữ nghĩa.
+  Snapshot cử chỉ gộp `captureDeleteSnapshot()` còn đúng 1 lần
+  `getTextBeforeCursor(64)` (trước tới 3 IPC lồng nhau; đang
+  composing/ô tìm thì 0 IPC). Listener Canvas thêm pointerId:
+  ngón thứ hai chạm DEL/SPACE bị bỏ qua, `clearPressed()` báo
+  cancel nhả owner (đổi trang ký tự/mở panel/ẩn bàn phím không
+  kẹt cử chỉ, repeat không chạy sau panel).
+- **B2 Ghost preview**: `clearPreview(cell, pointerId)` +
+  `invalidateCell(..., includePreview = true)` phủ cả bong bóng
+  + bóng 2dp khi thả/long-press; rollover chuyển preview vẽ lại
+  vùng cũ, preview có owner pointer, thả ngón sở hữu thì preview
+  chuyển sang phím ngón còn giữ.
+- **B3 Preview hàng q–p cắt đỉnh**: bong bóng cao 54→48dp, đáy
+  chồng phím 6dp, strip 44dp nên đỉnh hàng đầu ở +2dp; kẹp đỉnh
+  >= 0 mọi strip mode. Bố cục Gboard giữ nguyên.
+- **B4 Vùng chết hàng a–l**: `cellAt` ánh xạ mép thụt nửa phím
+  và mép ngoài mọi hàng về phím đầu/cuối hàng như Gboard (vẽ giữ
+  thụt lề), đệm đáy 4dp thuộc hàng cuối, strip không ánh xạ;
+  `inside` lúc thả theo hit-test mới.
+- **Điểm trừ nhỏ đã sửa**: haptic/âm thanh sau commit (không
+  chặn phím dấu), onDraw/strip/preview tái dùng RectF scratch +
+  mảng pressed (không cấp phát mỗi frame), gợi ý/nhãn Enter dài
+  ellipsize trong ô, hintText 4 theme tương phản 4,75–5,16
+  (trước 2,5–3,5) và chỉ hiện hint khi nhấn giữ ký tự phụ bật.
+  Không để lại điểm trừ nào trong danh sách audit.
+- **Kiểm chứng**: test Python 13 file 9.723 pass/0 fail (thêm
+  `tests/audit_v26_fix_test.py` 49 ca B1–B4 gồm chuỗi rollover/
+  SPACE→DEL/DEL→dấu/vuốt/giữ/owner + quét hit-test mọi hàng).
+  Biên dịch toàn bộ 20 file Kotlin bằng kotlinc embeddable
+  1.9.22 + android.jar SDK 34 + stub AndroidX/Glide/ML Kit/R:
+  0 error, 12 warning deprecate cũ. Bench gõ nhanh 169 phím/19
+  phím dấu: correct=true, avg ~1,8–1,9µs/phím, p95 6,4–10,3µs
+  (JVM máy chia sẻ, max outlier GC). Manifest 5 lô làm lại ở
+  `~/workspace/sticker-keyboard-manifest-v26-lot*.txt` (lô 1
+  thêm test mới, sticker giữ nguyên; push đúng thứ tự, build
+  chỉ quan trọng sau lô cuối).
+- **Chỉ CI/máy thật**: compile Gradle/AndroidX/Glide/ML Kit +
+  APK; cảm giác rollover 2 ngón/haptic/preview/vùng mép trên
+  máy user (cổng chặn cuối); Enter/sticker từng app; KLIPY key
+  thật; TalkBack.
+
+# Meowlish Keyboard v2.6 — vòng làm lại (16/12/2026, CHƯA push/build/gửi)
+
+User test v2.5 máy thật bác: khựng, giao diện xấu, delay phím dấu.
+Vòng v2.6 (coder) đã làm:
+
+- **Nghiên cứu nền OSS** (`RESEARCH_OSS_KEYBOARD_V26.md`): HeliBoard
+  (GPL-3.0, cần Gradle 9.7.1/Kotlin 2.4/SDK 37/NDK 28), FlorisBoard
+  (Apache-2.0, AGP 9.2.1/SDK 37/Rust+NDK), OpenBoard (GPL-3.0, ngừng
+  từ 2022), AnySoftKeyboard (6.578 file), Simple Keyboard (AGP 9.5.3/
+  SDK 37). CI cố định JDK 17 + Gradle 8.7 + SDK 34, không NDK, không
+  sửa workflow, snapshot text-only ≤2.000 file/16MiB → không fork
+  toàn bộ nền nào trong vòng này; copy kiến trúc render Canvas
+  AOSP/Simple/HeliBoard + hình thức Gboard, không sao chép source.
+- **Render mới** `KeyboardCanvasView.kt`: một View vẽ Canvas duy nhất
+  thay ~80 Button + strip + preview overlay; phím rect tính sẵn,
+  chạm chỉ invalidate rect phím+preview, gợi ý chỉ invalidate strip;
+  PointerTracker theo pointerId, commit ngay DOWN/POINTER_DOWN
+  (rollover), long-press 400ms từng ngón, vuốt Delete/space;
+  giao diện Gboard (nền xám, phím trắng/xám bo 7dp, bóng 1px, nhãn
+  phụ góc, space "Tiếng Việt", Enter accent, gợi ý ngăn vạch dọc,
+  toolbar sticker/clipboard/cài đặt khi rảnh, preview bong bóng
+  trong canvas, hàng a-l thụt nửa phím). 4 theme định nghĩa lại
+  theo hệ Gboard (Sáng/Xanh ngọc/Hồng/Tối), preview Cài đặt dùng
+  đúng canvas IME. Accessibility phím ảo (chưa kiểm TalkBack).
+- **Delay phím dấu**: logic compose+suggest đo JVM trước sửa
+  7.013ns/phím, phím dấu 4.046ns, fold 356ns — CPU không phải
+  nguyên nhân; nguyên nhân là cây Button + preview visibility
+  toggle gây requestLayout + Button animator/shadow + strip setText
+  layout tranh frame với setComposingText. Đã bỏ toàn bộ; thêm fold
+  bảng tra (ASCII trả thẳng), cache phân loại field (hint không
+  lowercase mỗi phím), captureDownUndo chỉ khi nhấn giữ bật.
+  Phím dấu đồng bộ tức thì, không debounce/xếp hàng.
+  `tests/kotlin/FastTypingBench.kt`: câu 169 phím/19 phím dấu,
+  đúng chữ, avg 2.535ns/phím, p50 3.034ns, p95 6.589ns,
+  p99 9.724ns (JVM máy chia sẻ CPU; max outlier GC/scheduling,
+  không phải logic). Cảm giác máy thật tester/user kiểm.
+- **Sticker 102 + 24**: copy 102/104 b64 từ `sticker-pack-v26/`
+  vào assets (loại `pack_dilam_tan-lam` cảnh chữ nhật lệch phong
+  cách + `pack_dilam_thu-hai-zombie` hơi ghê), giữ song song 24
+  meo_* (thương hiệu, +672KB). Tổng 126 sticker, assets b64
+  6.003.987 byte. Allowlist `meo_`/`pack_` chặn sticker mờ cũ,
+  thư mục bundled-v26. Panel chip lọc nhóm: Cảm xúc/Meme/Gen Z/
+  Kèm chữ/Đi làm/Người yêu/Động vật/Ăn uống/Hoạt động/Chúc mừng/
+  Mèo; lọc tại chỗ DiffUtil, thumbnail Glide đúng cỡ + placeholder.
+- **Version** 12/2.6. Test Python 12 file: 9.674 pass/0 fail
+  (gồm canvas_v26_test 41). Biên dịch toàn bộ Kotlin thật bằng
+  kotlinc embeddable 1.9.22 + android.jar SDK 34 + stub
+  AndroidX/Glide/ML Kit/R: 0 error. XML parse 22 file ok.
+  Compile Gradle/AndroidX/Glide/ML Kit/R thật + cảm giác gõ +
+  TalkBack + Enter/sticker từng app chờ CI/máy thật.
+- **Chưa**: push, build APK, gửi user, đụng workflow, ghi cứng
+  key KLIPY. Manifest push chia lô ở
+  `~/workspace/sticker-keyboard-manifest-v26-lot*.txt`
+  (lô 1 code/docs/test, lô 2–5 sticker; push đúng thứ tự,
+  build chỉ quan trọng sau lô cuối).
+
+# Meowlish Keyboard — trạng thái giao hàng (cập nhật 13/12/2026 14:46)
+
+## Code: ĐÃ LÊN ĐỦ
+- Repo `matthew28302/sticker-keyboard`, branch `main`, head `76cba1c`, 16 commit, đủ 35 file (README + 34 file qua upload web UI).
+- Bulk `push-files` 403 trên repo mới; `create_or_update_file` dùng được.
+
+## GitHub Actions: BỊ KHÓA VÌ BILLING (không phải lỗi code)
+- Cả 13 run + 1 lần re-run (14:45 13/12) đều chết sau vài giây, job không khởi động:
+  "The job was not started because your account is locked due to a billing issue."
+- Kiểm tra trang Billing 14:46 13/12 (chỉ đọc, không bấm Pay/Retry):
+  - KHÔNG có khoản nợ nào: $0, không hóa đơn chưa trả, metered usage 12/2026 = $0.
+  - Gói: GitHub Free $0 + Copilot Free $0.
+  - Thẻ mới Visa •••• 6334 (hết hạn 3/2028, Kiet Vu, Đồng Nai) bị ngân hàng từ chối authorization hold:
+    "Your payment authorization has failed — Please contact your bank to resolve the issue."
+    Trang Payment information ghi "Invalid payment method".
+  - Cách mở khóa: liên hệ ngân hàng cho phép giao dịch/xác thực quốc tế với GitHub, rồi bấm
+    "Retry authorization" trên trang billing (hoặc đổi thẻ khác). Nếu ngân hàng đã cho phép mà
+    Actions vẫn báo locked thì liên hệ GitHub Support.
+- Build Actions cho repo public là miễn phí (không giới hạn phút) — không tốn tiền build.
+
+## GitHub Support ticket: ĐÃ GỬI 14:50 13/12
+- Ticket **#5143948**, Open, Normal. Link: https://help.github.com/ticket/personal/0/5143948
+- Tiêu đề: "Account locked due to a billing issue — Actions jobs won't start".
+- Nội dung: tài khoản matthew28302, repo sticker-keyboard, lỗi Actions, Billing $0, Free/Copilot Free,
+  thẻ Visa authorization hold thất bại. Email liên hệ: 20521508@gm.uit.edu.vn.
+- GitHub báo "We will reply to you shortly" — chờ phản hồi qua email. Khi Support mở khóa xong thì
+  chạy lại workflow (Re-run failed jobs trên run 49057037245 hoặc push commit mới) để build APK.
+
+## Build Actions: ✅ THÀNH CÔNG — APK ĐÃ CÓ (19:27 13/12/2026)
+- Khóa billing đã hết (job chạy lại được từ 17:52 13/12, không cần chờ Support; ticket #5143948 vẫn mở, chưa đọc phản hồi).
+- Các lỗi lần lượt gặp và đã sửa (run #14→#19):
+  1. `setup-android@v3` đòi cài package `tools` đã bị Google gỡ → lên `@v4` + chỉ rõ package `platform-tools platforms;android-34 build-tools;34.0.0`; checkout/setup-java lên v5. File workflow sửa bằng web UI vì API app GitHub thiếu quyền Workflows (403).
+  2. `build.gradle.kts` dùng `java.util.Base64` trực tiếp — trong Kotlin DSL `java` là tên extension của plugin Java → import `java.io.File` + `java.util.Base64` ở đầu file.
+  3. File sticker `.b64` ngắt dòng mỗi 76 ký tự, decoder chuẩn của Java không chịu ký tự xuống dòng → đổi sang `Base64.getMimeDecoder()`.
+  4. `com.google.mlkit:subject-segmentation:16.0.0` không tồn tại (404 cả Google Maven lẫn Maven Central) → đổi sang `com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1` (đã xác minh có thật); thêm meta-data `com.google.mlkit.vision.DEPENDENCIES=subject_segment` vào Manifest để máy tự tải model sau khi cài.
+  5. Kotlin compile: dòng ghi chú trong StickerStore.kt chứa `/*.png` — Kotlin hiểu `/*` là mở comment lồng nhau nên nuốt cả file, class StickerStore biến mất → sửa dòng đó thành `dạng PNG`; xóa dòng thừa `val unused = next` trong TelexEngine.kt; smart-cast `Item` → `FileItem`/`TenorItem` trong các lambda bấm sticker ở StickerKeyboardService.kt.
+- Run thành công: https://github.com/matthew28302/sticker-keyboard/actions/runs/49109184958 (commit 4c70ad1, 19:27 13/12), artifact **app-debug 7.254.134 byte (~6,9 MB)**.
+- Cài đặt: mở trang run → Artifacts → tải `app-debug` (file zip) → giải nén lấy `app-debug.apk` → cài → mở app → Bật bàn phím → Chọn bàn phím.
+- Lưu ý: tách nền sticker cần Google Play Services + tải model lần đầu (có fallback cắt vuông nếu lỗi); Tenor cần nhập API key trong app, không có key vẫn dùng được sticker mèo có sẵn + tự tạo.
+
+## Build local trên máy trợ lý: KẸT (Gradle daemon)
+- Đã chuẩn bị xong: JDK 17 Temurin, Android cmdline-tools, Gradle 8.7, SDK platform-34 +
+  build-tools 34.0.0 + platform-tools (tải tay bằng curl, đã giải nén đúng chỗ) tại
+  `~/workspace/.android-build/`.
+- Đã sửa: import CA egress vào JDK cacerts, proxy cho Gradle trong `/home/hatch/.gradle/gradle.properties`
+  (GRADLE_USER_HOME phải đặt = /home/hatch/.gradle vì Java user.home là /root), heap daemon 384m,
+  Kotlin in-process, workers=1, daemon idletimeout 1h.
+- Vẫn fail: daemon khởi động được, nghe port, nhưng client luôn báo "The first result from the
+  daemon was empty" rồi gỡ daemon khỏi registry; daemon tự tắt. Loopback TCP kiểm tra bằng
+  Python thì bình thường. RAM máy dao động mạnh (254MB–1,6GB trống), swap không bật được
+  (Operation not permitted). Nghi ngờ daemon chết vì thiếu RAM/CPU trên máy chia sẻ, chưa chứng minh.
+- Hướng dự phòng: gửi user file zip project bản đã sửa (base64 assets + workflow mới) để build
+  trên máy tính của user (không cần Android Studio cũng được, chỉ cần JDK 17 + SDK, hoặc cài
+  Android Studio cho nhanh). Zip cũ `~/workspace/your_files/sticker-keyboard-2026-12-13.zip`
+  là bản TRƯỚC khi sửa (còn PNG thật trong assets + workflow dùng ./gradlew) — cần đóng zip
+  mới từ `~/workspace/sticker-keyboard/` nếu user chọn hướng này (nhớ loại gradle-wrapper.jar
+  thì vẫn giữ trong zip local cho user, và loại sticker-src/).
+
+## v1.1: ✅ BUILD XONG, ĐÃ GỬI USER (20:15 13/12/2026)
+- User chê v1 "app đểu quá, thao tác khựng khựng" (20:06) → v1.1 sửa: bàn phím
+  chỉ dựng 1 lần (Shift/chữ hoa chỉ đổi nhãn, số/ký tự chỉ ẩn/hiện), sticker
+  load luồng nền, phím có trạng thái bấm, tông kem/hồng đào/xanh ngọc, màn
+  hình chính làm lại dạng thẻ hướng dẫn. Push commit 10ff8e4, run
+  49114014447 success 20:15, artifact 7.261.582 byte. File gửi user:
+  ~/workspace/your_files/meowlish-keyboard-v1.1.apk. Dặn user GỠ bản cũ
+  trước khi cài (mỗi build CI ký keystore khác nhau, cài đè lỗi chữ ký).
+
+## v1.2: ⏳ CHUẨN BỊ XONG, CHỜ USER GẬT ĐẦU (21:00 13/12/2026)
+- User muốn sticker meme thật từ mạng ("lấy hết trên mạng về đi cha").
+  Đã chuẩn bị xong 29 sticker mới, chi tiết trong V12-READY.md:
+  7 trứng thật + 19 mèo bông 毛团猫猫 (cắt từ ảnh TikTok user gửi)
+  + 3 AI (heo cười, mèo trắng nhảy, capybara). 8 trứng AI cũ bỏ.
+- .b64 đã nằm trong app/src/main/assets/stickers-b64/ (33 file tổng),
+  versionCode 3 / versionName "1.2". Manifest push:
+  ~/workspace/sticker-keyboard-manifest-v3.txt (30 paths, không workflow).
+- Khi user đồng ý: push-files với manifest v3 → poll API → tải artifact →
+  copy ra ~/workspace/your_files/meowlish-keyboard-v1.2.apk → gửi user,
+  nhớ dặn gỡ bản cũ trước khi cài.
+
+## v1.3 (13/12/2026 ~21:50, commit f41706f, run 49123548401)
+User báo 3 lỗi ở v1.2 (21:28): (1) gõ dấu lỗi — bấm trùng phím dấu không gỡ dấu,
+(2) sticker mờ, (3) sticker tự tạo thành ảnh.
+- Telex: bấm trùng phím dấu gỡ dấu giống UniKey; dấu không mất khi gõ tiếp
+  phụ âm cuối ("tern" → "tẻn"); phím 'z' gỡ dấu ở mọi vị trí. Đã kiểm chứng
+  bằng port Python của compose(): 28/28 ca đúng, gồm "tenor"+'r' → "teno".
+- Gửi sticker: app nào hỗ trợ WebP thì đổi PNG sang WebP rồi gửi (Telegram
+  nhận dạng sticker); không hỗ trợ thì giữ PNG. Cache ở cache/webp.
+- Maker: chỉ lưu khi tách nền xong, lưu dạng WebP; tách nền lỗi thì báo rõ,
+  không lưu ảnh vuông làm sticker (trước đây bấm Lưu khi chưa tách nền là
+  lưu luôn ảnh gốc nên gửi đi thành ảnh).
+- Tìm bản nét bộ mèo bông 毛团猫猫: KHÔNG có file gốc trên web mở (chỉ sống
+  trong kho TikTok/WeChat, bản gốc WeChat cũng chỉ 240×240). Trứng có bản
+  nét sforum 1200×675 — sẽ thay 6 ô lưới Pinterest mờ ở bản sau.
+- APK `~/workspace/your_files/meowlish-keyboard-v1.3.apk` (17.454.872 bytes),
+  versionCode 4 / 1.3 đã xác minh bằng aapt2, 33 sticker. Đã gửi user 21:50,
+  dặn gỡ bản cũ trước khi cài. Chờ user chọn: gen lại bộ mèo bằng AI hay giữ nguyên.
+
+## v1.4 (13/12/2026 ~22:04, commit 195b0a5, run 49124936498)
+User chê tiếp sau khi test (21:52-21:53): "đểu quá", "gửi ra toàn ảnh, mờ nữa.
+tenor ấn vào ô kia k ra hiện bàn phím để gõ", "logic app thực sự rất tệ hại",
+"bạn nên tham khảo nhiều nguồn", "sài nhiều skill logic app", "đừng làm bừa cho có",
+"nên copy luôn từ bàn phím khác để tránh lỗi vặt như này", "logic hoạt động từ
+bàn phím khác", "xong r bổ sung thêm tính năng thôi".
+- Đã tra nhiều nguồn trước khi sửa: skill mobile-native (máy user là chuẩn thật,
+  code chỉ kiểm được logic, hành vi trên máy phải do user xác nhận), input-systems,
+  web: Gboard/wmkeyboard (WebP trước, PNG fallback, clipboard fallback khi app
+  không nhận commitContent), giới hạn sticker WhatsApp 512x512 <500KB.
+- Tenor: ấn ô tìm thì hiện bàn phím chữ (trước đây panel che mất bàn phím nên
+  không gõ được). Panel thu lại chỉ còn tab + ô tìm, bấm Tìm/Enter thì ẩn bàn
+  phím, hiện lại lưới kết quả. Đổi tab / bấm ABC cũng thoát chế độ tìm.
+- Gửi sticker: WebP đổi sang lossy q85 cho nhẹ (trước lossless file to, app chat
+  có thể hạ thành ảnh); maker lưu WebP lossy q90.
+- App không nhận sticker từ bàn phím: copy ảnh vào clipboard + báo để dán vào
+  khung chat (theo cách các bàn phím khác làm).
+- APK `~/workspace/your_files/meowlish-keyboard-v1.4.apk` (17.455.384 bytes),
+  versionCode 5 / 1.4 đã xác minh bằng aapt2, 33 sticker. Đã gửi user 22:04,
+  dặn gỡ bản cũ trước khi cài. Cần user test trên máy: sticker trong Messenger
+  hiện dạng sticker hay vẫn ảnh (chỉ kiểm được trên máy user).
+- Chưa quyết: bộ mèo bông mờ (chờ user chọn gen AI lại hay giữ nguyên).
+- Việc tiếp theo theo ý user: học logic bàn phím mã nguồn mở (FlorisBoard,
+  wmkeyboard, AnySoftKeyboard/OpenBoard) rồi làm lại nền logic cho chắc, sau đó
+  mới bổ sung tính năng.
+
+## v2.0: ✅ LÀM XONG + KIỂM DUYỆT XONG, CHỜ USER DUYỆT PUSH (14/12/2026 ~00:15, versionCode 6 / 2.0)
+User chọn KLIPY lúc 23:37 13/12, dặn "nghiên cứu cho kĩ, xử lý hoàn chỉnh, kiểm duyệt kĩ trước khi gửi". Đã làm lại nền theo nghiên cứu Gboard/Laban/FlorisBoard/wmkeyboard/AnySoftKeyboard/VietTelex + xác minh KLIPY:
+- KLIPY thay Tenor (Tenor API công khai chết 30/06/2026): KlipyClient.kt mới, base api.klipy.com/v2, searchfilter=sticker, media_filter liệt kê rõ (webp_transparent/tinywebp_transparent/gif/tinygif), country=VN, locale=vi_VN, contentfilter=medium. Key lấy ở partner.klipy.com (Test 100 calls/giờ), nhập trong app. Key sai (KLIPY trả 404 "API key is invalid") giờ báo rõ toast "Key KLIPY sai hoặc hết hạn", không im lặng hiện lưới trống. Tab đổi thành KLIPY + dòng credit "Sticker & GIF: KLIPY" trong panel.
+- Telex chuẩn UniKey/Laban: enum ImeMode TEXT/MEDIA/SEARCH + reset về TEXT khi đổi field/ẩn bàn phím; bấm đúp phím dấu hủy (ass→as, terr→ter, tenorr→tenor — đúng chuẩn, khác hành vi v1.3 nuốt chữ), z xóa dấu, dấu khác thay dấu, backspace xóa cả chữ có dấu một lần, Enter qua commitText("\n") thay sendKeyEvent (tránh nhân đôi kiểu AnySoftKeyboard 3c2ae19), English-restoration (class/book/test giữ nguyên). MỚI sửa 14/12: thêm 'f' vào VALID_ONSETS (fas→fá), luật uo→uô (muon→muôn, tuoi→tuôi), ie→iê chỉ khi có phụ âm cuối/có dấu/còn nguyên âm sau (tie giữ nguyên, tien→tiên).
+- Gửi sticker theo wmkeyboard: MIME theo thứ tự (WhatsApp wasticker→webp→png, thêm w4b), Messenger vuông hóa 512×512 WebP ép ≤100KB (vòng quality 85→70→55→40), WebP động giữ dạng GIF, transcode PNG khi WebP bị từ chối, clipboard fallback cuối.
+- Bundle 33 sticker: đã kiểm chứng độc lập — 33/33 file .webp.b64, 512×512 RGBA, 4 góc trong suốt, ≤100KB (lớn nhất 35.358 B). Nghi ngờ nền xám 241 ở maotuan là không có thật (chỉ răng cưa anti-alias). 5 trứng lưới Pinterest GIỮ NGUYÊN (không có bản sforum nào vừa khớp biểu cảm vừa nét hơn).
+- KIỂM DUYỆT: bộ test Telex tests/telex_test.py (port Python trung thực của TelexEngine + Service) **92/92 pass, 0 fail** (chạy lại 14/12 ~00:05 sau khi sửa 3 lỗi cuối). Kiểm tra tĩnh: không key/secret hardcode, không chuỗi "/*.png" trong comment, không còn TenorClient, README đã cập nhật KLIPY.
+- LỖI NGHIÊM TRỌNG ĐÃ SỬA 14/12 ~00:05 (phát hiện lúc hòa giải 2 agent cùng làm v2.0 song song): StickerStore.getBundledStickers vẫn lọc ".png" trong khi assets đã là ".webp" → pack Mèo sẽ load 0 sticker. Đã sửa lọc cả .webp/.png. Từ nay chỉ 1 agent làm 1 cây, không chạy song song nữa.
+- CHƯA PUSH. File đổi cho 1 lần push duy nhất: README.md, app/build.gradle.kts, AndroidManifest.xml, activity_main.xml, sticker_panel.xml, strings.xml, file_paths.xml, MainActivity.kt, StickerKeyboardService.kt, TelexEngine.kt, StickerStore.kt, StickerAdapter.kt, KlipyClient.kt (mới), MediaMime.kt (mới), TenorClient.kt (xóa), tests/telex_test.py (mới), 33 file stickers-b64/*.webp.b64 (mới, thay 33 file .png.b64 cũ đã xóa).
+- CHỈ USER MỚI KIỂM ĐƯỢC TRÊN MÁY: (1) sticker trong Messenger hiện dạng sticker hay vẫn ảnh (Messenger mới quyết định); (2) tìm KLIPY bằng key thật (lấy ở partner.klipy.com); (3) phím Enter trong app chat (xuống dòng hay gửi) sau khi đổi sang commitText.
+
+## v2.0 ĐÃ PUSH + BUILD + GỬI (14/12/2026 ~01:05)
+- User bấm "Đẩy v2.0 lên build luôn" 01:00, duyệt thẻ. Push 46 file (13 code + 33 *.webp.b64, ~1,04MB) commit 2282409e7470 lên main.
+- CI run 49144066695 thành công, artifact app-debug 6.613.666 bytes.
+- APK ~/workspace/your_files/meowlish-keyboard-v2.0.apk (7.755.083 bytes, ~7,8MB — nhẹ hơn hẳn v1.4 17,4MB nhờ WebP + loại .b64 khỏi APK), versionCode 6 / 2.0 xác minh aapt2, đúng 33 sticker WebP, 0 file .b64, 0 sticker PNG (không trùng).
+- Trước push đã sửa thêm build.gradle.kts: decode chỉ lọc *.webp.b64 (bỏ qua *.png.b64 cũ còn sót trong repo, tránh trùng sticker) + androidResources ignoreAssetsPattern "*.b64" (không đóng gói .b64 vào APK).
+- Còn sót trong repo (vô hại, không vào APK): 33 file *.png.b64 cũ + TenorClient.kt (dead code). Chưa xóa vì mỗi lần xóa là 1 thẻ duyệt; dọn sau nếu user muốn. README.md + tests/telex_test.py chưa push (không ảnh hưởng APK).
+- Đã gửi user, dặn gỡ bản cũ trước khi cài (mỗi build CI ký keystore khác). Chờ user test trên máy: Messenger hiện sticker hay ảnh, tìm KLIPY bằng key thật, Enter trong app chat.
+
+## v2.1: sửa 3 phàn nàn sau khi user test v2.0 (14/12/2026 ~01:16, versionCode 7 / 2.1)
+User gửi 2 ảnh chụp + phàn nàn: (1) giữ nút xóa không xóa nhanh, phải ấn liên tiếp; (2) ấn GIF/KLIPY thì bàn phím hiện trên, ô tìm ở dưới, điền tìm không ra gì; (3) gửi sticker qua Zalo thành dạng ảnh.
+- (1) Nút DEL: OnTouchListener thay click — chạm xóa 1 ký tự, giữ >350ms thì lặp tăng tốc (90ms→30ms), sau 10 lần lặp thì xóa cả từ (deleteWord, cả trong ô tìm KLIPY). Như Gboard. Dừng lặp ở onFinishInputView.
+- (2) Layout: root thêm stickerPanel TRƯỚC keyboardContainer → ô tìm nằm trên bàn phím. Tìm không ra là do chưa có key KLIPY mà chỉ báo toast thoáng qua. Thêm TextView klipy_status trong panel: chưa có key/hướng dẫn lấy key partner.klipy.com, gợi ý gõ, đang tìm, không thấy, key sai, lỗi mạng — hiện ngay trong panel. runKlipySearch chưa key thì thoát SEARCH + hiện hướng dẫn.
+- (3) Zalo không mở sticker native cho bàn phím bên thứ ba (Gboard cũng thành ảnh) — giới hạn nền tảng, đã nói thẳng với user. Cải thiện: MediaMime thêm isZalo, Zalo thử PNG trước WebP để đỡ bệt nền đen (chưa kiểm chứng được trên máy, chờ user test). Telegram vẫn hiện sticker đúng.
+- Push 5 file commit 8843c2816743, CI run 49145471016 thành công, APK ~/workspace/your_files/meowlish-keyboard-v2.1.apk (7.760.531 bytes), versionCode 7/2.1, 33 sticker WebP. Đã gửi user, dặn gỡ bản cũ. Chờ user test: giữ xóa, ô tìm + nhập key KLIPY, Zalo còn nền đen không.
+
+## v2.2: LÀM XONG LOCAL, CHƯA PUSH / CHƯA BUILD (14/12/2026, versionCode 8 / 2.2)
+Chờ tester audit + user duyệt push. Không tự push, không build APK vòng này.
+- Nghiên cứu: RESEARCH_GBOARD_LABAN.md (bảng tính năng Gboard/Laban, phạm vi
+  cốt lõi, hoãn glide/autocorrect ML/voice/dịch/theme/one-handed/VNI/Telex
+  nâng cao/emoji panel/gõ tắt).
+- Enter đúng chuẩn: performEditorAction cho SEARCH/SEND/GO/DONE/NEXT/PREVIOUS
+  + nhãn 🔍➤→✓⇥⇤, custom actionLabel, IME_FLAG_NO_ENTER_ACTION, multiline
+  xuống dòng, 1 dòng không action gửi KEYCODE_ENTER, nhãn đổi khi đổi field
+  (EnterAction.kt tách riêng).
+- Thao tác Gboard: phím phẩy, nhấn giữ số/ký tự phụ popup trượt chọn thả
+  chèn (đủ ASCII []{}<>\|=~^`_), vuốt spacebar dời con trỏ không chèn space,
+  vuốt trái Delete xóa từ (giữ Delete lặp/xóa từ giữ nguyên), caps lock
+  double-tap Shift (⇪), auto-capitalize đầu câu (tôn trọng CAP_*), double-
+  space ". " (tắt ở password/email/url/số), ăn trắng trước dấu câu, popup
+  xem trước phím, rung phím, thanh gợi ý tối giản (tiền tố từ thông dụng +
+  từ đã học, tắt ở password/NO_SUGGESTIONS) + nút Dán nhanh, inputType
+  (mật khẩu commit thẳng không composing, ô số mở trang số),
+  onUpdateSelection chốt composing khi nhảy con trỏ, bỏ subtype EN giả,
+  nút sticker 🐱, cài đặt rung/auto-cap/double-space + ô thử trong app.
+- Telex sửa gốc: dấu cụm ưa/ua/ia (cuwar→cửa, cuar→của), backspace xóa đúng
+  1 ký tự hiển thị (tiếng→tiến, cán→cá, hoà→ho, xoài→xoà, ngồi→ngồ).
+  Test: tests/telex_test.py 97/97, tests/enter_suggestion_test.py 26/26,
+  bộ tester 180 ca (port đồng bộ ở /tmp) 179/180 — ca dduowngf tester kỳ
+  vọng đương mâu thuẫn các ca còn lại (đường xóa ký tự cuối = đườn), chờ
+  tester sửa ca đó.
+- Sticker: loại toàn bộ 33 file mờ cũ (mèo bông/trứng/AI cũ, giấy phép không
+  rõ), thay 24 sticker mèo gốc vẽ hình học supersample (meo_*.webp.b64,
+  512×512 RGBA trong suốt, 17–22KB/file, viền trắng). Không asset bên thứ
+  ba. Contact sheet: sticker-contact-sheet-v22.png. StickerStore đổi thư
+  mục bundled-v22 để máy cũ không giữ sticker mờ.
+- KLIPY: nút mở thẳng partner.klipy.com trong app + panel, hướng dẫn 4 bước,
+  validate key rỗng/ngắn không toast đã lưu.
+- Kiểm tra tĩnh: XML parse hết, R.string/R.id/R.drawable khớp 0 thiếu,
+  ngoặc cân bằng. Chưa kiểm máy thật: Enter từng app, vuốt/popup/haptic,
+  rollover, gửi sticker, KLIPY key thật.
+
+## Vòng sửa audit v2.2 (14/12/2026, vẫn versionCode 8 / 2.2) — LOCAL, CHƯA PUSH / CHƯA BUILD
+Theo audit tester độc lập `~/workspace/sticker-keyboard-review/audit-v22.md`
+(kết luận trước vòng này: CHƯA ĐẠT, 4 lỗi chặn). Vòng này chỉ sửa local,
+không push GitHub, không build APK, không đổi version, không đụng
+workflow. Chưa kiểm máy thật; đạt chuẩn hay không là việc tester audit lại.
+- (a) Chặn push sticker mờ: `app/build.gradle.kts` decode CHỈ
+  `meo_*.webp.b64` (allowlist tiền tố, 33 file cũ trên remote không quay
+  lại APK) + task decode xóa outputs cũ (`deleteRecursively`) trước khi
+  ghi; `StickerStore` chỉ nhận `meo_*.webp` và dọn file lạ trong thư mục
+  bundled trên máy.
+- (b) Riêng tư học từ: `learnWord()` chỉ học khi `suggestionsAllowed()`
+  (không structured field/NO_SUGGESTIONS) và không có
+  `IME_FLAG_NO_PERSONALIZED_LEARNING`; thêm nút "Xóa từ đã học" trong app
+  (MainActivity + activity_main.xml + strings).
+- (c) Vuốt Delete tổng xóa đúng 1 từ: trì hoãn lần xóa đầu 100ms, dời
+  >12dp hủy xóa đầu + dừng repeat ngay, >60dp `deleteWord()` 1 lần; chạm
+  nhanh thả trước 100ms xóa 1 ở ACTION_UP; giữ yên xóa đầu ở 100ms rồi
+  repeat tăng tốc từ 350ms như cũ; đứng yên >100ms rồi mới vuốt thì chỉ
+  xóa phần còn lại của từ (từ/âm tiết 1 ký tự đã xóa trọn thì không xóa
+  thêm). Đánh đổi: trượt nhẹ >12dp rồi giữ yên thì repeat không chạy,
+  thả ra xóa 1 nếu chưa xóa gì.
+- (d) Popup ký tự phụ: `alternateIndex` tính từ vị trí thật của content
+  sau show (`row.post{}` + `getLocationOnScreen`) cộng padding 4dp,
+  không tính từ vị trí phím (PopupWindow tự dịch ở mép màn hình).
+- Nên sửa đã gộp hết, không hoãn mục nào: acceptSuggestion theo
+  Shift/auto-cap + tiêu thụ Shift ONCE (LOCKED hoa cả từ); auto-cap kiểm
+  CAP_SENTENCES; rung DEL/SPACE; key preview dismiss ở onFinishInputView
+  + không hiện phím chức năng + tái dùng 1 PopupWindow; suggestion strip
+  GONE ở password + clipboard chỉ kiểm tra mô tả/hasPrimaryClip, coerce
+  chỉ khi bấm Dán; guard `::stickerPanel.isInitialized` +
+  finishComposingText trước composing.clear() ở start/finish input view
+  (acceptSuggestion/commitComposing không finish vì commitText thay vùng
+  composing); long-press dấu câu ăn trắng; vuốt space trong SEARCH không
+  mất space; sửa comment backspace ngooif → ngoof (ngồ).
+- Test thật đã chạy: `tests/telex_test.py` 97/97,
+  `tests/enter_suggestion_test.py` 26/26, `tests/audit_v22_test.py` mới
+  (mirror logic thuần: allowlist, learn gating, state machine vuốt
+  Delete, alternate index, casing gợi ý, auto-cap) 47/47. Static: XML
+  parse 22 file, R.string/id/drawable/color/layout 0 thiếu, ngoặc cân
+  bằng 10 file Kotlin, version giữ 2.2/8. KHÔNG chạy gradle build.
+- File đã sửa: app/build.gradle.kts, StickerKeyboardService.kt,
+  MainActivity.kt, stickers/StickerStore.kt, telex/TelexEngine.kt
+  (comment), res/layout/activity_main.xml, res/values/strings.xml,
+  tests/audit_v22_test.py (mới), STATUS.md.
+
+## Kết luận tester audit v2.2 vòng 2 (14/12/2026) — CHƯA ĐẠT, CHƯA PUSH / CHƯA BUILD
+Tester độc lập audit lại vòng sửa (`~/workspace/sticker-keyboard-review/audit-v22-r2.md`):
+(a) allowlist sticker HẾT, (b) riêng tư học từ HẾT, (d) index popup
+ký tự phụ HẾT; (c) vuốt Delete CHƯA HẾT — còn 1 lỗi chặn:
+`deleteWord()` khi composing (StickerKeyboardService.kt:810-811) và
+`updateComposing()` khi buffer rỗng (dòng 676) dùng
+`finishComposingText()` nên chữ composing bị chốt lại chứ không bị
+xóa: vuốt Delete khi đang gõ một từ không xóa được từ, chạm DEL xóa
+ký tự cuối âm tiết cũng không xóa. Mirror test của coder mô hình sai
+chỗ này nên 47/47 không phát hiện. Chưa kiểm máy thật. Chưa sẵn sàng
+xin user duyệt push; coder sửa lỗi chặn (xóa vùng composing bằng
+setComposingText("")/commitText("")) rồi tester audit lại chỗ đó.
+
+## Vòng sửa 2 audit v2.2 (14/12/2026, vẫn versionCode 8 / 2.2) — LOCAL, CHƯA PUSH / CHƯA BUILD
+Theo audit tester vòng 2 (`~/workspace/sticker-keyboard-review/audit-v22-r2.md`,
+kết luận trước vòng này: CHƯA ĐẠT, 1 lỗi chặn ở vuốt Delete khi composing).
+Vòng này chỉ sửa local: không push GitHub, không build APK/gradle, không
+đổi version, không đụng workflow, chưa gửi user. Chưa kiểm máy thật;
+đạt chuẩn hay không là việc tester audit lại — không tuyên bố đạt.
+- Lỗi chặn sửa gốc: tách 3 ý định composing trong
+  StickerKeyboardService.kt — (1) chốt giữ chữ `finishComposingKeepText()`
+  (đổi field/nhảy con trỏ/ẩn bàn phím), (2) xóa chữ
+  `deleteComposingFromEditor()` = `setComposingText("", 1)` +
+  `finishComposingText()` (deleteWord khi composing, updateComposing khi
+  buffer rỗng sau backspace/'z'), (3) commit thay thế
+  commitComposing/acceptSuggestion giữ commitText, không finish trước,
+  không nhân đôi. Vuốt Delete khi composing xóa đúng 1 âm tiết, chạm DEL
+  xóa ký tự cuối 1 lần, giữ repeat tới rỗng không chốt lại ký tự cuối.
+- Nên-sửa đã gộp hết, không hoãn mục nào trong danh sách vòng này:
+  guard đếm ký tự đã xóa trong cử chỉ so với từ đích lúc ACTION_DOWN
+  (repeat ăn hết từ ngắn rồi vuốt không lố); ngón trôi >12dp rồi đứng
+  yên 500ms thì resume repeat chu kỳ mới (hysteresis trôi thêm >12dp mới
+  pause lại); popup ký tự phụ thu ô cho vừa màn + xoay thứ tự để ô mặc
+  định dưới ngón ("." ra ",", "(" ra "[") + pick đọc vị trí content đồng
+  bộ không chờ row.post{}; ô NO_PERSONALIZED_LEARNING ẩn từ đã học + nút
+  Dán (chỉ còn từ điển chung); strip GONE khi suggestionsAllowed false
+  (email/url/NO_SUGGESTIONS như password); ẩn-mở lại reset visibility
+  panel/SEARCH theo imeMode; onStartInputView dừng repeat + dismiss
+  popup/preview; deleteWord không lố qua xuống dòng/tab, backspace xóa
+  theo grapheme cơ bản (surrogate/ZWJ/cờ/dấu tổ hợp). Mục nhỏ kèm theo:
+  "…" ăn trắng, auto-cap sau nhiều khoảng trắng, vuốt space net-0 không
+  chèn space.
+- Test thật đã chạy: tests/telex_test.py 97/97,
+  tests/enter_suggestion_test.py 26/26, tests/audit_v22_test.py 67/67
+  (mirror viết lại theo ngữ nghĩa editor có vùng composing thật),
+  tester test_audit_v22_r2.py 21/21 (port Del/popup trong file tester
+  được cập nhật trung thực theo code đã sửa, mọi kỳ vọng giữ nguyên),
+  tester test_telex.py 180/180, test_spec_logic.py 51/51. Static: XML
+  parse 22/22, R.string/id/drawable/color/layout 0 thiếu (android.R
+  không tính), ngoặc cân bằng, version giữ 2.2/8. KHÔNG chạy gradle.
+- File đã sửa: app/src/main/java/com/meowlish/stickerkeyboard/
+  StickerKeyboardService.kt, tests/audit_v22_test.py, STATUS.md; ngoài
+  repo: ~/workspace/sticker-keyboard-review/test_audit_v22_r2.py (port).
+- Chưa kiểm máy thật: cảm giác trì hoãn 100ms/drift-resume 500ms khi giữ
+  DEL, popup vị trí/highlight từng máy, vuốt Delete khi composing + chạm
+  DEL xóa ký tự cuối âm tiết (ca bắt buộc tester/user kiểm trên máy),
+  Enter từng app, haptic, gửi sticker, KLIPY key thật.
+
+## Kết luận tester audit v2.2 vòng 3 (14/12/2026) — ĐẠT CHUẨN CỐT LÕI, CHƯA PUSH / CHƯA BUILD
+Tester độc lập audit vòng sửa 2 (`~/workspace/sticker-keyboard-review/audit-v22-r3.md`):
+lỗi chặn composing HẾT THẬT (3 ý định chốt-giữ/xóa/commit-thay-thế đúng mọi
+đường), 4 lỗi chặn gốc vẫn hết, nên-sửa r2 gộp thật. Sim độc lập riêng của
+tester (test_audit_v22_r3.py) 57/59 — 2 fail là residual nên-sửa: đổi field
+đúng lúc đang giữ DEL thì vuốt/thả tiếp vẫn xóa ở ô mới (touch stream chưa
+vô hiệu, repeat đã dừng); không chặn. Test chạy lại: coder 97/97 + 26/26 +
+67/67, tester 180/180 + 51/51 + 21/21, static/XML/version 2.2/8 giữ nguyên.
+CHƯA PUSH, CHƯA BUILD, chưa kiểm máy thật. Sẵn sàng xin user duyệt push 1
+lần build; sau build bắt buộc kiểm trên máy: vuốt Delete khi composing, tap
+DEL xóa ký tự cuối âm tiết, drift-resume, popup, Enter từng app, sticker,
+KLIPY key thật. Lưu ý giao hàng: từ đã học trước vòng sửa riêng tư còn tới
+khi user bấm "Xóa từ đã học" trong app.
+
+## Tester re-audit v2.2 vòng mới nhất (14/12/2026) — ĐẠT CHUẨN CỐT LÕI, CHƯA PUSH / CHƯA BUILD
+Tester re-audit độc lập (`reaudit-v22.md`) kết luận **ĐẠT CHUẨN CỐT LÕI**:
+4 lỗi chặn đã hết. Test thật theo re-audit: Telex tester 180/180, spec
+oracle 51/51, sim Delete/popup 21/21, test bổ sung 27/27, coder tests
+97/97 + 26/26 + 47/47, static 8/8, XML 22/22, sticker 24/24.
+- Vá nhỏ cuối trước khi xin duyệt push (local, version giữ nguyên
+  versionCode 8 / versionName 2.2, không đụng logic khác):
+  (1) Riêng tư backup — `AndroidManifest.xml` đổi
+  `android:allowBackup="true"` → `"false"` (chọn cách đơn giản, chắc
+  chắn nhất thay vì file loại trừ backup): từ đã học + KLIPY API key
+  trong SharedPreferences không vào Android Auto Backup / chuyển máy.
+  Đánh đổi chấp nhận: cài lại/đổi máy thì mất cài đặt + từ đã học +
+  key, người dùng nhập lại. (2) `strings.xml` `setup_tip` sửa icon
+  hướng dẫn 😀 → 🐱 cho khớp nút sticker thật trên bàn phím.
+- Vẫn **CHƯA PUSH / CHƯA BUILD**, chưa kiểm máy thật. Manifest push sẽ
+  do coordinator chuẩn bị sau vá nhỏ này; chỉ xin user duyệt push 1 lần
+  build, sau build bắt buộc kiểm trên máy thật (vuốt Delete khi
+  composing, tap DEL xóa ký tự cuối âm tiết, popup, Enter từng app,
+  gửi sticker, KLIPY key thật).
+
+## v2.3 Settings + polish (14/12/2026, versionCode 9 / 2.3) — LOCAL, CHƯA PUSH / CHƯA BUILD
+User yêu cầu Settings đầy đủ như Gboard/bàn phím khác, app hoàn thiện
+mới báo push. Vòng này chỉ làm local: không push, không build APK,
+chưa kiểm máy thật, chờ tester audit Settings. Vá nhỏ vòng trước giữ
+nguyên: `allowBackup="false"` (từ đã học + KLIPY key không vào Auto
+Backup), `setup_tip` nút 🐱, re-audit v2.2 đạt chuẩn cốt lõi.
+- Nghiên cứu: RESEARCH_GBOARD_LABAN.md thêm mục Settings (nhóm
+  Gboard Preferences/Theme + Laban Kiểu gõ/Chủ đề/Hiệu ứng, bảng áp
+  dụng, hoãn trung thực).
+- Kiến trúc: `KeyboardSettings.kt` mới — nguồn sự thật duy nhất (khóa
+  cũ giữ nguyên tên, mặc định, enum theme/chiều cao/cỡ chữ có fallback
+  giá trị lạ, Palette 4 theme, validate key, danh sách cache/reset).
+  MainActivity ghi SharedPreferences; IME nạp lại + `applySettings()`
+  ở onCreateInputView/onStartInputView/onWindowShown nên đổi trong app
+  rồi mở lại bàn phím là áp dụng ngay.
+- Nhóm Giao diện: xem trước dựng từ cùng Snapshot/Palette với IME
+  (đổi thấy ngay), 4 chủ đề Kem đào/Xanh ngọc/Hồng mèo/Đêm áp dụng
+  nhất quán phím/panel sticker/tab/ô tìm/thanh gợi ý/popup ký tự
+  phụ/phím phóng to, chiều cao 4 mức (48/56/64/72dp), cỡ chữ 3 mức.
+- Nhóm Gõ tiếng Việt: kiểu gõ Telex hiển thị rõ (VNI hoãn, không lựa
+  chọn giả), viết hoa đầu câu, double-space dấu chấm, khoảng trắng
+  sau dấu câu (mặc định tắt; vòng sửa audit dưới đây nhận diện token
+  email/url/domain/scheme/số thập phân/giờ, dấu chấm/hai chấm sau từ
+  thuần ASCII không tự thêm để không phá token).
+- Nhóm Gợi ý/học từ: hiện thanh gợi ý (tắt strip ẩn hẳn), học từ đã
+  gõ (tắt không lưu từ mới, từ cũ tới khi xóa), đếm từ đã học + nút
+  xóa (tắt khi trống). Riêng tư field nhạy cảm/NO_PERSONALIZED_LEARNING
+  giữ nguyên.
+- Nhóm Bàn phím: hàng số riêng 1-0 (số commit thẳng, không vào buffer
+  Telex), rung, âm thanh khi gõ (FX_KEYPRESS_* hệ thống, tôn trọng
+  SOUND_EFFECTS_ENABLED của máy, mặc định tắt), phóng to phím khi
+  chạm, nhấn giữ ký tự phụ (tắt thì nhấn giữ không popup/không chèn),
+  vuốt space dời con trỏ (tắt thì vuốt vẫn ra khoảng trắng), vuốt
+  Delete xóa từ (tắt thì chạm/giữ Delete đúng như cũ), hiện phím
+  sticker 🐱 (ẩn/hiện cả 2 trang, layout tự co).
+- Nhóm Sticker/KLIPY: trạng thái đã lưu/chưa có key, nhập/lưu/xóa key
+  (validate rỗng/ngắn/có khoảng trắng, nút xóa tắt khi chưa có key),
+  nút partner.klipy.com + hướng dẫn từng bước, dung lượng + xóa cache
+  sticker thật (klipy/webp/square/png + thumbnail Glide trong
+  cacheDir; không đụng sticker có sẵn/tự tạo/key), tạo sticker.
+- Nhóm Hướng dẫn/giới thiệu: bước bật/chọn + trạng thái thật qua
+  enabledInputMethodList/DEFAULT_INPUT_METHOD, mẹo 🐱, ô gõ thử,
+  giới thiệu + riêng tư, phiên bản từ PackageInfo, đặt lại mặc định
+  có xác nhận (không xóa key/từ đã học).
+- Không phá phần đã đạt: Telex, Enter action, gửi sticker, giữ/vuốt
+  Delete (chỉ thêm cổng toggle vuốt), popup ký tự phụ, suggestion/
+  riêng tư, ImeMode/SEARCH, allowlist meo_*.
+- Hoãn: VNI, emoji panel đầy đủ, glide/autocorrect ML/voice/dịch/
+  clipboard history/gõ tắt/one-handed/floating, Telex nâng cao,
+  độ mạnh rung/âm lượng riêng, chủ đề ảnh tự chọn.
+- Test thật đã chạy: tests/settings_test.py mới 165/165 (mapping
+  khóa/mặc định/enum trích từ source, UI+áp dụng đủ mọi khóa, mirror
+  validate key/khoảng trắng dấu câu/gating, XML/version/allowBackup),
+  tests/telex_test.py 97/97, tests/enter_suggestion_test.py 26/26,
+  tests/audit_v22_test.py 67/67. Static: R.string/id/drawable/color/
+  layout 0 thiếu, XML parse hết, import thừa 0. KHÔNG chạy gradle.
+- File đổi: KeyboardSettings.kt (mới), MainActivity.kt (viết lại),
+  StickerKeyboardService.kt, res/layout/activity_main.xml (viết lại),
+  res/layout/sticker_panel.xml (id credit), res/values/strings.xml,
+  app/build.gradle.kts (9/2.3), README.md, RESEARCH_GBOARD_LABAN.md,
+  tests/settings_test.py (mới), STATUS.md.
+- Chưa kiểm máy thật: theme Đêm tương phản từng máy, âm thanh/rung
+  theo cài đặt hệ thống, hàng số + chiều cao rất cao trên màn nhỏ,
+  preview khớp IME, xóa cache Glide, đặt lại mặc định, mọi toggle
+  bật/tắt trên máy. Chỉ xin user duyệt push sau khi tester audit đạt.
+
+## Vòng sửa lỗi chặn Settings v2.3 (14/12/2026, giữ versionCode 9 / 2.3) — LOCAL, CHƯA PUSH / CHƯA BUILD
+Tester audit `~/workspace/sticker-keyboard-review/audit-settings-v23.md`
+kết luận CHƯA ĐẠT, 1 lỗi chặn: khoảng trắng sau dấu câu phá url/email
+trong ô chat thường (`google. com`, `mai@gmail. com`, `https: //`) và
+bấm space sau khoảng trắng tự động thành 2 khoảng trắng. Vòng này sửa
+local, không push/build/gửi APK, chưa kiểm máy thật, chờ tester audit
+lại — không tuyên bố hoàn thiện trước tester.
+- Logic dùng chung mới `PunctuationSpacing.kt` (Service phím trực tiếp
+  + popup nhấn giữ cùng gọi): token chứa `@`/`://`/`/`/bắt đầu `www.`/
+  scheme thì dấu `.`/`:`/`;`/`?` trong token không tự thêm; ký tự
+  trước là số không thêm (`3.14`, `12:30`); field structured
+  email/url/số/mật khẩu không thêm. Thu hẹp trung thực: dấu chấm/hai
+  chấm sau từ thuần ASCII không tự thêm (có thể là domain/email/
+  scheme/host — `google.`, `https:`, `localhost:`), kết câu ASCII
+  bấm space như thường; dấu chấm/hai chấm sau từ có dấu tiếng Việt
+  vẫn tự thêm (`chào. `, `ý: `), `,`/`!`/`…`/`?` kết câu vẫn tự thêm
+  kể cả sau ASCII/email (`Hello, `, `mai@gmail.com, `). Mô tả UI,
+  README, RESEARCH, STATUS đã sửa khớp hành vi này.
+- Nuốt space thừa: cờ `autoSpacePending` đánh dấu khi tự thêm khoảng
+  trắng sau dấu câu và khi double-space ra `. `; bấm space ngay sau
+  (không composing, văn bản trước con trỏ thật kết thúc dấu câu +
+  khoảng trắng) thì nuốt, không thành 2 khoảng trắng. Cờ xóa khi gõ
+  phím khác, xóa/Delete, Enter, chọn gợi ý, mở sticker, vuốt con trỏ,
+  đổi field, ẩn bàn phím, hoặc con trỏ dời đi sau 500ms ổn định;
+  space hợp lệ ở ngữ cảnh khác không bị nuốt.
+- Nên sửa trong audit đã gộp: README + comment StickerMakerActivity
+  sửa đúng khả năng thật (tách nền lỗi báo rõ, không lưu ảnh gốc/cắt
+  vuông; lưu WebP không phải PNG); Glide `clearMemoryCache()` trên
+  main thread sau xóa cache đĩa trong MainActivity.
+- Test thật đã chạy: `tests/punctuation_spacing_test.py` mới 39/39
+  (mô phỏng luồng gõ editor+composing, hằng số trích từ
+  PunctuationSpacing.kt, khẳng định Service gọi logic dùng chung:
+  space sau auto-space, space sau double-space, google.com,
+  mai@gmail.com, https://…, www, query `?`, localhost:8080, 3.14,
+  12:30, structured email/url/number/password, popup dấu câu, tắt
+  setting, space hợp lệ), settings_test 160/160, telex 97/97,
+  enter_suggestion 26/26, audit_v22 67/67. KHÔNG chạy gradle.
+- File đổi: PunctuationSpacing.kt (mới), StickerKeyboardService.kt,
+  MainActivity.kt (Glide memory cache), stickers/StickerMakerActivity.kt
+  (comment), res/values/strings.xml (mô tả setting), README.md,
+  RESEARCH_GBOARD_LABAN.md, tests/punctuation_spacing_test.py (mới),
+  tests/settings_test.py, STATUS.md. Giữ nguyên phần còn lại:
+  Settings v2.3, Telex, Enter, gửi sticker, giữ/vuốt Delete,
+  suggestion/riêng tư, allowBackup=false, setup_tip 🐱, allowlist
+  meo_*, không ghi cứng KLIPY key.
+- Chưa kiểm máy thật: gõ url/email/link thật trong chat với setting
+  bật, bấm space sau auto-space/double-space từng app, con trỏ chạm
+  dời vị trí rồi bấm space, popup dấu câu, xóa cache khi panel mở.
+
+## v2.3 ĐÃ PUSH + BUILD + GỬI (15/12/2026)
+- User duyệt đẩy 01:59 15/12. Push 64 file commit 7a19b59c9f21 (manifest
+  ~/workspace/sticker-keyboard-manifest-v23.txt, 880.654 byte). CI run
+  49407387774 FAIL: MainActivity.kt:619 Unresolved reference
+  'clearMemoryCache' (Glide API đúng là clearMemory(); test mô phỏng
+  không biên dịch Kotlin nên không bắt được).
+- Sửa 1 dòng, push commit 12fc0124948d. CI run 49483074657 SUCCESS.
+- APK ~/workspace/your_files/meowlish-keyboard-v2.3.apk (7.615.528
+  byte), aapt2: versionCode 9 / versionName 2.3, đúng 24 sticker
+  meo_*.webp, 0 file .b64. Đã gửi user, dặn gỡ bản cũ trước khi cài.
+- Chờ user test máy thật: Cài đặt từng mục, theme, hàng số, chiều
+  cao, Enter từng app, vuốt Delete khi composing, popup nhấn giữ,
+  gửi sticker Zalo/Messenger/Telegram/WhatsApp, KLIPY key thật,
+  khoảng trắng sau dấu câu với link/email.
+
+## v2.4 Sửa Telex thả dấu tự do + sticker KLIPY động (15/12/2026, versionCode 10 / 2.4) — LOCAL, CHƯA PUSH / CHƯA BUILD
+User test v2.3 trên máy thật (Zalo) báo 2 lỗi. Vòng này chỉ sửa local:
+không push, không build APK/gradle, không đụng .github/workflows,
+không ghi cứng key KLIPY, chờ tester audit.
+- Lỗi 1 Telex: nguyên nhân gốc là parser cũ coi phím dấu đứng trước
+  nguyên âm là chữ thường (toneKeyPositions loại phím dấu khi ký tự
+  sau là nguyên âm) nên chus+i vỡ thành chusi/chusii mất dấu, chữ s
+  hiện lại; cụm uwo không gộp thành ươ, phím lặp làm coda không hợp
+  lệ rồi trả nguyên buffer thô vuowfnnn. TelexEngine.kt viết lại thành
+  máy trạng thái replay từng phím: dấu thanh là trạng thái riêng của
+  âm tiết (bấm mọi vị trí, thêm chữ sau dấu thì dấu giữ + đặt lại vị
+  trí: chúi/cái/tuối), phím w/gấp đôi/dd thả tự do trong cấu trúc âm
+  tiết (vuownf/vuwownf/vuonwf/vuwonwf/vuowfn/vufown đều vườn, canw=căn,
+  w thừa trong ươ/ưa bỏ qua), thay dấu, đúp hủy dấu hiện chữ gốc
+  (ass=as, chusis=chuis, ternor=tenor), z gỡ toàn bộ dấu qua
+  removeTone mới (casf+z=ca, Service đã chuyển sang dùng removeTone;
+  findToneKeyIndex giữ tương thích), chữ thừa hiện nguyên văn ở đuôi
+  không vỡ âm tiết (chusii=chúii, vuowfnnn=vườnnn). Giữ nguyên:
+  blocklist tiếng Anh (thêm coffee/office/offer/effect), tự ngừng khi
+  không phải tiếng Việt (class/book/google/sara/casa), hoa đầu câu/
+  toàn hoa, backspace xóa đúng 1 ký tự hiển thị (tiếng→tiến, cán→cá,
+  hoà→ho, xoài→xoà, ngồi→ngồ, chúi→chú, vườn→vườ), composing/Enter/
+  suggestion không đổi. Giới hạn: cana không ghép cân (tránh phá
+  banana, cân gõ caan); iu đặt dấu lên i.
+- Lỗi 2 sticker động thành tĩnh: nguyên nhân gốc hai tầng —
+  KlipyClient luôn chọn webp_transparent trước gif (format đó có thể
+  tĩnh trong khi gif động), rồi đường gửi transcode PNG-first cho Zalo
+  và vuông hóa WebP 512 cho Messenger, cả hai giết animation kể cả khi
+  file gốc động. Nay KlipyResult giữ cả webpUrl+gifUrl, thumbnail lưới
+  ưu tiên tinygif để thấy chuyển động; KlipyClient.prepareForSend tải
+  theo thứ tự app đích (Telegram/WhatsApp: WebP động trước; Zalo/
+  Messenger/khác: GIF động trước), nhận diện động thật bằng nội dung
+  file (AnimatedImage.kt mới, code thuần: đếm frame GIF theo cấu trúc
+  block, chunk ANIM/ANMF/VP8X WebP), format động đầu tiên gửi nguyên
+  gốc; không format nào động thì gửi WebP tĩnh trong suốt như cũ.
+  Service sendStickerFile nhận diện động bằng nội dung file: động thì
+  chỉ MIME gốc (MediaMime.candidatesForAnimated; WhatsApp wasticker
+  cùng file), tuyệt đối không transcode/vuông hóa; app không nhận MIME
+  động thì fallback clipboard bằng chính file động + toast. Tĩnh giữ
+  nguyên: Zalo PNG-first, Messenger vuông 512, Telegram WebP, WhatsApp
+  wasticker, clipboard; sticker đóng gói meo_* và tự tạo không đổi
+  (tĩnh đi đường cũ).
+- Test thật đã chạy: tests/telex_test.py 253/253 (port đồng bộ engine
+  mới, gồm chuỗi video từng phím chusi/chusii/chusiii và vuowfnnn,
+  thả dấu mọi vị trí, cụm mọi thứ tự, thay/hủy dấu, z, backspace),
+  tests/animated_sticker_test.py mới 51/51 (fixture byte GIF/WebP
+  động/tĩnh, chọn format theo app đích, MIME động không PNG, khẳng
+  định source), tests/settings_test.py 160/160 (version 10/2.4),
+  tests/enter_suggestion_test.py 26/26, tests/audit_v22_test.py 67/67,
+  tests/punctuation_spacing_test.py 39/39. Bộ tester 180 ca chạy bằng
+  port mới (không sửa file tester): 180/180. KHÔNG chạy gradle/build.
+- File đổi: telex/TelexEngine.kt (viết lại), StickerKeyboardService.kt
+  (z removeTone, onKlipyClicked prepareForSend, đường gửi động),
+  stickers/KlipyClient.kt, stickers/MediaMime.kt,
+  stickers/AnimatedImage.kt (mới), app/build.gradle.kts (10/2.4),
+  tests/telex_test.py, tests/animated_sticker_test.py (mới),
+  tests/settings_test.py (version), RESEARCH_GBOARD_LABAN.md, STATUS.md.
+- Chưa kiểm máy thật / giới hạn còn lại: KLIPY key thật (webp_transparent
+  của từng sticker có động hay không chỉ biết khi tải file thật);
+  Zalo/Messenger/Telegram/WhatsApp có nhận và hiển thị động qua
+  commitContent tới đâu do app đích quyết định — bàn phím gửi file động
+  gốc đúng MIME, app từ chối thì clipboard file động; cảm giác gõ Telex
+  tự do trên máy thật (đặc biệt chữ thừa ở đuôi chúii/vườnnn và z gỡ
+  dấu sau khi thay dấu). Chỉ xin user duyệt push sau khi tester audit đạt.
+
+### v2.4 vòng sửa 2 (15/12/2026, sau audit tester CHƯA ĐẠT) — LOCAL, CHƯA PUSH / CHƯA BUILD
+Tester độc lập audit vòng 1 (`sticker-keyboard-review/audit-v24.md`)
+kết luận CHƯA ĐẠT với 4 lỗi chặn. Vòng này sửa gốc cả 4 + gộp mục
+nên sửa gọn/an toàn, vẫn versionCode 10 / 2.4, không push, không
+build APK/gradle, không đụng workflow, không ghi cứng key KLIPY.
+- B1 Telex thiếu cụm đệm u + gấp đôi: thêm `uee/uoo/uooi/uaay` vào
+  VOWEL_CLUSTERS và case chốt trong applyVowelMarks (uee→uê, uoo→uô,
+  uooi→uôi, uaay→uây; không chốt thì uoo ra uôo). Huế/thuế/tuệ/
+  khuế/nguệch, luôn/muốn/cuộn/buồn/chuồn/nguồn/tuổi (gõ oo),
+  khuấy/nguẩy đúng mọi thứ tự dấu (thusee/thuese/muoson/musoon/
+  tuoori/khusaay...), qu/gi (quees=quế, quaays=quấy) và chúi/vườn
+  không hồi quy, backspace cụm mới đúng 1 ký tự hiển thị.
+- B2 cụm ưu: luật hủy gấp đôi thu hẹp chỉ hủy khi lặp đúng phím biến
+  đổi (ch == vowel[1]: aa+a, ee+e, oo+o, aw/ow/uw+w), không còn nuốt
+  uw+u; toneTargetIndex bổ sung ưu đặt dấu lên ư đầu. lưu/bưu/hưu/
+  mưu/hữu/cựu/lựu/cửu/cứu/lứu đúng; hủy đúp cũ ass=as, chusis=chuis,
+  ternor=tenor, aaa/aww/uww giữ nguyên.
+- B3 AnimatedImage crash WebP hỏng: chunk size đọc unsigned bằng
+  Long, payload khai dài hơn phần file còn lại thì dừng an toàn —
+  size 0x7FFFFFF0/0xFFFFFFFF và file cắt ngắn trả tĩnh, không crash.
+  KlipyClient.prepareForSend bọc try/catch từng format, Service
+  onKlipyClicked/onStickerFileClicked bọc try/catch ra toast thay vì
+  chết thread im lặng. Fixture chunk khổng lồ đã vào
+  tests/animated_sticker_test.py.
+- B4 cổng MIME wildcard: MediaMime.choose và Service.isMimeSupported
+  nhận `*/*` (cùng `image/*`, `<type>/*` như cũ) là hỗ trợ; khớp
+  chính xác vẫn thắng wildcard, thứ tự ưu tiên ứng viên từng app
+  (Zalo PNG-first, WhatsApp wasticker...) không đổi.
+- Mục nên sửa đã gộp: sanitize KLIPY id làm tên file cache (chỉ
+  [A-Za-z0-9_-], cắt 64, chặn path traversal); trần tải 16MB cho 1
+  file (contentLength + copy có đếm, vượt thì hủy/xóa tmp), cache cụt
+  (WebP RIFF khai dài hơn file, GIF thiếu trailer 0x3B) tải lại thay
+  vì dùng mãi; chống bấm đúp sticker KLIPY gửi trùng
+  (klipySendInFlight, reset cả khi lỗi); thumbnail chỉ ưu tiên
+  tinygif khi có gifUrl để gửi, không thì tinywebp trước; sendMime
+  theo nội dung thật qua AnimatedImage.mimeOfFile ở đường FileItem,
+  clipboard khai MIME thật trong ClipDescription; APNG nhận diện
+  acTL trước IDAT num_frames>=2 (kiểm biên Long như WebP). Port
+  tests/telex_test.py đồng bộ thứ tự combo backspace đúng đệ quy
+  Kotlin như audit gợi ý.
+- Hoãn có chủ đích, không sửa nửa vời: asss/assf/aaaa (chuẩn
+  Gboard/Laban chưa chốt bằng chứng); tiếng Anh ngoài blocklist
+  (work/songs/morning/samsung/viettel/beep — cần từ điển, không hứa
+  chuẩn Laban); residual Delete đổi field giữa cử chỉ (từ v2.2);
+  ô tìm KLIPY gõ Telex/con trỏ query; nới lỏng nhận diện file cụt
+  (GIF descriptor frame 2 chưa có data, VP8X cờ animation một mình
+  vẫn tính động — giữ gửi file gốc, siết lại rủi ro file thật).
+- Test thật đã chạy: project tests/telex_test.py 329/329 (thêm corpus
+  B1/B2 mọi thứ tự + backspace + từng phím), animated_sticker_test.py
+  80/80 (fixture 0x7FFFFFF0/0xFFFFFFFF/cắt ngắn/APNG, choose/
+  isMimeSupported */*, assert tĩnh vòng sửa 2), settings 160/160,
+  enter_suggestion 26/26, audit_v22 67/67, punctuation 39/39.
+  Corpus kỳ vọng của tester (423 ca) chạy bằng port coder mới:
+  423/423; bộ 180 ca cũ của tester 180/180. Chạy nguyên file
+  test_v24_* của tester (không sửa): telex 388/423 + fidelity
+  VOWEL_CLUSTERS Kotlin=coder lệch tester đúng 4 cụm mới (mirror
+  tester là bản chụp trước sửa nên 35 fail B1/B2 còn nguyên trong
+  mirror của họ, chờ tester cập nhật mirror re-audit); animated
+  101/105 (3 fail mirror cũ B3/B4 + 1 assert tĩnh ghi nhận hành vi
+  sendMime cũ nay đã sửa). Probe tester xác nhận id không còn dùng
+  thẳng làm tên file và download không còn copyTo vô hạn.
+- File đổi: telex/TelexEngine.kt, stickers/AnimatedImage.kt,
+  stickers/MediaMime.kt, stickers/KlipyClient.kt,
+  StickerKeyboardService.kt, tests/telex_test.py,
+  tests/animated_sticker_test.py, STATUS.md.
+- Chỉ kiểm máy thật: KLIPY key thật; Zalo/Messenger/Telegram/
+  WhatsApp nhận/hiển thị động + contentMimeTypes thật từng app (gồm
+  có quảng cáo */* không); cảm giác gõ thuế/luôn/lưu/hữu/khuấy trên
+  máy thật; APNG gửi qua commitContent từng app. Chỉ xin user duyệt
+  đẩy build sau khi tester re-audit đạt.
+
+### v2.4 vòng sửa 3 (15/12/2026, vá nhỏ sau re-audit vòng 2) — LOCAL, CHƯA PUSH / CHƯA BUILD
+Tester re-audit vòng 2 (`sticker-keyboard-review/audit-v24-r2.md`):
+4 lỗi chặn vòng 1 đã đạt, nhưng vòng sửa 2 đưa vào 1 lỗi chặn biên
+dịch mới ở KDoc `MediaMime.choose`. Vòng này chỉ sửa local, vẫn
+versionCode 10 / 2.4, không push, không build APK/gradle, không
+đụng workflow, không ghi cứng key KLIPY.
+- Lỗi chặn: viết lại KDoc `MediaMime.choose` (dòng 105-113) bằng
+  chữ ("wildcard mọi loại (sao gạch chéo sao)", "wildcard theo
+  type"), không còn chuỗi mở/đóng block comment trong nội dung;
+  logic `choose` không đổi. Rà soát toàn bộ 13 file Kotlin trong
+  `app/src` (tokenizer comment lồng nhau + grep mọi chuỗi mở/đóng
+  comment): chỉ chỗ này là block comment chứa chuỗi phá comment;
+  các chỗ còn lại đều là string literal (MIME wildcard trong code)
+  hoặc comment dòng `//` — hợp lệ, không sửa.
+- Nửa vời đã gộp cả 3 mục gọn: (1) thumbnail — `tinygifUrl` chỉ
+  được xét khi có `gifUrl`, không có gifUrl + không tinywebp thì
+  rơi `webpUrl` tĩnh, không còn hiện GIF động ở lưới; (2)
+  `klipySendInFlight` — Toast + lấy package + `Thread.start()`
+  đưa vào try, lỗi trước khi thread chạy thì catch reset cờ +
+  toast lỗi (thread đã chạy thì finally ở mainHandler.post reset
+  như cũ, không reset ngay sau start); (3) chống bấm đúp FileItem
+  — debounce 600ms cùng 1 file bằng `SystemClock.elapsedRealtime`
+  (gửi đồng bộ nên cờ in-flight không đủ, tap thứ hai xếp hàng
+  chạy sau tap đầu; file khác hoặc sau 600ms gửi bình thường).
+  Không mở rộng phạm vi: các nửa vời còn lại của tester (cache
+  file vừa tải chưa qua isCacheUsable, clipboard type qua
+  FileProvider theo đuôi file, APNG/file cụt lỏng) để nguyên.
+- Test thật đã chạy: project tests/ telex 329/329, animated
+  84/84 (thêm 4 assert vòng sửa 3: KDoc không chứa chuỗi phá
+  comment, tinygif gate theo gifUrl, reset cờ khi Toast/start
+  lỗi, debounce FileItem), settings 160/160, enter_suggestion
+  26/26, audit_v22 67/67, punctuation 39/39. Tester r2 (chạy
+  nguyên file, không sửa): animated 158/158 (assert KDoc xanh,
+  trước vòng này 157/158), telex corpus 423/423 + vòng sửa 2
+  116/116 + bộ cũ 180/180, fidelity 0 lệch, exhaustive
+  1.508.597 chuỗi 0 lệch. KHÔNG chạy gradle/build — biên dịch
+  Kotlin thật là việc tester re-audit vòng 3.
+- File đổi: stickers/MediaMime.kt (KDoc), stickers/KlipyClient.kt
+  (thumbnail), StickerKeyboardService.kt (cờ KLIPY + debounce
+  FileItem + import SystemClock), tests/animated_sticker_test.py,
+  STATUS.md.
+- Chỉ kiểm máy thật: như vòng sửa 2 (KLIPY key thật, app đích
+  nhận/hiển thị động, cảm giác gõ). Chỉ xin user duyệt đẩy build
+  sau khi tester re-audit vòng 3 đạt (gồm biên dịch thẳng file
+  thật đã sửa).
+
+## v2.4 tester kết luận ĐẠT, chờ user duyệt đẩy build (15/12/2026)
+- Vòng 1 tester CHƯA ĐẠT (4 lỗi chặn: cụm uee/uoo/uooi/uaay, cụm ưu,
+  AnimatedImage crash WebP hỏng, wildcard MIME). Vòng sửa 2 xong,
+  tester r2 bắt thêm lỗi chặn KDoc MediaMime chứa chuỗi đóng block
+  comment (build sẽ fail như v2.3). Vòng sửa 3 vá comment + 3 nửa vời.
+- Tester r3 (audit-v24-r3.md) ĐẠT: compile Kotlin thật file thuần
+  sạch, harness 53/53, animated tester 172/172, Telex 423+116+180,
+  project tests xanh hết. 5 file AndroidX/Glide/ML Kit chưa compile
+  local được, chờ CI.
+- Manifest push sẵn: ~/workspace/sticker-keyboard-manifest-v24.txt,
+  65 file, 911.450 byte, NUL-delimited, không workflow, gồm toàn bộ
+  app source + 24 sticker meo_*.webp.b64, versionCode 10 / 2.4.
+- CHƯA PUSH / CHƯA BUILD. Chỉ đẩy khi user duyệt. Sau build bắt buộc
+  kiểm máy thật: gõ Chúi/vườn/thuế/luôn/lưu/hữu, sticker KLIPY động
+  gửi Zalo/Messenger/Telegram/WhatsApp, bấm đúp, Enter, vuốt Delete.
+
+## v2.4 ĐÃ PUSH + BUILD + GỬI (15/12/2026)
+- User test v2.3 báo 2 lỗi kèm video: Telex không thả dấu tự do
+  (chúi vỡ thành chusii/chusiii, vườn thành vuờn/vuowfnnn) và sticker
+  KLIPY động gửi thành tĩnh.
+- Vòng sửa coder+tester: Telex viết lại máy trạng thái replay, dấu
+  thả tự do mọi vị trí, uow gộp ươ mọi thứ tự, corpus độc lập
+  423/423 + exhaustive 1,5tr chuỗi 0 lệch; sticker động giữ file gốc
+  động theo app đích, nhận diện động bằng nội dung file. Tester r3
+  ĐẠT. User duyệt đẩy 17:04 15/12, push 65 file commit a40690171b0e,
+  CI run 49514608345 SUCCESS.
+- APK ~/workspace/your_files/meowlish-keyboard-v2.4.apk (7.626.624
+  byte), aapt2 versionCode 10 / 2.4, 24 sticker meo_*.webp, 0 .b64.
+  Đã gửi user, dặn gỡ bản cũ. Chờ test máy thật: Chúi/vườn/thuế/
+  luôn/lưu/hữu, sticker động Zalo/Messenger/Telegram/WhatsApp.
+
+## v2.5 Mượt + clipboard + dáng sticker (15/12/2026, versionCode 11 / 2.5) — LOCAL, CHƯA PUSH / CHƯA BUILD
+User test v2.4 máy thật (Zalo): gõ đơ/cứng nhất là lúc bỏ dấu,
+không gõ nhanh được, nhấn mạnh "tối ưu mượt mà" + dùng đúng kỹ
+thuật tối ưu Android như Gboard; chưa có clipboard; sticker KLIPY
+động gửi thành ảnh GIF to hết chiều ngang, nền đen, nhãn GIF.
+Vòng này chỉ sửa local: không push, không build APK/gradle, không
+đụng .github/workflows, không ghi cứng key KLIPY, chờ tester audit
++ user duyệt mới đẩy build.
+- Kiến trúc cũ nặng ở đâu: phím commit lúc thả ngón; mỗi phím
+  parse lại từ đã học (~200 dòng) + fold từng ứng viên gợi ý
+  (~218 từ chung + tới 200 từ đã học, Normalizer + Regex mới mỗi
+  fold); palette parse 13 màu mỗi lần đọc; applySettings 2 lần/mở
+  bàn phím dựng drawable cho ~80 phím dù settings không đổi;
+  preview PopupWindow show/dismiss + drawable mới mỗi chạm; âm
+  thanh truy vấn Settings.System + getSystemService mỗi phím;
+  compose Telex lặp 2-3 lần/phím; lưới sticker
+  notifyDataSetChanged + thumbnail không cache chiến lược.
+- Đã đổi (kỹ thuật bàn phím thật, giữ cây Button vì nút thắt không
+  nằm ở cây view — Canvas viết lại rủi ro phá nhấn giữ/vuốt/
+  accessibility đã đạt): commit ngay ACTION_DOWN + rollover
+  POINTER_DOWN, nhấn giữ ký tự phụ hoàn tác ký tự đã commit
+  (buffer Telex/Shift/ô tìm/số ký tự commit thẳng) rồi chèn ký tự
+  phụ; cache snapshot (applySettings bỏ qua khi không đổi) +
+  palette lazy + từ đã học (parse theo danh tính chuỗi, ghi prefs
+  debounce 800ms, flush khi ẩn/hủy) + gợi ý (fold sẵn từ chung,
+  cache fold từ đã học theo danh tính Map, dừng sớm đủ 3, thanh
+  gợi ý chỉ đổi nút khi nội dung đổi, clipboardHasText cache);
+  preview overlay trong cùng cửa sổ IME; AudioManager + cờ âm
+  thanh hệ thống cache 5s; compose cache 1 lần/phím; nhãn Shift/
+  tô sáng popup phụ chỉ đổi phần thật sự đổi; auto-cap thoát trước
+  IPC, bỏ Regex mỗi lần; dấu câu/double-space chỉ đọc văn bản
+  trước con trỏ khi điều kiện rẻ thỏa; RecyclerView + DiffUtil +
+  thumbnail đúng cỡ ô + DiskCacheStrategy.ALL + hủy request khi
+  recycle + itemAnimator null cho lưới sticker và clipboard; pack
+  mèo cache; hâm nóng sticker/fold/từ đã học/clipboard ngoài main
+  thread. Telex thả dấu tự do v2.4 giữ nguyên (test 329/329).
+- Mô phỏng đếm thao tác (tests/perf_hotpath_test.py, không phải đo
+  máy thật): fold/phím <=418 -> 1; parse từ đã học 200 dòng -> 0;
+  drawable dựng khi mở bàn phím settings không đổi ~320 -> 0;
+  thao tác cửa sổ preview/phím 2 -> 0.
+- Clipboard kiểu Gboard: phím 📋 hàng dưới (cả 2 trang), panel
+  RecyclerView chạm dán, ghim/bỏ ghim, xóa từng đoạn, xóa tất cả,
+  trạng thái trống/tắt rõ ràng; đoạn chưa ghim tự hết hạn ~1 giờ,
+  ghim không hết hạn, trần 20 gần đây + 50 ghim, đoạn >20.000 ký
+  tự không lưu (không cắt cụt). Riêng tư: không lưu khi ô hiện tại
+  mật khẩu/NO_PERSONALIZED_LEARNING, clip EXTRA_IS_SENSITIVE
+  (Android 13+), chỉ text trực tiếp không coerce URI (sticker của
+  chính bàn phím không lọt vào lịch sử chữ). Android 10+: IME đang
+  hiện nghe OnPrimaryClipChangedListener (đăng ký onCreate, gỡ
+  onDestroy); copy lúc bàn phím ẩn nạp khi user tự mở panel.
+  Cài đặt: công tắc Lịch sử bảng tạm (mặc định bật, tắt xóa lịch
+  sử luôn) + đếm đoạn + nút xóa lịch sử; reset mặc định không xóa
+  lịch sử. Lưu prefs cùng file, allowBackup=false giữ nguyên.
+- Dáng sticker: StickerSendPlanner.kt mới chọn theo
+  contentMimeTypes + động/tĩnh + kích thước header thật
+  (AnimatedImage.dimensions GIF/PNG/WebP VP8X/VP8L/VP8): động WebP
+  trong suốt <=512 thắng GIF to nền đen (Zalo/Messenger), bản tiny
+  KLIPY khi bản thường quá to, Telegram WebP native, WhatsApp
+  wasticker. KlipyClient giữ tinyWebpUrl/tinyGifUrl, tải theo
+  klipyFormatKeysOrder (Zalo/Messenger webp,tinywebp,gif,tinygif),
+  dừng sớm khi có ứng viên lý tưởng, staticFallback báo toast.
+  Tĩnh >512 thu <=512 trong suốt (Zalo PNG/app khác WebP, decode
+  inSampleSize, cache resized/), GIF tĩnh Zalo/>512 sang PNG trong
+  suốt; Messenger tĩnh vuông 512, meo_*/tự tạo nhỏ giữ nguyên
+  v2.1. App không nhận MIME động: tĩnh + toast hoặc clipboard file
+  động + toast, không im lặng.
+- Giới hạn thật từng app: Zalo không mở sticker native cho bàn
+  phím bên thứ ba — vẫn là ảnh trong khung chat, chỉ nhỏ + trong
+  suốt + động nếu Zalo khai báo nhận image/webp; nếu Zalo chỉ
+  nhận GIF thì GIF động vẫn có thể bệt nền đen phía Zalo.
+  Messenger/Telegram/WhatsApp hiển thị cuối do app đích quyết.
+  Android không resize được WebP/GIF động (Bitmap chỉ encode
+  tĩnh): bản động >512 không có tiny thì gửi nguyên bản động.
+- Test thật đã chạy: project tests 791/791 (telex 329, settings
+  167, animated 84, audit_v22 67, punctuation 39, clipboard mới
+  28, sticker_send_plan mới 25, perf_hotpath mới 26,
+  enter_suggestion 26). Biên dịch + chạy thật Kotlin thuần bằng
+  kotlinc embeddable 1.9.22 (SuggestionEngine, ClipboardHistory,
+  AnimatedImage, MediaMime, StickerSendPlanner, TelexEngine +
+  harness 23 ca clipboard/planner/dimensions/gợi ý) PASS hết.
+  File phụ thuộc AndroidX/Glide/R chưa compile local được (thiếu
+  thư viện trong classpath tay), chờ CI; API clipboard/preview/
+  DiffUtil/Glide đã đối chiếu SDK 34 android.jar + phiên bản
+  thư viện trong build.gradle.kts (Glide 4.16.0, RecyclerView
+  1.3.2, compileSdk 34, minSdk 24).
+- File đổi/thêm: StickerKeyboardService.kt, KeyboardSettings.kt,
+  SuggestionEngine.kt, MainActivity.kt, stickers/MediaMime.kt,
+  stickers/KlipyClient.kt, stickers/AnimatedImage.kt,
+  stickers/StickerAdapter.kt, stickers/StickerSendPlanner.kt
+  (mới), clipboard/ClipboardHistory.kt (mới),
+  clipboard/ClipboardStore.kt (mới), clipboard/ClipboardAdapter.kt
+  (mới), res/layout/activity_main.xml, res/values/strings.xml,
+  app/build.gradle.kts (11/2.5), tests/clipboard_test.py (mới),
+  tests/sticker_send_plan_test.py (mới), tests/perf_hotpath_test.py
+  (mới), tests/settings_test.py, tests/animated_sticker_test.py,
+  RESEARCH_GBOARD_LABAN.md, STATUS.md.
+- Chỉ kiểm máy thật: cảm giác gõ nhanh/bỏ dấu + rollover hai ngón,
+  nhấn giữ ký tự phụ sau commit-on-down từng app, clipboard
+  copy/dán/ghim/hết hạn + toast truy cập clipboard từng OEM,
+  sticker KLIPY động Zalo còn to/đen không + contentMimeTypes thật
+  từng app, cuộn lưới sticker/clipboard, preview overlay vị trí.
+  Chỉ xin user duyệt đẩy build sau khi tester audit đạt.
+
+## v2.5 vòng sửa 2: sửa audit độc lập CHƯA ĐẠT (15/12/2026, chưa push/build, chờ tester audit lại)
+
+Tester kết luận CHƯA ĐẠT (6 lỗi chặn + 1 chặn phụ + lỗi vặt đáng
+kể, audit tại ~/workspace/sticker-keyboard-review/audit-v25.md).
+Vòng này sửa hết, version giữ 11/2.5, không đụng workflow, không
+ghi cứng key KLIPY, chưa xin user duyệt.
+
+- B1 Học từ: tách LearnedWordsState.kt thuần — cache bộ nhớ là
+  nguồn sự thật, refresh gợi ý không đọc prefs/phím, sync prefs chỉ
+  khi bàn phím hiện/settings đổi, xóa từ trong Settings thắng
+  persist debounce đang chờ, serialize lúc ghi gộp (không sort 200
+  từ mỗi space). Học thêm khi chốt bằng dấu câu/số/Enter/sticker/
+  clipboard/ ký tự phụ.
+- B2 Clipboard: ClipboardSyncState đối chiếu chuỗi prefs — đoạn đã
+  xóa/tắt/reset trong Settings không hiện lại từ bộ nhớ IME, không
+  ghi ngược. Ghim đủ 50 trả PINNED_FULL + toast báo rõ, đoạn không
+  biến mất; pinnedAtMs xếp/trần ghim (đọc được dữ liệu cũ 3
+  trường); trần 1 đoạn 20.000 -> 5.000 ký tự + trần tổng 200.000;
+  hết hạn prune thì ghi prefs ngay, panel mở lâu timer 30s tự dọn,
+  dán kiểm hạn; stable ID FNV-1a 64-bit; mô tả riêng tư trung thực
+  (app không đánh dấu nhạy cảm thì không phân biệt được mật khẩu
+  copy từ nơi khác), about nhắc lịch sử chỉ lưu trên máy.
+- B3 file_paths.xml thêm cache/resized; commitContent/clipboard/
+  share exception log rõ, không nuốt im lặng.
+- B4 Rollover: Enter/?123/ABC/STICKER/CLIP commit lúc chạm xuống
+  như chữ; space chờ chốt + khóa thứ tự (phím kế xuống flush space
+  trước) nên a-space-b ra "a b", vẫn vuốt cursor/thả ngoài hủy
+  được. Space/DEL thả ngoài phím không ăn; đổi field giữa cử chỉ
+  (generation) không chèn/xóa vào field mới.
+- B5 Preview: nhãn cỡ cố định 56x48dp đặt trong applySettings,
+  showKeyPreview không measure/bringToFront/cấp phát IntArray mỗi
+  chạm; hàng trên nằm trong thanh gợi ý không che phím; rollover
+  ngón đầu thả không tắt preview ngón còn lại.
+- B6 Planner: sizeRank trước mimeRank — bản động <=512 (kể cả GIF
+  tiny 220) thắng bản động >512 (WebP 800), bản không rõ cỡ xếp
+  sau bản rõ <=512. GIF tĩnh mọi app sang PNG trong suốt <=512;
+  Messenger vuông 512 theo MIME app nhận (không nhận WebP thì
+  vuông thẳng PNG); cache transcode tên gồm hash đường dẫn+độ
+  dài+mtime, không lấy nhầm bản cũ; gửi sticker chuẩn bị
+  decode/transcode ở luồng nền, main chỉ commit; KLIPY file tải
+  cụt validate isCacheUsable trước rename, dừng tải sớm khi đã có
+  bản động nhỏ app nhận và format còn lại chỉ GIF.
+- B7 Hoàn tác nhấn giữ: seq thứ tự phím + generation field — ngón
+  thứ hai gõ chen thì hủy hoàn tác, giữ nguyên chữ đã gõ, chèn ký
+  tự phụ tại vị trí hiện tại (không mất chữ, không xóa nhầm);
+  Shift khôi phục mọi nhánh (Telex/ô tìm/mật khẩu); chạm thẳng ô
+  popup cũng qua cùng logic.
+- Lỗi vặt: blocklist tiếng Anh mở rộng lớn + hậu tố
+  -s/-es/-ing/-ed/-er/-ly/-est (work/songs/morning/samsung/
+  password/username/windows/viettel/beep giữ nguyên, không phá
+  lóng/cát/cớ/tóp/hót/ớn/mán/bả/rôm/bể/sít/cút/hít); ô
+  email/url/username (variation + hintText) tắt Telex hẳn; buffer
+  composing trần 12 phím thô, backspace token literal xóa thẳng
+  không tổ hợp O(n^3); ô tìm KLIPY gõ Telex có dấu (searchComposing);
+  pack "Của tôi" trống có hướng dẫn + nút tạo, nhấn giữ sticker tự
+  tạo Chia sẻ/Xóa (dialog gắn cửa sổ IME), nhấn giữ KLIPY không
+  nuốt thao tác; Shift reset khi đổi field, auto-cap tính lại khi
+  con trỏ nhảy/xóa/dán, Shift ONCE bị tiêu thụ bởi số/dấu/ký tự
+  phụ; hot path bỏ setOf/lambda hoàn tác/prefs.getString mỗi phím,
+  suggest bucket theo chữ đầu đã fold; bundled copy có khóa +
+  validate RIFF/WEBP + tmp rename; maker decode inSampleSize luồng
+  nền + xoay EXIF + lưu vuông 512 + chữ trạng thái vào strings;
+  applySettings không đánh dấu đã áp khi chưa có view, listener
+  prefs bỏ qua nạp lại khi không đổi; reset không kích hoạt
+  listener + vẽ lại đếm; ô key KLIPY dạng mật khẩu; MainActivity
+  quét cache nền; tìm KLIPY query rỗng phản hồi, xóa kết quả cũ
+  khi đang tìm, chống tìm chồng bằng seq, clear xóa cả kết quả;
+  rung đồng nhất phím/panel/gợi ý/clipboard/sticker.
+- Hoãn có lý do kỹ thuật (không im lặng bỏ): (1) emoji panel/glide/
+  voice/dịch/VNI/gõ tắt/one-handed/undo xóa — lộ trình sau như
+  audit ghi nhận, không chặn vòng này; (2) bản động >512 không có
+  tiny vẫn gửi nguyên — Android không resize được WebP/GIF động;
+  (3) prepareForSend vẫn tải tuần tự (có dừng sớm) + readBytes file
+  <=16MB ở luồng nền để nhận diện động GIF/WebP chắc chắn — tải
+  song song 4 format tốn dữ liệu hơn và dễ tải thừa; (4) query/kết
+  quả KLIPY giữ qua các lần mở panel là chủ đích (quay lại panel
+  còn thấy kết quả), nút Xóa xóa cả hai; (5) serialize clipboard
+  vẫn trên main thread khi copy/ghim/xóa nhưng trần tổng 200.000
+  ký tự + apply() ghi đĩa bất đồng bộ nên chi phí bị chặn.
+- Test thật đã chạy: project tests 849/849 (telex 329, settings
+  167, animated 84, audit_v22 67, audit_v25_fix mới 46, punctuation
+  39, clipboard 37, sticker_send_plan 28, perf_hotpath 26,
+  enter_suggestion 26). Harness Kotlin thuần
+  tests/kotlin/AuditV25Harness.kt biên dịch + chạy thật bằng
+  kotlinc embeddable 1.9.22 + JDK 17 (TelexEngine,
+  SuggestionEngine, PunctuationSpacing, LearnedWordsState,
+  ClipboardHistory+Sync, StickerSendPlanner, MediaMime,
+  AnimatedImage): 143 pass/0 fail, gồm learn->sync->persist, xóa
+  clipboard không sống lại, planner size, pin đầy, tiếng Anh audit
+  + tiếng Việt không hồi quy. KeyboardSettings/EnterAction/
+  ClipboardStore + file thuần compile sạch với android.jar SDK 34.
+  Compile toàn bộ file với android.jar: 430 error đều cascade
+  thiếu AndroidX/Glide/ML Kit/R, không loại lỗi mới so với
+  baseline 403 (chênh do thêm R.string/getString/runOnUiThread
+  cascade); API mới đối chiếu javap SDK 34 (ExifInterface
+  InputStream, TYPE_APPLICATION_ATTACHED_DIALOG, prefs listener).
+  XML 22/22 parse, R.string/id/drawable/layout thiếu 0, workflow
+  không đổi, version 11/2.5.
+- Chỉ kiểm máy thật: rollover a-space-b/a-Enter-b hai ngón, preview
+  hàng trên, nhấn giữ chen ngón + dialog xóa sticker tự tạo trong
+  IME, clipboard xóa trong Settings rồi mở panel, sticker tĩnh
+  >512 Zalo + KLIPY động từng app, ô tìm gõ "mèo", maker ảnh dọc
+  EXIF/ảnh lớn, cảm giác mượt tổng thể. Chờ tester audit lại đạt
+  mới xin user duyệt đẩy build.
+
+## v2.5 vòng sửa 3: sửa audit r2 CHƯA ĐẠT (15/12/2026, chưa push/build, chờ tester audit lại)
+
+Audit r2 (`~/workspace/sticker-keyboard-review/audit-v25-r2.md`): B1-B7
+đạt, còn 1 lỗi chặn L1 tiếng Anh mất chữ/bỏ dấu + 2 vặt đáng kể
+L2 preview che phím, L3 clipboard bản cũ + vặt nhỏ. Vòng này sửa hết,
+không phá B1-B7, version giữ 11/2.5, không đụng workflow, không ghi
+cứng key KLIPY.
+
+- L1 (chặn) tiếng Anh: thêm từ điển đóng gói
+  `telex/EnglishWordlist.kt` 5.319 từ thường gặp + IT/support/
+  hosting/email/domain/server/password/username/windows/wordpress
+  + thương hiệu/TLD, chuỗi nén dựng HashSet 1 lần, tra O(1),
+  Service hâm nóng ngoài main thread (`TelexEngine.warmUp()`).
+  Cố ý không chứa gốc mơ hồ Việt/Anh (cat/top/long/room/beer...)
+  để cats=cát, longs=lóng, room=rôm, beer=bể không vỡ.
+  `isEnglishWord` viết lại: từ điển + hậu tố Anh mở rộng
+  (-ness/-less/-ment/-ful/-tion/-able/-ence/-ship/-ity/-ism/-ist/
+  -ize/-age/-ure/-ory... + -s/-es/-ing/-ed/-er/-ers/-est/-ly/-ies),
+  dispatch theo ký tự cuối, KHÔNG cấp phát list mỗi compose nữa
+  (bỏ lỗi vặt bases/variants audit r2).
+  Thêm nhận diện cấu trúc không phải âm tiết Việt
+  (`isImpossibleVietnamese`): phụ âm đôi ss/ff/rr/ll/tt/pp/cc
+  (trừ dd=đ, đúp hủy dấu ass/tieengss, lặp coda vuowfnnn, hủy móc
+  aww), đuôi thừa trộn nguyên âm+phụ âm (access/excellent/
+  wordpress/different/error/kietvu/fishball, trừ hủy dấu
+  ternor/tenorr), đuôi thừa >=2 phụ âm khác nhau (month/mysql),
+  coda đã đóng còn thừa phụ âm (bank/send/want), coda+dấu+nguyên
+  âm (info/cansa), kết thúc sh (fish/cash), www, token chứa số.
+  Token Anh/cấu trúc lạ: compose nguyên văn, z là chữ z
+  (removeTone/findToneKeyIndex trả null/-1, excellent+z không mất x).
+  Số liệu corpus tester trước -> sau (harness Kotlin file thật):
+  họ -ss/-less 65/82 biến dạng -> 0/82; corpus Anh/IT 42/136 ->
+  1/136 (room=rôm chủ đích Việt, chuẩn VN vòng này); corpus VN
+  chuẩn 0/39 -> 0/39. Corpus mở rộng mới
+  `tests/english_corpus_test.py` 835 check (737 từ Anh + VN +
+  z/backspace) pass; toàn bộ 5.319 từ trong từ điển compose giữ
+  nguyên 0 lỗi.
+- L2 preview che phím: nhãn 48dp -> 44dp nằm gọn trong strip 42dp
+  + lề phím; tắt gợi ý/ô NO_SUGGESTIONS mà bật preview thì strip
+  giữ chỗ INVISIBLE 42dp cho bong bóng (tắt cả preview thì GONE
+  gọn lại, mô tả Settings đã sửa trung thực); không đủ khoảng
+  trống phía trên phím thì ẩn preview thay vì đè phím. Hot path
+  vẫn không measure/layout/requestLayout, chỉ so sánh số.
+- L3 clipboard nâng cấp: deserialize gặp đoạn >5.000 ký tự (bản
+  v2.4 trần 20.000) thì skip đúng đoạn theo length-prefix, giữ
+  mọi đoạn sau; khung hỏng/length vượt dữ liệu vẫn dừng an toàn.
+- Vặt nhỏ: backspace token lạ 12 ký tự 156-252µs JVM -> ~2-9µs
+  (token Anh/lạ compose nguyên văn xóa thẳng; findRemoval chỉ xét
+  7 phím cuối, đệ quy trực tiếp không dựng list tổ hợp, tối đa
+  7+21+35 tổ hợp thay vì 10+45+120). Maker EXIF đủ 8 orientation:
+  lật gương ngang/dọc + transpose/transverse ngoài xoay.
+- Perf JVM máy trợ lý (chỉ bậc độ lớn): compose VN ~1,5-1,6µs/call
+  ngang bản cũ đo cùng máy (1,59-1,68µs), compose Anh ~0,06µs
+  (trúng từ điển sớm), backspace âm tiết thường ~3-7µs, token lạ
+  ~2-9µs. Nạp từ điển lần đầu ~80ms JVM lạnh, ngoài main thread
+  lúc onCreate; gõ ngay trong ~50ms đầu sau khi service tạo có
+  thể chờ nạp xong ở phím đầu (chưa đo máy thật).
+- Test thật đã chạy: project tests 1690/1690 (telex 329, settings
+  167, animated 84, audit_v22 67, audit_v25_fix 48, punctuation
+  39, clipboard 41, sticker_send_plan 28, perf_hotpath 26,
+  enter_suggestion 26, english_corpus mới 835). Harness Kotlin
+  thuần tests/kotlin/AuditV25Harness.kt biên dịch + chạy thật
+  kotlinc embeddable 1.9.22 + JDK 17: 199 pass/0 fail (gồm corpus
+  Anh 737 từ + VN chuẩn + clipboard skip). File thuần +
+  KeyboardSettings/EnterAction/ClipboardStore compile sạch với
+  android.jar SDK 34 (1 warning cũ MediaMime). Compile toàn bộ
+  file với android.jar: 430 error cascade thiếu AndroidX/Glide/
+  ML Kit/R, bằng baseline vòng 2, không loại lỗi mới, không lỗi
+  nhắc symbol mới. API EXIF flip/transpose/transverse đối chiếu
+  javap SDK 34 có thật. XML 22/22 parse, R.string thiếu 0,
+  workflow mtime 13/12 không đụng, version 11/2.5.
+- Chỉ kiểm máy thật: preview hàng trên khi tắt gợi ý (strip giữ
+  chỗ) + landscape/chiều cao phím, cảm giác gõ Anh/Việt xen kẽ
+  ô chat thật, clipboard bản cũ nâng cấp thật, maker ảnh selfie
+  lật gương EXIF, nạp từ điển phím đầu, sticker KLIPY từng app.
+  Chờ tester audit lại đạt mới xin user duyệt đẩy build.
+
+## v2.5 vòng sửa 4: sửa audit r3 CHƯA ĐẠT (16/12/2026, chưa push/build, chờ tester audit lại)
+
+Audit r3 (`~/workspace/sticker-keyboard-review/audit-v25-r3.md`):
+B1-B7 + phần đã đạt giữ nguyên, còn L1 chặn tiếng Anh thường
+gặp/support bỏ dấu/mất chữ + token dài >12 đuôi biến dạng,
+L2 homograph Việt/Anh chưa nhất quán, vặt prefix nhấp nháy +
+nạp từ điển lạnh. Vòng này sửa hết, version giữ 11/2.5, không
+đụng workflow (mtime 13/12), không ghi cứng key KLIPY.
+
+### Nguyên tắc homograph Việt/Anh (chốt vòng này)
+
+Một nguyên tắc duy nhất, áp dụng nhất quán cả hai nhóm:
+**tiếng Việt thắng khi chuỗi Telex tạo từ Việt thông dụng độc
+lập; tiếng Anh thắng với từ chức năng/số đếm/từ Anh rất thường
+gặp mà cách đọc Việt hiếm, chỉ trong từ ghép hoặc vô nghĩa;
+còn lại khớp từ điển/cấu trúc Anh thì giữ nguyên tiếng Anh.**
+- Việt thắng: been=bên, teen=tên, moon=môn, too=tô, how=hơ,
+  now=nơ, low=lơ, queen=quên, her=hẻ, beens=bến, kees=kế,
+  teens=tến, moons=mốn, queens=quến, hers=hé, pans=pán,
+  cats=cát, tops=tóp, longs=lóng, room=rôm, beer=bể, car=cả,
+  bar=bả, quest=quét, visa=vía, sex=sẽ, own=ơn, tw=tư, ke=ke,
+  cans=cán, sits=sít, cuts=cút. Các từ Anh tương ứng cố ý
+  không có trong từ điển (đã loại been/teen/teens/moon/moons/
+  too/how/now/low/queen/queens/her/hers/ke/pan/pans).
+  Đánh đổi rõ: câu Anh chứa been/teen/moon/too/how/now/low/
+  queen/her sẽ ra tiếng Việt (vd "has been" -> "has bên") —
+  bàn phím tiếng Việt là chính, bên/tên/môn/tô/quên là từ
+  hằng ngày, đúng hướng cat/top/long/room/beer đã chốt trước.
+- Anh thắng: has/is/as/us/if/of/its/we/way/six/bus/gas/fox/
+  max/dart/thirsty, họ -ss/-ff ngắn (chess/moss/fuss/bass/
+  puff/buff/piss/diss/lass...), brand/nhân vật (kuromi/
+  naruto/gojek/lorem...), TLD (es/ar/ws/asia). Cách đọc Việt
+  của chúng (há/í/á/ú/ì/ò/ít/ưe/ưay/sĩ/bú/gá/fõ/mã/dảt/
+  thíty/é/ả/ứ) hiếm/vô nghĩa so với tần suất Anh/support.
+- Lệch kỳ vọng audit cần tester đối chiếu: bees≠bé, sees≠sé,
+  pan≠pân trong audit r3 là sai Telex — bé gõ `bes`, sé gõ
+  `ses`, pân gõ `paan` (cả ba đã đúng, có test). `bees` đúng
+  Telex là bế, `sees` là sế (hiếm/vô nghĩa) nên giữ tiếng Anh
+  bees/sees; `pan` nguyên văn cả hai ngôn ngữ. Không hack
+  bees=bé vì phá nhất quán Telex (kees=kế, beens=bến).
+
+### Đã sửa
+
+- L1 từ điển: 5.319 -> 5.590 từ (+287 thêm, -16 loại homograph
+  Việt thắng ở trên). Thêm đầy đủ từ chức năng Anh cơ bản
+  (has/is/as/us/if/of/its/we/way/she/may/am/be/say/goes...),
+  số đếm (six/thirty/forty/fifty/sixty...), màu/gia đình/thời
+  gian còn thiếu (coral/niece/nephew...), họ -ss/-ff ngắn,
+  từ w- (wax/wit/won/worn/worm), sw-/tw- (sway/swap/sword/
+  twist...), brand/nhân vật phổ biến (kuromi/naruto/gojek/
+  lorem/cinnamoroll/sanrio/pokemon/pikachu/doraemon...),
+  TLD (es/ar/ws/asia/mobi/xyz), IT/support còn thiếu
+  (dart/max/lux/rex/thirsty/expired/renewal/resolved...).
+  Vá phụ: hậu tố i->y chỉ cho gốc >=4 ký tự (happi->happy)
+  để mais=mái/tais=tái/sais=sái không thành Anh qua may/tay/
+  say vừa thêm. Toàn bộ 5.590 từ trong từ điển compose giữ
+  nguyên 0 lỗi (test tự động).
+- L1 token dài: trần buffer composing 12 -> 48 phím thô, token
+  Anh dài đối chiếu từ điển/cấu trúc trên toàn token
+  (accessibilities/congratulations/authentications/
+  recommendations/characteristics/representatives + toàn bộ
+  40 từ từ điển >12 ký tự khớp nguyên từ khi gõ thật từng
+  phím). Vượt trần 48: chốt phần đầu + cờ đuôi literal
+  (composingLiteralTail/searchLiteralTail) giữ nguyên văn
+  phần đuôi cùng token, kể cả số giữa token
+  (accessibilities123tions), buffer không phình vô hạn.
+  Cờ tắt ở mọi biên token (space/dấu câu/Enter/gợi ý/đổi
+  field/ẩn bàn phím/deleteWord từ đã chốt), xóa lùi hết đuôi
+  rồi gõ tiếp chỉ còn literal khi ký tự trước con trỏ vẫn là
+  chữ/số của token. Backspace token Anh/literal giữ literal
+  cho tiền tố còn lại (congratulations xóa dần nguyên văn,
+  way->wa không thành ưa, different->dif không thành dì;
+  âm tiết Việt không dấu can/xinh backspace + gõ dấu vẫn
+  đúng). Đuôi token dài không học thành từ.
+- Vặt nạp lạnh: EnglishWordlist.contains không bao giờ chờ
+  dựng HashSet — chưa hâm nóng xong trả false ngay, phím đầu
+  không chặn; Service hâm nóng từ điển ở luồng riêng ngay
+  onCreate (không xếp sau copy sticker). Token đang gõ dở tự
+  đúng lại ở phím sau khi từ điển sẵn (compose trên buffer
+  thô). Giới hạn còn lại: class-load lần đầu của TelexEngine
+  nếu phím đến đúng lúc luồng hâm nóng đang nạp class thì
+  vẫn có thể chờ khóa nạp class — chỉ đo được trên máy thật.
+- Vặt prefix nhấp nháy: thêm `diff` (từ thật) nên different
+  chỉ còn dif->dì 1 phím; dif=dì và wo=ươ là tiếng Việt thật,
+  exc/wor là tiền tố không phải từ nên không hack vào từ
+  điển — nhấp nháy 1-2 phím trung gian rồi chốt đúng như
+  Gboard/Laban, giảm nữa là rủi ro phá tiếng Việt.
+
+### Số liệu trước -> sau (test tự chạy vòng này)
+
+- Nhóm audit r3 nêu tên (has/is/as/us/if/of/its/we/way/won/
+  worn/worm/wax/wit/six/fox/bus/gas/thirsty/dart/max/lux/rex/
+  chess/moss/fuss/bass/puff/buff/piss/diss/lass/kuromi/
+  naruto/gojek/lorem/es/ar/ws): biến dạng hết -> 39/39 nguyên
+  vẹn. Họ -ss/-ff mở rộng 44/44, từ w- 48/48, brand/TLD
+  70/70, số/màu/gia đình/thời gian 98/98, từ chức năng 2 ký
+  tự 38/38 (thăm dò mirror Python).
+- Câu support mẫu audit (as soon as possible / it is working
+  / we are checking / your account has expired, 8/52 từ biến
+  dạng trước sửa): gõ thật từng phím + space nguyên văn
+  100% (câu chứa been là đánh đổi homograph ở trên).
+- Token dài: mô phỏng gõ thật tester 50/57 -> toàn bộ 40 từ
+  từ điển >12 ký tự 40/40 + 6 ca audit + token vượt trần 48
+  (90 ký tự, có số giữa) nguyên văn, backspace từng ký tự
+  tới rỗng đúng từng tiền tố.
+- Homograph: been/teen/moon/too/how/now/low/queen/her/
+  beens/kees + nhóm Việt thắng mở rộng đúng hết; corpus Việt
+  chuẩn vòng 3 (thả dấu, vườn mọi thứ tự, Huế/thuế/luôn/
+  muốn/lưu/hữu/cứu, lóng/cát/cớ/tóp/hót/ớn/mán/bả/rôm/bể/
+  sít/cút/hít, đúp hủy dấu, dd, w, z) không hồi quy.
+- Project tests 1690/1690 -> 2266/2266 (telex 329,
+  english_corpus 835 -> 1411, settings 167, animated 84,
+  audit_v22 67, audit_v25_fix 48, clipboard 41, punctuation
+  39, sticker_send_plan 28, perf_hotpath 26,
+  enter_suggestion 26). Harness Kotlin thật
+  tests/kotlin/AuditV25Harness.kt 199 -> 315 pass/0 fail
+  (kotlinc embeddable 1.9.22 + JDK 17, gồm corpus r4 +
+  homograph + token dài mô phỏng trần 48/đuôi literal + câu
+  support). File thuần + KeyboardSettings/EnterAction/
+  ClipboardStore compile sạch với android.jar SDK 34 (1
+  warning cũ MediaMime). Compile toàn bộ file với android.jar:
+  430 error cascade thiếu AndroidX/Glide/ML Kit/R, bằng
+  baseline vòng 3, không lỗi nhắc symbol mới
+  (LiteralTail/isLiteralToken/MAX_COMPOSING/searchComposedText).
+  XML 22/22 parse, R.string dùng 106 thiếu 0, từ điển 5.590
+  duy nhất sắp xếp a-z, không chuỗi token dài ghi cứng,
+  version 11/2.5.
+- Perf JVM máy trợ lý (chỉ bậc độ lớn): compose Việt
+  ~2,0-2,4µs/call, Anh trúng từ điển ~0,05-0,37µs, Anh
+  ngoài từ điển ~1,6µs, gõ token dài 15 phím compose từng
+  tiền tố ~8,4µs tổng, token 48 phím ~58µs tổng
+  (~1,2µs/phím), backspace token dài ~0,77µs, suggest tiền
+  tố 48 ký tự ~2,2µs. Dựng HashSet từ điển ~6-7ms sau khi
+  class đã nạp (số 70-81ms audit r3 gồm class-load lạnh
+  JVM ~47-54ms đo vòng này); contains trước hâm nóng không
+  chờ dựng. Hot path âm tiết thường không chậm đi (trần 48
+  chỉ ảnh hưởng token dài, compose vẫn O(n) n<=48).
+
+### File đổi vòng này
+
+- app/.../telex/EnglishWordlist.kt (từ điển 5.590 + contains
+  không chặn + warmUp), telex/TelexEngine.kt (isLiteralToken
+  công khai + i->y gốc >=4 + z/backspace token literal-mode),
+  StickerKeyboardService.kt (trần 48 + đuôi literal 2 buffer
+  + backspace literal + hâm nóng luồng riêng + không học đuôi
+  token), tests/telex_test.py (mirror trần/đuôi/backspace),
+  tests/english_corpus_test.py (corpus r4 + support + token
+  dài + homograph), tests/audit_v25_fix_test.py (trần 48),
+  tests/kotlin/AuditV25Harness.kt (corpus r4), STATUS.md.
+- Không push/build/gửi user, không đụng workflow, không ghi
+  cứng key KLIPY. Chờ tester audit lại đạt mới xin user duyệt
+  đẩy build.
+- Chỉ kiểm máy thật: gõ Anh/Việt xen kẽ ô chat thật (câu
+  support + been=bên), token dài/username/link + backspace
+  giữ Delete, phím đầu ngay khi mở bàn phím (nạp từ điển),
+  preview/rollover/clipboard/sticker KLIPY như các vòng
+  trước, compile đầy đủ AndroidX/Glide/ML Kit/R chờ CI.
+
+## v2.5 vòng sửa 5: bổ sung từ điển theo audit r4 CHƯA ĐẠT hẹp (16/12/2026, chưa push/build, chờ tester audit lại)
+
+Audit r4 (`sticker-keyboard-review/audit-v25-r4.md`) chỉ còn L1
+hẹp: thiếu từ điển (usb/url/os/ux/pos/ops/sys/tar/asp/wasp/
+wisp/swipe/swine/swat/airpay/gasp/lisp/fist/gust/lust/husk/
+musk/ross/tess/bess/miff/tiff/sis/sax/wtf/rofl...), cơ chế
+đúng. Vòng này không đổi cơ chế compose/trần buffer/homograph,
+chỉ bổ sung từ điển + corpus/harness.
+
+### Đã sửa
+
+- Quét toàn diện 1.452 ứng viên: viết tắt IT/tech 2-4 ký tự
+  (cpu/gpu/ram/ssd/hdd/lan/wan/vpn/dns/ssl/tls/ftp/ssh/api/
+  sdk/ui/ux/os/it/pc/ip/mac/usb/url/qr/ai/ml/iot/nas/raid/
+  bios/uefi/sata/nvme/hdmi/vga/dvi/poe/ups/pdu/kvm/vps/vds/
+  cdn/waf/ddos/smtp/imap/dkim/spf/dmarc/mx/ns/cname/txt/srv/
+  ptr/soa/ttl/dhcp/nat/pat/vlan/lacp/bgp/ospf/mpls/qos/sla/
+  uptime/downtime + arp/cron/chown/curl/grep/yarn/proxy/
+  oauth/jwt/ldap...), họ -sp/-st/-sk, sw-/w-, -ss/-ff
+  tên/hiếm, brand/thương hiệu VN+quốc tế (airpay/zalopay/
+  vnpay/momo/shopeepay/viettelpay/payoo/baokim/zalo/shopee/
+  lazada/tiki/thegioididong/dienmayxanh/cellphones/viettel/
+  vinaphone/mobifone/bank VN/iphone/samsung/xiaomi/google/
+  microsoft/netflix/spotify/discord/github/gitlab/teams/
+  slack/zoom/canva/figma/notion/shopify/wordpress...),
+  viết tắt chat Anh (lol/omg/idk/btw/fyi/asap/nvm/tbh/imo/
+  imho/rofl/lmao/wtf/afk/irl/ofc/wp...), từ thường gặp
+  (thời gian/màu/gia đình/động vật/đồ ăn/cảm xúc/động từ/
+  văn phòng/du lịch/support). Trong 1.452 ứng viên: 63 từ
+  đang hỏng thật và cách đọc Việt hiếm/vô nghĩa -> thêm vào
+  từ điển; còn lại đã nguyên vẹn nhờ từ điển cũ/cấu trúc/
+  hậu tố (chỉ khóa bằng corpus, không thêm để tránh phá
+  homograph qua gốc+hậu tố, vd ram/lan/mac/nat/pat/soa/sla
+  compose đã đúng, thêm gốc sẽ làm rams/lans/macs/nats thành
+  literal phá rám/lán/mác/nát) hoặc Việt thắng (dưới).
+- Từ điển 5.590 -> 5.653 từ (+63): afk airpay arp asp baff
+  bess biff chown curl daff dusk faff fifa fist gasp gust
+  hasp husk irl lisp luff lust miff musk nas nestjs ofc ops
+  os ospf pasta pos puss qos riff rofl ross sax sis suss
+  swat swine swipe swiss swum sys tar tess tiff tuf url usb
+  ux vasco vuejs ward warp wasp wisp wispy wp wtf wuss.
+  Duy nhất, sắp xếp a-z, 40 từ >12 ký tự giữ nguyên. Toàn bộ
+  5.653 từ compose giữ nguyên 0 lỗi (test tự động).
+- Homograph nguyên tắc vòng 4 giữ nguyên, bổ sung ghi rõ
+  Việt thắng: cast=cát, mist=mít, bust=bút, cusp=cúp,
+  rasp=ráp, oops=ốp, ups=úp, conf=còn, cow=cơ, ef=è, ur=ủ
+  cố ý không có trong từ điển (có test cấm chứa + compose).
+  Đánh đổi Anh thắng mới cùng tiền lệ has/hass: nas/tar/asp/
+  pos/ops/sys/os/ux/sis/sax/fist/gust/lust/husk/musk/gasp/
+  lisp chiếm luôn dạng đúp hủy dấu (nass/tars/oss...) nên
+  ná/tả/áp/pó/óp/sý/ó/ũ/sí/sã/fít/gút/lút/húk/múk/gáp/líp
+  không gõ trực tiếp được nữa — tần suất IT/support/Anh
+  thắng cách đọc Việt hiếm như audit r4 đã chốt.
+  tess từ ca đúp hủy dấu (tess->tes) thành tên Tess nguyên
+  vẹn; tes vẫn là té.
+- Corpus mới 1.423 từ quét (toàn bộ nhóm trên trừ Việt
+  thắng) thêm vào tests/english_corpus_test.py (kiểm từng
+  từ + Hoa đầu 30 + TOÀN HOA 10 + homograph r5 11 + 5 câu
+  support gõ thật "please send the url / plug in the usb /
+  which os is it / the ux is bad / check the pos and ops
+  logs") và tests/kotlin/AuditV25Harness.kt (enR5 1.423 từ
+  đếm bad + hoa 15 + homograph r5 11). telex_test.py thêm
+  ca usb/url/os/ux/swipe/airpay/ross, tess đổi kỳ vọng.
+
+### Số liệu test tự chạy vòng này
+
+- Project tests 2.266/2.266 -> 3.753/3.753 pass (telex
+  329->336, english_corpus 1.411->2.891, settings 167,
+  animated 84, audit_v22 67, audit_v25_fix 48, clipboard
+  41, punctuation 39, sticker_send_plan 28, perf_hotpath
+  26, enter_suggestion 26). Corpus r5 mới 1.423/1.423,
+  nhóm tester r4 nêu tên nguyên vẹn cả Hoa đầu/TOÀN HOA,
+  tiếng Việt chuẩn + homograph Việt thắng không hồi quy.
+- Harness Kotlin thật (kotlinc embeddable 1.9.22 + JDK 17,
+  9 file thuần + harness): 315 -> 342 pass/0 fail.
+- Perf: cơ chế hot path không đổi (tra HashSet O(1), sức
+  chứa 8.192 > 5.653 từ), perf_hotpath 26/26 giữ nguyên.
+- Static: từ điển 5.653 duy nhất sắp xếp a-z, version
+  11/2.5, workflow không đụng (mtime 13/12), không ghi cứng
+  key KLIPY (chỉ tên khóa prefs như cũ).
+
+### File đổi vòng này
+
+- app/.../telex/EnglishWordlist.kt (từ điển 5.653 + comment
+  homograph r5), telex/TelexEngine.kt (chỉ comment số từ +
+  ví dụ tess), tests/english_corpus_test.py (corpus r5),
+  tests/kotlin/AuditV25Harness.kt (corpus r5),
+  tests/telex_test.py (ca r5 + số từ), STATUS.md.
+- Không push/build/gửi user, không đụng workflow, không ghi
+  cứng key KLIPY, version 11/2.5. Chờ tester audit lại đạt
+  mới xin user duyệt đẩy build.
+- Chỉ kiểm máy thật: như vòng 4 (gõ Anh/Việt xen kẽ ô chat
+  thật gồm usb/url/os/ux, token dài + backspace, phím đầu
+  nạp từ điển, preview/rollover/clipboard/sticker KLIPY,
+  compile đầy đủ AndroidX/Glide/ML Kit/R chờ CI).
+
+## v2.5 vòng sửa 6: quét corpus tần suất + bổ sung từ điển theo audit r5 CHƯA ĐẠT hẹp (16/12/2026, chưa push/build, chờ tester audit lại)
+
+Audit r5 (`sticker-keyboard-review/audit-v25-r5.md`) chỉ còn L1
+hẹp: paste->páte, cursor->cuổ, basis->bais (kể cả Hoa đầu/
+TOÀN HOA, cursors->cuố) + vặt cisco/asus/wix/suse/bosch/
+corsair/pes/census/oasis/haste/chaste. Vòng này không đổi cơ
+chế compose/trần buffer/homograph, chỉ bổ sung từ điển +
+corpus/harness, quét một lần thay vì vá từng từ tester nêu.
+
+### Đã sửa
+
+- Quét một lần: corpus tần suất top 3.000 từ từ kho văn bản
+  kỹ thuật tiếng Anh trên máy (23.161 file .md/.txt/.rst,
+  22,9 triệu token) hợp nhất danh sách tự liệt kê 3.667 từ
+  đời sống/từ chức năng/động từ/tính từ/brand IT/thương hiệu/
+  thuật ngữ support/hosting/email (hợp nhất 5.416 từ duy
+  nhất): hỏng 107 từ. Thăm dò bổ sung brand/game/anime/
+  bóng đá/support/hosting ~3.400 token + biến thể hậu tố
+  (-s/-es/-ed/-ing/-er/-est/-ly/-ies của 3.667 gốc, 22.888
+  dạng) để lộ nhóm tương tự trong cùng lần quét.
+- Từ điển 5.653 -> 5.801 từ (+148, duy nhất, sắp xếp a-z, 40
+  từ >12 ký tự giữ nguyên): acf arg aria arxiv ascii asic
+  asics asus aws bard baste basis beerus bias bingx boring
+  bosch bose buypass bypass caa casio caste census cert
+  charity chars chasm chaste choji chosen chose churn cisco
+  cons corsair cosmos cosrx cues curse curses cursor desc
+  dias dier diesel dijk dir disney dist dose dots duron
+  dyspo err esc estee exo exp expo ext fira garp gary
+  geforce girona gore haste hex hues istio kasumi kef
+  kisame larynx lisa lois loona lori manhwa maria mary
+  maxsun mexc mixue muji nars norma nuxt oasis ora orm osmo
+  ost parity paris parsing partey paste paw pawmi payoff
+  paxos perf persona pes pharynx pins pixel pix pox porco porsche
+  purse reps rooms rosa runway sarr seeyou sirui sora sorta
+  susan suse tarte thorax tierney torino toasts traps tws
+  uryu using usopp utf verona vertx vespa vw wey wif wix
+  wjsn woff yep yeti ysl. Chỉ thêm từ đang hỏng thật mà cách
+  đọc Việt vô nghĩa/hiếm; gốc nguyên vẹn mà biến thể hỏng thì
+  thêm dạng biến thể (cues/hues/parsing/pins/traps/rooms/
+  toasts/chars/cons/dots/reps), không thêm gốc phá homograph
+  qua hậu tố (bài học ram/lan/mac/nat: không thêm loop vì
+  loops=lốp, không thêm char vì chả, không thêm cue/hue/
+  parse/pin/trap). cursors nguyên vẹn qua hậu tố cursor+s.
+  Toàn bộ 5.801 từ compose giữ nguyên 0 lỗi (test tự động).
+- Homograph Việt thắng giữ nguyên + bổ sung ghi rõ, cố ý
+  không có trong từ điển (có test cấm chứa + compose):
+  axis=ái, chef=chè, lawn=lăn, caps=cáp, bars=bá, deps=dép,
+  loop/loops=lốp, vans=ván, owns=ớn, sans=sán, def=dè,
+  var=vả, vars=vá, ref=rè, refs/res=ré, buf=bù, uri=ủi,
+  cos=có, lee=lê, maxus=máu, eso=éo, mari=mải, char=chả,
+  dd=đ, ee=ê; nhóm cũ been/teen/moon/too/how/now/low/queen/
+  her/room/beer/car/bar/quest/visa/sex/own/cast/mist/bust/
+  cusp/rasp/oops/ups/conf/cow/ef/ur/vest/toast/sits/cuts
+  không hồi quy. Đánh đổi Anh thắng mới cùng tiền lệ
+  has/hass/nas/tar: bias (bía hiếm, vẫn gõ bisa=bía), caa
+  (CAA record, caas không còn là cấ hiếm), mary/gary (marys/
+  garys không còn máy/gáy, dạng chuẩn mays/gays giữ nguyên),
+  nuxt (nuxts không còn nút, dạng chuẩn nuts giữ nguyên).
+  Mảnh vụn không phải từ doesn/isn/qast/saa không vá.
+- Corpus mới 5.458 từ nguyên vẹn của lần quét (hợp nhất +
+  nhóm thêm mới, trừ homograph Việt thắng/mảnh vụn) thêm vào
+  tests/english_corpus_test.py (kiểm từng từ + Hoa đầu 19 +
+  TOÀN HOA 14 + cursors/Cursors + homograph r6 26 + 6 câu
+  gõ thật "copy and paste the link / move the cursor here /
+  on the basis of this report...") và
+  tests/kotlin/AuditV25Harness.kt (enR6 5.458 từ đóng gói
+  chuỗi nén đếm bad + hoa 30 + homograph r6 26; listOf
+  5.458 phần tử làm main vượt giới hạn method JVM nên đóng
+  gói chuỗi như từ điển). telex_test.py thêm ca paste/
+  cursor/basis/cursors/cisco/asus/wix/suse/bosch/corsair/
+  pes/census/oasis/haste/chaste, bias/caas đổi kỳ vọng.
+
+### Số liệu test tự chạy vòng này
+
+- Project tests 3.753/3.753 -> 8.710/8.710 pass (số tổng
+  coder vòng 6 ghi nhầm 8.684, cộng breakdown + tester chạy
+  thật là 8.710 — sửa ở vòng 7) (telex
+  336->348, english_corpus 2.891->7.836, settings 167,
+  animated 84, audit_v22 67, audit_v25_fix 48, clipboard
+  41, punctuation 39, sticker_send_plan 28, perf_hotpath
+  26, enter_suggestion 26). Corpus r6 mới 5.458/5.458,
+  nhóm audit r5 nêu tên nguyên vẹn thường/Hoa đầu/TOÀN HOA
+  (kể cả cursors), tiếng Việt chuẩn + thả dấu + homograph
+  Việt thắng không hồi quy.
+- Harness Kotlin thật (kotlinc embeddable 1.9.22 + JDK 17,
+  9 file thuần + harness): 342 -> 399 pass/0 fail.
+- Perf: cơ chế hot path không đổi (tra HashSet O(1), sức
+  chứa 8.192 > 5.801 từ), perf_hotpath 26/26 giữ nguyên.
+- Static: từ điển 5.801 duy nhất sắp xếp a-z, XML 22/22
+  parse, version 11/2.5, workflow không đụng (mtime 13/12),
+  không ghi cứng key KLIPY (chỉ tên khóa prefs như cũ).
+
+### File đổi vòng này
+
+- app/.../telex/EnglishWordlist.kt (từ điển 5.801 + comment
+  homograph r6), telex/TelexEngine.kt (chỉ comment số từ),
+  tests/english_corpus_test.py (corpus r6),
+  tests/kotlin/AuditV25Harness.kt (corpus r6 đóng gói chuỗi),
+  tests/telex_test.py (ca r6 + số từ + bias/caas), STATUS.md.
+- Không push/build/gửi user, không đụng workflow, không ghi
+  cứng key KLIPY, version 11/2.5. Chờ tester audit lại đạt
+  mới xin user duyệt đẩy build.
+- Chỉ kiểm máy thật: như vòng 5 (gõ Anh/Việt xen kẽ ô chat
+  thật gồm paste/cursor/basis + been=bên, token dài +
+  backspace, phím đầu nạp từ điển, preview/rollover/
+  clipboard/sticker KLIPY, compile đầy đủ AndroidX/Glide/
+  ML Kit/R chờ CI).
+
+## v2.5 vòng sửa 7: thirst/mercy/casino + lớp z gõ thật theo audit r6 CHƯA ĐẠT hẹp (16/12/2026, chưa push/build, chờ tester audit lại)
+
+Audit r6 (`sticker-keyboard-review/audit-v25-r6.md`) còn L1 hẹp:
+thirst->thít, mercy->mẻcy, casino->cáino, basil->báil,
+murmur->mumur, basin->báin, mason->máon + lớp z gõ thật
+horizon->hoion, maximize->maimie (compose đúng, gõ từng phím
+phím z gọi removeTone trên buffer dở gỡ mất r/x). Vòng này
+không đổi trần buffer/homograph/hot path phím thường.
+
+### Đã sửa
+
+- Từ điển 5.801 -> 5.816 (+15, duy nhất, sắp xếp a-z, 40 từ
+  >12 ký tự giữ nguyên): thirst mercy casino basil murmur
+  basin mason maximize (audit r6 nêu tên) + corazon arizona
+  marzipan (vặt r6) + hertz berzerk (quét họ z vòng này lộ:
+  hertz->het, berzerk->bểk; hertz là đơn vị IT) + narzo isuzu
+  (corpus đổi sang gõ thật tự lộ: narzo->nao, isuzu->iuu).
+  Cách đọc Việt của nhóm này vô nghĩa/hiếm nên Anh thắng;
+  homograph Việt thắng (been=bên, teen=tên, moon=môn, too=tô,
+  how=hơ, now=nơ, low=lơ, queen=quên, her=hẻ, room=rôm,
+  beer=bể, cast=cát, mist=mít, axis=ái, chef=chè, lawn=lăn,
+  caps=cáp, loops=lốp, char=chả...) không đổi, test cấm chứa
+  + compose giữ nguyên.
+- Vá lớp z: EnglishWordlist dựng kèm tập mọi tiền tố của từ
+  điển (13.001 tiền tố, HashSet sức chứa 16.384) cùng lúc hâm
+  nóng ngoài main thread, công bố tiền tố trước từ điển.
+  TelexEngine.removeTone: buffer dở + z là tiền tố của từ Anh
+  trong từ điển (horiz/maximiz/coraz/ariz/marz/hertz/berz/
+  narz/isuz) thì z là chữ thường, không gỡ phím dấu; còn lại
+  gỡ dấu như cũ. Giữ đúng casz->ca, cansz->can, chusiz->chui,
+  casfz->ca (gỡ dấu Việt) + hasz/excellentz (z là chữ).
+  Đánh đổi hẹp ghi rõ: gõ ariz/berz/marz/horiz với ý gỡ dấu
+  Việt (ải/bẻ/mả/hỏi + z) nay z là chữ thường vì trùng tiền
+  tố arizona/berzerk/marzipan/horizon. Chỉ tra tiền tố khi
+  bấm z (removeTone ~1,6 µs/call JVM), hot path phím thường
+  không đổi (compose horizon ~0,16 µs, thirst ~0,44 µs,
+  tieengs ~2,8 µs, xyzq ~2,5 µs, backspace tieengs ~4,2 µs;
+  warmUp gồm dựng tiền tố ~69 ms luồng nền, bậc như cũ).
+- Corpus đổi sang gõ thật từng phím: toàn bộ corpus Anh chính
+  trong tests/english_corpus_test.py (EN -ss/-less + IT probe
+  + extra, EN r4 chức năng/-ss/-ff/brand, EN_R5 1.423,
+  EN_R6 5.458, Hoa đầu/TOÀN HOA, toàn bộ 5.816 từ từ điển)
+  kiểm qua KeyboardSim từng phím + space thay vì compose
+  nguyên token; harness Kotlin tương tự qua typeSim (mirror
+  Service: trần 48 + đuôi literal + z/Z removeTone) cho
+  enCorpus/enR4/enR5/enR6 + Hoa. Quét lại bằng gõ thật tự lộ
+  narzo/isuzu (đã thêm từ điển ở trên) và lỗi đóng gói corpus
+  Python EN_R6: các chunk chuỗi dính nhau không khoảng trắng
+  nên trước đây chỉ 4.877 token (từ biên chunk dính thành
+  istioisuzu...), nay đúng 5.458 từ như harness, gõ thật
+  5.458/5.458. Họ z quét gõ thật 253 từ (EN_R7:
+  horizon/maximize/minimize/organize/recognize/freeze/breeze/
+  size/prize/lazy/crazy/amazing/azalea/corazon/arizona/
+  marzipan/hertz/berzerk/narzo/isuzu + họ -ize/-aze/-eaze/
+  -izzle + biến thể hậu tố nhóm r7) nguyên vẹn thường/Hoa
+  đầu/TOÀN HOA nhóm nêu tên; câu "the horizon looks clear
+  today / have mercy on us / the casino is near the hotel /
+  add basil and garlic to the soup / maximize the window /
+  quench your thirst / the mason and the basin / a murmur of
+  mercy" nguyên văn gõ thật. Tiếng Việt chuẩn + thả dấu mọi
+  vị trí + z gỡ dấu không vỡ (telex/corpus VN + homograph).
+
+### Số liệu test tự chạy vòng này
+
+- Project tests 8.710/8.710 -> 9.625/9.625 pass (telex
+  348->385, english_corpus 7.836->8.714, settings 167,
+  animated 84, audit_v22 67, audit_v25_fix 48, clipboard
+  41, punctuation 39, sticker_send_plan 28, perf_hotpath
+  26, enter_suggestion 26; cộng breakdown khớp tổng).
+  english_corpus tăng do EN_R7 253 + Hoa 28 + câu 8 + z 6 +
+  tĩnh 2 + EN_R6 hết dính chunk +581.
+- Harness Kotlin thật (kotlinc embeddable 1.9.22 + JDK 17,
+  9 file thuần + harness): 399 -> 445 pass/0 fail (EN_R7
+  đếm bad 253 từ + Hoa 28 + câu 8 + z 9; corpus r3/r4/r5/r6
+  chuyển gõ thật từng phím qua typeSim).
+- Perf: hot path phím thường không đổi cơ chế (tra HashSet
+  O(1) sức chứa 8.192 > 5.816 từ), perf_hotpath 26/26;
+  số đo JVM ở mục Đã sửa, chỉ bậc độ lớn không phải máy thật.
+- Static: từ điển 5.816 duy nhất sắp xếp a-z, tập tiền tố
+  13.001, XML 22/22 parse, version 11/2.5, workflow không
+  đụng (mtime 13/12), không ghi cứng key KLIPY (chỉ tên khóa
+  prefs như cũ), Service không đổi vòng này.
+
+### File đổi vòng này
+
+- app/.../telex/EnglishWordlist.kt (từ điển 5.816 + tập tiền
+  tố + comment r7), telex/TelexEngine.kt (removeTone tra tiền
+  tố z + comment số từ), tests/english_corpus_test.py (corpus
+  gõ thật + EN_R7 + sửa dính chunk EN_R6), tests/telex_test.py
+  (mirror tiền tố/remove_tone + ca r7), tests/kotlin/
+  AuditV25Harness.kt (typeSim gõ thật corpus + mục r7),
+  STATUS.md (mục này + sửa số tổng vòng 6 8.684 -> 8.710).
+- Không push/build/gửi user, không đụng workflow, không ghi
+  cứng key KLIPY, version 11/2.5. Chờ tester audit lại đạt
+  mới xin user duyệt đẩy build.
+- Chỉ kiểm máy thật: như vòng 6 (gõ Anh/Việt xen kẽ ô chat
+  thật gồm horizon/maximize/thirst/mercy/casino + been=bên,
+  token dài + backspace, phím đầu nạp từ điển + tập tiền tố,
+  preview/rollover/clipboard/sticker KLIPY, compile đầy đủ
+  AndroidX/Glide/ML Kit/R chờ CI).
+
+## v2.5 TESTER ĐẠT TOÀN DIỆN — CHỜ USER DUYỆT ĐẨY BUILD (16/12/2026)
+- Audit r7 (~/workspace/sticker-keyboard-review/audit-v25-r7.md) kết
+  luận ĐẠT toàn diện sau 7 vòng coder/tester: mượt hot path, clipboard,
+  sticker dáng sticker, Telex thả dấu + tiếng Anh/IT không mất chữ,
+  homograph nhất quán, B1–B7 không hồi quy. Test 9.625/9.625, harness
+  Kotlin thật 445/445. Chưa push/build/gửi user.
+- Manifest push sẵn: ~/workspace/sticker-keyboard-manifest-v25.txt,
+  71 file, 1.112.506 byte, NUL-delimited, UTF-8, không workflow
+  (toàn bộ app source + 24 sticker meo_*.webp.b64, gồm 6 file mới
+  LearnedWords/clipboard x3/StickerSendPlanner/EnglishWordlist).
+- User duyệt thì push, chờ CI compile đầy đủ, kiểm APK aapt2
+  (versionCode 11/2.5, 24 sticker), gửi .apk dặn gỡ bản cũ.
+
+## v2.5 ĐÃ PUSH + BUILD + GỬI (16/12/2026)
+- User test v2.4 báo gõ đơ cứng nhất là bỏ dấu, chưa có clipboard,
+  sticker ra dạng ảnh; chốt "nặng được, phải tốt, không lỗi vặt".
+- Vòng v2.5 coder+tester 7 vòng: hot path mượt (commit khi chạm
+  xuống, rollover, cắt việc phụ mỗi phím), clipboard Gboard, sticker
+  dáng sticker theo app, từ điển Anh 5.816 từ chống Telex ăn chữ.
+  Tester r7 ĐẠT toàn diện. User duyệt đẩy 00:57 16/12; push bị
+  restart cắt 2 lần, cuối cùng commit 9868327afb52; CI run
+  49676889268 FAIL ClipboardAdapter.kt:79 biến cục bộ text che
+  Button.text; sửa đổi tên textView, push e4498a673a5a, CI run
+  49679987376 SUCCESS.
+- APK ~/workspace/your_files/meowlish-keyboard-v2.5.apk, aapt2
+  versionCode 11 / 2.5, 24 sticker meo_*.webp, 0 .b64. Đã gửi user,
+  dặn gỡ bản cũ. Chờ test máy thật: mượt/gõ nhanh/bỏ dấu, clipboard,
+  sticker động Zalo/Messenger/Telegram, Anh/Việt xen kẽ.

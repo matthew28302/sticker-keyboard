@@ -7,9 +7,13 @@ Zalo / Telegram / Messenger ngay từ bàn phím, giống kiểu sticker của i
 
 - **Gõ tiếng Việt Telex đầy đủ**: `aw` → ă, `aa` → â, `ee` → ê, `oo` → ô,
   `ow` → ơ, `uw` → ư, `dd` → đ, dấu `s f r x j`, `z` xóa dấu.
-- **Sticker có sẵn**: 24 sticker mèo Meowlish gốc vẽ vector nét 512×512
-  (v2.2 thay toàn bộ bộ cũ cắt từ ảnh chụp bị mờ, giấy phép không rõ),
-  WebP 512×512 nền trong suốt, ≤100KB.
+- **Sticker có sẵn**: 102 sticker AI-gen mới (v2.6: cảm xúc, meme,
+  Gen Z, kèm chữ, đi làm, người yêu, động vật, ăn uống, hoạt động,
+  chúc mừng; chữ vẽ bằng code nên đúng dấu) + 24 sticker mèo
+  Meowlish, WebP 512×512 nền trong suốt, panel có chip lọc nhóm.
+- **Render phím**: một custom view vẽ Canvas kiểu AOSP/Gboard
+  (v2.6), phím ăn ngay khi chạm xuống, rollover hai ngón, preview
+  bong bóng và thanh gợi ý/toolbar vẽ trong cùng canvas.
 - **Sticker tự tạo kiểu iMessage**: chọn ảnh → tách nền chủ thể bằng
   ML Kit (giống lift subject trên iPhone) → lưu thành sticker, nền trong suốt.
 - **Tìm sticker/GIF trên KLIPY**: gõ từ khóa, bấm để gửi luôn. (Tenor API

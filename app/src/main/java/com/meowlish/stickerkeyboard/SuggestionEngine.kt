@@ -47,10 +47,48 @@ object SuggestionEngine {
     // gõ nhanh/dấu là khựng thấy rõ.
     private val COMBINING_MARKS = Regex("\\p{Mn}+")
 
+    // Bảng bỏ dấu cho ký tự tiếng Việt dựng sẵn: fold() trên đường
+    // gõ mỗi phím không chạy Normalizer + Regex nữa (v2.6, phím dấu
+    // là lúc tiền tố có dấu nên fold đắt nhất đúng lúc user thấy
+    // delay). Ký tự lạ ngoài bảng mới rơi về Normalizer.
+    private val FOLD_MAP: Map<Char, Char> = buildMap {
+        val groups = mapOf(
+            'a' to "àáảãạăằắẳẵặâầấẩẫậ",
+            'e' to "èéẻẽẹêềếểễệ",
+            'i' to "ìíỉĩị",
+            'o' to "òóỏõọôồốổỗộơờớởỡợ",
+            'u' to "ùúủũụưừứửữự",
+            'y' to "ỳýỷỹỵ",
+            'd' to "đ",
+        )
+        for ((base, chars) in groups) {
+            for (c in chars) put(c, base)
+        }
+    }
+
     /** Bỏ dấu tiếng Việt để khớp tiền tố (đ → d). */
     fun fold(text: String): String {
-        val nfd = Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD)
-        return nfd.replace(COMBINING_MARKS, "").replace('đ', 'd')
+        val lower = text.lowercase()
+        // Tiền tố ASCII thuần (đa số phím trước khi có dấu): đã là
+        // dạng fold, trả thẳng không cấp phát chuỗi mới.
+        var ascii = true
+        for (c in lower) if (c.code > 127) { ascii = false; break }
+        if (ascii) return lower
+        val sb = StringBuilder(lower.length)
+        for (c in lower) {
+            val mapped = FOLD_MAP[c]
+            when {
+                mapped != null -> sb.append(mapped)
+                c.code <= 127 -> sb.append(c)
+                else -> {
+                    val nfd = Normalizer.normalize(
+                        c.toString(), Normalizer.Form.NFD,
+                    )
+                    sb.append(nfd.replace(COMBINING_MARKS, ""))
+                }
+            }
+        }
+        return sb.toString()
     }
 
     // Từ chung đã fold sẵn + bucket theo chữ đầu đã fold, tính 1 lần
