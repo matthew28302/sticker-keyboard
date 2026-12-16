@@ -1,3 +1,51 @@
+# Meowlish Keyboard v2.7 — vòng sửa phis+m + sticker meme mạng (16/12/2026, CHƯA push/build/gửi)
+
+User test máy thật v2.6: gõ mượt nhưng `phis` (phí) + `m` ra `phism`
+thay vì `phím`; sticker đóng gói "chán" vì thiếu meme trên mạng, yêu
+cầu nhiều meme bựa FB/TikTok + Mochi Peach Cat + Dudu Bubu. Vòng coder
+v2.7 (versionCode 13 / versionName 2.7, không push/build/gửi, không
+đụng workflow, không ghi cứng key KLIPY, tester riêng audit tiếp):
+
+- **Nguyên nhân gốc phism**: replay Telex đúng (`ph+i+s+m` = phím),
+  nhưng lớp tiếng Anh `isEnglishBase()` coi `phism` = gốc `ph` +
+  hậu tố `-ism` vì `ph` là viết tắt đứng riêng trong EnglishWordlist.
+  Họ lỗi: phụ âm đầu đôi (ch/gh/kh/ng/ph/th/tr) + `i` + `s` + `m/t`
+  (thism/chism/phist...). **Sửa**: gốc phái sinh tiếng Anh phải chứa
+  nguyên âm aeiouy mới được tra từ điển; `tourism/artist/schism` và
+  từ Anh thật trùng dạng thô (chest/cost/list/chasm/bats/chats/kings)
+  giữ nguyên theo thiết kế từ điển v2.5, thứ tự gõ còn lại vẫn ra
+  tiếng Việt (chets/cots/lits...). Chỉ chạy khi hậu tố Anh khớp, quét
+  gốc ngắn không cấp phát — hot path phím thường không đổi.
+- **Corpus hồi quy mới** `tests/tone_coda_v27_test.py`: 61.947 ca —
+  mọi phụ âm đầu (kể cả gi/qu/dd) × cụm nguyên âm nhận phụ âm cuối ×
+  5 dấu s/f/r/x/j × phụ âm cuối c/ch/m/n/nh/ng/p/t × cả hai thứ tự
+  gõ, cụm mở âm lướt, từ cứng (phím/tám/cám/nắng/học/đẹp/muốn/luôn/
+  thuế/lưu/hữu/chúi/vườn), chuỗi phím thật phis+m, backspace/z, hoa,
+  guard tiếng Anh; 193+72 ngoại lệ Anh thắng khóa tường minh.
+- **Sticker v2.7: 161** (`sticker-pack-v27/`, manifest ghi nguồn từng
+  sticker, contact sheet `contact-sheet-v27.png` cỡ gửi 128px):
+  Meme mạng 69 (Pepe/Wojak/Soyjak/Doge/Cheems/Apu/meme mèo, chữ Việt
+  bựa vẽ code đúng dấu: Chịu luôn/Ờ rồi sao?/Hết cứu/Đúng nhận sai
+  cãi/Tới công chuyện/Xin vía...), Mochi Peach Cat 24, Dudu Bubu 24,
+  giữ 44 sticker AI v2.6 còn vui (đi làm 8/người yêu 8/kèm chữ 8/
+  Gen Z 6/động vật 4/hoạt động 4/ăn uống 3/chúc mừng 3); bỏ 24 meo_*
+  và phần lớn AI-gen v2.6. Nguồn nét trên mạng, không cắt màn hình:
+  sticked.app (Pepetopanim, pepebest_by_fstikbot, BoysClub,
+  DogeTheDog, MemesWithCats, BrokenCats, catmemes) +
+  sticker-collection.com (Mochi_Peach_Cat_2 @SpoiledRabbits,
+  BubuDuduLovers @BubuDuduBears, wojak2). Vài meme mèo ảnh thật giữ
+  nền ảnh như meme FB/TikTok. 512x512 RGBA, WebP tổng 6,43MB, file
+  lớn nhất 63KB, không trùng hash, b64 khớp assets. Panel: chip
+  Meme mạng/Mochi Peach Cat/Dudu Bubu lên đầu, BUNDLED_DIR
+  bundled-v27 để máy cũ copy bộ mới.
+- **Kiểm chứng**: toàn bộ 14 file test Python 71.670 pass/0 fail
+  (cũ 9.723 + corpus mới 61.947); biên dịch Kotlin thật subset
+  (TelexEngine+EnglishWordlist+SuggestionEngine+LearnedWords+
+  ClipboardHistory+StickerSendPlanner+MediaMime) exit 0,
+  V27Harness 50/50, AuditV25Harness 445/445. Chưa Gradle/APK/CI,
+  chưa máy thật (cảm giác gõ, panel 161 sticker, gửi Zalo/Telegram/
+  Messenger), chưa KLIPY key thật. Không tự kết luận đạt chuẩn.
+
 # Meowlish Keyboard v2.6 — vòng sửa lỗi chặn audit (16/12/2026, CHƯA push/build/gửi)
 
 Tester độc lập kết luận v2.6 CHƯA ĐẠT với 4 lỗi chặn
@@ -1551,3 +1599,32 @@ không đổi trần buffer/homograph/hot path phím thường.
   versionCode 11 / 2.5, 24 sticker meo_*.webp, 0 .b64. Đã gửi user,
   dặn gỡ bản cũ. Chờ test máy thật: mượt/gõ nhanh/bỏ dấu, clipboard,
   sticker động Zalo/Messenger/Telegram, Anh/Việt xen kẽ.
+
+## v2.6 ĐÃ PUSH 5 LÔ + BUILD + GỬI (16/12/2026)
+- User test v2.5 bác: vẫn khựng, giao diện xấu, delay phím dấu;
+  nhắc copy từ bàn phím khác. Nghiên cứu OSS: không fork được
+  (HeliBoard/FlorisBoard/Simple cần toolchain mới hơn CI, OpenBoard
+  ngừng bảo trì) — copy kiến trúc Canvas AOSP + hình thức Gboard.
+- Canvas view duy nhất thay ~80 Button, phím dấu tức thì không
+  debounce, giao diện Gboard đạt riêng. Sticker 126 đóng gói
+  (102 AI-gen mới nhiều nhóm + kèm chữ vẽ code đúng dấu + 24 mèo).
+  Tester re-audit ĐẠT, test 9.723/9.723.
+- Push 5 lô commit 2bf6a137/c722f9d2/de51401c/7c4b383a/1ece2177,
+  CI run 49728760737 SUCCESS. APK
+  ~/workspace/your_files/meowlish-keyboard-v2.6.apk, aapt2
+  versionCode 12 / 2.6. Đã gửi thẳng .apk, dặn gỡ bản cũ.
+  Cổng cuối máy thật user: gõ nhanh/phím dấu khựng là chưa đạt.
+
+## v2.7 tester ĐẠT + vá đóng gói pack27_ + manifest (16/12/2026)
+- Tester độc lập kết luận ĐẠT (audit ~/workspace/sticker-keyboard-review/audit-v27.md):
+  corpus 61.947/61.947, probe riêng 227/227, hồi quy 71.670 pass,
+  sticker 161 decode 512 alpha, contact sheet meme bựa FB/TikTok đạt.
+- Vá đóng gói: bộ v2.7 đổi tiền tố pack_ -> pack27_, allowlist decode
+  + StickerStore chỉ nhận pack27_; file cũ meo_*/pack_* sót trên
+  remote (snapshot push không xóa) bị loại, mô phỏng merge 287 file
+  chọn đúng 161. Test sau vá toàn bộ PASS 0 fail.
+- Manifest push 6 lô NUL-delimited ngoài source, text UTF-8, không
+  workflow: lot1 code/docs/test 71 file 1.015.958 byte; lot2-6 sticker
+  pack27_ 33/38/34/35/21 file, 1.860.422/1.865.910/1.894.678/
+  1.896.818/1.174.839 byte. Tổng 232 file. Push đúng thứ tự 1->6,
+  build chỉ quan trọng sau lô cuối. Chờ user duyệt đẩy, chưa push.

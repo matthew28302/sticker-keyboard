@@ -2,9 +2,10 @@
 """
 Test v2.6: render Canvas 1 view + phím dấu đồng bộ + nhóm sticker.
 Mirror hình học phím (trọng số/thụt hàng a-l/hit-test) và lọc nhóm
-pack_<nhóm>_*, khẳng định source: không debounce/xếp hàng trên
+pack27_<nhóm>_*, khẳng định source: không debounce/xếp hàng trên
 đường phím dấu, rollover theo pointer, preview/gợi ý/toolbar vẽ
-trong canvas, allowlist meo_/pack_ chặn sticker mờ cũ.
+trong canvas, allowlist pack27_ chặn sticker cũ sót trên remote
+(meo_* mèo v2.6 + pack_* bộ v2.6 + sticker mờ cũ hơn).
 Chạy: python3 tests/canvas_v26_test.py
 """
 import pathlib
@@ -103,36 +104,42 @@ check("hit-test tâm phím s/f/r/x/j đúng phím dấu",
 
 # --- Sticker 100: allowlist + nhóm ---
 def is_bundled(name):
-    return (name.startswith("meo_") or name.startswith("pack_")) \
-        and name.endswith(".webp")
+    return name.startswith("pack27_") and name.endswith(".webp")
 
 
-check("allowlist nhận meo_/pack_, chặn sticker mờ cũ",
-      is_bundled("meo_happy.webp")
-      and is_bundled("pack_meme_cuoi.webp")
-      and is_bundled("pack_genz_1.webp")
+check("allowlist CHỈ pack27_, loại meo_/pack_ cũ sót remote + mờ cũ",
+      is_bundled("pack27_meme_cuoi.webp")
+      and is_bundled("pack27_genz_1.webp")
+      and is_bundled("pack27_mochi_vui.webp")
+      and not is_bundled("meo_happy.webp")
+      and not is_bundled("pack_meme_cuoi.webp")
+      and not is_bundled("pack_genz_1.webp")
       and not is_bundled("maotuan_01.webp")
       and not is_bundled("egg_01.webp")
       and not is_bundled("ai_cat.webp")
-      and not is_bundled("pack_meme_cuoi.png"))
-check("allowlist khớp build + store",
-      'startsWith("pack_")' in GRADLE and 'startsWith("pack_")' in STORE
-      and "bundled-v26" in STORE)
+      and not is_bundled("pack27_meme_cuoi.png"))
+check("allowlist khớp build + store, không còn meo_/pack_ cũ",
+      'startsWith("pack27_")' in GRADLE and 'startsWith("pack27_")' in STORE
+      and 'startsWith("meo_")' not in GRADLE
+      and 'startsWith("meo_")' not in STORE
+      and 'startsWith("pack_")' not in GRADLE
+      and 'startsWith("pack_")' not in STORE
+      and "bundled-v27" in STORE)
 
 
 def group_of(name):
-    if name.startswith("meo_"):
-        return "meo"
-    if name.startswith("pack_"):
-        return name[5:].split("_")[0] or "khac"
+    if name.startswith("pack27_"):
+        return name[len("pack27_"):].split("_")[0] or "khac"
     return "khac"
 
 
-check("nhóm từ tên file pack_<nhóm>_",
-      group_of("meo_happy.webp") == "meo"
-      and group_of("pack_dilam_01.webp") == "dilam"
-      and group_of("pack_nguoiyeu_02.webp") == "nguoiyeu"
-      and group_of("pack_genz_03.webp") == "genz")
+check("nhóm từ tên file pack27_<nhóm>_, tên cũ rơi khac",
+      group_of("pack27_dilam_01.webp") == "dilam"
+      and group_of("pack27_nguoiyeu_02.webp") == "nguoiyeu"
+      and group_of("pack27_genz_03.webp") == "genz"
+      and group_of("pack27_meme_cuoi.webp") == "meme"
+      and group_of("meo_happy.webp") == "khac"
+      and group_of("pack_dilam_01.webp") == "khac")
 for group in ["camxuc", "hoatdong", "bieucam", "meme", "genz", "dethuong", "kemchu",
               "dongvat", "anuong", "ngunghi", "dilam", "lamviec",
               "hoc", "nguoiyeu", "yeuthuong", "chucmung", "sinhnhat",
@@ -151,12 +158,17 @@ check("lưới 100 sticker: thumbnail đúng cỡ + recycle + placeholder",
       (BASE / "stickers/StickerAdapter.kt").read_text())
 import glob as _glob
 _assets = _glob.glob(str(ROOT / "app/src/main/assets/stickers-b64/*.webp.b64"))
-check("đóng gói 102 pack + 24 meo, loại 2 dilam lệch phong cách",
-      len(_assets) == 126
-      and sum("pack_" in a for a in _assets) == 102
+check("đóng gói v2.7: 161 pack27_ (meme 69 + mochi 24 + dudu 24 + cũ 44), không meo_/pack_ cũ",
+      len(_assets) == 161
+      and sum("/pack27_" in a for a in _assets) == 161
+      and sum("/pack27_meme_" in a for a in _assets) == 69
+      and sum("/pack27_mochi_" in a for a in _assets) == 24
+      and sum("/pack27_dudu_" in a for a in _assets) == 24
+      and not any("/meo_" in a for a in _assets)
+      and not any("/pack_" in a for a in _assets)
       and not any("tan-lam" in a or "zombie" in a for a in _assets))
-check("version 12/2.6", "versionCode = 12" in GRADLE
-      and 'versionName = "2.6"' in GRADLE)
+check("version 13/2.7", "versionCode = 13" in GRADLE
+      and 'versionName = "2.7"' in GRADLE)
 
 print(f"\ncanvas_v26_test: {passed} pass, {failed} fail")
 raise SystemExit(1 if failed else 0)

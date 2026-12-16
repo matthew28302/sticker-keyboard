@@ -211,6 +211,11 @@ def _replay(raw):
 
 
 def _is_english_base(base):
+    # Mirror v2.7: gốc phái sinh Anh luôn có nguyên âm; phụ âm
+    # đầu Việt ch/gh/kh/ng/ph/th/tr (viết tắt trong từ điển)
+    # không phải gốc -ism/-ist (phis+m=phím, không phải phism).
+    if not any(c in "aeiouy" for c in base):
+        return False
     if base in ENGLISH_WORDS:
         return True
     if len(base) > 2 and base[-1] == base[-2] and base[:-1] in ENGLISH_WORDS:

@@ -141,7 +141,7 @@ class StickerKeyboardService : InputMethodService() {
     private var groupChipsScroll: View? = null
     private var groupChipsContainer: LinearLayout? = null
     // Nhóm sticker đóng gói đang lọc ("all" = tất cả), chip theo
-    // tiền tố pack_<nhóm>_ / meo_* (v2.6 bộ 100 sticker).
+    // tiền tố pack27_<nhóm>_ (v2.7 bộ 161 sticker meme/Mochi/Dudu).
     private var currentGroup = "all"
     private val groupChipButtons = mutableListOf<Pair<Button, String>>()
 
@@ -3125,7 +3125,7 @@ class StickerKeyboardService : InputMethodService() {
 
     /**
      * Hàng chip lọc nhóm sticker đóng gói (Tất cả + nhóm có mặt thật
-     * trong pack, thứ tự theo StickerStore.GROUP_LABELS). 100 sticker
+     * trong pack, thứ tự theo StickerStore.GROUP_LABELS). 161 sticker
      * lọc tại chỗ trên list đã cache + DiffUtil, không đọc đĩa lại.
      */
     private fun buildGroupChips(items: List<StickerAdapter.Item>) {

@@ -1,0 +1,200 @@
+# -*- coding: utf-8 -*-
+"""
+Corpus hồi quy v2.7: dấu thanh + phụ âm cuối, cả hai thứ tự gõ.
+
+Lỗi user test máy thật v2.6: gõ "phis" ra "phí", gõ thêm "m"
+thành "phism" thay vì "phím" — dấu mất, chữ s hiện lại. Nguyên
+nhân: lớp nhận diện tiếng Anh coi "phism" là gốc "ph" + hậu tố
+"-ism" (ph/th/ch/kh/tr/gh/ng nằm trong từ điển dạng viết tắt
+đứng riêng). Họ lỗi: mọi phụ âm đầu đôi + i + s + m/t
+(thism=thím, chism=chím, phist=phít...). Sửa gốc ở
+TelexEngine.isEnglishBase: gốc phái sinh Anh phải có nguyên âm.
+
+Corpus sinh toàn bộ tổ hợp: mọi phụ âm đầu (kể cả gi/qu/dd) x
+cụm nguyên âm nhận phụ âm cuối (a ă â e ê i o ô ơ u ư y, ia/ie,
+ua/ue/uô, yê, ươ/ưa, uê/uô đệm u, uyê) x 5 dấu s/f/r/x/j x phụ
+âm cuối c/ch/m/n/nh/ng/p/t x 2 thứ tự (dấu trước/sau phụ âm
+cuối), cộng cụm mở kết thúc âm lướt (ai/ao/au/ay/eo/oi/ui/iu/
+oa/oe/uy, âu/ây/êu/iêu/yêu, uôi/oai/oay/uay/uây, ươi/uôi/ưa/
+ia/ua/ưu/ơi/ưi/ươu) với dấu trước/sau chữ lướt cuối. Kỳ vọng
+render thuần replay (bỏ qua lớp tiếng Anh) — corpus này khóa
+đúng lớp ghi đè tiếng Anh từng gây lỗi, không tự chứng minh
+luật đặt dấu (luật đó khóa bằng danh sách từ cứng bên dưới +
+telex_test.py).
+
+Ngoại lệ Anh thắng (khóa tường minh): dạng thô trùng từ tiếng
+Anh thật trong từ điển/hậu tố phái sinh (chest/cost/list/chasm/
+bats/chats/kings...) giữ nguyên văn theo thiết kế từ điển Anh
+v2.5; thứ tự gõ còn lại của cùng âm tiết vẫn ra tiếng Việt
+(chets=chét, cots=cót, bast=bát) — test khẳng định cả hai.
+Thêm ngoại lệ mới vào danh sách dưới đây là quyết định có ý
+thức, không phải sửa test cho xanh.
+
+Chạy: python3 tests/tone_coda_v27_test.py
+"""
+import itertools
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import telex_test as tt  # noqa: E402
+from telex_test import KeyboardSim, compose  # noqa: E402
+
+passed = failed = 0
+failures = []
+
+
+def check(name, cond):
+    global passed, failed
+    if cond:
+        passed += 1
+    else:
+        failed += 1
+        if len(failures) < 40:
+            failures.append(name)
+
+
+def pure_render(raw):
+    """Render replay thuần, bỏ qua lớp nhận diện tiếng Anh."""
+    st = tt._replay(raw)
+    if st.literal is not None:
+        return st.literal
+    cluster = st.vowel if st.cluster_cancelled else tt._apply_tone(
+        tt._apply_vowel_marks(
+            tt._eff_cluster(st), st.tone != 0 or bool(st.coda)),
+        st.tone)
+    return tt._eff_onset(st) + cluster + st.coda + st.suffix
+
+
+ONSETS = ["", "b", "c", "ch", "d", "dd", "g", "gh", "gi", "h",
+          "k", "kh", "l", "m", "n", "ng", "ngh", "nh", "p", "ph",
+          "qu", "r", "s", "t", "th", "tr", "v", "x"]
+CODA_CLUSTERS = ["a", "aw", "aa", "e", "ee", "i", "o", "oo",
+                 "ow", "u", "uw", "y", "ia", "ie", "ua", "ue",
+                 "uo", "ye", "uow", "uwa", "uee", "uoo", "uye",
+                 "uyee"]
+CODAS = ["c", "ch", "m", "n", "nh", "ng", "p", "t"]
+OPEN_CLUSTERS = ["ai", "ao", "au", "ay", "eo", "oi", "ui", "iu",
+                 "oa", "oe", "uy", "aau", "aay", "eeu", "ieu",
+                 "yeu", "uoi", "oai", "oay", "uay", "uaay",
+                 "uoiw", "uooi", "uwa", "ia", "ua", "uwu", "owi",
+                 "uwi", "uowu"]
+
+# Dạng thô trùng tiếng Anh thật: Anh thắng ở thứ tự này.
+ENGLISH_WINS_CODA = set((
+    "acf arc arch arm arp art asp barn bats beeps best bets bings bingx bits "
+    "boost boots born bosch burn buts buyest cart cert chart chasm chats "
+    "chest chips chowns church churn coms cons corn cost cups dart dawns "
+    "deeps desc diets dirt dist docs docx dots downs dueest dust erp esc exp "
+    "ext gaps garp gasp gets ghost gift gits gots guest guns gust guyest "
+    "hangs harm hasp hats hims horn host hurt ips isp its keens keeps kings "
+    "kits laps last left lens lets lift lips lisp list lost lots lungs lust "
+    "maps march meets mens mexc moms most muchs must nats nest nets next "
+    "nginx noons norm nots nuts nuxt ofc ops orm ost part past pest pets "
+    "pings pins pops porch port post pots puts quart quiets quits raft rams "
+    "rans reps rest richs rings rooms roots runs rust saps sats seems seens "
+    "seeps sems sets sings sins socs soft songs soons sort suchs suns taps "
+    "term test text thans thats theft thems thens things thins thorn tins "
+    "tips torch torn tort towns traps trims trips troops trueest trust tryest "
+    "tuft turn urn utf vast vats vueest yeps yets "
+).split())
+ENGLISH_WINS_OPEN = set((
+    "air bays bias bose bury busy buys chair chaos choji chose core days dias "
+    "doary does dose exo gary goary goes gore guys hair hero hose huary laary "
+    "lisa loaf lois lori lose maary mary mays more muji noary nose ora ore "
+    "pair pays pore pose quora roar roary rosa rose ruary saary says seos "
+    "soar soary soas sofa sora sore taxi those toary toes tore trais trays "
+    "uaary vary vias vuary "
+).split())
+
+# --- Corpus sinh: dấu + phụ âm cuối, cả hai thứ tự ---
+for onset, cluster, tone, coda in itertools.product(
+        ONSETS, CODA_CLUSTERS, "sfrxj", CODAS):
+    if onset == "gi" and cluster.startswith("i"):
+        continue  # gi đã chứa âm đệm i; giê gõ giee (gi+ee)
+    expected = pure_render(onset + cluster + tone + coda)
+    for raw in (onset + cluster + tone + coda,
+                onset + cluster + coda + tone):
+        if raw in ENGLISH_WINS_CODA:
+            check(f"Anh thắng {raw} giữ nguyên, thứ tự kia ra "
+                  f"{expected}",
+                  compose(raw) == raw)
+        else:
+            check(f"{raw} -> {expected}",
+                  compose(raw) == expected)
+
+# --- Corpus sinh: cụm mở, dấu trước/sau chữ lướt cuối ---
+for onset, cluster, tone in itertools.product(
+        ONSETS, OPEN_CLUSTERS, "sfrxj"):
+    if onset == "gi" and cluster.startswith("i"):
+        continue  # như trên: gi+i... không phải âm tiết
+    if onset == "g" and cluster == "ieu":
+        continue  # g+ieu bị đọc gi+eu, không phải âm tiết iêu
+    expected = pure_render(onset + cluster + tone)
+    for raw in (onset + cluster + tone,
+                onset + cluster[:-1] + tone + cluster[-1]):
+        if raw in ENGLISH_WINS_OPEN:
+            check(f"Anh thắng {raw} giữ nguyên", compose(raw) == raw)
+        else:
+            check(f"{raw} -> {expected}",
+                  compose(raw) == expected)
+
+# --- Từ cứng bắt buộc (kỳ vọng viết tay, cả hai thứ tự) ---
+HARD_WORDS = [
+    ("phism", "phím"), ("phims", "phím"),
+    ("tasm", "tám"), ("tams", "tám"),
+    ("casm", "cám"), ("cams", "cám"),
+    ("nawsng", "nắng"), ("nawngs", "nắng"),
+    ("hojc", "học"), ("hocj", "học"),
+    ("ddejp", "đẹp"), ("ddepj", "đẹp"),
+    ("muoosn", "muốn"), ("muoons", "muốn"),
+    ("luoon", "luôn"),
+    ("thuees", "thuế"), ("thuees", "thuế"),
+    ("luwu", "lưu"), ("huwux", "hữu"),
+    ("chusi", "chúi"), ("chuis", "chúi"),
+    ("vuowfn", "vườn"), ("vuownf", "vườn"),
+    # Họ -ism/-ist phụ âm đầu đôi (lỗi gốc v2.6)
+    ("thism", "thím"), ("chism", "chím"), ("khism", "khím"),
+    ("ghism", "ghím"), ("ngism", "ngím"), ("trism", "trím"),
+    ("phist", "phít"), ("thist", "thít"), ("chist", "chít"),
+    ("ngist", "ngít"), ("quist", "quít"), ("ddist", "đít"),
+    ("Phism", "Phím"), ("PHISM", "PHÍM"),
+]
+for raw, expected in HARD_WORDS:
+    check(f"cứng {raw} -> {expected}", compose(raw) == expected)
+
+# Chuỗi phím thật của user: phis rồi thêm m, dấu không được mất
+# ở bất kỳ phím nào; backspace/z/hoa đi cùng đường.
+kb = KeyboardSim()
+steps = [kb.press(ch) for ch in "phism"]
+check(f"gõ thật phis+m từng phím {steps}",
+      steps == ["p", "ph", "phi", "phí", "phím"])
+check("backspace phism -> phí",
+      compose(tt.backspace("phism")) == "phí")
+check("remove_tone phism -> phim",
+      tt.remove_tone("phism") == "phim")
+kb = KeyboardSim()
+for ch in "phismz":
+    last = kb.press(ch)
+check("gõ thật phism+z -> phim", last == "phim")
+
+# Tiếng Anh thật không bị ăn chữ bởi sửa v2.7: hậu tố -ism/-ist
+# gốc có nguyên âm, từ điển trực tiếp, viết tắt đứng riêng.
+for word in ("tourism", "criticism", "mechanism", "realism",
+             "idealism", "artist", "dentist", "tourist",
+             "scientist", "schism", "chest", "cost", "list",
+             "chasm", "bats", "chats", "kings", "ph", "th", "ch"):
+    check(f"Anh giữ nguyên {word}", compose(word) == word)
+# Thứ tự còn lại của ngoại lệ Anh thắng vẫn ra tiếng Việt.
+for raw, expected in [("chets", "chét"), ("cots", "cót"),
+                      ("lits", "lít"),
+                      ("bast", "bát"), ("chast", "chát"),
+                      ("kisng", "kíng")]:
+    check(f"thứ tự kia {raw} -> {expected}",
+          compose(raw) == expected)
+
+print(f"tone_coda_v27: {passed}/{passed + failed} pass, "
+      f"{failed} fail")
+for name in failures:
+    print("FAIL:", name)
+raise SystemExit(1 if failed else 0)

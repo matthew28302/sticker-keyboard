@@ -9,8 +9,11 @@ import java.io.FileOutputStream
 /**
  * Quản lý các pack sticker:
  * - BUNDLED: sticker đóng gói trong assets (WebP 512x512, copy ra
- *   files/ lần đầu để lấy File): 24 mèo meo_* (v2.2) + bộ 100
- *   sticker AI pack_<nhóm>_<tên> (v2.6, chia nhóm trong panel).
+ *   files/ lần đầu để lấy File): bộ v2.7 161 sticker pack27_<nhóm>_<tên>
+ *   — Meme mạng 69 (Pepe/Wojak/Doge/meme mèo lấy nguồn nét trên mạng,
+ *   chữ Việt vẽ code), Mochi Peach Cat 24, Dudu Bubu 24, và 44 sticker
+ *   AI v2.6 còn vui (đi làm/người yêu/kèm chữ/Gen Z...). Nguồn từng
+ *   sticker ở sticker-pack-v27/manifest.json.
  * - MINE: sticker người dùng tự tạo, lưu ở files/stickers/mine/ dạng WebP.
  * - KLIPY: file tải về cache, quản lý riêng ở KlipyClient (không phải pack cố định).
  *
@@ -37,7 +40,9 @@ object StickerStore {
 
     // v2.2 đổi thư mục để máy đã cài bản cũ không giữ sticker mờ trong files/.
     // v2.6 đổi thư mục để bộ pack_* mới copy đủ, không lẫn bản cũ.
-    private const val BUNDLED_DIR = "stickers/bundled-v26"
+    // v2.7 đổi thư mục + tiền tố pack27_ để bộ meme/Mochi/Dudu thay
+    // hẳn bộ v2.6 (file meo_*/pack_* cũ sót trên remote bị loại).
+    private const val BUNDLED_DIR = "stickers/bundled-v27"
     private const val MINE_DIR = "stickers/mine"
 
     // Pack mèo có sẵn không đổi trong lúc chạy, nhớ lại để khỏi copy file nhiều lần.
@@ -69,10 +74,11 @@ object StickerStore {
     private fun getBundledStickersLocked(context: Context): List<Sticker> {
         bundledCache?.let { return it }
         val dir = File(context.filesDir, BUNDLED_DIR).apply { mkdirs() }
-        // Allowlist cứng khớp build.gradle.kts: chỉ nhận meo_*.webp
-        // (mèo v2.2) và pack_<nhóm>_*.webp (bộ 100 sticker AI v2.6).
-        // Sticker mờ cũ (maotuan/egg/ai_*...) không khớp tiền tố nào
-        // nên không bao giờ quay lại pack.
+        // Allowlist cứng khớp build.gradle.kts: CHỈ nhận
+        // pack27_<nhóm>_*.webp (bộ 161 sticker v2.7). File meo_*.webp
+        // (mèo v2.2/v2.6), pack_*.webp (bộ v2.6) và sticker mờ cũ
+        // (maotuan/egg/ai_*...) sót trên remote/APK cũ không khớp tiền
+        // tố pack27_ nên không bao giờ quay lại pack.
         val names = try {
             context.assets.list("stickers")?.filter { isBundledName(it) }
                 ?: emptyList()
@@ -116,14 +122,13 @@ object StickerStore {
 
     /** Tên file sticker đóng gói hợp lệ (khớp allowlist build). */
     fun isBundledName(name: String): Boolean =
-        (name.startsWith("meo_") || name.startsWith("pack_")) &&
-            name.endsWith(".webp")
+        name.startsWith("pack27_") && name.endsWith(".webp")
 
-    /** Nhóm của sticker đóng gói: meo_* -> "meo", pack_<nhóm>_* -> nhóm. */
+    /** Nhóm của sticker đóng gói: pack27_<nhóm>_* -> nhóm. Tên cũ
+     *  meo_*/pack_* không qua allowlist nên rơi vào "khac". */
     fun groupOf(fileName: String): String = when {
-        fileName.startsWith("meo_") -> "meo"
-        fileName.startsWith("pack_") ->
-            fileName.removePrefix("pack_").substringBefore('_')
+        fileName.startsWith("pack27_") ->
+            fileName.removePrefix("pack27_").substringBefore('_')
                 .ifEmpty { "khac" }
         else -> "khac"
     }
@@ -132,12 +137,14 @@ object StickerStore {
      *  (agent sticker đặt tên khác dự kiến) vẫn hiện chip với nhãn
      *  viết hoa tên nhóm, không bị giấu sticker. */
     val GROUP_LABELS: Map<String, String> = linkedMapOf(
-        "camxuc" to "Cảm xúc",
-        "meme" to "Meme",
-        "genz" to "Meme Gen Z",
-        "chu" to "Kèm chữ",
+        "meme" to "Meme mạng",
+        "mochi" to "Mochi Peach Cat",
+        "dudu" to "Dudu Bubu",
         "dilam" to "Đi làm",
         "nguoiyeu" to "Người yêu",
+        "chu" to "Kèm chữ",
+        "genz" to "Meme Gen Z",
+        "camxuc" to "Cảm xúc",
         "dongvat" to "Động vật",
         "anuong" to "Ăn uống",
         "hoatdong" to "Hoạt động",

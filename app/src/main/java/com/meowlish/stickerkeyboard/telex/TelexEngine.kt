@@ -220,6 +220,18 @@ object TelexEngine {
      * happi->happy) và i->y. Chỉ gọi khi hậu tố Anh đã khớp.
      */
     private fun isEnglishBase(base: String): Boolean {
+        // Gốc phái sinh Anh luôn có nguyên âm. Phụ âm đầu Việt
+        // ch/gh/kh/ng/ph/th/tr nằm trong từ điển dạng viết tắt
+        // đứng riêng, nhưng không phải gốc của -ism/-ist: phím
+        // dấu s + phụ âm cuối m/t sau nguyên âm i tạo đúng đuôi
+        // "ism"/"ist" (phis+m = phím, thism = thím, phist =
+        // phít) nên gốc không nguyên âm phải bị loại, nếu không
+        // dấu mất và chữ s hiện lại khi thêm phụ âm cuối (lỗi
+        // user test v2.6). tourism/criticism/artist gốc
+        // tour/critic/art đều có nguyên âm nên giữ nguyên.
+        // Chỉ chạy khi hậu tố Anh đã khớp, quét gốc ngắn, không
+        // cấp phát — hot path phím thường không đổi.
+        if (base.none { it in "aeiouy" }) return false
         if (EnglishWordlist.contains(base)) return true
         val len = base.length
         if (len > 2 && base[len - 1] == base[len - 2] &&
