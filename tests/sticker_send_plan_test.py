@@ -55,7 +55,11 @@ def mime_supported(supported, mime, pkg):
     return False
 
 
-def mime_rank(m):
+def mime_rank(m, pkg=""):
+    if m.startswith("video/"):
+        return 99
+    if pkg in ("com.facebook.orca", "com.facebook.mlite"):
+        return {"image/gif": 0, "image/webp": 1, "image/png": 2}.get(m, 3)
     return {"image/webp": 0, "image/png": 1, "image/gif": 2}.get(m, 3)
 
 
@@ -64,11 +68,11 @@ def size_rank(c):
     return 0 if 1 <= d <= MAX_PX else (1 if d == 0 else 2)
 
 
-def best(cands):
-    # Audit v2.5 B6: kích thước dáng sticker TRƯỚC MIME.
+def best(cands, pkg=""):
+    # v2.8: MIME đúng dạng app đích TRƯỚC kích thước.
     def key(c):
         d = max(c["w"], c["h"])
-        return (size_rank(c), mime_rank(c["mime"]),
+        return (mime_rank(c["mime"], pkg), size_rank(c),
                 -d if size_rank(c) == 0 else d)
     return sorted(cands, key=key)[0]
 
@@ -77,13 +81,14 @@ def choose(pkg, supported, cands):
     """Mirror StickerSendPlanner.choose -> (candidate, static_fallback)|None"""
     if not cands:
         return None
-    sup = [c for c in cands if mime_supported(supported, c["mime"], pkg)]
+    sup = [c for c in cands if not c["mime"].startswith("video/")
+           and mime_supported(supported, c["mime"], pkg)]
     anim = [c for c in sup if c["animated"]]
     if anim:
-        return best(anim), False
+        return best(anim, pkg), False
     stat = [c for c in sup if not c["animated"]]
     if stat:
-        return best(stat), any(c["animated"] for c in cands)
+        return best(stat, pkg), any(c["animated"] for c in cands)
     return None
 
 
@@ -133,7 +138,7 @@ r = choose("com.facebook.orca", ["image/webp", "image/gif"], [
     cand("gif", "image/gif", True, 480, 480),
     cand("webp", "image/webp", True, 320, 320),
 ])
-check("Messenger WebP động thay GIF", r[0]["id"] == "webp")
+check("Messenger GIF động native thắng WebP (v2.8)", r[0]["id"] == "gif")
 check("không format nào được nhận -> None (clipboard fallback)",
       choose(ZALO, ["text/plain"],
              [cand("gif", "image/gif", True, 480, 480)]) is None)
@@ -193,19 +198,34 @@ check("tĩnh >512 thu nhỏ trong suốt",
 check("GIF tĩnh mọi app sang PNG trong suốt",
       "isGif -> {" in SVC
       and 'toResizedTransparentFile(file, "image/png")' in SVC)
-# B6: bản động <=512 thắng bản động >512 bất kể MIME
+# v2.8: MIME đúng dạng app đích thắng kích thước (GIF không thành video)
 r = choose(ZALO, ["image/webp", "image/gif"], [
     cand("webp800", "image/webp", True, 800, 800),
     cand("gif220", "image/gif", True, 220, 220),
 ])
-check("B6 GIF tiny 220 thắng WebP động 800", r[0]["id"] == "gif220")
+check("Zalo WebP động 800 thắng GIF tiny (không thành video)", r[0]["id"] == "webp800")
 r = choose(ZALO, ["image/webp", "image/gif"], [
     cand("webp0", "image/webp", True, 0, 0),
     cand("gif320", "image/gif", True, 320, 320),
 ])
-check("B6 GIF 320 thắng WebP không rõ cỡ", r[0]["id"] == "gif320")
-check("planner source sizeRank trước mimeRank",
-      PLANNER_KT.index("sizeRank(it)") < PLANNER_KT.index("mimeRank(it.mimeType)"))
+check("Zalo WebP không rõ cỡ thắng GIF 320", r[0]["id"] == "webp0")
+check("planner source mimeRank trước sizeRank (v2.8)",
+      PLANNER_KT.index("mimeRank(it.mimeType, targetPackage)")
+      < PLANNER_KT.index("sizeRank(it)"))
+check("planner/MediaMime không gửi video/*",
+      'startsWith("video/")' in PLANNER_KT
+      and 'startsWith("video/")' in MEDIA_KT
+      and "animatedMimeRank" in MEDIA_KT)
+r = choose("org.telegram.messenger", ["image/webp", "image/gif", "video/mp4"], [
+    cand("mp4", "video/mp4", True, 320, 320),
+    cand("webp", "image/webp", True, 512, 512),
+])
+check("Telegram không chọn video/mp4", r[0]["id"] == "webp")
+r = choose("com.facebook.mlite", ["image/webp", "image/gif"], [
+    cand("webp", "image/webp", True, 320, 320),
+    cand("tinygif", "image/gif", True, 220, 220),
+])
+check("Messenger Lite GIF động native", r[0]["id"] == "tinygif")
 check("fallback tĩnh báo toast rõ",
       "sticker_animated_static_fallback" in SVC
       and "staticFallback" in SVC)

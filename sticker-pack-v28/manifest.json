@@ -1,0 +1,3352 @@
+[
+ {
+  "file": "pack28_mochi_mochi-01.webp",
+  "group": "mochi",
+  "name": "mochi-01",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/09faf438-2f48-47a4-a997-eb54b7ed166efile_4544195.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 40526,
+  "sha256": "d9f9e9d43566932903bfbe76c6aa6820e0b45391fcce0b7ff6b44d2a2c4fe6e2"
+ },
+ {
+  "file": "pack28_mochi_mochi-02.webp",
+  "group": "mochi",
+  "name": "mochi-02",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/2df5b6aa-db33-4d37-af17-2f0a18b83b08file_4544235.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 49234,
+  "sha256": "e09753de416e66958a0a9053b0de0d208f9eb50de619525496cacf9de838017f"
+ },
+ {
+  "file": "pack28_mochi_mochi-03.webp",
+  "group": "mochi",
+  "name": "mochi-03",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/3dfc19d5-9969-469d-a7a5-574db0597047file_4544219.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 37410,
+  "sha256": "593cd1f8ced5c72aa0df2c1a52ef1c5e04abb4a01d86b291b65f63c076f912b2"
+ },
+ {
+  "file": "pack28_mochi_mochi-04.webp",
+  "group": "mochi",
+  "name": "mochi-04",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/463a56f8-8d38-40f5-95e5-dd219d8e9958file_4544237.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 49096,
+  "sha256": "a6d61dff8429584aac22d14e72f01ffb2dce1133426c535392484accd50f3cd3"
+ },
+ {
+  "file": "pack28_mochi_mochi-05.webp",
+  "group": "mochi",
+  "name": "mochi-05",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/4e6ba151-53a2-430d-9608-906748fea513file_4544217.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 45650,
+  "sha256": "c63399300a73c3a745863c95473dfea42e3b3b8394a60b1d7f6a1690ad2f2544"
+ },
+ {
+  "file": "pack28_mochi_mochi-06.webp",
+  "group": "mochi",
+  "name": "mochi-06",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/529d02be-4059-4295-983e-0bbc7ade7c76file_4544245.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 51938,
+  "sha256": "8f6f73be7914b5441a5822be3028e0ff1431ff5fd6f1954a74ef2d72466a6a26"
+ },
+ {
+  "file": "pack28_mochi_mochi-07.webp",
+  "group": "mochi",
+  "name": "mochi-07",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/5547e6bc-37e6-4214-893a-f3bdedf056f5file_4544251.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 38444,
+  "sha256": "6a3fff186aaba49d136c369f6a5851dc3fb6d846b0b550583b7187b14fac0185"
+ },
+ {
+  "file": "pack28_mochi_mochi-08.webp",
+  "group": "mochi",
+  "name": "mochi-08",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/56623319-6848-4ca5-b9b2-44c44fbcde74file_4544215.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 35512,
+  "sha256": "b4b1ae28d1a79e744cb9ef915e9fac78111abd69aad1e921a6c4cd8568658dbb"
+ },
+ {
+  "file": "pack28_mochi_mochi-09.webp",
+  "group": "mochi",
+  "name": "mochi-09",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/57c1c2cc-4693-4900-a7de-21577617e66dfile_4544239.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 37346,
+  "sha256": "bd455639fc97b5030ec143529ee30b4078a0d7815877688c2d57a045410170d7"
+ },
+ {
+  "file": "pack28_mochi_mochi-10.webp",
+  "group": "mochi",
+  "name": "mochi-10",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/5edc2b5d-3a14-4c40-9454-ab1b083e3f57file_4544223.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 43810,
+  "sha256": "9fcb943e1b2d2b9c2585dac7b09ee65b35624abdbe7dd23e3531cab1cedc2b83"
+ },
+ {
+  "file": "pack28_mochi_mochi-11.webp",
+  "group": "mochi",
+  "name": "mochi-11",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/8cf45ce2-8fd0-4874-837d-bc9a34d82889file_4544205.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 40286,
+  "sha256": "77178ae2cd806a86e888fcd0b33371d597f0f07ec81e5f9f9e8d71b97724616e"
+ },
+ {
+  "file": "pack28_mochi_mochi-12.webp",
+  "group": "mochi",
+  "name": "mochi-12",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/954d4a4d-ce91-4009-a860-5aabfc7f96fbfile_4544233.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 37606,
+  "sha256": "e61d132a5ae151f3daa44d4ab9e1ffeda37e9e69cb02450ed61a989ac7cb84c5"
+ },
+ {
+  "file": "pack28_mochi_mochi-13.webp",
+  "group": "mochi",
+  "name": "mochi-13",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/97c938de-fc6b-401e-a02b-7110da20ef59file_4544253.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 37450,
+  "sha256": "56482a9c539ad73a1cea5a2e8ad29edacfb3a1646e6ab5a9a1429abef4115d82"
+ },
+ {
+  "file": "pack28_mochi_mochi-14.webp",
+  "group": "mochi",
+  "name": "mochi-14",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/a15caf91-8d68-4f66-988f-429fc47cc2c3file_4544211.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 37726,
+  "sha256": "f056ebed73a913b7bbaaf1e2701f84e809b654f395e42208725c1f4bbf16ad17"
+ },
+ {
+  "file": "pack28_mochi_mochi-15.webp",
+  "group": "mochi",
+  "name": "mochi-15",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/ac8d6c74-9343-43e1-971d-2a4bc7c5b9cffile_4544207.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 50994,
+  "sha256": "fddd8e80e907746010a7ce797e1a6f08a6b2547dc22c999676276db91cc167eb"
+ },
+ {
+  "file": "pack28_mochi_mochi-16.webp",
+  "group": "mochi",
+  "name": "mochi-16",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/b6d63be0-3555-4ea6-af6a-0814568861f2file_4544201.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 45704,
+  "sha256": "2e73ecca89ddaddf1caa03885e352aee3bd438c427f0c8dfc18000f267fb4cab"
+ },
+ {
+  "file": "pack28_mochi_mochi-17.webp",
+  "group": "mochi",
+  "name": "mochi-17",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/c43557d5-7a1f-4e01-a82c-39c7ae69df73file_4544225.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 55698,
+  "sha256": "5d25a93511802bd542ba7fdc2b89ca7f785d1baa5eb9a8779fe22414392e3090"
+ },
+ {
+  "file": "pack28_mochi_mochi-18.webp",
+  "group": "mochi",
+  "name": "mochi-18",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/c86b5eec-bf61-4914-b9d8-e5b5535f00a9file_4544229.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 31556,
+  "sha256": "65791ff8121547791261cc10dfb60a1baf0271eca09271b41b006edeb717c519"
+ },
+ {
+  "file": "pack28_mochi_mochi-19.webp",
+  "group": "mochi",
+  "name": "mochi-19",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/cb1b53e4-5c77-4e02-9f81-956f6395c4c7file_4544213.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 49604,
+  "sha256": "c3384147f6242d0a345317205e0d6337d6f45668e0b3cd688ace92c017d8cbb3"
+ },
+ {
+  "file": "pack28_mochi_mochi-20.webp",
+  "group": "mochi",
+  "name": "mochi-20",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/cd38e84e-8a10-45cc-b7f0-a78e401e043efile_4544247.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 36010,
+  "sha256": "c5a34fddac4d4e271cc2bc1df2423fbf5dd7f24375d1ad5ab44ec29403cc9ae7"
+ },
+ {
+  "file": "pack28_mochi_mochi-21.webp",
+  "group": "mochi",
+  "name": "mochi-21",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/ea7c195a-417a-4ba3-a42d-1f6b2bd2bb91file_4544241.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 35694,
+  "sha256": "72b0eb2caeb144110d4175c19a55778d7506ce79b3dbfa42df119c9c95881e0f"
+ },
+ {
+  "file": "pack28_mochi_mochi-22.webp",
+  "group": "mochi",
+  "name": "mochi-22",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/ebd16f4d-a333-4b19-8c22-24caa85d7b18file_4544243.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 45354,
+  "sha256": "b4adae4920ea0d9805e5b2c3f54a76357f4aa969134b816a8e1f00b73fdaeac2"
+ },
+ {
+  "file": "pack28_mochi_mochi-23.webp",
+  "group": "mochi",
+  "name": "mochi-23",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/ec768e42-8005-4cab-91fc-2a9d761af253file_4544231.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 51018,
+  "sha256": "6b0530274498c4a77e14cc7c465745d859d5151079fe5a21c4db131825483cce"
+ },
+ {
+  "file": "pack28_mochi_mochi-24.webp",
+  "group": "mochi",
+  "name": "mochi-24",
+  "source": "sticker-collection.com/Mochi_Peach_Cat_2 (@SpoiledRabbits)",
+  "source_file": "/tmp/meme-v27/src-Mochi_Peach_Cat_2/f49f37be-fb1b-4386-9a0f-6cbb992d071dfile_4544249.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 32780,
+  "sha256": "ec29be4644467f9e908c94e618f1aed7554e4f04fde712cd2a2a212fbea30317"
+ },
+ {
+  "file": "pack28_dudu_dudu-01.webp",
+  "group": "dudu",
+  "name": "dudu-01",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/0618c927-0d39-463c-ae2f-b32002a4d45dfile_5125819.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 35772,
+  "sha256": "29be4edc709405e051ab2bb91f4163800698289169474ff8780b9c7d34d58460"
+ },
+ {
+  "file": "pack28_dudu_dudu-02.webp",
+  "group": "dudu",
+  "name": "dudu-02",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/0b1acd85-6b6b-45b0-a50c-3eb86d4de90dfile_5125787.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 24240,
+  "sha256": "73732072f504672109f80f041a1e95ed19af0d56f4b33ed25bd7b0cea524fb5b"
+ },
+ {
+  "file": "pack28_dudu_dudu-03.webp",
+  "group": "dudu",
+  "name": "dudu-03",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/1eeabb14-e81b-480b-a65c-bff34ff281d5file_5125791.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 27804,
+  "sha256": "c5bdb8ca8f4b45d12e069e13ed0cb97c38a48ae8306f4d93f4d8fc19f212388a"
+ },
+ {
+  "file": "pack28_dudu_dudu-04.webp",
+  "group": "dudu",
+  "name": "dudu-04",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/2e1ca205-2945-44f3-af5c-447f4b8ce675file_5125815.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 23844,
+  "sha256": "6e6c5a3b0069494acfdcbc86ce108380bc747930df1f9eebb40c39922f5d94ec"
+ },
+ {
+  "file": "pack28_dudu_dudu-05.webp",
+  "group": "dudu",
+  "name": "dudu-05",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/39b559ae-ab95-44d9-991e-8622abf6243dfile_5125817.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 32566,
+  "sha256": "feabfd0cc2b2915faf143332e4a3f8094f35d04f66afc9f279227f5b5cdf297f"
+ },
+ {
+  "file": "pack28_dudu_dudu-06.webp",
+  "group": "dudu",
+  "name": "dudu-06",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/424ebff2-f534-458d-87b4-944b1fea1690file_5125789.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 21774,
+  "sha256": "cec39d681f57b236c14c4dcbdbbd2632c0ddf751f2f6c1ebf17d366067c0448d"
+ },
+ {
+  "file": "pack28_dudu_dudu-07.webp",
+  "group": "dudu",
+  "name": "dudu-07",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/48cbd480-acb4-4648-af6f-250f1dff17aafile_5125835.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 36950,
+  "sha256": "e45a0ed62310f7958c08adda254ca8be06bde49ead8c07c506002243f08bf36d"
+ },
+ {
+  "file": "pack28_dudu_dudu-08.webp",
+  "group": "dudu",
+  "name": "dudu-08",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/51de724c-277f-4b7e-8edf-fb96a530aca1file_5125831.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 30624,
+  "sha256": "e28a56ee412c55f67d699305b1d30275448a91362c9e8c1386f20d9ad26a6f3a"
+ },
+ {
+  "file": "pack28_dudu_dudu-09.webp",
+  "group": "dudu",
+  "name": "dudu-09",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/5a0a5c4e-6249-4ba9-aa84-9df2b75200dcfile_5125829.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 30686,
+  "sha256": "4249d0542ab1c5657185a80827dfc1ab6433b7e57fc42a124c5904966d441c39"
+ },
+ {
+  "file": "pack28_dudu_dudu-10.webp",
+  "group": "dudu",
+  "name": "dudu-10",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/5d3e8db7-6a80-48e5-b174-de96a2c65addfile_5125821.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 34038,
+  "sha256": "1089bdd1b28ec6a8cf51eecb2fba653a4a309944341fa6238613e8f1b72e6853"
+ },
+ {
+  "file": "pack28_dudu_dudu-11.webp",
+  "group": "dudu",
+  "name": "dudu-11",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/67f95844-d09f-49de-a10a-5441ea811e85file_5125827.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 25526,
+  "sha256": "9550205a11e30006c181900bd47d353ed1e248c2ee6272c3a49bfe9c0418bddd"
+ },
+ {
+  "file": "pack28_dudu_dudu-12.webp",
+  "group": "dudu",
+  "name": "dudu-12",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/6e3a5dbd-333d-47f2-9789-ad4d03af3968file_5125797.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 29724,
+  "sha256": "c9301c6e6319c54c01d496962efc51873965475ee5d08abae2270da1c537d62a"
+ },
+ {
+  "file": "pack28_dudu_dudu-13.webp",
+  "group": "dudu",
+  "name": "dudu-13",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/789690e2-5205-4617-92de-5adc25d69e64file_5125799.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 29130,
+  "sha256": "da98919dde37a5a275e40cf49453bd21af383631d593c3d9a38c65c28fc8ba28"
+ },
+ {
+  "file": "pack28_dudu_dudu-14.webp",
+  "group": "dudu",
+  "name": "dudu-14",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/9b6e53f6-f078-4611-a818-6ed5d3dbd19efile_5125823.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 27770,
+  "sha256": "ea3cd757059459102caa9969ca26b276511d5eb8efe34e4442f9a4eb2294f805"
+ },
+ {
+  "file": "pack28_dudu_dudu-15.webp",
+  "group": "dudu",
+  "name": "dudu-15",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/af396881-1a7a-4b8b-92dc-523117254ac0file_5125793.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 28890,
+  "sha256": "f9194e53c92a3c0b53c8c00b531ac5e4898b6d6c1f12623380b4dd8d0dbb4359"
+ },
+ {
+  "file": "pack28_dudu_dudu-16.webp",
+  "group": "dudu",
+  "name": "dudu-16",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/b36ed2bf-a5d9-42a5-9618-c5e34b6ee3abfile_5125785.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 26070,
+  "sha256": "fb42de4b4727c2702b711b9a94bc03967e9835c1a914f8053498718887f1f5c6"
+ },
+ {
+  "file": "pack28_dudu_dudu-17.webp",
+  "group": "dudu",
+  "name": "dudu-17",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/b66eeba9-78b2-4d86-b025-4a0148b8f616file_5125783.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 21538,
+  "sha256": "035200a7c7f19d63a62d517737335215af8427ac49be619c6500efbab85291fc"
+ },
+ {
+  "file": "pack28_dudu_dudu-18.webp",
+  "group": "dudu",
+  "name": "dudu-18",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/d1b14203-a420-4694-b097-8ea28f640ee7file_5125825.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 28152,
+  "sha256": "9253f89872dbd890b76cdefc1dbde76814198ed815e1ed74b4eb664082ff09bb"
+ },
+ {
+  "file": "pack28_dudu_dudu-19.webp",
+  "group": "dudu",
+  "name": "dudu-19",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/d3d97015-3ed8-4bd7-8c1f-91dacf7b2000file_5125795.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 28434,
+  "sha256": "6ae8df9da862677b075b1edede03857b24aaebfa0e5db6ba4ee4c375f5af3fb5"
+ },
+ {
+  "file": "pack28_dudu_dudu-20.webp",
+  "group": "dudu",
+  "name": "dudu-20",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/d7dfac7a-dda1-43bf-85ae-ac3f946e3e5afile_5125811.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 32670,
+  "sha256": "de0e3bc07d7b002b4183dcf260dc116637f7f83aadacb4cc3b76a4a5d85b9ba5"
+ },
+ {
+  "file": "pack28_dudu_dudu-21.webp",
+  "group": "dudu",
+  "name": "dudu-21",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/db059d92-ecc3-4902-b670-2d7e4e9b5476file_5125833.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 33092,
+  "sha256": "5892befd47bbceae3a2c2cc9e4a872922e51114002f80cea82009b12e9174066"
+ },
+ {
+  "file": "pack28_dudu_dudu-22.webp",
+  "group": "dudu",
+  "name": "dudu-22",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/dfa2ea66-e9ce-41c2-a334-090d027d27c4file_5125779.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 26376,
+  "sha256": "2040fe1814af50d46ff61118e1ae9dd8c676ea34e753cdb34c72483792c7d6d6"
+ },
+ {
+  "file": "pack28_dudu_dudu-23.webp",
+  "group": "dudu",
+  "name": "dudu-23",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/ea506b6e-928b-4861-bbcb-d03b18f63b05file_5125813.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 36562,
+  "sha256": "d0bf23ed8c998fd8ddcbf84f86e4e62e733ca18c71c591ea466d03eef00880e8"
+ },
+ {
+  "file": "pack28_dudu_dudu-24.webp",
+  "group": "dudu",
+  "name": "dudu-24",
+  "source": "sticker-collection.com/BubuDuduLovers (@BubuDuduBears)",
+  "source_file": "/tmp/meme-v27/src-BubuDuduLovers/fc75bef6-f96c-4441-882f-3685441f464efile_5125809.webp",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 30396,
+  "sha256": "b4ea0edf082fcbbf006a9eb1eb4708b1895c2833fd6063fc7216216deed27e49"
+ },
+ {
+  "file": "pack28_meme_pepe-ha.webp",
+  "group": "meme",
+  "name": "pepe-ha",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/03.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 47566,
+  "sha256": "bafbc4a6cabd6b14f0fd023a6bf40354988e1a7f8f669797b298fa8ab70eaa0c"
+ },
+ {
+  "file": "pack28_meme_pepe-suyt.webp",
+  "group": "meme",
+  "name": "pepe-suyt",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/04.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 39740,
+  "sha256": "acf632d3fbbc1828ec31991cd9cbe095602d99d9b2b23e39778fc1673ba70433"
+ },
+ {
+  "file": "pack28_meme_pepe-bat-luc.webp",
+  "group": "meme",
+  "name": "pepe-bat-luc",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/05.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 38184,
+  "sha256": "f61bb2f3bb28de836c70a4857fe84847fca6e60ee2336621ec0e246da7a589dc"
+ },
+ {
+  "file": "pack28_meme_pepe-leu-leu.webp",
+  "group": "meme",
+  "name": "pepe-leu-leu",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/08.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 42094,
+  "sha256": "8d579094edcb47109da89522b3768a56c9b503f2d04158cb81ed94f8478ca3e9"
+ },
+ {
+  "file": "pack28_meme_pepe-cuoi-khoc.webp",
+  "group": "meme",
+  "name": "pepe-cuoi-khoc",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/09.png",
+  "text": null,
+  "emotions": [
+   "happy",
+   "sad"
+  ],
+  "bytes": 40670,
+  "sha256": "a82d2e162f5bdc4eadd3ab769c21d04cfcd9868e623579621d791e2f41bd0bf9"
+ },
+ {
+  "file": "pack28_meme_pepe-nghi.webp",
+  "group": "meme",
+  "name": "pepe-nghi",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/10.png",
+  "text": null,
+  "emotions": [
+   "thinking"
+  ],
+  "bytes": 37940,
+  "sha256": "95e8d6b380ed64ef62dae614fb8e88ab8cb03d1ac8aaa390e009334fb83bfc70"
+ },
+ {
+  "file": "pack28_meme_pepe-chiu-luon.webp",
+  "group": "meme",
+  "name": "pepe-chiu-luon",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/12.png",
+  "text": "Chịu luôn",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 40988,
+  "sha256": "d5b30f2f29d770fc213a064a9bc586d686190ec2fe3e95a4de4e5709bb4dfaa6"
+ },
+ {
+  "file": "pack28_meme_pepe-mat-tim.webp",
+  "group": "meme",
+  "name": "pepe-mat-tim",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/13.png",
+  "text": null,
+  "emotions": [
+   "love"
+  ],
+  "bytes": 41256,
+  "sha256": "3b59371d1438fb8ba6230ccacbd1c9b187552ce3fdddb3fe5903a5bd7ec1f0fe"
+ },
+ {
+  "file": "pack28_meme_pepe-this-is-fine.webp",
+  "group": "meme",
+  "name": "pepe-this-is-fine",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/14.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 57718,
+  "sha256": "91aad0406740364011491634ba0fff62e39f0e0d599b9d18e5388210e4e3732f"
+ },
+ {
+  "file": "pack28_meme_pepe-het.webp",
+  "group": "meme",
+  "name": "pepe-het",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/15.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 44002,
+  "sha256": "3e416ac44c7939929e0ef9843f8f104098052a03f22bd5117b60f55fd224f676"
+ },
+ {
+  "file": "pack28_meme_pepe-o-roi-sao.webp",
+  "group": "meme",
+  "name": "pepe-o-roi-sao",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/17.png",
+  "text": "Ờ rồi sao?",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 38320,
+  "sha256": "0c1add39c69e21ceb5818e21bb08fc4f2c2cf61cd517fd4d94331eccf28a49e7"
+ },
+ {
+  "file": "pack28_meme_pepe-ua.webp",
+  "group": "meme",
+  "name": "pepe-ua",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/18.png",
+  "text": "Ủa alo?",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 48986,
+  "sha256": "b0ac6ab99e13e36fd45415451acdfcadba5561ad3128e58871ca3730f4fea2f7"
+ },
+ {
+  "file": "pack28_meme_pepe-het-cuu.webp",
+  "group": "meme",
+  "name": "pepe-het-cuu",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/22.png",
+  "text": "Hết cứu",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 38490,
+  "sha256": "50c744a7330c6802692d590048aa40269a0b3b17cf30392c10bb8f529c45233a"
+ },
+ {
+  "file": "pack28_meme_pepe-toat-mo-hoi.webp",
+  "group": "meme",
+  "name": "pepe-toat-mo-hoi",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/24.png",
+  "text": null,
+  "emotions": [
+   "thinking"
+  ],
+  "bytes": 34366,
+  "sha256": "72121cddfa2e6741f83c1fadae9ba4916340b8b5438f56c8fe612053bd92a9be"
+ },
+ {
+  "file": "pack28_meme_pepe-cuoi-deu.webp",
+  "group": "meme",
+  "name": "pepe-cuoi-deu",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/29.png",
+  "text": null,
+  "emotions": [
+   "happy"
+  ],
+  "bytes": 47324,
+  "sha256": "5e47d8b0a42d792a17dbfa5f29add2b88050ce2563eb04339d686ba63a25c7d8"
+ },
+ {
+  "file": "pack28_meme_pepe-dien-a.webp",
+  "group": "meme",
+  "name": "pepe-dien-a",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/33.png",
+  "text": "Điên à?",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 34960,
+  "sha256": "7c709408e02f08cc293f04a11d91e084ab64b44528e5fd00887be357e387c671"
+ },
+ {
+  "file": "pack28_meme_pepe-chi-mat.webp",
+  "group": "meme",
+  "name": "pepe-chi-mat",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/35.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 41854,
+  "sha256": "c13309b63f3c42476fe477ef12b2a852c37e5a70f32cdcb078fd35d3d3d92fb7"
+ },
+ {
+  "file": "pack28_meme_pepe-ngau.webp",
+  "group": "meme",
+  "name": "pepe-ngau",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/47.png",
+  "text": null,
+  "emotions": [
+   "cool"
+  ],
+  "bytes": 35466,
+  "sha256": "91567c279bbafc3539714e2676008db6b3ce30161440e5802f5d47f487055624"
+ },
+ {
+  "file": "pack28_meme_pepe-mat-to.webp",
+  "group": "meme",
+  "name": "pepe-mat-to",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/09.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 25274,
+  "sha256": "17a65228fee3f7743f39e777d60066ad1007c0393c9297be043c6811df516550"
+ },
+ {
+  "file": "pack28_meme_pepe-bong-ngo.webp",
+  "group": "meme",
+  "name": "pepe-bong-ngo",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/12.png",
+  "text": "Hóng nè",
+  "emotions": [
+   "popcorn"
+  ],
+  "bytes": 38888,
+  "sha256": "cdc65225973d70798db131cba5ec19ae356e1dd6a397be4cbb50c454db091f9c"
+ },
+ {
+  "file": "pack28_meme_pepe-mua.webp",
+  "group": "meme",
+  "name": "pepe-mua",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/18.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 51702,
+  "sha256": "daa6f76adafb797ea3d434935ec1764a136ddf71ca58a85a4bf4294a5f2fca16"
+ },
+ {
+  "file": "pack28_meme_pepe-dang-yeu.webp",
+  "group": "meme",
+  "name": "pepe-dang-yeu",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/23.png",
+  "text": null,
+  "emotions": [
+   "love",
+   "cute"
+  ],
+  "bytes": 31166,
+  "sha256": "5660139cd97dfb2fe115fec6d3949a2d9a4016e97616dbe385fec794544a729a"
+ },
+ {
+  "file": "pack28_meme_pepe-he.webp",
+  "group": "meme",
+  "name": "pepe-he",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/29.png",
+  "text": "Ảo thật đấy",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 41664,
+  "sha256": "cd2d7752ee82dd05c6db89292958aeef19a638aba34e2f7537de5e807c10789a"
+ },
+ {
+  "file": "pack28_meme_pepe-soc.webp",
+  "group": "meme",
+  "name": "pepe-soc",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/43.png",
+  "text": null,
+  "emotions": [
+   "surprised"
+  ],
+  "bytes": 38734,
+  "sha256": "96cbeed406173e5c529ab28a323d2ac6a708e86f49c3be4de223d888f6391fcf"
+ },
+ {
+  "file": "pack28_meme_pepe-vo-tay.webp",
+  "group": "meme",
+  "name": "pepe-vo-tay",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/44.png",
+  "text": null,
+  "emotions": [
+   "clap"
+  ],
+  "bytes": 42454,
+  "sha256": "a40bdb02bdb8b2be35c92c33e0d8a00208111a28d520c360df02fafdb9b9906a"
+ },
+ {
+  "file": "pack28_meme_pepe-chan-khoc.webp",
+  "group": "meme",
+  "name": "pepe-chan-khoc",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/50.png",
+  "text": "Buồn quá",
+  "emotions": [
+   "sad",
+   "bored"
+  ],
+  "bytes": 39260,
+  "sha256": "9964104abf5a4a18482ed8f815d22b83d58ebd54cae7dd7bf517200df609be0d"
+ },
+ {
+  "file": "pack28_meme_apu-cuoi.webp",
+  "group": "meme",
+  "name": "apu-cuoi",
+  "source": "sticked.app/market/BoysClub",
+  "source_file": "/tmp/meme-v27/sticked-BoysClub/07.png",
+  "text": null,
+  "emotions": [
+   "happy"
+  ],
+  "bytes": 45956,
+  "sha256": "24ac040ed1d5128ccf62872b98d9a9b1919fabe8a0f8f48d76fad73ba490deda"
+ },
+ {
+  "file": "pack28_meme_apu-ke-di.webp",
+  "group": "meme",
+  "name": "apu-ke-di",
+  "source": "sticked.app/market/BoysClub",
+  "source_file": "/tmp/meme-v27/sticked-BoysClub/12.png",
+  "text": "Kệ đi",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 38922,
+  "sha256": "458ef2cb0cd0746765123075636b593d285760fac25f36961a7b7c78941fb9c7"
+ },
+ {
+  "file": "pack28_meme_apu-toat-mo-hoi.webp",
+  "group": "meme",
+  "name": "apu-toat-mo-hoi",
+  "source": "sticked.app/market/BoysClub",
+  "source_file": "/tmp/meme-v27/sticked-BoysClub/17.png",
+  "text": null,
+  "emotions": [
+   "thinking"
+  ],
+  "bytes": 43284,
+  "sha256": "02d077c9524378fafb4f448343365afb44507c0f30595c459c11dece06ac1702"
+ },
+ {
+  "file": "pack28_meme_apu-like.webp",
+  "group": "meme",
+  "name": "apu-like",
+  "source": "sticked.app/market/BoysClub",
+  "source_file": "/tmp/meme-v27/sticked-BoysClub/18.png",
+  "text": "Duyệt!",
+  "emotions": [
+   "like"
+  ],
+  "bytes": 34586,
+  "sha256": "f74d1fdddb38f5d1d4634e4b5e96c46dd831eac63a004037b0416a3f22bba002"
+ },
+ {
+  "file": "pack28_meme_apu-vo-tay.webp",
+  "group": "meme",
+  "name": "apu-vo-tay",
+  "source": "sticked.app/market/BoysClub",
+  "source_file": "/tmp/meme-v27/sticked-BoysClub/20.png",
+  "text": null,
+  "emotions": [
+   "clap"
+  ],
+  "bytes": 42758,
+  "sha256": "8381461b037afde1b172b508b9a0aa911a3abfdfc05afaa8bff13ce893aa0091"
+ },
+ {
+  "file": "pack28_meme_apu-nghi.webp",
+  "group": "meme",
+  "name": "apu-nghi",
+  "source": "sticked.app/market/BoysClub",
+  "source_file": "/tmp/meme-v27/sticked-BoysClub/23.png",
+  "text": null,
+  "emotions": [
+   "thinking"
+  ],
+  "bytes": 34492,
+  "sha256": "91f9e38a453ac8802d251670ce9a24c3eb3593ed801a8bba5a5d3dbb7e909302"
+ },
+ {
+  "file": "pack28_meme_apu-khoc.webp",
+  "group": "meme",
+  "name": "apu-khoc",
+  "source": "sticked.app/market/BoysClub",
+  "source_file": "/tmp/meme-v27/sticked-BoysClub/31.png",
+  "text": null,
+  "emotions": [
+   "sad"
+  ],
+  "bytes": 43202,
+  "sha256": "d25fb7a0ad708a5b6b90e3fa240dcb5a701ef622ef0ee71bab5786be212638d7"
+ },
+ {
+  "file": "pack28_meme_apu-dang-yeu.webp",
+  "group": "meme",
+  "name": "apu-dang-yeu",
+  "source": "sticked.app/market/BoysClub",
+  "source_file": "/tmp/meme-v27/sticked-BoysClub/32.png",
+  "text": null,
+  "emotions": [
+   "love",
+   "cute"
+  ],
+  "bytes": 45250,
+  "sha256": "062705f9c4291e6d37cedbc6f5dd336eaf327f71871cc274c5dd315ad989f347"
+ },
+ {
+  "file": "pack28_meme_wojak-cuoi-khoc.webp",
+  "group": "meme",
+  "name": "wojak-cuoi-khoc",
+  "source": "sticker-collection.com/wojak2",
+  "source_file": "/tmp/meme-v27/src-wojak2/373188a7-bd0e-4701-a43b-df6377783024file_6208757.webp",
+  "text": null,
+  "emotions": [
+   "happy",
+   "sad"
+  ],
+  "bytes": 32624,
+  "sha256": "91927a5bc4679e18149cbb9095998cd3d0882ab53fc22a9444e9e810256acedf"
+ },
+ {
+  "file": "pack28_meme_soyjak.webp",
+  "group": "meme",
+  "name": "soyjak",
+  "source": "sticker-collection.com/wojak2",
+  "source_file": "/tmp/meme-v27/src-wojak2/5ceeb773-2c3d-4023-9adb-7aadbc5e5027file_6208753.webp",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 26104,
+  "sha256": "4ef29a5baba6cc73082894a46138d21a8943f1054652a7a31fa1d4346c16bfbe"
+ },
+ {
+  "file": "pack28_meme_soyjak-het.webp",
+  "group": "meme",
+  "name": "soyjak-het",
+  "source": "sticker-collection.com/wojak2",
+  "source_file": "/tmp/meme-v27/src-wojak2/63124bd9-1a7d-47fe-8378-c3b32452991efile_6208769.webp",
+  "text": "Đúng nhận sai cãi",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 46308,
+  "sha256": "97342e4805b5c80add9b811266421ede009dc0d438dd5515e8c816c389db3571"
+ },
+ {
+  "file": "pack28_meme_soyjak-het-2.webp",
+  "group": "meme",
+  "name": "soyjak-het-2",
+  "source": "sticker-collection.com/wojak2",
+  "source_file": "/tmp/meme-v27/src-wojak2/7871cdc3-c034-4153-803b-b0f102a3dbd5file_6208763.webp",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 33552,
+  "sha256": "a1c5d87cd14cbd4d89ca9f2eb6d44718db2a46218e7ae841e66b3f76eaf2ee33"
+ },
+ {
+  "file": "pack28_meme_soyjak-cuoi-deu.webp",
+  "group": "meme",
+  "name": "soyjak-cuoi-deu",
+  "source": "sticker-collection.com/wojak2",
+  "source_file": "/tmp/meme-v27/src-wojak2/cda3bc83-a09e-46a3-ac50-8437d4a316b3file_6208765.webp",
+  "text": null,
+  "emotions": [
+   "happy"
+  ],
+  "bytes": 32876,
+  "sha256": "31599d95f7f34758b7a3313e31621fb0d0056428ef5dc8e743e03293b0379409"
+ },
+ {
+  "file": "pack28_meme_wojak-mat-do.webp",
+  "group": "meme",
+  "name": "wojak-mat-do",
+  "source": "sticker-collection.com/wojak2",
+  "source_file": "/tmp/meme-v27/src-wojak2/d77dca84-36b3-4e74-adf5-44baf803f7edfile_6208773.webp",
+  "text": "Điên rồi",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 23776,
+  "sha256": "7925c750badfdeca524245a7dbf573fffaafb72c380f5e0b1af4f01f50cb2d03"
+ },
+ {
+  "file": "pack28_meme_soyjak-gio-tay.webp",
+  "group": "meme",
+  "name": "soyjak-gio-tay",
+  "source": "sticker-collection.com/wojak2",
+  "source_file": "/tmp/meme-v27/src-wojak2/ff4bd565-5270-4701-ab96-1dcd8e0919e4file_6208767.webp",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 33820,
+  "sha256": "297b4c148b966a3ea30e1fd7b903b71a730e693ea051704a7793d385fd372405"
+ },
+ {
+  "file": "pack28_meme_doge-beanie.webp",
+  "group": "meme",
+  "name": "doge-beanie",
+  "source": "sticked.app/market/DogeTheDog",
+  "source_file": "/tmp/meme-v27/sticked-DogeTheDog/00.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 34626,
+  "sha256": "67a417805fe4195409cd365c25c2a99b89692e7e696d0839eaedfa8cb25b72df"
+ },
+ {
+  "file": "pack28_meme_doge-lien.webp",
+  "group": "meme",
+  "name": "doge-lien",
+  "source": "sticked.app/market/DogeTheDog",
+  "source_file": "/tmp/meme-v27/sticked-DogeTheDog/02.png",
+  "text": "Nhìn gì?",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 27358,
+  "sha256": "86f758cdbc18c42fa4c649a9e0ae956a2b997da4a575397d1f63bab441e95bd5"
+ },
+ {
+  "file": "pack28_meme_doge-wow.webp",
+  "group": "meme",
+  "name": "doge-wow",
+  "source": "sticked.app/market/DogeTheDog",
+  "source_file": "/tmp/meme-v27/sticked-DogeTheDog/04.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 40042,
+  "sha256": "44b3bfc5f65a2aada93967f5473d020823660828fbf2c266fcb5e0ecee0af4b6"
+ },
+ {
+  "file": "pack28_meme_doge-he.webp",
+  "group": "meme",
+  "name": "doge-he",
+  "source": "sticked.app/market/DogeTheDog",
+  "source_file": "/tmp/meme-v27/sticked-DogeTheDog/10.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 44370,
+  "sha256": "dda90b9014bf6931159929e1816772c2c3bf5840913dba029c5db8a800835ff7"
+ },
+ {
+  "file": "pack28_meme_doge-ngau.webp",
+  "group": "meme",
+  "name": "doge-ngau",
+  "source": "sticked.app/market/DogeTheDog",
+  "source_file": "/tmp/meme-v27/sticked-DogeTheDog/11.png",
+  "text": null,
+  "emotions": [
+   "cool"
+  ],
+  "bytes": 31720,
+  "sha256": "3b2ea2f8ba12ea95eb94d1690328e15ff2ea842b198117e508d79f2f11e32124"
+ },
+ {
+  "file": "pack28_meme_doge-goc.webp",
+  "group": "meme",
+  "name": "doge-goc",
+  "source": "sticked.app/market/DogeTheDog",
+  "source_file": "/tmp/meme-v27/sticked-DogeTheDog/13.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 28722,
+  "sha256": "f0ce76cc75dba94093ab81671f45a3dea464b96768dfb6bf948652f7b3f0ce56"
+ },
+ {
+  "file": "pack28_meme_cheems-met-moi.webp",
+  "group": "meme",
+  "name": "cheems-met-moi",
+  "source": "sticked.app/market/DogeTheDog",
+  "source_file": "/tmp/meme-v27/sticked-DogeTheDog/18.png",
+  "text": "Mệt mỏi quá",
+  "emotions": [
+   "tired",
+   "funny"
+  ],
+  "bytes": 27596,
+  "sha256": "ec5a738c9a4fb544b0e4cfd24622c92be417201fdd85833fd9e2a3eccfc37adc"
+ },
+ {
+  "file": "pack28_meme_cho-ngap.webp",
+  "group": "meme",
+  "name": "cho-ngap",
+  "source": "sticked.app/market/DogeTheDog",
+  "source_file": "/tmp/meme-v27/sticked-DogeTheDog/20.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 22998,
+  "sha256": "d9e92a98994733dbb4ebb59e968efd04745c1175335a91ff2dd97f825bc6a06a"
+ },
+ {
+  "file": "pack28_meme_meo-tim.webp",
+  "group": "meme",
+  "name": "meo-tim",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/03.png",
+  "text": null,
+  "emotions": [
+   "love"
+  ],
+  "bytes": 43714,
+  "sha256": "46a37239e002b46f105775e3c7c1f353e5c94ac942257686ef9c320ade57f626"
+ },
+ {
+  "file": "pack28_meme_meo-chan.webp",
+  "group": "meme",
+  "name": "meo-chan",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/04.png",
+  "text": "Lạnh quá",
+  "emotions": [
+   "bored"
+  ],
+  "bytes": 46408,
+  "sha256": "dc838e9c9ce5a47ec8555e7e9d25e104d60ab73e6d1a37decbf262c7c9bd0fc7"
+ },
+ {
+  "file": "pack28_meme_meo-im-ok.webp",
+  "group": "meme",
+  "name": "meo-im-ok",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/05.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 51282,
+  "sha256": "7bfb8dd8808b531cdf8f03193b461edcec8f9d31747074dc699183955a579dad"
+ },
+ {
+  "file": "pack28_meme_meo-lua.webp",
+  "group": "meme",
+  "name": "meo-lua",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/07.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 62896,
+  "sha256": "7e5784772836dbcacc6c3fb4ae20d13249b885af2d848134debaa08ba14ff772"
+ },
+ {
+  "file": "pack28_meme_meo-khong-be-oi.webp",
+  "group": "meme",
+  "name": "meo-khong-be-oi",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/10.png",
+  "text": "Không bé ơi",
+  "emotions": [
+   "love"
+  ],
+  "bytes": 43792,
+  "sha256": "392a14317eb7926aecf109c149bb8755042ba53f24604205b5ba3d3e3f0f7ae0"
+ },
+ {
+  "file": "pack28_meme_meo-che.webp",
+  "group": "meme",
+  "name": "meo-che",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/11.png",
+  "text": "Chê!",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 48172,
+  "sha256": "52e8d143a8acd1404b9e804bdc0af580909d54b15845710c726de89c1609ce42"
+ },
+ {
+  "file": "pack28_meme_meo-cuoi-e.webp",
+  "group": "meme",
+  "name": "meo-cuoi-e",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/12.png",
+  "text": "Cười ẻ",
+  "emotions": [
+   "happy"
+  ],
+  "bytes": 58506,
+  "sha256": "4d609abf1fe8dca1c181a79bf347e13058cc3380290d433f8ec71dcf85914419"
+ },
+ {
+  "file": "pack28_meme_meo-lap-lanh.webp",
+  "group": "meme",
+  "name": "meo-lap-lanh",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/13.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 49788,
+  "sha256": "5594b6312a3f7eb44d06b47bc7972b09eb6e9825e80b4ee49fb579f3c3715af7"
+ },
+ {
+  "file": "pack28_meme_meo-toi-cong-chuyen.webp",
+  "group": "meme",
+  "name": "meo-toi-cong-chuyen",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/19.png",
+  "text": "Tới công chuyện",
+  "emotions": [
+   "text"
+  ],
+  "bytes": 39634,
+  "sha256": "63dd692faa9cbcc724860366069fd517fe96ffcbd2f68654d3cac257fb870f50"
+ },
+ {
+  "file": "pack28_meme_meo-mat-tim.webp",
+  "group": "meme",
+  "name": "meo-mat-tim",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/21.png",
+  "text": null,
+  "emotions": [
+   "love"
+  ],
+  "bytes": 50932,
+  "sha256": "b5a7daec1e21a65ea4db5ae3864fdc2bbac5c23838fbd0c30dd3bb220cecfe11"
+ },
+ {
+  "file": "pack28_meme_meo-hoi-cham.webp",
+  "group": "meme",
+  "name": "meo-hoi-cham",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/24.png",
+  "text": "Ủa alo?",
+  "emotions": [
+   "thinking"
+  ],
+  "bytes": 42342,
+  "sha256": "124be8f7f9be7396bb581a24701013f133c9dc2a525f2fc09cce035f9025fd0a"
+ },
+ {
+  "file": "pack28_meme_meo-cuoi-to.webp",
+  "group": "meme",
+  "name": "meo-cuoi-to",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/27.png",
+  "text": null,
+  "emotions": [
+   "happy"
+  ],
+  "bytes": 51878,
+  "sha256": "cf75d4a110948a3696910767a09c5ff46d3346f9264a44313c123af0efc2ae48"
+ },
+ {
+  "file": "pack28_meme_meo-xin-via.webp",
+  "group": "meme",
+  "name": "meo-xin-via",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/31.png",
+  "text": "Xin vía",
+  "emotions": [
+   "please"
+  ],
+  "bytes": 65310,
+  "sha256": "24e1f36df0e789f30a0e615a8be84a2ddd45ce5b1fe80bf01120cfb1d2018f33"
+ },
+ {
+  "file": "pack28_meme_meo-grumpy.webp",
+  "group": "meme",
+  "name": "meo-grumpy",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/34.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 42498,
+  "sha256": "70fa60fb804f6ced469fd4bb78f86062ff113fe576ce9d3a69dbb5995eef9cd9"
+ },
+ {
+  "file": "pack28_meme_meo-lien.webp",
+  "group": "meme",
+  "name": "meo-lien",
+  "source": "sticked.app/market/BrokenCats",
+  "source_file": "/tmp/meme-v27/sticked-BrokenCats/00.png",
+  "text": "Nhìn gì?",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 17202,
+  "sha256": "fafa179674cffcd27d84f6f175a584d5ed7a9371c15acae9e7ebac71cdc56bf8"
+ },
+ {
+  "file": "pack28_meme_meo-het-cuu-anh.webp",
+  "group": "meme",
+  "name": "meo-het-cuu-anh",
+  "source": "sticked.app/market/BrokenCats",
+  "source_file": "/tmp/meme-v27/sticked-BrokenCats/02.png",
+  "text": "Trời ơi cứu",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 18132,
+  "sha256": "2dfacfc0774952f612d273e97233577e1427e498573e69f0c3015eea5a368e1e"
+ },
+ {
+  "file": "pack28_meme_meo-dung.webp",
+  "group": "meme",
+  "name": "meo-dung",
+  "source": "sticked.app/market/BrokenCats",
+  "source_file": "/tmp/meme-v27/sticked-BrokenCats/05.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 33152,
+  "sha256": "b3affe9a9ae13c5f0a0350e3f69953cfdb8c1f79d048d2098a1a01fd2ab51cff"
+ },
+ {
+  "file": "pack28_meme_meo-soc.webp",
+  "group": "meme",
+  "name": "meo-soc",
+  "source": "sticked.app/market/BrokenCats",
+  "source_file": "/tmp/meme-v27/sticked-BrokenCats/102.png",
+  "text": "Sốc ngang",
+  "emotions": [
+   "surprised"
+  ],
+  "bytes": 38810,
+  "sha256": "3cd797921cbc02f9d622f7f81aa4ed439bade169100d1c3d0e1b399fca4760e1"
+ },
+ {
+  "file": "pack28_meme_meo-omg.webp",
+  "group": "meme",
+  "name": "meo-omg",
+  "source": "sticked.app/market/catmemes",
+  "source_file": "/tmp/meme-v27/sticked-catmemes/05.png",
+  "text": null,
+  "emotions": [
+   "surprised",
+   "love"
+  ],
+  "bytes": 36204,
+  "sha256": "266217d05d358897b4fb68f0c3c663fd3f5fa5a6b88ddb28f66bb1137230eb56"
+ },
+ {
+  "file": "pack28_meme_meo-wtf.webp",
+  "group": "meme",
+  "name": "meo-wtf",
+  "source": "sticked.app/market/catmemes",
+  "source_file": "/tmp/meme-v27/sticked-catmemes/11.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 36350,
+  "sha256": "25e104e1df81311750808d6b71d3a32b216d9af9ead09176908b80e047fd45f7"
+ },
+ {
+  "file": "pack28_dilam_deadline.webp",
+  "group": "dilam",
+  "name": "deadline",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_dilam_deadline.webp",
+  "text": null,
+  "emotions": [
+   "work"
+  ],
+  "bytes": 54942,
+  "sha256": "9a87a3eb7147d9410ebaa37d1ea5e4ed459ef42f8c8d7d83ddc93d38f282ba43"
+ },
+ {
+  "file": "pack28_dilam_luong-ve.webp",
+  "group": "dilam",
+  "name": "luong-ve",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_dilam_luong-ve.webp",
+  "text": null,
+  "emotions": [
+   "work"
+  ],
+  "bytes": 56384,
+  "sha256": "706cc26a1ecbf4b519b2829b72ee2af7e913e655ec82d69f3508242cf2ac8c0e"
+ },
+ {
+  "file": "pack28_dilam_tang-ca.webp",
+  "group": "dilam",
+  "name": "tang-ca",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_dilam_tang-ca.webp",
+  "text": null,
+  "emotions": [
+   "work"
+  ],
+  "bytes": 47406,
+  "sha256": "b3d7dbb5a9bf23cdd177258471bdcfb4c3112783888689f4d616200e463b5dac"
+ },
+ {
+  "file": "pack28_dilam_thu-hai.webp",
+  "group": "dilam",
+  "name": "thu-hai",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_dilam_thu-hai.webp",
+  "text": null,
+  "emotions": [
+   "work"
+  ],
+  "bytes": 45256,
+  "sha256": "9b1e72a2816208252522a0f8a071d996ce7f4dac6cca4c7fa3363bf529be1dd5"
+ },
+ {
+  "file": "pack28_dilam_ngap-giay-to.webp",
+  "group": "dilam",
+  "name": "ngap-giay-to",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_dilam_ngap-giay-to.webp",
+  "text": null,
+  "emotions": [
+   "work"
+  ],
+  "bytes": 61754,
+  "sha256": "919e3552553c0bf8a06ae8439f63d07c4e96304a1604c53261b3a36344270f2e"
+ },
+ {
+  "file": "pack28_dilam_hop-buon-ngu.webp",
+  "group": "dilam",
+  "name": "hop-buon-ngu",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_dilam_hop-buon-ngu.webp",
+  "text": null,
+  "emotions": [
+   "sad",
+   "sleepy",
+   "work"
+  ],
+  "bytes": 35180,
+  "sha256": "a08fbe4a85c3b71a47210f35dc7b3879214c894833079425c966efaafdd50c2e"
+ },
+ {
+  "file": "pack28_dilam_sep-nghiem.webp",
+  "group": "dilam",
+  "name": "sep-nghiem",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_dilam_sep-nghiem.webp",
+  "text": null,
+  "emotions": [
+   "thinking",
+   "work"
+  ],
+  "bytes": 31502,
+  "sha256": "49e57fcb538a1219dd8df9439424661f47acdb8a2fc5f8b9b8b493375ee64a7d"
+ },
+ {
+  "file": "pack28_dilam_thuyet-trinh.webp",
+  "group": "dilam",
+  "name": "thuyet-trinh",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_dilam_thuyet-trinh.webp",
+  "text": null,
+  "emotions": [
+   "work"
+  ],
+  "bytes": 33766,
+  "sha256": "d24d89ca3bf210244d43ca9ebbace45d90aa3ff3f995bdae3fe91bb458a13a9c"
+ },
+ {
+  "file": "pack28_nguoiyeu_hon-gio.webp",
+  "group": "nguoiyeu",
+  "name": "hon-gio",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_nguoiyeu_hon-gio.webp",
+  "text": null,
+  "emotions": [
+   "love",
+   "sleepy"
+  ],
+  "bytes": 40582,
+  "sha256": "b9b5dbb5d9e5bdcdc6add0f3aca186d817babac424ea6711aa666e89c8cf8a75"
+ },
+ {
+  "file": "pack28_nguoiyeu_hon-ma.webp",
+  "group": "nguoiyeu",
+  "name": "hon-ma",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_nguoiyeu_hon-ma.webp",
+  "text": null,
+  "emotions": [
+   "love",
+   "sleepy"
+  ],
+  "bytes": 33152,
+  "sha256": "cbe8bd09502c93d8551ffbf412482e8aa4f74c8a49e5aa91e77b59a40c42a108"
+ },
+ {
+  "file": "pack28_nguoiyeu_om-ngu.webp",
+  "group": "nguoiyeu",
+  "name": "om-ngu",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_nguoiyeu_om-ngu.webp",
+  "text": null,
+  "emotions": [
+   "love",
+   "sleepy"
+  ],
+  "bytes": 33432,
+  "sha256": "24a88e406593f865bf07b69583aada3884574cc554fb311f03bed570b975266f"
+ },
+ {
+  "file": "pack28_nguoiyeu_tang-hoa-hong.webp",
+  "group": "nguoiyeu",
+  "name": "tang-hoa-hong",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_nguoiyeu_tang-hoa-hong.webp",
+  "text": null,
+  "emotions": [
+   "love",
+   "sleepy"
+  ],
+  "bytes": 41662,
+  "sha256": "a9824d4e7eca2e1c83eb498d4010693c3addd0abcc0bd77558951bba3af8840a"
+ },
+ {
+  "file": "pack28_nguoiyeu_thuong.webp",
+  "group": "nguoiyeu",
+  "name": "thuong",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_nguoiyeu_thuong.webp",
+  "text": null,
+  "emotions": [
+   "love",
+   "sleepy"
+  ],
+  "bytes": 41802,
+  "sha256": "ae460861e0102bb729c466cae3d41218413e8d19be64c8692d8ac7c166d9d8ee"
+ },
+ {
+  "file": "pack28_nguoiyeu_nho.webp",
+  "group": "nguoiyeu",
+  "name": "nho",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_nguoiyeu_nho.webp",
+  "text": null,
+  "emotions": [
+   "love",
+   "sleepy"
+  ],
+  "bytes": 39946,
+  "sha256": "9a6df181ba0988cd0ff45c20096e4a0482983c54a09d437b5739b8c4c50304d4"
+ },
+ {
+  "file": "pack28_nguoiyeu_gian-roi.webp",
+  "group": "nguoiyeu",
+  "name": "gian-roi",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_nguoiyeu_gian-roi.webp",
+  "text": null,
+  "emotions": [
+   "angry",
+   "love",
+   "sleepy"
+  ],
+  "bytes": 51892,
+  "sha256": "cd7e1a96520d2b9e42cf533b1d38f66bd11cc303e12b97c23cd8040fb4db4ef0"
+ },
+ {
+  "file": "pack28_nguoiyeu_lam-hoa-nha.webp",
+  "group": "nguoiyeu",
+  "name": "lam-hoa-nha",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_nguoiyeu_lam-hoa-nha.webp",
+  "text": null,
+  "emotions": [
+   "love",
+   "sleepy"
+  ],
+  "bytes": 39996,
+  "sha256": "71586788c675bb3253665fa504ed75eaf48a2a1a55317da076c5bdba7ca343cc"
+ },
+ {
+  "file": "pack28_chu_wtf.webp",
+  "group": "chu",
+  "name": "wtf",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_chu_wtf.webp",
+  "text": null,
+  "emotions": [
+   "text"
+  ],
+  "bytes": 43700,
+  "sha256": "49109fc575097954401aa67a3e0178e06fa664b590b6e1dde0ccd9e8ade66ad5"
+ },
+ {
+  "file": "pack28_chu_ha.webp",
+  "group": "chu",
+  "name": "ha",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_chu_ha.webp",
+  "text": null,
+  "emotions": [
+   "text"
+  ],
+  "bytes": 34068,
+  "sha256": "530d93c5f9fade2a680f7e7016d25640b1546659d606603662c39a6b9a05c974"
+ },
+ {
+  "file": "pack28_chu_haha.webp",
+  "group": "chu",
+  "name": "haha",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_chu_haha.webp",
+  "text": null,
+  "emotions": [
+   "text"
+  ],
+  "bytes": 42378,
+  "sha256": "22b2be75cfdbc13ed31771df1faaf26a31b8acdb76c6804dd01e55a47b26b25e"
+ },
+ {
+  "file": "pack28_chu_ok.webp",
+  "group": "chu",
+  "name": "ok",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_chu_ok.webp",
+  "text": null,
+  "emotions": [
+   "text"
+  ],
+  "bytes": 38068,
+  "sha256": "7793817130db7596ac022eec698855a3cbff216628abb0953368d31a8eb61f6e"
+ },
+ {
+  "file": "pack28_chu_ua.webp",
+  "group": "chu",
+  "name": "ua",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_chu_ua.webp",
+  "text": null,
+  "emotions": [
+   "text"
+  ],
+  "bytes": 26890,
+  "sha256": "006f8106e94a109c9e2d52483d61484bdd96b87edf29d8a02f05984e356050d5"
+ },
+ {
+  "file": "pack28_chu_troi-oi.webp",
+  "group": "chu",
+  "name": "troi-oi",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_chu_troi-oi.webp",
+  "text": null,
+  "emotions": [
+   "text"
+  ],
+  "bytes": 48460,
+  "sha256": "d1a6d3f6ba6553116744ad2bd7551d40d217332b0b9d350b1d9bd27808ac523b"
+ },
+ {
+  "file": "pack28_chu_met-qua.webp",
+  "group": "chu",
+  "name": "met-qua",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_chu_met-qua.webp",
+  "text": null,
+  "emotions": [
+   "tired",
+   "text"
+  ],
+  "bytes": 45036,
+  "sha256": "69cb3fa3754b31a67d1b3bc53359ab78d5c6ef986feaa8d7c306e91bfc514327"
+ },
+ {
+  "file": "pack28_chu_co-len.webp",
+  "group": "chu",
+  "name": "co-len",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_chu_co-len.webp",
+  "text": null,
+  "emotions": [
+   "text"
+  ],
+  "bytes": 50448,
+  "sha256": "1b31a1cf2eadad46db4f68098bb3a57dd1fb8a174cdf8d3f186d7528d407095a"
+ },
+ {
+  "file": "pack28_genz_okela.webp",
+  "group": "genz",
+  "name": "okela",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_genz_okela.webp",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 40124,
+  "sha256": "9222fa354cf1b13433f68526959ffbb086c111619ea8ab07087072125a00e0b2"
+ },
+ {
+  "file": "pack28_genz_chot.webp",
+  "group": "genz",
+  "name": "chot",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_genz_chot.webp",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 39608,
+  "sha256": "ab5cdf56a363f902e31600790870090208b765e2a761a510d7c34075a71481fb"
+ },
+ {
+  "file": "pack28_genz_dinh-noc.webp",
+  "group": "genz",
+  "name": "dinh-noc",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_genz_dinh-noc.webp",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 51118,
+  "sha256": "03d2a5c1ff21bb3e6169ba2805e876a2f9f15729147bfbe31ba2dc21e0e2528f"
+ },
+ {
+  "file": "pack28_genz_kich-tran.webp",
+  "group": "genz",
+  "name": "kich-tran",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_genz_kich-tran.webp",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 53724,
+  "sha256": "f9fd0bdb038184b6fa77eda6ff0104a08c072022f906661d594149d265e21721"
+ },
+ {
+  "file": "pack28_genz_het-cuu.webp",
+  "group": "genz",
+  "name": "het-cuu",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_genz_het-cuu.webp",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 45540,
+  "sha256": "91b7614e4ff4e81a33157429bb35c27a6ea383af8eb02fde5fff1043df1f82a9"
+ },
+ {
+  "file": "pack28_genz_cam-lanh.webp",
+  "group": "genz",
+  "name": "cam-lanh",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_genz_cam-lanh.webp",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 59938,
+  "sha256": "0a320715cc69047285d4c74ed2c3ccee2124592024df5215b0013e525e6875ef"
+ },
+ {
+  "file": "pack28_dongvat_corgi-cuoi.webp",
+  "group": "dongvat",
+  "name": "corgi-cuoi",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_dongvat_corgi-cuoi.webp",
+  "text": null,
+  "emotions": [
+   "happy",
+   "animal"
+  ],
+  "bytes": 41446,
+  "sha256": "1918b39e4eb672432f7cb9d067d99901afc93a2191306e34b355d2942f94eb03"
+ },
+ {
+  "file": "pack28_dongvat_ech-soc.webp",
+  "group": "dongvat",
+  "name": "ech-soc",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_dongvat_ech-soc.webp",
+  "text": null,
+  "emotions": [
+   "surprised",
+   "animal"
+  ],
+  "bytes": 43110,
+  "sha256": "f597d2d747d5020cc3001f3e8e0f07b5a4421c8a605f82b636959ebc60b36b22"
+ },
+ {
+  "file": "pack28_dongvat_hamster-phong-ma.webp",
+  "group": "dongvat",
+  "name": "hamster-phong-ma",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_dongvat_hamster-phong-ma.webp",
+  "text": null,
+  "emotions": [
+   "love",
+   "animal"
+  ],
+  "bytes": 42488,
+  "sha256": "22db4fc4cfeef482213f4bc2e5cc7ac398def476adf667f8d45a760041fe0003"
+ },
+ {
+  "file": "pack28_dongvat_cao-deu.webp",
+  "group": "dongvat",
+  "name": "cao-deu",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_dongvat_cao-deu.webp",
+  "text": null,
+  "emotions": [
+   "animal"
+  ],
+  "bytes": 42814,
+  "sha256": "8477e53c0d36071ab37dbe3d5762373ea0d568648e499781c34d3bf4f929b8db"
+ },
+ {
+  "file": "pack28_anuong_tra-sua.webp",
+  "group": "anuong",
+  "name": "tra-sua",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_anuong_tra-sua.webp",
+  "text": null,
+  "emotions": [
+   "food"
+  ],
+  "bytes": 45486,
+  "sha256": "62ec74da2891b0de74b9054cb816e17b263f1b409eeaf23e2eda42092c6dd65f"
+ },
+ {
+  "file": "pack28_anuong_an-mi.webp",
+  "group": "anuong",
+  "name": "an-mi",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_anuong_an-mi.webp",
+  "text": null,
+  "emotions": [
+   "food"
+  ],
+  "bytes": 56116,
+  "sha256": "1c286160d333372dce12c5508ab8b30b4c1f9cd5f1dba0ceb39baa12f9b0629b"
+ },
+ {
+  "file": "pack28_anuong_them-dui-ga.webp",
+  "group": "anuong",
+  "name": "them-dui-ga",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_anuong_them-dui-ga.webp",
+  "text": null,
+  "emotions": [
+   "funny",
+   "food"
+  ],
+  "bytes": 52926,
+  "sha256": "5c9f0f1d69c2c51b3bb9f96e91755e195f3147677a97763aacbf5eea4f35d3a6"
+ },
+ {
+  "file": "pack28_hoatdong_choi-game.webp",
+  "group": "hoatdong",
+  "name": "choi-game",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_hoatdong_choi-game.webp",
+  "text": null,
+  "emotions": [
+   "thinking",
+   "game",
+   "activity"
+  ],
+  "bytes": 48362,
+  "sha256": "8d9c5d9c1a5363ab495934b16aebec27dfc2a2c1e407c480f45ff427e7fa5283"
+ },
+ {
+  "file": "pack28_hoatdong_hat-karaoke.webp",
+  "group": "hoatdong",
+  "name": "hat-karaoke",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_hoatdong_hat-karaoke.webp",
+  "text": null,
+  "emotions": [
+   "activity"
+  ],
+  "bytes": 43466,
+  "sha256": "0cfe72df37e50d71f96d999abac225a17258360f1ecd55e999a881a70a03ff85"
+ },
+ {
+  "file": "pack28_hoatdong_nhay-mua.webp",
+  "group": "hoatdong",
+  "name": "nhay-mua",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_hoatdong_nhay-mua.webp",
+  "text": null,
+  "emotions": [
+   "activity"
+  ],
+  "bytes": 46928,
+  "sha256": "e0c14c92188ae69a9b267e585de5c38d459a91e15e8538237d875a1cf36c0046"
+ },
+ {
+  "file": "pack28_hoatdong_selfie.webp",
+  "group": "hoatdong",
+  "name": "selfie",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_hoatdong_selfie.webp",
+  "text": null,
+  "emotions": [
+   "selfie",
+   "activity"
+  ],
+  "bytes": 39062,
+  "sha256": "4580b0bd6e2a274ff1bd3e8b090d4dc91c2aba2d8be1b12b1bad7d43476bc579"
+ },
+ {
+  "file": "pack28_chucmung_sinh-nhat.webp",
+  "group": "chucmung",
+  "name": "sinh-nhat",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_chucmung_sinh-nhat.webp",
+  "text": null,
+  "emotions": [
+   "birthday",
+   "celebrate",
+   "text"
+  ],
+  "bytes": 49260,
+  "sha256": "02d5c3fa5ce070e2df1a4080ed0c3a98a451b9e154825a7f1310ea84246953f4"
+ },
+ {
+  "file": "pack28_chucmung_li-xi-tet.webp",
+  "group": "chucmung",
+  "name": "li-xi-tet",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_chucmung_li-xi-tet.webp",
+  "text": null,
+  "emotions": [
+   "celebrate",
+   "text"
+  ],
+  "bytes": 54192,
+  "sha256": "e3e23f5db39e6b3e17988d122b02a3db74d88da93f5d089451260bccb79e019d"
+ },
+ {
+  "file": "pack28_chucmung_thoi-ken-tiec.webp",
+  "group": "chucmung",
+  "name": "thoi-ken-tiec",
+  "source": "sticker-pack-v26 (AI-gen v2.6, giữ lại)",
+  "source_file": "/home/hatch/workspace/sticker-keyboard/sticker-pack-v26/pack_chucmung_thoi-ken-tiec.webp",
+  "text": null,
+  "emotions": [
+   "thinking",
+   "celebrate",
+   "text"
+  ],
+  "bytes": 51130,
+  "sha256": "de310b53571882d4277c16d62e1cc206fd04b4973efef3be372c2a93d03fe9e6"
+ },
+ {
+  "file": "pack28_meme_pepe-ngau-2.webp",
+  "group": "meme",
+  "name": "pepe-ngau-2",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/00.png",
+  "text": null,
+  "emotions": [
+   "cool"
+  ],
+  "bytes": 25748,
+  "sha256": "fe1c9b96063021abc01ad5001dfc676aebf932385622e7ae0a9d07d8b107dd33"
+ },
+ {
+  "file": "pack28_meme_ech-that.webp",
+  "group": "meme",
+  "name": "ech-that",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/01.png",
+  "text": "Ủa?",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 19456,
+  "sha256": "f6421e7168020cffd468a77ba2ae5442d1ef325df35ed043d0c5e25829c3b0d8"
+ },
+ {
+  "file": "pack28_meme_cuoi-lon.webp",
+  "group": "meme",
+  "name": "cuoi-lon",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/02.png",
+  "text": "Cười xỉu",
+  "emotions": [
+   "happy"
+  ],
+  "bytes": 45526,
+  "sha256": "1c38f74106ea11956bda2b372e82332d3e145eb8992de5a6f992d9b951c5891d"
+ },
+ {
+  "file": "pack28_meme_pepe-cafe.webp",
+  "group": "meme",
+  "name": "pepe-cafe",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/06.png",
+  "text": "Cà phê đã",
+  "emotions": [
+   "coffee"
+  ],
+  "bytes": 44662,
+  "sha256": "c33ede857427981329412b5360b3c44cee5df607bf8daceb8c5d238dde5f82be"
+ },
+ {
+  "file": "pack28_meme_pepe-nghi-2.webp",
+  "group": "meme",
+  "name": "pepe-nghi-2",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/11.png",
+  "text": null,
+  "emotions": [
+   "thinking"
+  ],
+  "bytes": 39046,
+  "sha256": "bfe7b671cb271db0958770c6c4c47ebbb459acae7588d4d336fd6aab3066e35e"
+ },
+ {
+  "file": "pack28_meme_pepe-mat-to-2.webp",
+  "group": "meme",
+  "name": "pepe-mat-to-2",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/16.png",
+  "text": "Ủa alo?",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 43458,
+  "sha256": "bc92913f89673b0670f7f149f35df866a83354b2e5a4b93ebdfa0e891885adb5"
+ },
+ {
+  "file": "pack28_meme_pepe-ngu.webp",
+  "group": "meme",
+  "name": "pepe-ngu",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/20.png",
+  "text": "Ngủ đây",
+  "emotions": [
+   "sleepy"
+  ],
+  "bytes": 32626,
+  "sha256": "382c5636b64af9678f3f604d54bd8824dfe06e18025c1cfc2c3a871cb7bb584e"
+ },
+ {
+  "file": "pack28_meme_pepe-khoe.webp",
+  "group": "meme",
+  "name": "pepe-khoe",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/21.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 45798,
+  "sha256": "ce12e885b90042ffe24b2f6fbd2741701a90bab8fb358bb1056ebfe7d3937c9b"
+ },
+ {
+  "file": "pack28_meme_pepe-yeu-2.webp",
+  "group": "meme",
+  "name": "pepe-yeu-2",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/25.png",
+  "text": null,
+  "emotions": [
+   "love"
+  ],
+  "bytes": 42510,
+  "sha256": "cede6ea492367621475f2f00c67552b7bf48bf7182f30b2ab3137aa565bb4cb7"
+ },
+ {
+  "file": "pack28_meme_pepe-xin.webp",
+  "group": "meme",
+  "name": "pepe-xin",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/26.png",
+  "text": "Xin vía",
+  "emotions": [
+   "please"
+  ],
+  "bytes": 38514,
+  "sha256": "fe9303b8d553d53eb27216c3a3f58ad1426cef28d7df5e79dffaefbb32d9db89"
+ },
+ {
+  "file": "pack28_meme_pepe-che-mat.webp",
+  "group": "meme",
+  "name": "pepe-che-mat",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/27.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 39014,
+  "sha256": "c9c91d4e73a1d90bea00fce445b8387a563c551562f2cb7869fed74f57bbc0ea"
+ },
+ {
+  "file": "pack28_meme_pepe-khoc-2.webp",
+  "group": "meme",
+  "name": "pepe-khoc-2",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/28.png",
+  "text": "Buồn quá",
+  "emotions": [
+   "sad"
+  ],
+  "bytes": 36222,
+  "sha256": "1363f0f67b16a99debb7ec7f873610e7407d117a4e51fea6e68e6fa83bbb184f"
+ },
+ {
+  "file": "pack28_meme_pepe-cuoi-mim.webp",
+  "group": "meme",
+  "name": "pepe-cuoi-mim",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/30.png",
+  "text": null,
+  "emotions": [
+   "happy"
+  ],
+  "bytes": 35050,
+  "sha256": "8b817e728970e06e95a30c28a16a0741708d59245f2a241496499d6486ab99ae"
+ },
+ {
+  "file": "pack28_meme_pepe-luot-dt.webp",
+  "group": "meme",
+  "name": "pepe-luot-dt",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/32.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 40282,
+  "sha256": "870bda734d4063ca027f96b87031fa9cc37975115749c1644a4d43f85bd7a369"
+ },
+ {
+  "file": "pack28_meme_pepe-liem.webp",
+  "group": "meme",
+  "name": "pepe-liem",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/34.png",
+  "text": "Nhìn gì?",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 30232,
+  "sha256": "817bd8edfb17bae9948af35c757559a9c07b1eb279380c1ddfc22aafcab1cdbd"
+ },
+ {
+  "file": "pack28_meme_pepe-bac-si.webp",
+  "group": "meme",
+  "name": "pepe-bac-si",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/36.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 45764,
+  "sha256": "d4f5ad799773df48972185b98f4effa0a7c855bf77df954ede6090c71b75b4dc"
+ },
+ {
+  "file": "pack28_meme_pepe-nghiem.webp",
+  "group": "meme",
+  "name": "pepe-nghiem",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/37.png",
+  "text": null,
+  "emotions": [
+   "thinking"
+  ],
+  "bytes": 44340,
+  "sha256": "8cd90b1dd2fde17a33fa7235fe9761f2e04e6c22977903fd3a30055fa8aad160"
+ },
+ {
+  "file": "pack28_meme_pepe-nghi-3.webp",
+  "group": "meme",
+  "name": "pepe-nghi-3",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/38.png",
+  "text": null,
+  "emotions": [
+   "thinking"
+  ],
+  "bytes": 38278,
+  "sha256": "46ad169a35c734319a7fb283d5f01ceb972e20b134d643396c77dc4227a7901a"
+ },
+ {
+  "file": "pack28_meme_pepe-sinh-nhat.webp",
+  "group": "meme",
+  "name": "pepe-sinh-nhat",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/40.png",
+  "text": null,
+  "emotions": [
+   "birthday"
+  ],
+  "bytes": 55488,
+  "sha256": "5fc8d26e839b7fa3189dd1c1b1582aa21d256924aa09b2c6323f7323b92e4e47"
+ },
+ {
+  "file": "pack28_meme_pepe-tim-yeu.webp",
+  "group": "meme",
+  "name": "pepe-tim-yeu",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/42.png",
+  "text": null,
+  "emotions": [
+   "love"
+  ],
+  "bytes": 44428,
+  "sha256": "a5b16c1a8943b0933ac34d96a24d015c2018568126b74742a729b378c3e943f8"
+ },
+ {
+  "file": "pack28_meme_pepe-om.webp",
+  "group": "meme",
+  "name": "pepe-om",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/43.png",
+  "text": null,
+  "emotions": [
+   "love"
+  ],
+  "bytes": 32800,
+  "sha256": "bf79f95ec67307bc7f5f13ed6c9751ca67b3016eb7b4c8c172e9e6b83b3854b4"
+ },
+ {
+  "file": "pack28_meme_pepe-chan-2.webp",
+  "group": "meme",
+  "name": "pepe-chan-2",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/46.png",
+  "text": "Chán ghê",
+  "emotions": [
+   "bored"
+  ],
+  "bytes": 35414,
+  "sha256": "3d043cdf545302e20f424ec59d13d07b759ac48a26d8f90f8365c6e008e60e6a"
+ },
+ {
+  "file": "pack28_meme_pepe-gian.webp",
+  "group": "meme",
+  "name": "pepe-gian",
+  "source": "sticked.app/market/Pepetopanim",
+  "source_file": "/tmp/meme-v27/sticked-Pepetopanim/49.png",
+  "text": "Điên à?",
+  "emotions": [
+   "angry"
+  ],
+  "bytes": 40062,
+  "sha256": "b50dbe13db07fd86b0cb6526865be1b338679cfc42c3b6d2af68bd5bdefde1a4"
+ },
+ {
+  "file": "pack28_meme_ve-tranh.webp",
+  "group": "meme",
+  "name": "ve-tranh",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/05.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 11872,
+  "sha256": "21e33453c041396b1af2194960a59e541a08c5a97f1eae82da41a55250bdacba"
+ },
+ {
+  "file": "pack28_meme_pepe-liem-2.webp",
+  "group": "meme",
+  "name": "pepe-liem-2",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/06.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 24608,
+  "sha256": "875f17c49db3d7453d2e3a24045071cd033b8192b8e9816515e283b0d0c54b33"
+ },
+ {
+  "file": "pack28_meme_pepe-code.webp",
+  "group": "meme",
+  "name": "pepe-code",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/07.png",
+  "text": "Code thôi",
+  "emotions": [
+   "work"
+  ],
+  "bytes": 47560,
+  "sha256": "9a60cb847086420d1e251064131b4f8d5a22406d9d077bb84f82b5e3e71b08fc"
+ },
+ {
+  "file": "pack28_meme_pepe-liem-3.webp",
+  "group": "meme",
+  "name": "pepe-liem-3",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/08.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 32994,
+  "sha256": "75c0977d9d4ad1ba81f97e27aa952a9fdbfc7d63084fb393694b95162657b282"
+ },
+ {
+  "file": "pack28_meme_pepe-vo-dau.webp",
+  "group": "meme",
+  "name": "pepe-vo-dau",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/10.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 30924,
+  "sha256": "efe1845fd21f17d5610f31b9bcaaec036108addf1e7a0e07793f321c83897a7a"
+ },
+ {
+  "file": "pack28_meme_pepe-quay-lung.webp",
+  "group": "meme",
+  "name": "pepe-quay-lung",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/11.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 15682,
+  "sha256": "ea4542f087a2e9afebecc116bcaf48fa51e599901abdab9cd2e7d808f3c71031"
+ },
+ {
+  "file": "pack28_meme_pepe-dam.webp",
+  "group": "meme",
+  "name": "pepe-dam",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/14.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 22214,
+  "sha256": "f10788e2934c19fc721050f203dcc1a4454f65a898ddaf3abd100f49b4176169"
+ },
+ {
+  "file": "pack28_meme_pepe-xin-2.webp",
+  "group": "meme",
+  "name": "pepe-xin-2",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/17.png",
+  "text": "Làm ơn",
+  "emotions": [
+   "please"
+  ],
+  "bytes": 31134,
+  "sha256": "96a77ac4d32b197f442dff619a3a26b8673106a6d78e418bd5c4ea870ec89012"
+ },
+ {
+  "file": "pack28_meme_pepe-gian-2.webp",
+  "group": "meme",
+  "name": "pepe-gian-2",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/19.png",
+  "text": null,
+  "emotions": [
+   "angry"
+  ],
+  "bytes": 23138,
+  "sha256": "55a101512204a0d459f89366593b4a6afa33b41704f2a8550b0b1ab018151794"
+ },
+ {
+  "file": "pack28_meme_pepe-khoc-3.webp",
+  "group": "meme",
+  "name": "pepe-khoc-3",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/24.png",
+  "text": null,
+  "emotions": [
+   "sad"
+  ],
+  "bytes": 43134,
+  "sha256": "87632ce4c12bfaaf7f9f82da798b57bf5fad64ae5e4d5f6ee8c79f3c7a6d6632"
+ },
+ {
+  "file": "pack28_meme_pepe-khau-trang.webp",
+  "group": "meme",
+  "name": "pepe-khau-trang",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/25.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 47836,
+  "sha256": "6f935bb89fb425e42ada0aac75fe0dec2c83d7b14542cf795d08174d521d857f"
+ },
+ {
+  "file": "pack28_meme_pepe-nghi-4.webp",
+  "group": "meme",
+  "name": "pepe-nghi-4",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/27.png",
+  "text": null,
+  "emotions": [
+   "thinking"
+  ],
+  "bytes": 31908,
+  "sha256": "15ef5b0ae3d0acc672dfcbcc5a7f16f0449e745ab52c33381d27108c0ab81b9c"
+ },
+ {
+  "file": "pack28_meme_pepe-nieng-rang.webp",
+  "group": "meme",
+  "name": "pepe-nieng-rang",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/28.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 39428,
+  "sha256": "958908582dc539770ed67f883c86df9dacd0b45e5b917fd6c0b0ef590481e27e"
+ },
+ {
+  "file": "pack28_meme_pepe-buon.webp",
+  "group": "meme",
+  "name": "pepe-buon",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/30.png",
+  "text": "Suy quá",
+  "emotions": [
+   "sad"
+  ],
+  "bytes": 37282,
+  "sha256": "4ac72403d57674f2caee5a06878ec6394420a330642041b34afcec0219862adf"
+ },
+ {
+  "file": "pack28_meme_pepe-khoe-2.webp",
+  "group": "meme",
+  "name": "pepe-khoe-2",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/31.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 27514,
+  "sha256": "f9a8bb2af4e0038c8c35626a2f93437e9bb21b0f6539e103117721772994d303"
+ },
+ {
+  "file": "pack28_meme_pepe-ngau-3.webp",
+  "group": "meme",
+  "name": "pepe-ngau-3",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/34.png",
+  "text": null,
+  "emotions": [
+   "cool"
+  ],
+  "bytes": 31460,
+  "sha256": "57f78b8bd7d20796555ccc69b111f4124e281ee88ebce96f1e9bb1f8e7034b30"
+ },
+ {
+  "file": "pack28_meme_pepe-ngau-4.webp",
+  "group": "meme",
+  "name": "pepe-ngau-4",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/35.png",
+  "text": null,
+  "emotions": [
+   "cool"
+  ],
+  "bytes": 27098,
+  "sha256": "6a1719a680d0dad31fa29f53ffe3651c653d176934bc9ae35d20daf918dab4cf"
+ },
+ {
+  "file": "pack28_meme_pepe-he-toan.webp",
+  "group": "meme",
+  "name": "pepe-he-toan",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/38.png",
+  "text": "Hề toán",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 54302,
+  "sha256": "d81c78761740917af597693a910d825d1cecf157ec9e9fc473d58191a3989191"
+ },
+ {
+  "file": "pack28_meme_pepe-cafe-2.webp",
+  "group": "meme",
+  "name": "pepe-cafe-2",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/39.png",
+  "text": null,
+  "emotions": [
+   "coffee"
+  ],
+  "bytes": 39330,
+  "sha256": "14f91f73048155e1f81cdb838327b8e82b78ce9937b4464f5d6509010a1a9a07"
+ },
+ {
+  "file": "pack28_meme_pepe-cuoi-deu-2.webp",
+  "group": "meme",
+  "name": "pepe-cuoi-deu-2",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/40.png",
+  "text": null,
+  "emotions": [
+   "happy"
+  ],
+  "bytes": 29104,
+  "sha256": "236d5bc2740f087bc32f0fc2e3618e8fa19e65f78c0e8da574af356ac1d6e52b"
+ },
+ {
+  "file": "pack28_meme_pepe-dan.webp",
+  "group": "meme",
+  "name": "pepe-dan",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/41.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 52180,
+  "sha256": "fec8395bdc8018efb8f4e3ef3bf4be8f15e500bb59b2d68703ccd3baf048d8b8"
+ },
+ {
+  "file": "pack28_meme_pepe-nghe-nhac.webp",
+  "group": "meme",
+  "name": "pepe-nghe-nhac",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/42.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 32728,
+  "sha256": "d4587565e89fb4cb878be6b625cbbcfd6a2fde5d0872063bb10d72cc24b533ab"
+ },
+ {
+  "file": "pack28_meme_pepe-cuoi-3.webp",
+  "group": "meme",
+  "name": "pepe-cuoi-3",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/45.png",
+  "text": null,
+  "emotions": [
+   "happy"
+  ],
+  "bytes": 47626,
+  "sha256": "ebe6512e716437f7c0d33bb694b66523e71eff2634e6cbc566d0e6ea4382b485"
+ },
+ {
+  "file": "pack28_meme_pepe-he-2.webp",
+  "group": "meme",
+  "name": "pepe-he-2",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/46.png",
+  "text": "Hề chúa",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 38048,
+  "sha256": "e0b0dc2ec960a395e7a96274b110eb35124c9289ab81b84cbb29ffc1d1910438"
+ },
+ {
+  "file": "pack28_meme_pepe-nghe-2.webp",
+  "group": "meme",
+  "name": "pepe-nghe-2",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/48.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 37510,
+  "sha256": "1cf746467d483f3355c6978878ba779b179c9de1c9e41783ad25a4a5c5346152"
+ },
+ {
+  "file": "pack28_meme_pepe-lam-viec.webp",
+  "group": "meme",
+  "name": "pepe-lam-viec",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/49.png",
+  "text": "Deadline",
+  "emotions": [
+   "work"
+  ],
+  "bytes": 50572,
+  "sha256": "6546e38496d799d8441d2431078e4130dd7284652044b63c27ae788852a56826"
+ },
+ {
+  "file": "pack28_meme_pepe-he-3.webp",
+  "group": "meme",
+  "name": "pepe-he-3",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/51.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 44934,
+  "sha256": "b73ff630fb3b2351b35b1b53595d0ab6b18bd49ba16c27b43794bffdc9256ffb"
+ },
+ {
+  "file": "pack28_meme_pepe-he-khoc.webp",
+  "group": "meme",
+  "name": "pepe-he-khoc",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/53.png",
+  "text": null,
+  "emotions": [
+   "sad",
+   "funny"
+  ],
+  "bytes": 48422,
+  "sha256": "6de37d434c0a0a5f709b9f4a1a104170460d74f54c52e7693bfddd0dd6d46e92"
+ },
+ {
+  "file": "pack28_meme_pepe-cuoi-to-3.webp",
+  "group": "meme",
+  "name": "pepe-cuoi-to-3",
+  "source": "sticked.app/market/pepebest_by_fstikbot",
+  "source_file": "/tmp/meme-v27/sticked-pepebest_by_fstikbot/56.png",
+  "text": null,
+  "emotions": [
+   "happy"
+  ],
+  "bytes": 65932,
+  "sha256": "efd2064c2a2ebc92973073bf409e6dd41417da89cb18a451bfadc7398698e402"
+ },
+ {
+  "file": "pack28_meme_apu-ngau.webp",
+  "group": "meme",
+  "name": "apu-ngau",
+  "source": "sticked.app/market/BoysClub",
+  "source_file": "/tmp/meme-v27/sticked-BoysClub/05.png",
+  "text": null,
+  "emotions": [
+   "cool"
+  ],
+  "bytes": 46670,
+  "sha256": "58fa7bb884a7bab22672e21a0a29c35b6c38f00fa83b4c3a67f484ed5392f34d"
+ },
+ {
+  "file": "pack28_meme_apu-cai.webp",
+  "group": "meme",
+  "name": "apu-cai",
+  "source": "sticked.app/market/BoysClub",
+  "source_file": "/tmp/meme-v27/sticked-BoysClub/09.png",
+  "text": "Cãi nè",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 46018,
+  "sha256": "000a6d66167613201a6804148f855bab5c4c624a8f239e3499289a564258df79"
+ },
+ {
+  "file": "pack28_meme_apu-code.webp",
+  "group": "meme",
+  "name": "apu-code",
+  "source": "sticked.app/market/BoysClub",
+  "source_file": "/tmp/meme-v27/sticked-BoysClub/11.png",
+  "text": null,
+  "emotions": [
+   "work"
+  ],
+  "bytes": 40256,
+  "sha256": "2dc1afe57a52a40439ac94ca4b084bc30d7712b0a455823fe3e1a6b1390955ec"
+ },
+ {
+  "file": "pack28_meme_apu-ngu.webp",
+  "group": "meme",
+  "name": "apu-ngu",
+  "source": "sticked.app/market/BoysClub",
+  "source_file": "/tmp/meme-v27/sticked-BoysClub/14.png",
+  "text": "Ngủ ngon",
+  "emotions": [
+   "sleepy"
+  ],
+  "bytes": 31198,
+  "sha256": "f8d65fc540f2d9c68907016d6346423d4c92980d2e9f62058e0dc18defc1bc0d"
+ },
+ {
+  "file": "pack28_meme_apu-nghi-2.webp",
+  "group": "meme",
+  "name": "apu-nghi-2",
+  "source": "sticked.app/market/BoysClub",
+  "source_file": "/tmp/meme-v27/sticked-BoysClub/15.png",
+  "text": null,
+  "emotions": [
+   "thinking"
+  ],
+  "bytes": 51980,
+  "sha256": "395b5e55cbb27b885b17b36ea1a7b308369dd3d1a20d06ecd226725b2e65b42f"
+ },
+ {
+  "file": "pack28_meme_apu-chill.webp",
+  "group": "meme",
+  "name": "apu-chill",
+  "source": "sticked.app/market/BoysClub",
+  "source_file": "/tmp/meme-v27/sticked-BoysClub/24.png",
+  "text": "Chill thôi",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 44020,
+  "sha256": "e68c0735118c2d494dccd5e45771a27842dc644790de7789e6932b4f0d50aafe"
+ },
+ {
+  "file": "pack28_meme_apu-om.webp",
+  "group": "meme",
+  "name": "apu-om",
+  "source": "sticked.app/market/BoysClub",
+  "source_file": "/tmp/meme-v27/sticked-BoysClub/29.png",
+  "text": null,
+  "emotions": [
+   "love"
+  ],
+  "bytes": 71302,
+  "sha256": "2015ef0e09b85e6e81f58a8079865c487a267ef59db8837d1a0c4d7201920dc5"
+ },
+ {
+  "file": "pack28_meme_apu-sep.webp",
+  "group": "meme",
+  "name": "apu-sep",
+  "source": "sticked.app/market/BoysClub",
+  "source_file": "/tmp/meme-v27/sticked-BoysClub/30.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 36080,
+  "sha256": "4f9bcc6089577a204ad4a346970d29cdff1ec03ad2bcc219c49afeadad924380"
+ },
+ {
+  "file": "pack28_meme_apu-bong-ngo.webp",
+  "group": "meme",
+  "name": "apu-bong-ngo",
+  "source": "sticked.app/market/BoysClub",
+  "source_file": "/tmp/meme-v27/sticked-BoysClub/33.png",
+  "text": "Hóng nè",
+  "emotions": [
+   "popcorn"
+  ],
+  "bytes": 66228,
+  "sha256": "24228605f650eeea872e3e71e6f733c89bdeb61ed4609d780f7f850ee4943bb1"
+ },
+ {
+  "file": "pack28_meme_apu-om-2.webp",
+  "group": "meme",
+  "name": "apu-om-2",
+  "source": "sticked.app/market/BoysClub",
+  "source_file": "/tmp/meme-v27/sticked-BoysClub/34.png",
+  "text": null,
+  "emotions": [
+   "love"
+  ],
+  "bytes": 66128,
+  "sha256": "2e7890badd82138bbd5d3d5645a5e44ee4ddbd6278abf6e66ebd3ff6ba615b68"
+ },
+ {
+  "file": "pack28_meme_apu-cuoi-deu.webp",
+  "group": "meme",
+  "name": "apu-cuoi-deu",
+  "source": "sticked.app/market/BoysClub",
+  "source_file": "/tmp/meme-v27/sticked-BoysClub/35.png",
+  "text": null,
+  "emotions": [
+   "happy"
+  ],
+  "bytes": 36216,
+  "sha256": "3c188d0403212246296ed169967eadb07a9032b915c23863e9395f5cb8d83ccf"
+ },
+ {
+  "file": "pack28_meme_meo-ngu-2.webp",
+  "group": "meme",
+  "name": "meo-ngu-2",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/01.png",
+  "text": null,
+  "emotions": [
+   "sleepy"
+  ],
+  "bytes": 66992,
+  "sha256": "333a4fecab8a4b53aafe957f35ba0aefe6ba6d57cb525db738c6e3b23c78eadd"
+ },
+ {
+  "file": "pack28_meme_meo-soc-2.webp",
+  "group": "meme",
+  "name": "meo-soc-2",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/02.png",
+  "text": "Sốc ngang",
+  "emotions": [
+   "surprised"
+  ],
+  "bytes": 19450,
+  "sha256": "32dbe6f2c1a86af8ea5d414522127757a879a43b6369c7795eca94146b9b9174"
+ },
+ {
+  "file": "pack28_meme_meo-cuoi-2.webp",
+  "group": "meme",
+  "name": "meo-cuoi-2",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/06.png",
+  "text": null,
+  "emotions": [
+   "happy"
+  ],
+  "bytes": 48004,
+  "sha256": "ec309588318889a523ec4d05a4f092e8b709bfa129219a40a2f6b8417fc51a49"
+ },
+ {
+  "file": "pack28_meme_meo-yeu-tim.webp",
+  "group": "meme",
+  "name": "meo-yeu-tim",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/08.png",
+  "text": null,
+  "emotions": [
+   "love"
+  ],
+  "bytes": 37528,
+  "sha256": "f1086edc7387eb475f8967f4416bcf3a8dc70933b73e0c723a0ea65784250b62"
+ },
+ {
+  "file": "pack28_meme_meo-cuoi-3.webp",
+  "group": "meme",
+  "name": "meo-cuoi-3",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/09.png",
+  "text": null,
+  "emotions": [
+   "happy"
+  ],
+  "bytes": 47346,
+  "sha256": "c4ded1d9721cec083cdd5cd788effd383e393cccaee06d8ad926f9b603e86ee7"
+ },
+ {
+  "file": "pack28_meme_meo-liem-2.webp",
+  "group": "meme",
+  "name": "meo-liem-2",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/14.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 36266,
+  "sha256": "d4f03bec7894f05207363601ea13119625b236ebdc2612982e9a06fb59ffef23"
+ },
+ {
+  "file": "pack28_meme_meo-met.webp",
+  "group": "meme",
+  "name": "meo-met",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/15.png",
+  "text": "Mệt mỏi quá",
+  "emotions": [
+   "tired"
+  ],
+  "bytes": 43564,
+  "sha256": "8bc03aa141859cf237b36f74f2ba9b35b530c918e1583949ee00d720d5aad2a0"
+ },
+ {
+  "file": "pack28_meme_meo-sinh-nhat.webp",
+  "group": "meme",
+  "name": "meo-sinh-nhat",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/16.png",
+  "text": null,
+  "emotions": [
+   "birthday"
+  ],
+  "bytes": 53262,
+  "sha256": "de610082b3074a4b7d87788396b6db8d70df6fae44f2e66fd5ea485700568f51"
+ },
+ {
+  "file": "pack28_meme_meo-buon-mua.webp",
+  "group": "meme",
+  "name": "meo-buon-mua",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/17.png",
+  "text": null,
+  "emotions": [
+   "sad"
+  ],
+  "bytes": 42924,
+  "sha256": "f66a73716ba112375378608fa22a580fd9cdeccf39af3ad9127ea0754ce1324f"
+ },
+ {
+  "file": "pack28_meme_meo-choi-game.webp",
+  "group": "meme",
+  "name": "meo-choi-game",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/18.png",
+  "text": null,
+  "emotions": [
+   "thinking",
+   "game"
+  ],
+  "bytes": 63724,
+  "sha256": "5d956d2dc513da5c10aa8b86b075c5fde25a5f66d9461258c1b172848d6bccd1"
+ },
+ {
+  "file": "pack28_meme_meo-yeu-laptop.webp",
+  "group": "meme",
+  "name": "meo-yeu-laptop",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/20.png",
+  "text": null,
+  "emotions": [
+   "love"
+  ],
+  "bytes": 54936,
+  "sha256": "aaf528e0ca37ae8927373fd0c67bf6ac0beb2ed2d49731f86e99f3122208c928"
+ },
+ {
+  "file": "pack28_meme_meo-soc-3.webp",
+  "group": "meme",
+  "name": "meo-soc-3",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/22.png",
+  "text": null,
+  "emotions": [
+   "surprised"
+  ],
+  "bytes": 36870,
+  "sha256": "d184b2e8540c24a7aafeecb5a242922a54364abad8ebb55d3c5f4bde4ed6ddb9"
+ },
+ {
+  "file": "pack28_meme_meo-chao.webp",
+  "group": "meme",
+  "name": "meo-chao",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/23.png",
+  "text": "Chào nha",
+  "emotions": [
+   "hello"
+  ],
+  "bytes": 42638,
+  "sha256": "e4b1fa5b1447cf90da07f6ffcfc8ffc2abb8be4931c2b14e81e2e39379878419"
+ },
+ {
+  "file": "pack28_meme_meo-hon.webp",
+  "group": "meme",
+  "name": "meo-hon",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/25.png",
+  "text": null,
+  "emotions": [
+   "love"
+  ],
+  "bytes": 53452,
+  "sha256": "a79edfb3a1c742f3eb8b11860b2a18872a40b345d067dfeda342f2beac8d2ec0"
+ },
+ {
+  "file": "pack28_meme_meo-chan-meo.webp",
+  "group": "meme",
+  "name": "meo-chan-meo",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/26.png",
+  "text": null,
+  "emotions": [
+   "bored"
+  ],
+  "bytes": 41116,
+  "sha256": "11bc3e151458470548e6a2522a547a41c772dd177bb926ef10396a6ab89b650d"
+ },
+ {
+  "file": "pack28_meme_meo-soc-4.webp",
+  "group": "meme",
+  "name": "meo-soc-4",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/28.png",
+  "text": null,
+  "emotions": [
+   "surprised"
+  ],
+  "bytes": 40076,
+  "sha256": "3481248c2d5e744edbebde5a2d5df51e884c43680e2ce72cdd48ae82c3851b3b"
+ },
+ {
+  "file": "pack28_meme_meo-selfie.webp",
+  "group": "meme",
+  "name": "meo-selfie",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/29.png",
+  "text": null,
+  "emotions": [
+   "selfie"
+  ],
+  "bytes": 61498,
+  "sha256": "8059d6c939f89af5f41a38ba962c2acc5edab934ba33e63c54bdfa44dfbfffea"
+ },
+ {
+  "file": "pack28_meme_meo-ngu-3.webp",
+  "group": "meme",
+  "name": "meo-ngu-3",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/30.png",
+  "text": null,
+  "emotions": [
+   "sleepy"
+  ],
+  "bytes": 44018,
+  "sha256": "f7ca7287d3e8eb1790b09d7138d75fd932a8bf53a468c1acd41c8f0a2f5446e4"
+ },
+ {
+  "file": "pack28_meme_meo-ngau.webp",
+  "group": "meme",
+  "name": "meo-ngau",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/32.png",
+  "text": null,
+  "emotions": [
+   "cool"
+  ],
+  "bytes": 59420,
+  "sha256": "999e943feab274fc71972b72fa22f52d524fc1036c9299377061ade11963bacf"
+ },
+ {
+  "file": "pack28_meme_meo-ngau-2.webp",
+  "group": "meme",
+  "name": "meo-ngau-2",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/33.png",
+  "text": null,
+  "emotions": [
+   "cool"
+  ],
+  "bytes": 64054,
+  "sha256": "9501f8f8d2b392d8fbdc54c5f1736a113a4e06cf912e5761731af7a54a6406da"
+ },
+ {
+  "file": "pack28_meme_meo-de-thuong.webp",
+  "group": "meme",
+  "name": "meo-de-thuong",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/36.png",
+  "text": null,
+  "emotions": [
+   "cute"
+  ],
+  "bytes": 21056,
+  "sha256": "edc8720d74714dc15a96526024d0fdaf1815157cef87111b1131df2f8fd1852a"
+ },
+ {
+  "file": "pack28_meme_meo-yeu-2.webp",
+  "group": "meme",
+  "name": "meo-yeu-2",
+  "source": "sticked.app/market/MemesWithCats",
+  "source_file": "/tmp/meme-v27/sticked-MemesWithCats/38.png",
+  "text": null,
+  "emotions": [
+   "love"
+  ],
+  "bytes": 10936,
+  "sha256": "b1020dc653ffbb544ecff0de60a058d84ad5825668c6c38ac69e266a2af29199"
+ },
+ {
+  "file": "pack28_meme_meo-het.webp",
+  "group": "meme",
+  "name": "meo-het",
+  "source": "sticked.app/market/BrokenCats",
+  "source_file": "/tmp/meme-v27/sticked-BrokenCats/06.png",
+  "text": "Hét nè",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 25540,
+  "sha256": "8695fa5d52e747281395a1e39cceb4e316e8478e51ae736aebc48bcfe451e4da"
+ },
+ {
+  "file": "pack28_meme_meo-liem-anh.webp",
+  "group": "meme",
+  "name": "meo-liem-anh",
+  "source": "sticked.app/market/BrokenCats",
+  "source_file": "/tmp/meme-v27/sticked-BrokenCats/07.png",
+  "text": "Nhìn gì?",
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 46672,
+  "sha256": "818cc52ef8e25ca4376eef1e55d426ff173ef3f0cf7444aecb95a757e203f471"
+ },
+ {
+  "file": "pack28_meme_meo-cafe.webp",
+  "group": "meme",
+  "name": "meo-cafe",
+  "source": "sticked.app/market/BrokenCats",
+  "source_file": "/tmp/meme-v27/sticked-BrokenCats/09.png",
+  "text": null,
+  "emotions": [
+   "coffee"
+  ],
+  "bytes": 60196,
+  "sha256": "9468177727a1fe217d26c25fa264cb894f270e1251c35ec2971bec1e7451250f"
+ },
+ {
+  "file": "pack28_meme_meo-soc-anh.webp",
+  "group": "meme",
+  "name": "meo-soc-anh",
+  "source": "sticked.app/market/BrokenCats",
+  "source_file": "/tmp/meme-v27/sticked-BrokenCats/13.png",
+  "text": null,
+  "emotions": [
+   "surprised"
+  ],
+  "bytes": 43752,
+  "sha256": "5c780dd548c04c423f8c88013a9548b8f29a732c205565b2c6718e3086de8510"
+ },
+ {
+  "file": "pack28_meme_meo-omg-2.webp",
+  "group": "meme",
+  "name": "meo-omg-2",
+  "source": "sticked.app/market/BrokenCats",
+  "source_file": "/tmp/meme-v27/sticked-BrokenCats/14.png",
+  "text": "Trời ơi",
+  "emotions": [
+   "surprised",
+   "love"
+  ],
+  "bytes": 19894,
+  "sha256": "6eca57fb0f8fae4e90b12f533a618c53ac1852fa623c01d7a2bfdbc99b61cfe8"
+ },
+ {
+  "file": "pack28_meme_meo-nam-met.webp",
+  "group": "meme",
+  "name": "meo-nam-met",
+  "source": "sticked.app/market/BrokenCats",
+  "source_file": "/tmp/meme-v27/sticked-BrokenCats/22.png",
+  "text": null,
+  "emotions": [
+   "tired"
+  ],
+  "bytes": 45808,
+  "sha256": "c78ff12996ea732217099d0e14297a2cac32617957575fe335c75d8c3a6f0867"
+ },
+ {
+  "file": "pack28_meme_meo-dung-2.webp",
+  "group": "meme",
+  "name": "meo-dung-2",
+  "source": "sticked.app/market/BrokenCats",
+  "source_file": "/tmp/meme-v27/sticked-BrokenCats/24.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 42126,
+  "sha256": "2a095d92e4432372083bc3030888554f47aca9ab63ff0a2d3ba5d278998d1017"
+ },
+ {
+  "file": "pack28_meme_meo-beo.webp",
+  "group": "meme",
+  "name": "meo-beo",
+  "source": "sticked.app/market/BrokenCats",
+  "source_file": "/tmp/meme-v27/sticked-BrokenCats/27.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 62030,
+  "sha256": "6777beaa08cc99b4eb9c90d0a37739a8094a6f90775dab63a400d5368af3d429"
+ },
+ {
+  "file": "pack28_meme_meo-nam-2.webp",
+  "group": "meme",
+  "name": "meo-nam-2",
+  "source": "sticked.app/market/BrokenCats",
+  "source_file": "/tmp/meme-v27/sticked-BrokenCats/29.png",
+  "text": null,
+  "emotions": [
+   "funny"
+  ],
+  "bytes": 31858,
+  "sha256": "970769ab3ceef2b69b91fc654b64754aeb71d1685e8056b9264d024f77b7a16a"
+ }
+]

@@ -9,7 +9,7 @@ import java.io.FileOutputStream
 /**
  * Quản lý các pack sticker:
  * - BUNDLED: sticker đóng gói trong assets (WebP 512x512, copy ra
- *   files/ lần đầu để lấy File): bộ v2.7 161 sticker pack27_<nhóm>_<tên>
+ *   files/ lần đầu để lấy File): bộ v2.8 255 sticker pack28_<nhóm>_<tên>
  *   — Meme mạng 69 (Pepe/Wojak/Doge/meme mèo lấy nguồn nét trên mạng,
  *   chữ Việt vẽ code), Mochi Peach Cat 24, Dudu Bubu 24, và 44 sticker
  *   AI v2.6 còn vui (đi làm/người yêu/kèm chữ/Gen Z...). Nguồn từng
@@ -40,9 +40,9 @@ object StickerStore {
 
     // v2.2 đổi thư mục để máy đã cài bản cũ không giữ sticker mờ trong files/.
     // v2.6 đổi thư mục để bộ pack_* mới copy đủ, không lẫn bản cũ.
-    // v2.7 đổi thư mục + tiền tố pack27_ để bộ meme/Mochi/Dudu thay
+    // v2.7 đổi thư mục + tiền tố pack28_ để bộ meme/Mochi/Dudu thay
     // hẳn bộ v2.6 (file meo_*/pack_* cũ sót trên remote bị loại).
-    private const val BUNDLED_DIR = "stickers/bundled-v27"
+    private const val BUNDLED_DIR = "stickers/bundled-v28"
     private const val MINE_DIR = "stickers/mine"
 
     // Pack mèo có sẵn không đổi trong lúc chạy, nhớ lại để khỏi copy file nhiều lần.
@@ -75,10 +75,10 @@ object StickerStore {
         bundledCache?.let { return it }
         val dir = File(context.filesDir, BUNDLED_DIR).apply { mkdirs() }
         // Allowlist cứng khớp build.gradle.kts: CHỈ nhận
-        // pack27_<nhóm>_*.webp (bộ 161 sticker v2.7). File meo_*.webp
+        // pack28_<nhóm>_*.webp (bộ 255 sticker v2.7). File meo_*.webp
         // (mèo v2.2/v2.6), pack_*.webp (bộ v2.6) và sticker mờ cũ
         // (maotuan/egg/ai_*...) sót trên remote/APK cũ không khớp tiền
-        // tố pack27_ nên không bao giờ quay lại pack.
+        // tố pack28_ nên không bao giờ quay lại pack.
         val names = try {
             context.assets.list("stickers")?.filter { isBundledName(it) }
                 ?: emptyList()
@@ -122,13 +122,13 @@ object StickerStore {
 
     /** Tên file sticker đóng gói hợp lệ (khớp allowlist build). */
     fun isBundledName(name: String): Boolean =
-        name.startsWith("pack27_") && name.endsWith(".webp")
+        name.startsWith("pack28_") && name.endsWith(".webp")
 
-    /** Nhóm của sticker đóng gói theo tiền tố pack27_ rồi tới tên
+    /** Nhóm của sticker đóng gói theo tiền tố pack28_ rồi tới tên
      *  nhóm. Tên cũ không qua allowlist nên rơi vào "khac". */
     fun groupOf(fileName: String): String = when {
-        fileName.startsWith("pack27_") ->
-            fileName.removePrefix("pack27_").substringBefore('_')
+        fileName.startsWith("pack28_") ->
+            fileName.removePrefix("pack28_").substringBefore('_')
                 .ifEmpty { "khac" }
         else -> "khac"
     }

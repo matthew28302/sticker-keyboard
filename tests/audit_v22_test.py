@@ -25,33 +25,33 @@ def check(name, got, want):
         print(f"FAIL {name}: got {got!r} want {want!r}")
 
 # ---------- (a) Allowlist sticker ----------
-# v2.7: allowlist CHỈ pack27_ — snapshot push không xóa file trên
+# v2.7: allowlist CHỈ pack28_ — snapshot push không xóa file trên
 # remote nên meo_* (24 file mèo v2.6) + pack_* (102 file v2.6) cũ sót
-# phải bị loại, chỉ 161 pack27_* được giải mã/hiển thị.
+# phải bị loại, chỉ 161 pack28_* được giải mã/hiển thị.
 def decode_allow(name):  # build.gradle.kts
-    return name.startswith("pack27_") and name.endswith(".webp.b64")
+    return name.startswith("pack28_") and name.endswith(".webp.b64")
 
 def store_allow(name):  # StickerStore.getBundledStickers
-    return name.startswith("pack27_") and name.endswith(".webp")
+    return name.startswith("pack28_") and name.endswith(".webp")
 
 for name, want in [
-    ("pack27_meme_cuoi.webp.b64", True), ("pack27_genz_1.webp.b64", True),
-    ("pack27_mochi_vui.webp.b64", True), ("pack27_dudu_om.webp.b64", True),
+    ("pack28_meme_cuoi.webp.b64", True), ("pack28_genz_1.webp.b64", True),
+    ("pack28_mochi_vui.webp.b64", True), ("pack28_dudu_om.webp.b64", True),
     # File cũ sót trên remote: phải bị loại
     ("meo_happy.webp.b64", False), ("meo_wave.webp.b64", False),
     ("pack_meme_cuoi.webp.b64", False), ("pack_genz_1.webp.b64", False),
     ("pack_dilam_deadline.webp.b64", False),
     ("maotuan_01.webp.b64", False), ("egg_01.webp.b64", False),
-    ("old_cat.png.b64", False), ("pack27_meme_cuoi.png.b64", False),
-    ("xpack27_meme.webp.b64", False), ("PACK27_meme.webp.b64", False),
+    ("old_cat.png.b64", False), ("pack28_meme_cuoi.png.b64", False),
+    ("xpack28_meme.webp.b64", False), ("PACK27_meme.webp.b64", False),
     ("pack27meme_cuoi.webp.b64", False),
 ]:
     check(f"decode {name}", decode_allow(name), want)
 for name, want in [
-    ("pack27_dilam_1.webp", True), ("pack27_meme_cuoi.webp", True),
+    ("pack28_dilam_1.webp", True), ("pack28_meme_cuoi.webp", True),
     ("meo_happy.webp", False), ("pack_dilam_1.webp", False),
     ("maotuan_01.webp", False), ("egg_01.webp", False),
-    ("egg.png", False), ("pack27_dilam_1.png", False),
+    ("egg.png", False), ("pack28_dilam_1.png", False),
 ]:
     check(f"store {name}", store_allow(name), want)
 

@@ -201,8 +201,8 @@ check("VNI hoãn nói rõ, không lựa chọn giả",
 check("layout có ô gõ thử", "@+id/try_input" in LAYOUT)
 check("allowBackup=false giữ nguyên", 'android:allowBackup="false"' in MANIFEST)
 check("setup_tip nút mèo", "bấm 🐱" in STRINGS)
-check("version 13/2.7", "versionCode = 13" in GRADLE
-      and 'versionName = "2.7"' in GRADLE)
+check("version 14/2.8", "versionCode = 14" in GRADLE
+      and 'versionName = "2.8"' in GRADLE)
 
 # XML parse mọi file res
 for f in (ROOT / "app/src/main/res").rglob("*.xml"):

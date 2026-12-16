@@ -7,10 +7,14 @@ Zalo / Telegram / Messenger ngay từ bàn phím, giống kiểu sticker của i
 
 - **Gõ tiếng Việt Telex đầy đủ**: `aw` → ă, `aa` → â, `ee` → ê, `oo` → ô,
   `ow` → ơ, `uw` → ư, `dd` → đ, dấu `s f r x j`, `z` xóa dấu.
-- **Sticker có sẵn**: 102 sticker AI-gen mới (v2.6: cảm xúc, meme,
-  Gen Z, kèm chữ, đi làm, người yêu, động vật, ăn uống, hoạt động,
-  chúc mừng; chữ vẽ bằng code nên đúng dấu) + 24 sticker mèo
-  Meowlish, WebP 512×512 nền trong suốt, panel có chip lọc nhóm.
+- **Sticker có sẵn**: 255 sticker (v2.8: meme mạng 163 — Pepe/Wojak/
+  Doge/meme mèo chữ Việt vẽ code đúng dấu, Mochi Peach Cat 24,
+  Dudu Bubu 24, nhóm đi làm/người yêu/Gen Z... 44), WebP 512×512
+  nền trong suốt, panel có chip lọc nhóm.
+- **Panel biểu cảm kiểu Gboard** (v2.8): tab 😀 với danh mục gần
+  đây/mặt cười/người/động vật/ăn uống/hoạt động/du lịch/đồ vật/
+  biểu tượng/cờ, ấn emoji chèn thật + gợi ý sticker/GIF liên quan
+  biểu cảm đó (GIF qua KLIPY khi có key).
 - **Render phím**: một custom view vẽ Canvas kiểu AOSP/Gboard
   (v2.6), phím ăn ngay khi chạm xuống, rollover hai ngón, preview
   bong bóng và thanh gợi ý/toolbar vẽ trong cùng canvas.
@@ -25,7 +29,7 @@ Zalo / Telegram / Messenger ngay từ bàn phím, giống kiểu sticker của i
   viết hoa đầu câu, double-space, khoảng trắng sau dấu câu), gợi ý/học
   từ, bàn phím (hàng số, rung, âm thanh, popup, vuốt space/Delete,
   phím sticker), sticker/KLIPY (key, cache), hướng dẫn/giới thiệu.
-  Mọi mục áp dụng thật khi mở lại bàn phím; VNI và emoji panel chưa có.
+  Mọi mục áp dụng thật khi mở lại bàn phím; VNI chưa có.
 
 ## Nói thẳng giới hạn (đọc trước khi dùng)
 
@@ -33,8 +37,11 @@ Zalo / Telegram / Messenger ngay từ bàn phím, giống kiểu sticker của i
   API sticker cho bên ngoài, không có bàn phím nào (kể cả Gboard) gửi được
   sticker native vào Zalo. Cái bàn phím này gửi **ảnh sticker nền trong suốt**
   qua chuẩn Android (`commitContent`):
-  - **Telegram**: nhận như sticker (đặc biệt với WebP).
-  - **Zalo / Messenger**: nhận như ảnh (nhìn như sticker vì nền trong suốt,
+  - **Telegram**: nhận như sticker (đặc biệt với WebP; sticker động
+    gửi WebP động, không gửi GIF thành animation/video).
+  - **Messenger**: sticker tĩnh vuông 512; động gửi GIF (dạng động
+    native của Messenger).
+  - **Zalo**: nhận như ảnh (nhìn như sticker vì nền trong suốt,
     nhưng về kỹ thuật là tin nhắn ảnh). Nếu app đang mở không hỗ trợ nhận
     sticker từ bàn phím, bàn phím sẽ báo và cho bạn nút **Chia sẻ** để gửi
     qua share sheet của app đó.

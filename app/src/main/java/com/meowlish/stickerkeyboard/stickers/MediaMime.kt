@@ -75,7 +75,37 @@ object MediaMime {
      * App không nhận MIME động nào trong danh sách thì Service fallback
      * clipboard bằng chính file động gốc, không im lặng gửi bản tĩnh.
      */
+    /**
+     * Hạng MIME động theo app đích (v2.8, lỗi user "gif gửi bị
+     * thành kiểu ảnh hay video"): Telegram/WhatsApp sticker động
+     * native là WebP động (GIF vào Telegram thành animation/video);
+     * Messenger động native là GIF (WebP động dễ bị hiện tĩnh như
+     * ảnh); Zalo không mở sticker native cho bàn phím bên thứ ba,
+     * WebP động trong suốt dáng sticker là gần nhất, GIF vào Zalo
+     * thành ảnh/video chữ nhật. Không bao giờ dùng video/….
+     */
+    fun animatedMimeRank(mimeType: String, targetPackage: String): Int =
+        when {
+            mimeType.startsWith("video/") -> 99
+            isMessenger(targetPackage) -> when (mimeType) {
+                "image/gif" -> 0
+                "image/webp" -> 1
+                "image/png" -> 2
+                else -> 3
+            }
+            else -> when (mimeType) {
+                "image/webp" -> 0
+                "image/png" -> 1
+                "image/gif" -> 2
+                else -> 3
+            }
+        }
+
     fun candidatesForAnimated(sendMime: String, targetPackage: String): List<String> {
+        // Tuyệt đối không gửi video/…: sticker động gửi dạng video
+        // là đúng lỗi user báo; app chỉ nhận video thì fallback
+        // clipboard bằng file động + toast, không commit video.
+        if (sendMime.startsWith("video/")) return emptyList()
         return when (sendMime) {
             "image/gif" -> listOf("image/gif")
             "image/webp" -> if (isWhatsApp(targetPackage)) {
@@ -108,10 +138,14 @@ object MediaMime {
      * động tử tế và WebP thường đã là sticker native.
      */
     fun klipyFormatKeysOrder(targetPackage: String): List<String> {
-        return if (isTelegram(targetPackage) || isWhatsApp(targetPackage)) {
-            listOf("webp", "gif", "tinywebp", "tinygif")
-        } else {
-            listOf("webp", "tinywebp", "gif", "tinygif")
+        return when {
+            // Messenger: GIF động native trước, WebP là dự phòng.
+            isMessenger(targetPackage) ->
+                listOf("gif", "tinygif", "webp", "tinywebp")
+            isTelegram(targetPackage) || isWhatsApp(targetPackage) ->
+                listOf("webp", "tinywebp", "gif", "tinygif")
+            else ->
+                listOf("webp", "tinywebp", "gif", "tinygif")
         }
     }
 

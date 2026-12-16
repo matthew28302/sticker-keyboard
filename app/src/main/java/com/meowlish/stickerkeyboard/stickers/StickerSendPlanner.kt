@@ -17,7 +17,7 @@ package com.meowlish.stickerkeyboard.stickers
  * Thứ tự ưu tiên khi chọn trong các ứng viên đã tải:
  * 1. Động + app nhận được MIME đó (giữ animation, không gửi tĩnh
  *    trong im lặng khi còn đường động).
- * 2. Kích thước dáng sticker TRƯỚC định dạng (sửa vòng audit v2.5:
+ * 2. MIME đúng dạng app đích trước kích thước (v2.8, xem MediaMime.animatedMimeRank);
  *    bản cũ xếp mimeRank trước nên WebP động 800 thắng GIF động
  *    tiny 220, Zalo hiện to hết chiều ngang): ứng viên cạnh dài
  *    <=512 thắng ứng viên to hơn BẤT KỂ MIME; không rõ kích thước
@@ -92,16 +92,17 @@ object StickerSendPlanner {
     ): Decision? {
         if (candidates.isEmpty()) return null
         val supportedCandidates = candidates.filter {
-            isSupported(supported, it, targetPackage)
+            !it.mimeType.startsWith("video/") &&
+                isSupported(supported, it, targetPackage)
         }
         val animated = supportedCandidates.filter { it.animated }
         if (animated.isNotEmpty()) {
-            return Decision(best(animated), staticFallback = false)
+            return Decision(best(animated, targetPackage), staticFallback = false)
         }
         val statics = supportedCandidates.filter { !it.animated }
         if (statics.isNotEmpty()) {
             return Decision(
-                best(statics),
+                best(statics, targetPackage),
                 staticFallback = candidates.any { it.animated },
             )
         }
@@ -114,20 +115,15 @@ object StickerSendPlanner {
     ): Candidate? = candidates.filter { it.animated }
         .takeIf { it.isNotEmpty() }?.let { best(it) }
 
-    /** Ứng viên này đã đủ tốt để khỏi tải thêm format khác chưa. */
-    fun isIdeal(candidate: Candidate): Boolean =
+    /** Ứng viên này đã đủ tốt để khỏi tải thêm format khác chưa:
+     *  động + MIME đúng dạng app đích + dáng sticker <=512. */
+    fun isIdeal(candidate: Candidate, targetPackage: String = ""): Boolean =
         candidate.animated &&
-            candidate.mimeType == "image/webp" &&
+            MediaMime.animatedMimeRank(candidate.mimeType, targetPackage) == 0 &&
             candidate.maxDim in 1..STICKER_MAX_PX
 
-    private fun mimeRank(mimeType: String): Int = when (mimeType) {
-        // WebP: alpha thật + dáng sticker. PNG/APNG: alpha thật.
-        // GIF: trong suốt 1-bit, dễ bệt nền đen phía app đích.
-        "image/webp" -> 0
-        "image/png" -> 1
-        "image/gif" -> 2
-        else -> 3
-    }
+    private fun mimeRank(mimeType: String, targetPackage: String): Int =
+        MediaMime.animatedMimeRank(mimeType, targetPackage)
 
     private fun sizeRank(candidate: Candidate): Int = when {
         candidate.maxDim in 1..STICKER_MAX_PX -> 0
@@ -135,15 +131,19 @@ object StickerSendPlanner {
         else -> 2
     }
 
-    private fun best(candidates: List<Candidate>): Candidate =
+    private fun best(
+        candidates: List<Candidate>,
+        targetPackage: String = "",
+    ): Candidate =
         candidates.sortedWith(
-            // Kích thước dáng sticker trước MIME: bản động <=512
-            // (kể cả GIF tiny) thắng bản động >512 (kể cả WebP 800);
-            // MIME chỉ là tiebreak trong cùng nhóm kích thước.
-            compareBy<Candidate> { sizeRank(it) }
-                .thenBy { mimeRank(it.mimeType) }
+            // MIME đúng dạng app đích TRƯỚC kích thước (v2.8): GIF
+            // tiny không thắng WebP động ở Telegram/Zalo nữa (GIF
+            // thành animation/video/ảnh chữ nhật — lỗi user báo),
+            // WebP động không thắng GIF ở Messenger (dễ hiện tĩnh).
+            // Trong cùng MIME: dáng <=512 trước, nét hơn trong nhóm.
+            compareBy<Candidate> { mimeRank(it.mimeType, targetPackage) }
+                .thenBy { sizeRank(it) }
                 .thenBy {
-                    // <=512: lớn hơn nét hơn. >512/không rõ: nhỏ hơn đỡ to.
                     if (sizeRank(it) == 0) -it.maxDim else it.maxDim
                 },
         ).first()

@@ -128,7 +128,22 @@ def _replay(raw):
         if ch in TONE_KEYS and st.vowel and not st.cluster_cancelled \
                 and not st.onset_cancelled:
             if st.suffix:
-                if st.tone and ch == st.tone_key:
+                # Đuôi kéo dài thuần (meooof/cuowiiif/depppj): phím
+                # dấu đến sau chữ lặp vẫn là dấu (mirror v2.8).
+                _eff = _eff_cluster(st)
+                _elong = (not st.coda and all(_is_vowel(c) and c in _eff for c in st.suffix)) or \
+                    (st.coda and all(c == st.coda[-1] for c in st.suffix))
+                if _elong and st.tone and ch == st.tone_key:
+                    st.tone = 0
+                    st.tone_cancelled_by = ch
+                    st.tone_key = ""
+                    st.tone_indices = []
+                    st.suffix += ch
+                elif _elong:
+                    st.tone = _tone_index(ch)
+                    st.tone_key = ch
+                    st.tone_indices.append(idx)
+                elif st.tone and ch == st.tone_key:
                     st.tone = 0
                     st.tone_cancelled_by = ch
                     st.tone_key = ""
@@ -142,8 +157,15 @@ def _replay(raw):
             nxt = text[idx + 1] if idx + 1 < len(text) else ''
             if nxt and _is_vowel(nxt) and not st.coda:
                 eff = _eff_of(st.onset, st.vowel + nxt)
-                if eff in CANCEL_PAIRS or (
-                        eff not in VOWEL_CLUSTERS and eff not in CLUSTER_PREFIXES):
+                # Kéo dài sau dấu (meof+oo=mèooo): cụm đôi/ba hoặc
+                # nguyên âm lặp >=2 sau phím dấu (casaa/chusuu) thì
+                # phím dấu vẫn là dấu; casa/sara giữ literal.
+                _eff_now = _eff_cluster(st)
+                _elong = (len(_eff_now) >= 2 and nxt in _eff_now) or (
+                    idx + 2 < len(text) and text[idx + 2] == nxt
+                    and nxt in _eff_now)
+                if not _elong and (eff in CANCEL_PAIRS or (
+                        eff not in VOWEL_CLUSTERS and eff not in CLUSTER_PREFIXES)):
                     st.literal = text[:idx + 1]
                     continue
             if st.tone and ch == st.tone_key:
@@ -184,7 +206,10 @@ def _replay(raw):
                 continue
             cand = st.vowel + ch
             eff = _eff_of(st.onset, cand)
-            if eff in VOWEL_CLUSTERS or eff in CLUSTER_PREFIXES:
+            if st.tone and eff in ("aa", "ee", "oo"):
+                # casaa=cáaa: gấp đôi sau dấu là kéo dài ở đuôi.
+                st.suffix += ch
+            elif eff in VOWEL_CLUSTERS or eff in CLUSTER_PREFIXES:
                 st.vowel = cand
             else:
                 st.suffix += ch
@@ -296,7 +321,7 @@ def _is_impossible_vietnamese(text, st):
         if (i == len(text) - 1 and c in TONE_KEYS and not st.tone
                 and st.suffix and st.suffix[-1] == c
                 and (len(st.suffix) == 1
-                     or (len(st.suffix) == 2 and _is_vowel(st.suffix[0])))):
+                     or all(_is_vowel(x) for x in st.suffix[:-1]))):
             continue
         if (st.coda and st.coda[-1] == c and st.suffix
                 and all(x == c for x in st.suffix)):
@@ -309,11 +334,11 @@ def _is_impossible_vietnamese(text, st):
     has_cons = any(not _is_vowel(c) for c in suffix)
     if has_vowel and has_cons:
         cancel_suffix = (
-            len(suffix) == 2 and _is_vowel(suffix[0])
-            and suffix[1] in TONE_KEYS and not st.tone
-            and (st.tone_cancelled_by == suffix[1]
-                 or (len(text) >= 2 and text[-1] == suffix[1]
-                     and text[-2] == suffix[1])))
+            len(suffix) >= 2 and all(_is_vowel(c) for c in suffix[:-1])
+            and suffix[-1] in TONE_KEYS and not st.tone
+            and (st.tone_cancelled_by == suffix[-1]
+                 or (len(suffix) == 2 and len(text) >= 2
+                     and text[-1] == suffix[1] and text[-2] == suffix[1])))
         return not cancel_suffix
     if has_cons:
         if len(suffix) >= 2 and not all(x == suffix[0] for x in suffix):

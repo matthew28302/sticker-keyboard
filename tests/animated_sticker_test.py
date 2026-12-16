@@ -190,6 +190,8 @@ def candidates_for(send_mime, target):
 
 
 def candidates_for_animated(send_mime, target):
+    if send_mime.startswith("video/"):
+        return []
     if send_mime == "image/gif":
         return ["image/gif"]
     if send_mime == "image/webp":
@@ -200,8 +202,10 @@ def candidates_for_animated(send_mime, target):
 
 
 def klipy_format_order(target):
-    # v2.5: WebP động trong suốt trước GIF cho mọi app đích (GIF
-    # KLIPY to + bệt nền đen ở Zalo, lỗi user báo v2.4).
+    # v2.8: Messenger GIF động native trước; Telegram/Zalo/app khác
+    # WebP động trong suốt trước (GIF thành video/ảnh, lỗi user v2.7).
+    if target in ("com.facebook.orca", "com.facebook.mlite"):
+        return ["image/gif", "image/webp"]
     return ["image/webp", "image/gif"]
 
 
@@ -378,10 +382,10 @@ def main():
           prepare_choice(both_animated, TELEGRAM), ("image/webp", True))
     check("WhatsApp cả hai động -> WebP động",
           prepare_choice(both_animated, WHATSAPP), ("image/webp", True))
-    check("Zalo cả hai động -> WebP động trong suốt (v2.5)",
+    check("Zalo cả hai động -> WebP động trong suốt (v2.8)",
           prepare_choice(both_animated, ZALO), ("image/webp", True))
-    check("Messenger cả hai động -> WebP động (v2.5)",
-          prepare_choice(both_animated, MESSENGER_PKG), ("image/webp", True))
+    check("Messenger cả hai động -> GIF động native (v2.8)",
+          prepare_choice(both_animated, MESSENGER_PKG), ("image/gif", True))
     check("app khác cả hai động -> WebP động (v2.5)",
           prepare_choice(both_animated, OTHER), ("image/webp", True))
     check("Telegram webp tĩnh + gif động -> GIF động",
@@ -423,6 +427,8 @@ def main():
           [WHATSAPP_STICKER, "image/webp"])
     check("WhatsApp GIF động gif",
           candidates_for_animated("image/gif", WHATSAPP), ["image/gif"])
+    check("không bao giờ gửi video/* (v2.8)",
+          candidates_for_animated("video/mp4", TELEGRAM), [])
     # Tĩnh giữ nguyên đường đã đạt
     check("Zalo WebP tĩnh PNG-first như cũ",
           candidates_for("image/webp", ZALO), ["image/png", "image/webp"])
@@ -498,8 +504,8 @@ def main():
           "SystemClock.elapsedRealtime()" in file_click
           and "lastFileSendPath" in file_click
           and "600L" in file_click, True)
-    check("version 13/2.7",
-          "versionCode = 13" in GRADLE and 'versionName = "2.7"' in GRADLE, True)
+    check("version 14/2.8",
+          "versionCode = 14" in GRADLE and 'versionName = "2.8"' in GRADLE, True)
 
     print(f"\nTổng: {TOTAL - len(FAILURES)}/{TOTAL} pass, {len(FAILURES)} fail")
     for f in FAILURES:

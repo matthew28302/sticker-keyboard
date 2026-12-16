@@ -14,8 +14,8 @@ android {
         applicationId = "com.meowlish.stickerkeyboard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 13
-        versionName = "2.7"
+        versionCode = 14
+        versionName = "2.8"
     }
 
     buildTypes {
@@ -79,15 +79,15 @@ val decodeBundledStickers by tasks.registering {
     outputs.dir(outDir)
     doLast {
         val src = srcDir.asFile
-        // Allowlist cứng: CHỈ giải mã pack27_<nhóm>_*.webp.b64 (bộ 161
+        // Allowlist cứng: CHỈ giải mã pack28_<nhóm>_*.webp.b64 (bộ 255
         // sticker v2.7: meme mạng/Mochi/Dudu + nhóm cũ còn vui).
         // Snapshot push không xóa file trên remote nên remote vẫn còn
         // 24 meo_*.webp.b64 (mèo v2.2/v2.6) + 102 pack_*.webp.b64
-        // (bộ v2.6) và 33 sticker mờ cũ hơn; tiền tố pack27_ riêng của
+        // (bộ v2.6) và 33 sticker mờ cũ hơn; tiền tố pack28_ riêng của
         // v2.7 khiến mọi file cũ sót đó không khớp allowlist, tuyệt đối
         // không bị giải mã quay lại APK (kẻo APK phình, bộ chán quay lại).
         val files = src.listFiles()?.filter {
-            it.name.startsWith("pack27_") &&
+            it.name.startsWith("pack28_") &&
                 it.name.endsWith(".webp.b64")
         } ?: emptyList()
         require(files.isNotEmpty()) {

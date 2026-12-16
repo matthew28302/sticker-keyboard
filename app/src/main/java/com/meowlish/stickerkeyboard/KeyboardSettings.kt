@@ -51,6 +51,9 @@ object KeyboardSettings {
     const val KEY_THEME = "keyboard_theme"
     const val KEY_KEY_FONT_SIZE = "key_font_size"
 
+    // Biểu cảm gần đây (v2.8, dữ liệu như clipboard history)
+    const val KEY_EMOJI_RECENT = "emoji_recent"
+
     // Sticker / KLIPY
     const val KEY_KLIPY_API_KEY = "klipy_api_key"
 

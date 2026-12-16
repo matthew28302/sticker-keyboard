@@ -1,3 +1,70 @@
+# Meowlish Keyboard v2.8 — kéo dài sau dấu + GIF theo app + 255 sticker + panel biểu cảm (16/12/2026, CHƯA push/build/gửi)
+
+User test máy thật v2.7: "gõ mèooo đôi khi thành meofooo, lúc được
+lúc không; gif gửi bị thành kiểu ảnh hay video; sticker meme ít
+quá; có phân loại theo biểu cảm, bộ biểu cảm mặc định, ấn vô gợi ý
+sticker, gif". Vòng coder v2.8 (versionCode 14 / versionName 2.8,
+không push/build/gửi, không đụng workflow, không ghi cứng key
+KLIPY, tester riêng audit tiếp):
+
+- **Nguyên nhân gốc meofooo**: replay Telex literal hóa cả token khi
+  phím dấu đứng trước nguyên âm kéo dài không ghép được cụm
+  (meof+o: ứng viên eoo không phải cụm hợp lệ nên f bị coi là phụ
+  âm đầu âm tiết sau như casa/sara), và phím dấu đến sau chữ kéo
+  dài (meooof) bị coi là chữ thường ở đuôi. Gõ nhanh/rollover làm
+  thứ tự phím dấu và chữ kéo dài đua nhau nên lúc đúng lúc sai.
+  **Sửa**: cụm đôi/ba + nguyên âm lặp trong cụm sau phím dấu là kéo
+  dài (meof+oo=mèooo, cuowif+ii=cườiii); cụm đơn lặp >=2 lần sau
+  phím dấu là kéo dài (casaa=cáaa, chusuu=chúuu; casa/sara/jojo giữ
+  literal); đuôi kéo dài thuần + phím dấu đến sau vẫn là dấu
+  (meooof=mèooo, depppj=đẹppp, thay/hủy dấu sau kéo dài đúng);
+  gấp đôi aa/ee/oo sau dấu là kéo dài không đổi chất nguyên âm;
+  onUpdateSelection không chốt composing khi echo chọn nằm trong
+  vùng composing (app báo chậm lúc gõ nhanh). Corpus mới
+  `tests/elongation_v28_test.py` 141 ca: mọi hoán vị phím dấu +
+  chữ kéo dài, chuỗi từng bước cả hai thứ tự, backspace/z/hoa,
+  guard Anh tourism/artist/chest/list/casa/sara/info/laura/vertex.
+- **GIF/sticker động theo app đích** (`MediaMime.animatedMimeRank`,
+  planner MIME đúng dạng app trước kích thước): Telegram/WhatsApp
+  WebP động (GIF vào Telegram thành animation/video), Messenger/
+  Messenger Lite GIF động native (WebP động dễ hiện tĩnh như ảnh),
+  Zalo WebP động trong suốt dáng sticker (Zalo không mở sticker
+  native cho bàn phím bên thứ ba — giới hạn nền tảng, vẫn là ảnh
+  trong khung chat nhưng động + trong suốt + nhỏ; chỉ có GIF thì
+  gửi GIF và Zalo có thể hiện dạng ảnh/video phía Zalo). Tuyệt đối
+  không commit video/…; app không nhận MIME động thì tĩnh kèm toast
+  hoặc clipboard file động + toast, không im lặng. Thứ tự tải KLIPY
+  theo app (Messenger gif/tinygif trước, còn lại webp/tinywebp
+  trước), dừng tải sớm chỉ khi đúng MIME ưu tiên của app.
+- **Sticker 161 -> 255** (`sticker-pack-v28/`, manifest nguồn +
+  nhãn biểu cảm từng sticker, contact sheet 128px): meme mạng
+  69 -> 163 (thêm 94 Pepe/Apu/meme mèo ảnh thật từ cùng nguồn nét
+  sticked.app đã xác minh v2.7, chữ Việt vẽ code đúng dấu: Cười
+  xỉu/Cà phê đã/Ngủ đây/Hề toán/Hề chúa/Suy quá/Deadline...),
+  Mochi 24, Dudu 24, nhóm cũ 44 giữ nguyên. 512x512 RGBA alpha,
+  WebP tổng 10,30MB, file lớn nhất 71.302 byte, không trùng hash,
+  b64 khớp assets. Tiền tố pack28_ + bundled-v28, allowlist build
+  + StickerStore chỉ nhận pack28_ (pack27_ cũ sót remote bị loại).
+- **Panel biểu cảm mặc định kiểu Gboard**: tab 😀 cạnh Sticker,
+  hàng danh mục gần đây/mặt cười & cảm xúc/người/động vật & thiên
+  nhiên/ăn uống/hoạt động/du lịch & địa điểm/đồ vật/biểu tượng/cờ
+  (EmojiCatalog 1.383 emoji hệ thống Unicode), lưới 8 cột cuộn
+  RecyclerView, ấn emoji chèn thật commitText, gần đây lưu thật
+  SharedPreferences (dedupe, trần 48), nút ⌫ xóa grapheme. Ấn một
+  biểu cảm gợi ý sticker đóng gói liên quan (lọc tên file theo từ
+  khóa biểu cảm, hàng ngang bấm gửi thật) + GIF/sticker KLIPY theo
+  truy vấn biểu cảm khi có key; không có key hiện sticker liên
+  quan + trạng thái rõ "Thêm key KLIPY...".
+- **Kiểm chứng**: toàn bộ 16 file test Python 71.877 pass/0 fail
+  (thêm elongation_v28 141 + emoji_panel_v28 54); biên dịch Kotlin
+  thật subset (TelexEngine+EnglishWordlist+MediaMime+
+  StickerSendPlanner+AnimatedImage+EmojiCatalog) exit 0,
+  V28Harness 38/38; XML parse 22 file, R.id/string/color/layout/
+  drawable 0 thiếu (trừ android.R). Chưa Gradle/APK/CI, chưa máy
+  thật (cảm giác gõ nhanh mèooo, GIF từng app Zalo/Messenger/
+  Telegram, panel biểu cảm/gợi ý, KLIPY key thật). Không tự kết
+  luận đạt chuẩn.
+
 # Meowlish Keyboard v2.7 — vòng sửa phis+m + sticker meme mạng (16/12/2026, CHƯA push/build/gửi)
 
 User test máy thật v2.6: gõ mượt nhưng `phis` (phí) + `m` ra `phism`
@@ -1628,3 +1695,16 @@ không đổi trần buffer/homograph/hot path phím thường.
   pack27_ 33/38/34/35/21 file, 1.860.422/1.865.910/1.894.678/
   1.896.818/1.174.839 byte. Tổng 232 file. Push đúng thứ tự 1->6,
   build chỉ quan trọng sau lô cuối. Chờ user duyệt đẩy, chưa push.
+
+## v2.7 ĐÃ PUSH 6 LÔ + FIX + BUILD + GỬI (16/12/2026)
+- User test v2.6: gõ khá mượt, lỗi phí+m ra phism, sticker chán
+  thiếu meme mạng; yêu cầu meme bựa FB/TikTok + Mochi Peach Cat
+  + Dudu Bubu. Nguyên nhân phism: lớp Anh coi ph + hậu tố -ism;
+  sửa gốc isEnglishBase, corpus 61.947 ca. Sticker 161: meme
+  mạng 69, Mochi 24, Dudu 24, AI còn vui 44, tiền tố pack27_.
+- Push 6 lô ba754b81..bf63c19e, CI run 49764809642 FAIL cú pháp
+  chú thích StickerStore.kt:128 (*/ trong block comment), sửa
+  1 file commit ab3189a8, CI run 49784541971 SUCCESS. APK
+  ~/workspace/your_files/meowlish-keyboard-v2.7.apk aapt2
+  versionCode 13/2.7, 161 sticker pack27_. Đã gửi thẳng .apk,
+  dặn gỡ bản cũ. Chờ user test máy thật.

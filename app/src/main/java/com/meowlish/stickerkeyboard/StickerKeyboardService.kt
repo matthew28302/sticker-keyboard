@@ -40,6 +40,7 @@ import androidx.core.view.inputmethod.EditorInfoCompat
 import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.core.view.inputmethod.InputContentInfoCompat
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.meowlish.stickerkeyboard.stickers.StickerAdapter
 import com.meowlish.stickerkeyboard.stickers.StickerStore
@@ -136,12 +137,25 @@ class StickerKeyboardService : InputMethodService() {
     private lateinit var queryView: TextView
     private lateinit var klipyStatus: TextView
     private lateinit var tabBundled: Button
+    private lateinit var tabEmoji: Button
     private lateinit var tabMine: Button
     private lateinit var tabKlipy: Button
+    // Panel biểu cảm mặc định kiểu Gboard (v2.8)
+    private var emojiContainer: View? = null
+    private var emojiGrid: RecyclerView? = null
+    private var emojiCategoryRow: LinearLayout? = null
+    private var emojiSectionTitle: TextView? = null
+    private var emojiSuggestStatus: TextView? = null
+    private var emojiSuggestGrid: RecyclerView? = null
+    private var emojiAdapter: EmojiAdapter? = null
+    private var emojiSuggestAdapter: StickerAdapter? = null
+    private var currentEmojiCategory = "smileys"
+    private val emojiCategoryButtons = mutableListOf<Pair<Button, String>>()
+    private var emojiSuggestSeq = 0
     private var groupChipsScroll: View? = null
     private var groupChipsContainer: LinearLayout? = null
     // Nhóm sticker đóng gói đang lọc ("all" = tất cả), chip theo
-    // tiền tố pack27_<nhóm>_ (v2.7 bộ 161 sticker meme/Mochi/Dudu).
+    // tiền tố pack28_<nhóm>_ (v2.8 bộ 255 sticker meme/Mochi/Dudu).
     private var currentGroup = "all"
     private val groupChipButtons = mutableListOf<Pair<Button, String>>()
 
@@ -554,6 +568,7 @@ class StickerKeyboardService : InputMethodService() {
         if (::stickerGrid.isInitialized) {
             stickerGrid.visibility = View.VISIBLE
         }
+        emojiContainer?.visibility = View.GONE
         clipboardPanel?.let { it.visibility = View.GONE }
     }
 
@@ -640,8 +655,13 @@ class StickerKeyboardService : InputMethodService() {
         ) {
             clearAutoSpace()
         }
+        // Chỉ chốt khi con trỏ ra NGOÀI vùng composing. Echo chọn
+        // vùng nằm trong vùng composing (app báo chậm lúc gõ nhanh/
+        // rollover, candidates cũ) không được chốt buffer giữa
+        // chừng — chốt sớm thì chữ kéo dài sau đó thành âm tiết mới
+        // và dấu/chữ gốc hiện lại kiểu "lúc được lúc không" (v2.8).
         if (composing.isNotEmpty() && candidatesEnd >= 0 &&
-            newSelStart != candidatesEnd
+            (newSelStart < candidatesStart || newSelStart > candidatesEnd)
         ) {
             // Nhảy con trỏ: chốt giữ chữ (ý định 1), không xóa.
             finishComposingKeepText()
@@ -1045,6 +1065,9 @@ class StickerKeyboardService : InputMethodService() {
         }
         if (::tabBundled.isInitialized) updateTabs(currentPack)
         styleGroupChips()
+        emojiSectionTitle?.setTextColor(pal.keyText)
+        emojiSuggestStatus?.setTextColor(pal.mutedText)
+        styleEmojiCategories()
     }
 
     /** Shift đổi: canvas vẽ lại nhãn chữ + phím Shift, không dựng view. */
@@ -2597,6 +2620,7 @@ class StickerKeyboardService : InputMethodService() {
 
     private fun setupStickerPanel() {
         tabBundled = stickerPanel.findViewById(R.id.tab_bundled)
+        tabEmoji = stickerPanel.findViewById(R.id.tab_emoji)
         groupChipsScroll = stickerPanel.findViewById(R.id.group_chips_scroll)
         groupChipsContainer = stickerPanel.findViewById(R.id.group_chips)
         tabMine = stickerPanel.findViewById(R.id.tab_mine)
@@ -2666,6 +2690,11 @@ class StickerKeyboardService : InputMethodService() {
                     ).show()
                 }
             }
+        setupEmojiPanel()
+        tabEmoji.setOnClickListener { v ->
+            haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+            showPack("emoji")
+        }
         tabBundled.setOnClickListener { v ->
             haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
             showPack("bundled")
@@ -3070,6 +3099,7 @@ class StickerKeyboardService : InputMethodService() {
 
     private fun updateTabs(packId: String) {
         val tabs = listOf(
+            tabEmoji to "emoji",
             tabBundled to "bundled",
             tabMine to "mine",
             tabKlipy to "klipy",
@@ -3107,7 +3137,7 @@ class StickerKeyboardService : InputMethodService() {
         mineEmptyRow?.visibility = if (show) View.VISIBLE else View.GONE
         if (show) {
             stickerGrid.visibility = View.GONE
-        } else if (imeMode != ImeMode.SEARCH) {
+        } else if (imeMode != ImeMode.SEARCH && currentPack != "emoji") {
             stickerGrid.visibility = View.VISIBLE
         }
     }
@@ -3125,7 +3155,7 @@ class StickerKeyboardService : InputMethodService() {
 
     /**
      * Hàng chip lọc nhóm sticker đóng gói (Tất cả + nhóm có mặt thật
-     * trong pack, thứ tự theo StickerStore.GROUP_LABELS). 161 sticker
+     * trong pack, thứ tự theo StickerStore.GROUP_LABELS). 255 sticker
      * lọc tại chỗ trên list đã cache + DiffUtil, không đọc đĩa lại.
      */
     private fun buildGroupChips(items: List<StickerAdapter.Item>) {
@@ -3188,6 +3218,251 @@ class StickerKeyboardService : InputMethodService() {
         }
     }
 
+    // ================= Panel biểu cảm (v2.8, kiểu Gboard) =================
+
+    private fun setupEmojiPanel() {
+        emojiContainer = stickerPanel.findViewById(R.id.emoji_container)
+        emojiCategoryRow = stickerPanel.findViewById(R.id.emoji_category_row)
+        emojiSectionTitle = stickerPanel.findViewById(R.id.emoji_section_title)
+        emojiSuggestStatus =
+            stickerPanel.findViewById(R.id.emoji_suggest_status)
+        emojiGrid = stickerPanel.findViewById<RecyclerView>(R.id.emoji_grid)
+            .apply {
+                layoutManager = GridLayoutManager(this@StickerKeyboardService, 8)
+                setHasFixedSize(true)
+                itemAnimator = null
+                setItemViewCacheSize(24)
+            }
+        emojiAdapter = EmojiAdapter(emptyList()) { emoji ->
+            onEmojiClicked(emoji)
+        }
+        emojiGrid?.adapter = emojiAdapter
+        emojiSuggestGrid =
+            stickerPanel.findViewById<RecyclerView>(R.id.emoji_suggest_grid)
+                .apply {
+                    layoutManager = LinearLayoutManager(
+                        this@StickerKeyboardService,
+                        LinearLayoutManager.HORIZONTAL, false,
+                    )
+                    setHasFixedSize(true)
+                    itemAnimator = null
+                    setItemViewCacheSize(8)
+                }
+        emojiSuggestAdapter = StickerAdapter(
+            items = emptyList(),
+            thumbPx = dp(76).coerceIn(96, 256),
+            onClick = { item ->
+                if (item is StickerAdapter.Item.FileItem) {
+                    onStickerFileClicked(item)
+                } else if (item is StickerAdapter.Item.KlipyItem) {
+                    onKlipyClicked(item)
+                }
+            },
+            onLongClick = { item ->
+                if (item is StickerAdapter.Item.FileItem) {
+                    shareStickerFile(item)
+                    true
+                } else {
+                    false
+                }
+            },
+        )
+        emojiSuggestGrid?.adapter = emojiSuggestAdapter
+        buildEmojiCategories()
+    }
+
+    /** Hàng danh mục biểu cảm (gần đây/mặt cười/người/...) + nút xóa. */
+    private fun buildEmojiCategories() {
+        val row = emojiCategoryRow ?: return
+        row.removeAllViews()
+        emojiCategoryButtons.clear()
+        for (cat in EmojiCatalog.CATEGORIES) {
+            val btn = Button(this).apply {
+                text = cat.icon
+                textSize = 18f
+                isAllCaps = false
+                backgroundTintList = null
+                contentDescription = cat.label
+                layoutParams = LinearLayout.LayoutParams(dp(44), dp(40))
+                    .apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
+                setPadding(0, 0, 0, 0)
+                setOnClickListener { v ->
+                    haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+                    showEmojiCategory(cat.id)
+                }
+            }
+            emojiCategoryButtons.add(btn to cat.id)
+            row.addView(btn)
+        }
+        val delBtn = Button(this).apply {
+            text = "⌫"
+            textSize = 18f
+            isAllCaps = false
+            backgroundTintList = null
+            contentDescription = "Xóa"
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(40))
+                .apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
+            setPadding(0, 0, 0, 0)
+            setOnClickListener { v ->
+                haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+                deleteBeforeCursorGrapheme()
+            }
+        }
+        emojiCategoryButtons.add(delBtn to "__del__")
+        row.addView(delBtn)
+        styleEmojiCategories()
+    }
+
+    private fun styleEmojiCategories() {
+        val pal = settings.palette
+        for ((btn, id) in emojiCategoryButtons) {
+            val selected = id == currentEmojiCategory
+            btn.background = if (selected) {
+                roundedBg(pal.accent, radiusDp = 18)
+            } else {
+                roundedBg(pal.funcBg, radiusDp = 18)
+            }
+            btn.setTextColor(if (selected) pal.onAccent else pal.mutedText)
+        }
+    }
+
+    private fun showEmojiCategory(categoryId: String) {
+        currentEmojiCategory = categoryId
+        val cat = EmojiCatalog.category(categoryId)
+        emojiSectionTitle?.text = cat.label
+        val items = if (categoryId == "recent") {
+            EmojiCatalog.parseRecent(
+                prefs.getString(KeyboardSettings.KEY_EMOJI_RECENT, null),
+            )
+        } else {
+            cat.emojis
+        }
+        emojiAdapter?.submitItems(items)
+        if (categoryId == "recent" && items.isEmpty()) {
+            emojiSuggestStatus?.visibility = View.VISIBLE
+            emojiSuggestStatus?.text =
+                "Chưa có biểu cảm gần đây — ấn một biểu cảm để dùng."
+            emojiSuggestGrid?.visibility = View.GONE
+        }
+        emojiGrid?.scrollToPosition(0)
+        styleEmojiCategories()
+    }
+
+    /** Ấn biểu cảm: chèn thật vào ô nhập, lưu gần đây, gợi ý sticker/GIF. */
+    private fun onEmojiClicked(emoji: String) {
+        val ic = currentInputConnection ?: return
+        commitComposing(learn = true)
+        ic.commitText(emoji, 1)
+        val recent = EmojiCatalog.addRecent(
+            EmojiCatalog.parseRecent(
+                prefs.getString(KeyboardSettings.KEY_EMOJI_RECENT, null),
+            ),
+            emoji,
+        )
+        prefs.edit()
+            .putString(
+                KeyboardSettings.KEY_EMOJI_RECENT,
+                EmojiCatalog.serializeRecent(recent),
+            )
+            .apply()
+        if (currentEmojiCategory == "recent") {
+            emojiAdapter?.submitItems(recent)
+        }
+        showEmojiSuggestions(emoji)
+    }
+
+    private fun deleteBeforeCursorGrapheme() {
+        val ic = currentInputConnection ?: return
+        if (composing.isNotEmpty()) {
+            commitComposing()
+            return
+        }
+        val before = ic.getTextBeforeCursor(16, 0)?.toString() ?: return
+        if (before.isEmpty()) return
+        val count = graphemeLengthBefore(before)
+        if (count > 0) ic.deleteSurroundingText(count, 0)
+    }
+
+    /**
+     * Gợi ý theo biểu cảm vừa ấn: sticker đóng gói lọc theo từ khóa
+     * biểu cảm hiện ngay; có key KLIPY thì tìm thêm GIF/sticker
+     * KLIPY theo truy vấn biểu cảm, không có key thì báo rõ trạng
+     * thái thay vì im lặng.
+     */
+    private fun showEmojiSuggestions(emoji: String) {
+        val seq = ++emojiSuggestSeq
+        emojiSuggestItems = emptyList()
+        val key = prefs.getString(KeyboardSettings.KEY_KLIPY_API_KEY, "")
+            ?: ""
+        emojiSuggestStatus?.visibility = View.VISIBLE
+        emojiSuggestStatus?.text = if (key.isBlank()) {
+            "Sticker liên quan với $emoji • Thêm key KLIPY trong " +
+                "Cài đặt để gợi ý GIF"
+        } else {
+            "Sticker & GIF liên quan với $emoji"
+        }
+        emojiSuggestGrid?.visibility = View.VISIBLE
+        val cached = bundledItemsCache
+        if (cached != null) {
+            submitEmojiStickerSuggestions(cached, emoji)
+        } else {
+            Thread {
+                val items = StickerStore.getBundledStickers(this).map {
+                    StickerAdapter.Item.FileItem(it.file, it.mimeType)
+                }
+                bundledItemsCache = items
+                mainHandler.post {
+                    if (seq == emojiSuggestSeq) {
+                        submitEmojiStickerSuggestions(items, emoji)
+                    }
+                }
+            }.start()
+        }
+        if (key.isNotBlank()) {
+            val query = EmojiCatalog.klipyQuery(emoji)
+            Thread {
+                val outcome = KlipyClient.searchWithStatus(key, query, 12)
+                mainHandler.post {
+                    if (seq != emojiSuggestSeq) return@post
+                    if (outcome.results.isNotEmpty()) {
+                        val current = emojiSuggestItems
+                        emojiSuggestItems = current + outcome.results.map {
+                            StickerAdapter.Item.KlipyItem(it)
+                        }
+                        emojiSuggestAdapter?.submitItems(emojiSuggestItems)
+                    } else if (outcome.error == "invalid_key") {
+                        emojiSuggestStatus?.text =
+                            "Sticker liên quan với $emoji • Key KLIPY sai " +
+                                "hoặc hết hạn, kiểm tra trong Cài đặt"
+                    }
+                }
+            }.start()
+        }
+    }
+
+    private var emojiSuggestItems: List<StickerAdapter.Item> = emptyList()
+
+    private fun submitEmojiStickerSuggestions(
+        items: List<StickerAdapter.Item>,
+        emoji: String,
+    ) {
+        val related = items.filter { item ->
+            item is StickerAdapter.Item.FileItem &&
+                EmojiCatalog.matchesSticker(item.file.name, emoji)
+        }.take(24)
+        // KLIPY có thể đã về trước sticker đóng gói: giữ phần KLIPY.
+        val klipyPart = emojiSuggestItems.filter {
+            it is StickerAdapter.Item.KlipyItem
+        }
+        emojiSuggestItems = related + klipyPart
+        emojiSuggestAdapter?.submitItems(emojiSuggestItems)
+        if (related.isEmpty()) {
+            emojiSuggestStatus?.text =
+                "Chưa có sticker đóng gói khớp $emoji, thử tab Sticker " +
+                    "hoặc KLIPY"
+        }
+    }
+
     private fun showPack(packId: String) {
         currentPack = packId
         updateTabs(packId)
@@ -3196,6 +3471,16 @@ class StickerKeyboardService : InputMethodService() {
         searchRow.visibility = if (packId == "klipy") View.VISIBLE else View.GONE
         groupChipsScroll?.visibility =
             if (packId == "bundled") View.VISIBLE else View.GONE
+        emojiContainer?.visibility =
+            if (packId == "emoji") View.VISIBLE else View.GONE
+        if (packId == "emoji") {
+            stickerGrid.visibility = View.GONE
+            setKlipyStatus(null)
+            updateMineEmptyRow(null)
+            showEmojiCategory(currentEmojiCategory)
+            return
+        }
+        if (imeMode != ImeMode.SEARCH) stickerGrid.visibility = View.VISIBLE
         if (packId != "mine") updateMineEmptyRow(null)
         when (packId) {
             "klipy" -> {

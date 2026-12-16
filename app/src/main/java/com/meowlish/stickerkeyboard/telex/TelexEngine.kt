@@ -300,7 +300,7 @@ object TelexEngine {
                 st.suffix.isNotEmpty() &&
                 st.suffix[st.suffix.length - 1] == c &&
                 (st.suffix.length == 1 ||
-                    (st.suffix.length == 2 && isVowel(st.suffix[0])))
+                    st.suffix.dropLast(1).all { isVowel(it) })
             ) {
                 continue
             }
@@ -324,10 +324,13 @@ object TelexEngine {
             // là hủy dấu thả tự do, không phải từ Anh (error/horror
             // đuôi dài hơn nên vẫn literal, bonus/virus không có
             // phím hủy dấu nên vẫn literal).
-            val cancelSuffix = suffix.length == 2 && isVowel(suffix[0]) &&
-                suffix[1] in TONE_KEYS && st.tone == 0 &&
-                (st.toneCancelledBy == suffix[1] ||
-                    (text.length >= 2 &&
+            // Đuôi hủy dấu: nguyên âm (kể cả kéo dài meoooff ->
+            // meooof) + phím hủy dấu ở cuối.
+            val cancelSuffix = suffix.length >= 2 &&
+                suffix.dropLast(1).all { isVowel(it) } &&
+                suffix[suffix.length - 1] in TONE_KEYS && st.tone == 0 &&
+                (st.toneCancelledBy == suffix[suffix.length - 1] ||
+                    (suffix.length == 2 && text.length >= 2 &&
                         text[text.length - 1] == suffix[1] &&
                         text[text.length - 2] == suffix[1]))
             if (!cancelSuffix) return true
@@ -456,7 +459,34 @@ object TelexEngine {
                 !st.clusterCancelled && !st.onsetCancelled
             ) {
                 if (st.suffix.isNotEmpty()) {
+                    // Đuôi kéo dài thuần (mèooo gõ meooof, cườiii gõ
+                    // cuowiiif, đẹppp gõ depppj): phím dấu đến SAU các
+                    // chữ lặp vẫn là dấu của âm tiết, không phải chữ
+                    // thường ở đuôi. Gõ nhanh/rollover khiến thứ tự
+                    // phím dấu và chữ kéo dài đua nhau (f trước/sau oo
+                    // đều phải ra mèooo) — bản cũ chỉ đúng một thứ tự
+                    // nên user thấy "lúc được lúc không" (v2.7).
+                    val effCluster = effectiveCluster(st)
+                    val elongationSuffix =
+                        (st.coda.isEmpty() &&
+                            st.suffix.all { isVowel(it) && it in effCluster }) ||
+                            (st.coda.isNotEmpty() &&
+                                st.suffix.all { it == st.coda[st.coda.length - 1] })
                     when {
+                        elongationSuffix && st.tone != 0 && ch == st.toneKey -> {
+                            // Bấm đúp phím dấu sau đuôi kéo dài: hủy dấu,
+                            // hiện chữ gốc ở đuôi như thường.
+                            st.tone = 0
+                            st.toneCancelledBy = ch
+                            st.toneKey = '\u0000'
+                            st.toneIndices.clear()
+                            st.suffix += ch
+                        }
+                        elongationSuffix -> {
+                            st.tone = toneIndex(ch)
+                            st.toneKey = ch
+                            st.toneIndices.add(idx)
+                        }
                         // ternor: phím dấu trùng dấu hiện tại hủy dấu,
                         // hiện chữ gốc ở đuôi.
                         st.tone != 0 && ch == st.toneKey -> {
@@ -486,8 +516,21 @@ object TelexEngine {
                         st.onset == "q" && cand.startsWith("u") && cand.length >= 2 -> cand.drop(1)
                         else -> cand
                     }
-                    if (eff in CANCEL_PAIRS ||
-                        (eff !in VOWEL_CLUSTERS && eff !in CLUSTER_PREFIXES)
+                    // Kéo dài sau dấu (lỗi user v2.7: mèo + oo ra
+                    // meofooo): cụm nguyên âm đã đủ đôi/ba (eo/oa/
+                    // uoi/oai...) thì nguyên âm thêm sau phím dấu là
+                    // chữ kéo dài ở đuôi, phím dấu vẫn là dấu — không
+                    // được literal hóa cả token như casa/sara (cụm
+                    // đơn, phím dấu là phụ âm đầu âm tiết sau). Cụm
+                    // đơn mà nguyên âm lặp >=2 lần sau phím dấu
+                    // (casaa=cáaa, chusuu=chúuu) cũng là kéo dài;
+                    // lặp đúng 1 lần giữ literal casa/sara/jojo.
+                    val effClusterNow = effectiveCluster(st)
+                    val elongation = (effClusterNow.length >= 2 && next in effClusterNow) ||
+                        (idx + 2 < text.length && text[idx + 2] == next &&
+                            next in effClusterNow)
+                    if (!elongation && (eff in CANCEL_PAIRS ||
+                        (eff !in VOWEL_CLUSTERS && eff !in CLUSTER_PREFIXES))
                     ) {
                         st.literal = text.substring(0, idx + 1)
                         continue
@@ -563,7 +606,12 @@ object TelexEngine {
                     st.onset == "q" && cand.startsWith("u") && cand.length >= 2 -> cand.drop(1)
                     else -> cand
                 }
-                if (eff in VOWEL_CLUSTERS || eff in CLUSTER_PREFIXES) {
+                if (st.tone != 0 && eff in setOf("aa", "ee", "oo")) {
+                    // Đã có dấu mà gấp đôi nguyên âm (casaa=cáaa,
+                    // tosoo=tóoo): chữ lặp là kéo dài ở đuôi, không
+                    // đổi chất nguyên âm thành â/ê/ô rồi hủy mất dấu.
+                    st.suffix += ch
+                } else if (eff in VOWEL_CLUSTERS || eff in CLUSTER_PREFIXES) {
                     st.vowel = cand
                 } else {
                     // Nguyên âm thừa: hiện nguyên văn, dấu giữ nguyên.

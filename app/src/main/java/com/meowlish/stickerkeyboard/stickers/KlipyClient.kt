@@ -254,11 +254,14 @@ object KlipyClient {
                 val remaining = MediaMime.klipyFormatKeysOrder(targetPackage)
                     .dropWhile { it != key }.drop(1)
                 val animatedSmallSupported = candidate.animated &&
+                    MediaMime.animatedMimeRank(
+                        candidate.mimeType, targetPackage,
+                    ) == 0 &&
                     candidate.maxDim in 1..StickerSendPlanner.STICKER_MAX_PX &&
                     StickerSendPlanner.isSupported(
                         supportedMimes, candidate, targetPackage,
                     )
-                if (StickerSendPlanner.isIdeal(candidate) &&
+                if (StickerSendPlanner.isIdeal(candidate, targetPackage) &&
                     StickerSendPlanner.isSupported(
                         supportedMimes, candidate, targetPackage,
                     ) ||

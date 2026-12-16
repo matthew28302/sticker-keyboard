@@ -200,8 +200,8 @@ check("L2 preview có chỗ giữ RESERVED khi tắt gợi ý",
       "StripMode.RESERVED" in SVC and "settings.keyPreview" in SVC)
 
 # ===== B6: planner size trước mime (source; mirror ở sticker test) =====
-check("B6 sizeRank trước mimeRank",
-      PLANNER.index("sizeRank(it)") < PLANNER.index("mimeRank(it.mimeType)"))
+check("B6 v2.8 mimeRank theo app trước sizeRank",
+      PLANNER.index("mimeRank(it.mimeType, targetPackage)") < PLANNER.index("sizeRank(it)"))
 
 # ===== B7: hoàn tác nhấn giữ chen ngón + Shift mọi nhánh =====
 def pick_alt(seq_snapshot, seq_now, generation_ok=True):
@@ -283,9 +283,9 @@ check("MainActivity cache quét nền + reset suppress",
       "refreshingBindings" in MAIN
       and "Thread {" in MAIN.split("fun refreshCacheSize")[1]
       .split("fun clearStickerCache")[0])
-check("version 13/2.7",
-      "versionCode = 13" in (ROOT / "app/build.gradle.kts").read_text()
-      and 'versionName = "2.7"' in (ROOT / "app/build.gradle.kts").read_text())
+check("version 14/2.8",
+      "versionCode = 14" in (ROOT / "app/build.gradle.kts").read_text()
+      and 'versionName = "2.8"' in (ROOT / "app/build.gradle.kts").read_text())
 
 print(f"\naudit_v25_fix_test: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)
