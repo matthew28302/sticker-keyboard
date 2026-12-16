@@ -60,7 +60,7 @@ class ClipboardAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val density = parent.resources.displayMetrics.density
         fun dp(v: Int): Int = (v * density).toInt()
-        val text = TextView(parent.context).apply {
+        val textView = TextView(parent.context).apply {
             textSize = 15f
             maxLines = 3
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -88,11 +88,11 @@ class ClipboardAdapter(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { setMargins(dp(8), dp(4), dp(8), dp(4)) }
-            addView(text)
+            addView(textView)
             addView(pin)
             addView(delete)
         }
-        return Holder(row, text, pin, delete)
+        return Holder(row, textView, pin, delete)
     }
 
     override fun getItemCount(): Int = items.size
