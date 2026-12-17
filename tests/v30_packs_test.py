@@ -4,8 +4,9 @@ AI-gen vào bộ đóng gói.
 
 Kiểm: catalog.json khớp catalog Kotlin nhúng và file
 sticker-packs/<id>.zip.b64 (byte + SHA-256), zip giải nén đúng
-số sticker/pack.json/tên packdl_<biểu cảm>/384x384 WebP có
-alpha, xem trước đóng gói khớp bản trên repo, bộ đóng gói
+số sticker/pack.json/tên packdl_<biểu cảm>/WebP có alpha
+(14 bộ cũ 384x384, bộ Cinnamoroll 512x512), xem trước đóng
+gói khớp bản trên repo, bộ đóng gói
 788 + 64 AI = 852 cân biểu cảm yếu, cơ chế tải/cài/xóa trong
 code (GitHub raw HTTPS, SHA, cài nguyên tử, chip panel, danh
 sách bộ trong app) không phải UI giả.
@@ -81,15 +82,43 @@ check("bundled assets match manifest",
 catalog = json.loads(
     (ROOT / "sticker-packs/catalog.json").read_text())
 packs = catalog["packs"]
-check("packs >= 12", len(packs) >= 12)
+check("packs == 15 (14 cũ + Cinnamoroll)", len(packs) == 15)
 total_dl = sum(p["count"] for p in packs)
-check("downloadable stickers >= 600", total_dl >= 600)
+check("downloadable stickers 719+60=779", total_dl == 779)
 dl_emotions = Counter()
 for p in packs:
     dl_emotions.update(p["emotions"])
 check("downloadable every emotion",
       set(dl_emotions) == EMOTIONS
       and min(dl_emotions.values()) >= 10)
+
+cinna = next((p for p in packs if p["id"] == "cinnamoroll"),
+             None)
+check("cinnamoroll pack present first",
+      cinna is not None and packs[0]["id"] == "cinnamoroll")
+if cinna:
+    check("cinnamoroll 60 stickers", cinna["count"] == 60)
+    check("cinnamoroll all 14 emotions >= 2",
+          set(cinna["emotions"]) == EMOTIONS
+          and min(cinna["emotions"].values()) >= 2)
+    check("cinnamoroll requested emotions covered",
+          all(cinna["emotions"][e] >= 3 for e in (
+              "cuoi", "yeu", "buon", "gian", "soc", "ngu",
+              "chao", "dethuong", "ngau", "nghi", "anuong",
+              "chucmung")))
+    check("cinnamoroll zip.b64 fits manifest lot cap",
+          cinna["bytes"] <= 1_950_000)
+    cman = json.loads((ROOT / "sticker-pack-v30"
+                       / "cinnamoroll-manifest.json").read_text())
+    check("cinnamoroll source manifest 60 + sources",
+          cman["count"] == 60 and len(cman["stickers"]) == 60
+          and all(x["source"] for x in cman["stickers"])
+          and cman["zip_b64_sha256"] == cinna["sha256"])
+    texts = [x["text"] for x in cman["stickers"] if x["text"]]
+    check("cinnamoroll vietnamese text stickers",
+          all(t in texts for t in (
+              "Cảm ơn nhé!", "Xin lỗi nhé", "Cố lên nhé!",
+              "Chào bạn!", "Chúc mừng!")) and len(texts) >= 12)
 
 for p in packs:
     pid = p["id"]
@@ -137,13 +166,19 @@ for p in packs:
                 ok = False
                 break
             img = Image.open(io.BytesIO(data))
-            if img.size != (384, 384) or img.mode != "RGBA":
+            want = (512, 512) if pid == "cinnamoroll" \
+                else (384, 384)
+            if img.size != want or img.mode != "RGBA":
                 ok = False
+                break
+            if pid == "cinnamoroll" and \
+                    img.getchannel("A").getextrema()[0] != 0:
+                ok = False  # nền trong suốt thật
                 break
             if img.getchannel("A").getextrema()[0] == 255 \
                     and entry["emotion"] not in ("cuoi",):
                 pass  # ảnh thật full-bleed được phép opaque
-        check(f"{pid} stickers valid 384 webp", ok)
+        check(f"{pid} stickers valid webp size/alpha", ok)
         check(f"{pid} emotion counts in zip",
               dict(emo) == p["emotions"])
     # Xem trước: đóng gói trong APK khớp bản trên repo.
@@ -240,8 +275,8 @@ for p in packs:
     with zipfile.ZipFile(io.BytesIO(zb)) as zf:
         dl_names += [n for n in zf.namelist()
                      if n.endswith(".webp")]
-check("F1 real names 852+719",
-      len(bundled_names) == 852 and len(dl_names) == 719)
+check("F1 real names 852+779",
+      len(bundled_names) == 852 and len(dl_names) == 779)
 
 
 def interleave(matched, limit=24):

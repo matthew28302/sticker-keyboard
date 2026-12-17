@@ -2,11 +2,14 @@
 """Sinh manifest push v3.0 ngoài source
 (~/workspace/sticker-keyboard-manifest-v30-lot*.txt):
 NUL-delimited, text UTF-8, không workflow/binary, mỗi lô tổng
-dung lượng file <= 1,95 MB. Code/docs/test/catalog xếp trước,
-sticker đóng gói b64 + xem trước + bộ tải thêm zip.b64 xếp sau,
-đóng gói greedy liên tục theo trần lô (code vượt 1 lô thì tràn
-sang lô kế, sửa F1/F2 17/12 code 114 file/1,95 MB+ nên tràn).
-Push đúng thứ tự, build/tải bộ chỉ đúng sau lô cuối.
+dung lượng file <= 1,95 MB. Code/docs/test xếp trước, sticker
+đóng gói b64 + xem trước + bộ tải thêm zip.b64 xếp sau, đóng
+gói greedy liên tục theo trần lô (code vượt 1 lô thì tràn sang
+lô kế, sửa F1/F2 17/12 code 114 file/1,95 MB+ nên tràn).
+sticker-packs/catalog.json xếp CUỐI CÙNG (vá audit Cinnamoroll
+17/12): push dở giữa chừng thì catalog remote cũ chưa trỏ tới
+zip/preview chưa có trên repo. Push đúng thứ tự, build/tải bộ
+chỉ đúng sau lô cuối.
 """
 import pathlib
 
@@ -20,10 +23,11 @@ CODE_FILES = [
     "app/build.gradle.kts", "build.gradle.kts",
     "gradle.properties", "gradle/wrapper/gradle-wrapper.properties",
     "gradlew", "gradlew.bat", "settings.gradle.kts",
-    "sticker-packs/catalog.json",
     "sticker-pack-v28/make_pack_v28.py",
     "sticker-pack-v28/manifest.json",
+    "sticker-pack-v30/cinnamoroll-manifest.json",
     "sticker-pack-v30/fix_pack_v30_audit.py",
+    "sticker-pack-v30/make_cinnamoroll_pack.py",
     "sticker-pack-v30/make_ai_stickers_v30.py",
     "sticker-pack-v30/make_downloadable_packs.py",
     "sticker-pack-v30/make_manifest_v30.py",
@@ -63,7 +67,8 @@ def main():
     ])
     lots = []
     current, current_bytes = [], 0
-    for rel in code + rest:
+    # catalog.json cuối cùng: xem docstring (push dở an toàn).
+    for rel in code + rest + ["sticker-packs/catalog.json"]:
         size = (ROOT / rel).stat().st_size
         if size > CAP:
             raise SystemExit(f"file vượt trần lô: {rel} {size}")

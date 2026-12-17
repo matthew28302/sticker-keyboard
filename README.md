@@ -15,8 +15,9 @@ Zalo / Telegram / Messenger ngay từ bàn phím, giống kiểu sticker của i
   uống/đi làm/chúc mừng/kèm chữ). Nhập thêm sticker
   PNG/WebP/GIF/JPG hoặc file .zip trực tiếp trong app theo nhóm
   đặt tên được.
-- **Bộ sticker tải thêm theo nhu cầu**: trong app có danh sách 14
-  bộ (719 sticker: mèo meme, Mofusand, Capoo, Chiikawa, vịt & ếch,
+- **Bộ sticker tải thêm theo nhu cầu**: trong app có danh sách 15
+  bộ (779 sticker: Cinnamoroll 60 sticker 512×512 đủ biểu cảm kèm
+  chữ Việt, mèo meme, Mofusand, Capoo, Chiikawa, vịt & ếch,
   hamster, Shiba, ăn uống, cặp đôi, meme chữ Việt, Shin-chan &
   Kirby, mèo Luna...) kèm xem trước, số lượng, dung lượng; ấn
   Tải về bộ nào dùng bộ đó, xóa/cập nhật bộ trong app, bộ đã tải

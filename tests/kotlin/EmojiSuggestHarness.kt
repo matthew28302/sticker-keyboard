@@ -8,7 +8,7 @@ import java.util.zip.ZipInputStream
  * Harness audit v3.0 F1: gợi ý sticker theo emoji phải hiện cả
  * bộ tải thêm (packdl_) lẫn đóng gói (pack30_) trong 24 ô.
  * Dùng tên file thật: 852 đóng gói từ sticker-pack-v30/
- * manifest.json + 719 tải thêm từ các zip.b64 trong sticker-packs,
+ * manifest.json + 779 tải thêm (15 bộ, gồm Cinnamoroll) từ các zip.b64 trong sticker-packs,
  * xếp đóng gói trước đúng loadStickerTabItems(), lọc bằng
  * EmojiCatalog.matchesSticker thật cho emoji đại diện đủ 14
  * biểu cảm. Trước sửa take(24) cho 0 sticker tải thêm ở cả 14;
@@ -50,7 +50,7 @@ object EmojiSuggestHarness {
             }
         }
         check("852 đóng gói thật", bundled.size == 852)
-        check("719 tải thêm thật", downloaded.size == 719)
+        check("779 tải thêm thật", downloaded.size == 779)
 
         // Emoji đại diện 14 biểu cảm (dethuong/chu đi qua từ khóa
         // danh mục animals/symbols, còn lại qua nhóm emoji riêng).

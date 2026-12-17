@@ -1,3 +1,101 @@
+# Meowlish Keyboard v3.0 — vá lỗi chặn audit Cinnamoroll (17/12/2026, CHƯA push/build/gửi)
+
+Audit độc lập bộ Cinnamoroll (`sticker-keyboard-review/
+audit-cinnamoroll.md`) kết luận chưa đạt: 3 sticker lỗi hình
++ 2 lỗi nhỏ. Vòng vá này (không push, không build APK,
+không gửi user, không đụng workflow, giữ versionCode 16/3.0,
+852 đóng gói + 14 bộ cũ nguyên từng byte entry catalog):
+
+- **#35 "Ờ ha!" + #55 "Vỗ tay nào!" + #3 "Hì hì"**: bỏ xóa
+  chữ Anh bằng vùng chữ nhật (ăn notch vào tai, sót vệt chữ
+  "y" trên tai #35, cắt phẳng đầu tai #55); nay xóa đúng
+  component alpha của chữ gốc + fringe alpha thấp
+  (`remove_text_components` trong make_cinnamoroll_pack.py,
+  giữ tam giác cam #35), tai nguyên vẹn, chữ Việt đúng dấu
+  giữ nguyên.
+- **#2 "Bay bay nào!"**: chữ "flippity/flappity" dính halo
+  vào thân nên xóa theo nét chữ xanh đậm + halo 5px
+  (`remove_blue_side_text`), tai trái hết notch, bỏ luôn
+  bóng xanh mờ dưới chân (vệt sót trên dòng chữ cũ).
+- **Căn/phóng nội dung**: layout riêng 4 sticker trên
+  (nhân vật rộng 456–496px, khối chữ+nhân vật căn giữa dọc
+  khung). Bbox mới: #55 cao 259 -> 321px (y 92–413, lề
+  trên/dưới 92/99), #3 cao 291 -> 353px (y 79–432), #2
+  406px, #35 429px. Chỉ 4 sticker này đổi hash, 56 còn lại
+  + 4 preview (160px, 2 nơi khớp byte) nguyên.
+- **Đóng lại bộ**: cinnamoroll.zip.b64 1.931.971 ->
+  1.945.077 byte (vẫn dưới trần lô 1,95 MB), SHA-256 mới
+  becf5bd7fab756b747f73219cb1ed0cee78d885e8ab0ba07b10b346e6b9f92cb, khớp catalog.json + StickerPackCatalog.kt +
+  cinnamoroll-manifest.json; contact sheet sinh lại
+  (contact-sheet-packs/cinnamoroll.png). Decode 60/60
+  512x512 RGBA alpha 0–255, 0 trùng hash với 852 đóng gói +
+  719 tải thêm cũ và trong bộ, MAE thumbnail min 6,44 vs cũ
+  / 7,93 trong bộ (0 cặp <4,0).
+- **EmojiSuggestHarness**: assert + comment 719 -> 779 tải
+  thêm, thêm file vào manifest delta. Chạy thật (kotlinc
+  embeddable 1.9.22 + JDK 17 + stub Android): EmojiSuggest
+  48 PASS/0 fail (trước 47/1), PacksHarness 68 PASS/0 fail
+  (cài đủ 15 bộ, Cinnamoroll 60), tests/v30_packs_test.py
+  354 pass/0 fail.
+- **Manifest push**: make_manifest_v30.py chuyển
+  sticker-packs/catalog.json xuống cuối cùng của manifest
+  v3.0 đầy đủ (push dở không trỏ file chưa có); sinh lại
+  đầy đủ 25 lô + delta Cinnamoroll 2 lô (lô 1 chỉ
+  cinnamoroll.zip.b64 vì đã sát trần, lô 2 preview/code/
+  test gồm EmojiSuggestHarness.kt, catalog.json cuối cùng).
+  Chưa Gradle/APK/CI, chưa máy thật; chờ tester re-audit
+  nhanh phần hình + SHA/manifest.
+
+# Meowlish Keyboard v3.0 — thêm bộ sticker tải thêm Cinnamoroll (17/12/2026, CHƯA push/build/gửi)
+
+User dặn tạo bộ Cinnamoroll rồi đẩy lên, xong mới build. Vòng
+này chỉ tạo bộ + chuẩn bị manifest (không push, không build
+APK, không gửi user, không đụng workflow, không ghi cứng key,
+giữ versionCode 16/3.0, đóng gói 852 và 14 bộ cũ nguyên):
+
+- **Bộ thứ 15 "Cinnamoroll" đứng đầu danh sách bộ tải thêm**,
+  60 sticker 512x512 RGBA nền trong suốt thật (14 bộ cũ 384,
+  downloader cho phép 512), zip.b64 1.931.971 byte vừa trần lô
+  manifest 1,95 MB, SHA-256 khớp catalog.json + catalog Kotlin
+  nhúng, 4 xem trước 160px (đóng gói trong app khớp bản trên
+  repo), cài nguyên tử đúng cơ chế v3.0. Tổng tải thêm
+  719 -> 779, tổng dùng được 852 + 779 = 1631.
+- **Biểu cảm đủ 14 chip**: Cười 5, Dễ thương 6, Yêu 6, Buồn 5,
+  Giận 3, Sốc 4, Ngủ 3, Suy nghĩ 4, Ngầu 3, Chào 5 (gồm
+  "Cảm ơn nhé!"), Ăn uống 5, Đi làm 2, Chúc mừng 5, Kèm chữ 4;
+  chữ Việt vẽ code đúng dấu 17 sticker (Chào bạn!/Cảm ơn nhé!/
+  Xin lỗi nhé/Cố lên!/Cố lên nhé!/Chúc mừng!/Xin vía may mắn/
+  Chốt đơn!/Ôm cái nào/Vỗ tay nào!/Hì hì/Ờ ha!/Bay bay nào!/
+  Làm ơn mà/OK luôn!/Rõ rồi!).
+- **Nguồn từng sticker** ở sticker-pack-v30/
+  cinnamoroll-manifest.json + pack.json trong zip: 19 sticker
+  nét 512 bộ Telegram "Cinnamoroll: All Expressions"
+  (@wearexosticker) qua fstik.app (bỏ #8 chữ HAPPY BEAM, 5
+  sticker chữ Anh xóa chữ gốc vẽ lại chữ Việt, 4 sticker nhân
+  vật phụ/trùng bỏ để vừa trần lô) + 41 sticker AI-gen 3 sheet
+  4x4 (sticker-pack-v30/cinnamoroll-sheets/, binary không vào
+  manifest; 5 ô trùng/yếu bỏ, 2 ô khử trùng MAE<4 trong bộ).
+  Script tái tạo: sticker-pack-v30/make_cinnamoroll_pack.py.
+  Contact sheet tester: sticker-pack-v30/contact-sheet-packs/
+  cinnamoroll.png (nhãn biểu cảm, nền sáng/tối xen kẽ).
+- **Kiểm chứng**: decode 60/60 đúng 512 RGBA alpha 0-255,
+  0 trùng hash với 852 đóng gói + 719 tải thêm cũ và trong bộ,
+  min MAE thumbnail 32x32 vs cũ 6,44 / trong bộ 7,93 (ngưỡng
+  trùng <4,0); PacksHarness Kotlin thật cài đủ 15 bộ từ
+  sticker-packs (Cinnamoroll 60) + zip hỏng/traversal/file
+  lạ/thiếu/rác bị loại, bộ cũ nguyên, failures=0;
+  tests/v30_packs_test.py 354 pass/0 fail (15 bộ, 779 tải
+  thêm, Cinnamoroll 512/alpha/SHA/preview, F1 gợi ý emoji vẫn
+  12 tải thêm + 12 đóng gói/24 ô đủ 14 biểu cảm).
+- **Manifest push**: delta bộ mới
+  ~/workspace/sticker-keyboard-manifest-cinnamoroll-lot*.txt
+  (chỉ dùng khi v3.0 24 lô đã push trước) và manifest v3.0
+  đầy đủ sinh lại bằng make_manifest_v30.py đã gồm bộ
+  Cinnamoroll (push bản đầy đủ nếu v3.0 chưa push; chi tiết
+  lô/file/byte ở báo cáo coder). Chưa Gradle/APK/CI, chưa máy
+  thật (tải bộ Cinnamoroll từ GitHub sau push, gửi Zalo/
+  Telegram/Messenger, cảm giác sticker 512 trong panel).
+
 # Meowlish Keyboard v3.0 — sửa 2 lỗi chặn audit cuối F1/F2 (17/12/2026, CHƯA push/build/gửi)
 
 Audit độc lập cuối (`sticker-keyboard-review/audit-v30-final.md`)

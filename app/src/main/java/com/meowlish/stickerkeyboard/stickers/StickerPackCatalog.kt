@@ -3,12 +3,25 @@ package com.meowlish.stickerkeyboard.stickers
 /**
  * Catalog nhúng của các bộ sticker tải thêm (v3.0 bổ sung) — bản
  * dự phòng khi không tải được catalog.json từ repo. File này được
- * sinh tự động bởi sticker-pack-v30/make_downloadable_packs.py,
- * khớp từng byte/sha256 với sticker-packs/catalog.json và các file
+ * sinh tự động bởi sticker-pack-v30/make_downloadable_packs.py và
+ * sticker-pack-v30/make_cinnamoroll_pack.py, khớp từng byte/sha256
+ * với sticker-packs/catalog.json và các file
  * sticker-packs/<id>.zip.b64 trong repo; đừng sửa tay.
  */
 object StickerPackCatalog {
     val PACKS: List<StickerPackDownloader.PackInfo> = listOf(
+        StickerPackDownloader.PackInfo(
+            id = "cinnamoroll",
+            name = "Cinnamoroll",
+            desc = "Cinnamoroll tai dài trắng hồng: cười, yêu, buồn, giận, sốc, ngủ, chào, cảm ơn, xin lỗi, cố lên…",
+            version = 1,
+            count = 60,
+            downloadBytes = 1945077L,
+            sha256 = "becf5bd7fab756b747f73219cb1ed0cee78d885e8ab0ba07b10b346e6b9f92cb",
+            fileName = "cinnamoroll.zip.b64",
+            previews = listOf("prev_cinnamoroll_0.webp", "prev_cinnamoroll_1.webp", "prev_cinnamoroll_2.webp", "prev_cinnamoroll_3.webp"),
+            emotions = linkedMapOf("cuoi" to 5, "dethuong" to 6, "yeu" to 6, "buon" to 5, "gian" to 3, "soc" to 4, "ngu" to 3, "nghi" to 4, "ngau" to 3, "chao" to 5, "anuong" to 5, "dilam" to 2, "chucmung" to 5, "chu" to 4),
+        ),
         StickerPackDownloader.PackInfo(
             id = "meo-meme-anh",
             name = "Mèo meme ảnh thật",

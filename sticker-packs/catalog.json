@@ -2,6 +2,38 @@
  "version": 1,
  "packs": [
   {
+   "id": "cinnamoroll",
+   "name": "Cinnamoroll",
+   "desc": "Cinnamoroll tai dài trắng hồng: cười, yêu, buồn, giận, sốc, ngủ, chào, cảm ơn, xin lỗi, cố lên…",
+   "version": 1,
+   "count": 60,
+   "bytes": 1945077,
+   "sha256": "becf5bd7fab756b747f73219cb1ed0cee78d885e8ab0ba07b10b346e6b9f92cb",
+   "file": "cinnamoroll.zip.b64",
+   "previews": [
+    "prev_cinnamoroll_0.webp",
+    "prev_cinnamoroll_1.webp",
+    "prev_cinnamoroll_2.webp",
+    "prev_cinnamoroll_3.webp"
+   ],
+   "emotions": {
+    "cuoi": 5,
+    "dethuong": 6,
+    "yeu": 6,
+    "buon": 5,
+    "gian": 3,
+    "soc": 4,
+    "ngu": 3,
+    "nghi": 4,
+    "ngau": 3,
+    "chao": 5,
+    "anuong": 5,
+    "dilam": 2,
+    "chucmung": 5,
+    "chu": 4
+   }
+  },
+  {
    "id": "meo-meme-anh",
    "name": "Mèo meme ảnh thật",
    "desc": "Mèo thật biểu cảm bựa kiểu meme Facebook/TikTok.",

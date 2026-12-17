@@ -1,0 +1,627 @@
+{
+ "id": "cinnamoroll",
+ "name": "Cinnamoroll",
+ "version": 1,
+ "count": 60,
+ "size": "512x512",
+ "zip_b64_bytes": 1945077,
+ "zip_b64_sha256": "becf5bd7fab756b747f73219cb1ed0cee78d885e8ab0ba07b10b346e6b9f92cb",
+ "emotions": {
+  "cuoi": 5,
+  "dethuong": 6,
+  "yeu": 6,
+  "buon": 5,
+  "gian": 3,
+  "soc": 4,
+  "ngu": 3,
+  "nghi": 4,
+  "ngau": 3,
+  "chao": 5,
+  "anuong": 5,
+  "dilam": 2,
+  "chucmung": 5,
+  "chu": 4
+ },
+ "stickers": [
+  {
+   "file": "packdl_cuoi_cinnamoroll-ai-cuoi-lan.webp",
+   "emotion": "cuoi",
+   "name": "cinnamoroll-ai-cuoi-lan",
+   "source": "AI-gen Meowlish sheet sheet-b ô 0",
+   "text": null,
+   "bytes": 22696,
+   "sha256": "fd23c13ead2d578d64a704113efba223edae31ffd0710f3f92804291ef27526e",
+   "min_mae_vs_existing": 9.31
+  },
+  {
+   "file": "packdl_cuoi_cinnamoroll-ai-cuoi-ra-nuoc-mat.webp",
+   "emotion": "cuoi",
+   "name": "cinnamoroll-ai-cuoi-ra-nuoc-mat",
+   "source": "AI-gen Meowlish sheet sheet-a ô 0",
+   "text": null,
+   "bytes": 36188,
+   "sha256": "9bcb331358315012d43c943894aada3dd93d17622e983ffa53e5e3f30657276e",
+   "min_mae_vs_existing": 6.38
+  },
+  {
+   "file": "packdl_cuoi_cinnamoroll-bay-bay.webp",
+   "emotion": "cuoi",
+   "name": "cinnamoroll-bay-bay",
+   "source": "fstik.app/stickerSet/CinnamorollAllExpressions #0 (Telegram @wearexosticker); xóa nét chữ Anh + bóng theo màu, vẽ chữ Việt (vá audit 17/12)",
+   "text": "Bay bay nào!",
+   "bytes": 25042,
+   "sha256": "fc0ec68eec14ec389d72776bcd1620df1669bda3f8c3b62a770e92e9a99fc738",
+   "min_mae_vs_existing": 19.67
+  },
+  {
+   "file": "packdl_cuoi_cinnamoroll-hi-hi.webp",
+   "emotion": "cuoi",
+   "name": "cinnamoroll-hi-hi",
+   "source": "fstik.app/stickerSet/CinnamorollAllExpressions #20 (Telegram @wearexosticker); xóa component chữ Anh, vẽ chữ Việt (vá audit 17/12)",
+   "text": "Hì hì",
+   "bytes": 17488,
+   "sha256": "71a866cee7725d9dea5af2ea2e4ecb98d252d63ba56e0bc97bb23b86f07b07a6",
+   "min_mae_vs_existing": 15.19
+  },
+  {
+   "file": "packdl_cuoi_cinnamoroll-nam-cuoi.webp",
+   "emotion": "cuoi",
+   "name": "cinnamoroll-nam-cuoi",
+   "source": "fstik.app/stickerSet/CinnamorollAllExpressions #11 (Telegram @wearexosticker)",
+   "text": null,
+   "bytes": 16798,
+   "sha256": "e6a2995b2ce1cc7a90cdc059178a879881ad0af97e194f3f566976a483045cdc",
+   "min_mae_vs_existing": 11.04
+  },
+  {
+   "file": "packdl_dethuong_cinnamoroll-ai-bay-tren-may.webp",
+   "emotion": "dethuong",
+   "name": "cinnamoroll-ai-bay-tren-may",
+   "source": "AI-gen Meowlish sheet sheet-c ô 15",
+   "text": null,
+   "bytes": 29824,
+   "sha256": "3850b1257154fcc84b672bb52b4587aacd9ff022641df25433f7a620bf36a156",
+   "min_mae_vs_existing": 7.84
+  },
+  {
+   "file": "packdl_dethuong_cinnamoroll-ai-mu-dau-tay.webp",
+   "emotion": "dethuong",
+   "name": "cinnamoroll-ai-mu-dau-tay",
+   "source": "AI-gen Meowlish sheet sheet-c ô 9",
+   "text": null,
+   "bytes": 26512,
+   "sha256": "c92411baff2831a9e94c46a2b6bd633aaf1d9eeec9f8755105ef9dfdb66f65ae",
+   "min_mae_vs_existing": 14.47
+  },
+  {
+   "file": "packdl_dethuong_cinnamoroll-ai-ngai-do-ma.webp",
+   "emotion": "dethuong",
+   "name": "cinnamoroll-ai-ngai-do-ma",
+   "source": "AI-gen Meowlish sheet sheet-a ô 10",
+   "text": null,
+   "bytes": 20156,
+   "sha256": "ccf4307d2383d6903ebb8c372855f71d6097c2251f052d5c439df839170fd461",
+   "min_mae_vs_existing": 8.01
+  },
+  {
+   "file": "packdl_dethuong_cinnamoroll-che-mat-ngai.webp",
+   "emotion": "dethuong",
+   "name": "cinnamoroll-che-mat-ngai",
+   "source": "fstik.app/stickerSet/CinnamorollAllExpressions #17 (Telegram @wearexosticker)",
+   "text": null,
+   "bytes": 17704,
+   "sha256": "d6f868a708085ac9399a23ced6f8ffadc36f1ae06a86b740733808fbd7e66988",
+   "min_mae_vs_existing": 16.59
+  },
+  {
+   "file": "packdl_dethuong_cinnamoroll-hoa-hong.webp",
+   "emotion": "dethuong",
+   "name": "cinnamoroll-hoa-hong",
+   "source": "fstik.app/stickerSet/CinnamorollAllExpressions #2 (Telegram @wearexosticker)",
+   "text": null,
+   "bytes": 21190,
+   "sha256": "fb8aac5ae035ddaa0b3a373790d5d7d38a8ef293535e7556d5f3f7c6ea36d309",
+   "min_mae_vs_existing": 14.5
+  },
+  {
+   "file": "packdl_dethuong_cinnamoroll-xep-chong-ban.webp",
+   "emotion": "dethuong",
+   "name": "cinnamoroll-xep-chong-ban",
+   "source": "fstik.app/stickerSet/CinnamorollAllExpressions #13 (Telegram @wearexosticker)",
+   "text": null,
+   "bytes": 23582,
+   "sha256": "10b451af1f795fb3706b667f5fcb9735089573ad5eb37a39eb93df0478c497b0",
+   "min_mae_vs_existing": 14.9
+  },
+  {
+   "file": "packdl_yeu_cinnamoroll-ai-hon-gio.webp",
+   "emotion": "yeu",
+   "name": "cinnamoroll-ai-hon-gio",
+   "source": "AI-gen Meowlish sheet sheet-b ô 1",
+   "text": null,
+   "bytes": 19906,
+   "sha256": "229de18f0941df57eb79ad2d2df47f95a4caefe61d0a256ad6638d7b281b430a",
+   "min_mae_vs_existing": 8.83
+  },
+  {
+   "file": "packdl_yeu_cinnamoroll-ai-mat-tim-om-tim.webp",
+   "emotion": "yeu",
+   "name": "cinnamoroll-ai-mat-tim-om-tim",
+   "source": "AI-gen Meowlish sheet sheet-a ô 1",
+   "text": null,
+   "bytes": 18996,
+   "sha256": "49a8779546a8fc35c6caf1b5d4e51ce58699c8ba803583777250bc2efcf103a6",
+   "min_mae_vs_existing": 10.03
+  },
+  {
+   "file": "packdl_yeu_cinnamoroll-ngai-tim.webp",
+   "emotion": "yeu",
+   "name": "cinnamoroll-ngai-tim",
+   "source": "fstik.app/stickerSet/CinnamorollAllExpressions #5 (Telegram @wearexosticker)",
+   "text": null,
+   "bytes": 24748,
+   "sha256": "70ff11cfdc01530187dc88c366f1d9b126afe14940f6ba23e88c0e6a60dd350c",
+   "min_mae_vs_existing": 15.2
+  },
+  {
+   "file": "packdl_yeu_cinnamoroll-om-cai-nao.webp",
+   "emotion": "yeu",
+   "name": "cinnamoroll-om-cai-nao",
+   "source": "fstik.app/stickerSet/CinnamorollAllExpressions #14 (Telegram @wearexosticker); chữ HUGS thay bằng chữ Việt",
+   "text": "Ôm cái nào",
+   "bytes": 21044,
+   "sha256": "2ff49477f063537a7cfca6154fb7563a0ed385277b1764e74dfceb07c6fbaf39",
+   "min_mae_vs_existing": 16.79
+  },
+  {
+   "file": "packdl_yeu_cinnamoroll-om-em-nho.webp",
+   "emotion": "yeu",
+   "name": "cinnamoroll-om-em-nho",
+   "source": "fstik.app/stickerSet/CinnamorollAllExpressions #19 (Telegram @wearexosticker)",
+   "text": null,
+   "bytes": 23100,
+   "sha256": "25dcefdc92a8133f4bf729fdfaede0a29a8c5d614123a2f0a59c9fac677ee8cb",
+   "min_mae_vs_existing": 12.82
+  },
+  {
+   "file": "packdl_yeu_cinnamoroll-om-tim-hong.webp",
+   "emotion": "yeu",
+   "name": "cinnamoroll-om-tim-hong",
+   "source": "fstik.app/stickerSet/CinnamorollAllExpressions #4 (Telegram @wearexosticker)",
+   "text": null,
+   "bytes": 16432,
+   "sha256": "5300ef39a1b07eff7dff8a9ed1b363d4ecb33ecf1dcf02a72fdd876c6e73a06c",
+   "min_mae_vs_existing": 20.22
+  },
+  {
+   "file": "packdl_buon_cinnamoroll-ai-khoc-duoi-mua.webp",
+   "emotion": "buon",
+   "name": "cinnamoroll-ai-khoc-duoi-mua",
+   "source": "AI-gen Meowlish sheet sheet-a ô 2",
+   "text": null,
+   "bytes": 22812,
+   "sha256": "1209b4e77bb9477938e189ddf87744208dd9e9a8bef14baef570be4cefeac47b",
+   "min_mae_vs_existing": 11.66
+  },
+  {
+   "file": "packdl_buon_cinnamoroll-ai-om-dap-chan.webp",
+   "emotion": "buon",
+   "name": "cinnamoroll-ai-om-dap-chan",
+   "source": "AI-gen Meowlish sheet sheet-c ô 2",
+   "text": null,
+   "bytes": 28568,
+   "sha256": "7de974c6fa16793e9ea5ce9a351884670ef9d444f51c474e105395f52de3a347",
+   "min_mae_vs_existing": 13.79
+  },
+  {
+   "file": "packdl_buon_cinnamoroll-ai-xin-loi.webp",
+   "emotion": "buon",
+   "name": "cinnamoroll-ai-xin-loi",
+   "source": "AI-gen Meowlish sheet sheet-a ô 8; chữ Việt vẽ code",
+   "text": "Xin lỗi nhé",
+   "bytes": 22262,
+   "sha256": "5c0e87c98cbe701539b3077546ec7f39dcfb63525493c4aea7ee54d502babe5e",
+   "min_mae_vs_existing": 8.58
+  },
+  {
+   "file": "packdl_buon_cinnamoroll-dau-bung.webp",
+   "emotion": "buon",
+   "name": "cinnamoroll-dau-bung",
+   "source": "fstik.app/stickerSet/CinnamorollAllExpressions #21 (Telegram @wearexosticker)",
+   "text": null,
+   "bytes": 25584,
+   "sha256": "7aad016b935fb951e95dee672367b385a5dd831fc4a8488eebaba7be97a38faa",
+   "min_mae_vs_existing": 16.55
+  },
+  {
+   "file": "packdl_buon_cinnamoroll-khoc-nhe.webp",
+   "emotion": "buon",
+   "name": "cinnamoroll-khoc-nhe",
+   "source": "fstik.app/stickerSet/CinnamorollAllExpressions #15 (Telegram @wearexosticker)",
+   "text": null,
+   "bytes": 26088,
+   "sha256": "eef5db9f92362c2aeda1c9732989f38875a8a40429946a33c91dfe2f52795da3",
+   "min_mae_vs_existing": 16.07
+  },
+  {
+   "file": "packdl_gian_cinnamoroll-ai-duoi-o-gian.webp",
+   "emotion": "gian",
+   "name": "cinnamoroll-ai-duoi-o-gian",
+   "source": "AI-gen Meowlish sheet sheet-c ô 3",
+   "text": null,
+   "bytes": 32712,
+   "sha256": "e0cfc16314eb99e6258df64a8227acf494d601bcf5a208db63c13546b5063624",
+   "min_mae_vs_existing": 16.45
+  },
+  {
+   "file": "packdl_gian_cinnamoroll-ai-gian-phong-ma.webp",
+   "emotion": "gian",
+   "name": "cinnamoroll-ai-gian-phong-ma",
+   "source": "AI-gen Meowlish sheet sheet-a ô 3",
+   "text": null,
+   "bytes": 23330,
+   "sha256": "f0ea89c51cf458ddc5769ad99a106e5b22f76b3a719673ec5f0e115d9868d863",
+   "min_mae_vs_existing": 12.17
+  },
+  {
+   "file": "packdl_gian_cinnamoroll-liet-nguoi.webp",
+   "emotion": "gian",
+   "name": "cinnamoroll-liet-nguoi",
+   "source": "fstik.app/stickerSet/CinnamorollAllExpressions #18 (Telegram @wearexosticker)",
+   "text": null,
+   "bytes": 14910,
+   "sha256": "07197731243c67c9633dea40cf94645dbdb05ed8646c3973106b76fa5b8acdb3",
+   "min_mae_vs_existing": 12.92
+  },
+  {
+   "file": "packdl_soc_cinnamoroll-ai-chong-mat.webp",
+   "emotion": "soc",
+   "name": "cinnamoroll-ai-chong-mat",
+   "source": "AI-gen Meowlish sheet sheet-c ô 4",
+   "text": null,
+   "bytes": 28048,
+   "sha256": "4cab85462413dbe867766768aac2ef32f521e34ab74c7b80c3f787b9174ffffd",
+   "min_mae_vs_existing": 11.79
+  },
+  {
+   "file": "packdl_soc_cinnamoroll-ai-giat-minh-nhay.webp",
+   "emotion": "soc",
+   "name": "cinnamoroll-ai-giat-minh-nhay",
+   "source": "AI-gen Meowlish sheet sheet-b ô 4",
+   "text": null,
+   "bytes": 22582,
+   "sha256": "268b82542e900071d4a1f3d64030b70d6a87bba5a80e219ddc958dd244fdf6b2",
+   "min_mae_vs_existing": 9.42
+  },
+  {
+   "file": "packdl_soc_cinnamoroll-ai-soc-om-ma.webp",
+   "emotion": "soc",
+   "name": "cinnamoroll-ai-soc-om-ma",
+   "source": "AI-gen Meowlish sheet sheet-a ô 4",
+   "text": null,
+   "bytes": 21798,
+   "sha256": "55f70ace5eeb6c7681968e2991039597b73b03c529eb389b643ae0dae5f7fbf6",
+   "min_mae_vs_existing": 9.82
+  },
+  {
+   "file": "packdl_soc_cinnamoroll-nga-soc.webp",
+   "emotion": "soc",
+   "name": "cinnamoroll-nga-soc",
+   "source": "fstik.app/stickerSet/CinnamorollAllExpressions #22 (Telegram @wearexosticker)",
+   "text": null,
+   "bytes": 22848,
+   "sha256": "4f18b9888f65e77d2feeead8ca106afcde51cd3a5956f5e30f854bbe956a3d43",
+   "min_mae_vs_existing": 15.37
+  },
+  {
+   "file": "packdl_ngu_cinnamoroll-ai-ngap-ngu.webp",
+   "emotion": "ngu",
+   "name": "cinnamoroll-ai-ngap-ngu",
+   "source": "AI-gen Meowlish sheet sheet-b ô 5",
+   "text": null,
+   "bytes": 23372,
+   "sha256": "ea4258157bfaf61614724b99d9c067114307589d57736846c6eb739d5a07abb7",
+   "min_mae_vs_existing": 9.29
+  },
+  {
+   "file": "packdl_ngu_cinnamoroll-ai-ngu-tren-may.webp",
+   "emotion": "ngu",
+   "name": "cinnamoroll-ai-ngu-tren-may",
+   "source": "AI-gen Meowlish sheet sheet-a ô 5",
+   "text": null,
+   "bytes": 20618,
+   "sha256": "d92eac9c6141053fff5ec58559c6f471975b829937466005e648f1b1e6a6a839",
+   "min_mae_vs_existing": 10.14
+  },
+  {
+   "file": "packdl_ngu_cinnamoroll-ai-ngu-tren-trang.webp",
+   "emotion": "ngu",
+   "name": "cinnamoroll-ai-ngu-tren-trang",
+   "source": "AI-gen Meowlish sheet sheet-c ô 5",
+   "text": null,
+   "bytes": 28874,
+   "sha256": "08c9a4c72d91e8f102219b0efc8abc27d81086fa2fd92e840036a7506f18e360",
+   "min_mae_vs_existing": 14.9
+  },
+  {
+   "file": "packdl_nghi_cinnamoroll-ai-nay-y-tuong.webp",
+   "emotion": "nghi",
+   "name": "cinnamoroll-ai-nay-y-tuong",
+   "source": "AI-gen Meowlish sheet sheet-c ô 11",
+   "text": null,
+   "bytes": 28166,
+   "sha256": "c156a0ca1ce96d8f0dbd659367b1b7350b5e55b27f1d91d754beb6fa2c8861aa",
+   "min_mae_vs_existing": 11.84
+  },
+  {
+   "file": "packdl_nghi_cinnamoroll-ai-suy-nghi.webp",
+   "emotion": "nghi",
+   "name": "cinnamoroll-ai-suy-nghi",
+   "source": "AI-gen Meowlish sheet sheet-a ô 12",
+   "text": null,
+   "bytes": 24320,
+   "sha256": "4ad409c186f2ac025cdc0a232c3a3d53e87468b4dc88e0a3fcca40af18203552",
+   "min_mae_vs_existing": 9.96
+  },
+  {
+   "file": "packdl_nghi_cinnamoroll-hoi-cham.webp",
+   "emotion": "nghi",
+   "name": "cinnamoroll-hoi-cham",
+   "source": "fstik.app/stickerSet/CinnamorollAllExpressions #23 (Telegram @wearexosticker)",
+   "text": null,
+   "bytes": 23288,
+   "sha256": "6c1ec9ad9d6e6b4e67d697345bf24a20f719f7a9737c8c489d078fde87600532",
+   "min_mae_vs_existing": 31.1
+  },
+  {
+   "file": "packdl_nghi_cinnamoroll-o-ha.webp",
+   "emotion": "nghi",
+   "name": "cinnamoroll-o-ha",
+   "source": "fstik.app/stickerSet/CinnamorollAllExpressions #9 (Telegram @wearexosticker); xóa component chữ Anh, vẽ chữ Việt (vá audit 17/12)",
+   "text": "Ờ ha!",
+   "bytes": 19144,
+   "sha256": "34d4359200b712bf1e92639ff67fd22c9bc1ab51430d7c1a96ea0565547d2e71",
+   "min_mae_vs_existing": 16.29
+  },
+  {
+   "file": "packdl_ngau_cinnamoroll-ai-kinh-ram-ngau.webp",
+   "emotion": "ngau",
+   "name": "cinnamoroll-ai-kinh-ram-ngau",
+   "source": "AI-gen Meowlish sheet sheet-a ô 11",
+   "text": null,
+   "bytes": 21258,
+   "sha256": "25d9afcdb7f67fa606284e0f478b2c00f8708342628e53003a28f284f784f438",
+   "min_mae_vs_existing": 15.91
+  },
+  {
+   "file": "packdl_ngau_cinnamoroll-ai-sieu-nhan.webp",
+   "emotion": "ngau",
+   "name": "cinnamoroll-ai-sieu-nhan",
+   "source": "AI-gen Meowlish sheet sheet-b ô 10",
+   "text": null,
+   "bytes": 24554,
+   "sha256": "c2f3b27b536bf642f86d6d6ae4b7606325e75dfa154ce37700195f6dabf656fa",
+   "min_mae_vs_existing": 14.66
+  },
+  {
+   "file": "packdl_ngau_cinnamoroll-ai-truot-van.webp",
+   "emotion": "ngau",
+   "name": "cinnamoroll-ai-truot-van",
+   "source": "AI-gen Meowlish sheet sheet-c ô 10",
+   "text": null,
+   "bytes": 32412,
+   "sha256": "297c9d9f0f3599d0e827d21ade22fcda28c614142c82db020b2bdc6463f6e80c",
+   "min_mae_vs_existing": 16.79
+  },
+  {
+   "file": "packdl_chao_cinnamoroll-ai-chao-nghiem.webp",
+   "emotion": "chao",
+   "name": "cinnamoroll-ai-chao-nghiem",
+   "source": "AI-gen Meowlish sheet sheet-c ô 6; chữ Việt vẽ code",
+   "text": "Rõ rồi!",
+   "bytes": 22706,
+   "sha256": "9c388a12e89a714f712881102ec2821eec58bea6f7ce1074fa81a7a80de3646e",
+   "min_mae_vs_existing": 10.1
+  },
+  {
+   "file": "packdl_chao_cinnamoroll-ai-cui-dau-cam-on.webp",
+   "emotion": "chao",
+   "name": "cinnamoroll-ai-cui-dau-cam-on",
+   "source": "AI-gen Meowlish sheet sheet-a ô 7; chữ Việt vẽ code",
+   "text": "Cảm ơn nhé!",
+   "bytes": 22022,
+   "sha256": "c3cdff9237cb290e87abe58d5c3b1817600d545d076dfdb21f8b8f71687ce2a9",
+   "min_mae_vs_existing": 13.55
+  },
+  {
+   "file": "packdl_chao_cinnamoroll-ai-ok-luon.webp",
+   "emotion": "chao",
+   "name": "cinnamoroll-ai-ok-luon",
+   "source": "AI-gen Meowlish sheet sheet-b ô 6; chữ Việt vẽ code",
+   "text": "OK luôn!",
+   "bytes": 22034,
+   "sha256": "d2c1e2edf8e553c2dd26b2fced310322b4f4b54bb516d82436ca1d006cd8396b",
+   "min_mae_vs_existing": 9.44
+  },
+  {
+   "file": "packdl_chao_cinnamoroll-ai-vay-chao.webp",
+   "emotion": "chao",
+   "name": "cinnamoroll-ai-vay-chao",
+   "source": "AI-gen Meowlish sheet sheet-a ô 6; chữ Việt vẽ code",
+   "text": "Chào bạn!",
+   "bytes": 23032,
+   "sha256": "4cbb17dc415804db285b766162ff5e14972e95487cd2726e08dc30f071687135",
+   "min_mae_vs_existing": 14.24
+  },
+  {
+   "file": "packdl_chao_cinnamoroll-lam-on-ma.webp",
+   "emotion": "chao",
+   "name": "cinnamoroll-lam-on-ma",
+   "source": "fstik.app/stickerSet/CinnamorollAllExpressions #6 (Telegram @wearexosticker)",
+   "text": "Làm ơn mà",
+   "bytes": 21572,
+   "sha256": "47706446a960e9941ebd83306270ed5909c8d0c78ff5b4b3e2ca378b0e9f8087",
+   "min_mae_vs_existing": 18.09
+  },
+  {
+   "file": "packdl_anuong_cinnamoroll-ai-an-banh-que.webp",
+   "emotion": "anuong",
+   "name": "cinnamoroll-ai-an-banh-que",
+   "source": "AI-gen Meowlish sheet sheet-a ô 13",
+   "text": null,
+   "bytes": 20148,
+   "sha256": "57725e094bde8ebd31cac1af4aa40d273eb753aed4ca6e9c274beb64f09b950e",
+   "min_mae_vs_existing": 9.93
+  },
+  {
+   "file": "packdl_anuong_cinnamoroll-ai-an-kem.webp",
+   "emotion": "anuong",
+   "name": "cinnamoroll-ai-an-kem",
+   "source": "AI-gen Meowlish sheet sheet-c ô 12",
+   "text": null,
+   "bytes": 22928,
+   "sha256": "6660a8b19bbacdeb6364b330ded79b09be1be7432788a3b910dc74d09dfef0cb",
+   "min_mae_vs_existing": 9.38
+  },
+  {
+   "file": "packdl_anuong_cinnamoroll-ai-an-mi.webp",
+   "emotion": "anuong",
+   "name": "cinnamoroll-ai-an-mi",
+   "source": "AI-gen Meowlish sheet sheet-b ô 12",
+   "text": null,
+   "bytes": 21400,
+   "sha256": "022aea4aa49f3684059f796a69757ed32dcf71ddfba4c69ea719789a9efa342f",
+   "min_mae_vs_existing": 9.62
+  },
+  {
+   "file": "packdl_anuong_cinnamoroll-ai-an-pizza.webp",
+   "emotion": "anuong",
+   "name": "cinnamoroll-ai-an-pizza",
+   "source": "AI-gen Meowlish sheet sheet-c ô 13",
+   "text": null,
+   "bytes": 20940,
+   "sha256": "2985c3be8f8e971da60b634bad184fd2ee930ded1edeb75a5614f73b7138b7ac",
+   "min_mae_vs_existing": 7.9
+  },
+  {
+   "file": "packdl_anuong_cinnamoroll-ai-uong-tra-sua.webp",
+   "emotion": "anuong",
+   "name": "cinnamoroll-ai-uong-tra-sua",
+   "source": "AI-gen Meowlish sheet sheet-a ô 14",
+   "text": null,
+   "bytes": 20826,
+   "sha256": "8246073d6aebefb1769d752f6b3406d79b90d2193a8e7df169b921354ea999ff",
+   "min_mae_vs_existing": 10.95
+  },
+  {
+   "file": "packdl_dilam_cinnamoroll-ai-deadline-di.webp",
+   "emotion": "dilam",
+   "name": "cinnamoroll-ai-deadline-di",
+   "source": "AI-gen Meowlish sheet sheet-b ô 14",
+   "text": null,
+   "bytes": 29386,
+   "sha256": "e8a20e64d86c9fcaafef5c0d062a43f89ae27c4f553ad60cb9f953a093c023e0",
+   "min_mae_vs_existing": 10.14
+  },
+  {
+   "file": "packdl_dilam_cinnamoroll-ai-go-laptop.webp",
+   "emotion": "dilam",
+   "name": "cinnamoroll-ai-go-laptop",
+   "source": "AI-gen Meowlish sheet sheet-b ô 13",
+   "text": null,
+   "bytes": 19842,
+   "sha256": "422beb143fa6148798d80267f3fce917b83c7d85189529096c099719a0cbb09e",
+   "min_mae_vs_existing": 12.97
+  },
+  {
+   "file": "packdl_chucmung_cinnamoroll-ai-banh-sinh-nhat.webp",
+   "emotion": "chucmung",
+   "name": "cinnamoroll-ai-banh-sinh-nhat",
+   "source": "AI-gen Meowlish sheet sheet-a ô 15; chữ Việt vẽ code",
+   "text": "Chúc mừng!",
+   "bytes": 35770,
+   "sha256": "bec4da28f042d84da2c410cbd0ca585a8b013166cddc8a8f496b459b9ac45b3c",
+   "min_mae_vs_existing": 15.49
+  },
+  {
+   "file": "packdl_chucmung_cinnamoroll-ai-co-vu-pompom.webp",
+   "emotion": "chucmung",
+   "name": "cinnamoroll-ai-co-vu-pompom",
+   "source": "AI-gen Meowlish sheet sheet-a ô 9; chữ Việt vẽ code",
+   "text": "Cố lên!",
+   "bytes": 23234,
+   "sha256": "db31fb6bd3b41a79934b0318c28e7c2e2df4489e013f8ba34f53f646a158f873",
+   "min_mae_vs_existing": 13.26
+  },
+  {
+   "file": "packdl_chucmung_cinnamoroll-ai-tiec-bong-bay.webp",
+   "emotion": "chucmung",
+   "name": "cinnamoroll-ai-tiec-bong-bay",
+   "source": "AI-gen Meowlish sheet sheet-c ô 14",
+   "text": null,
+   "bytes": 28380,
+   "sha256": "7a5fb3fd17b22ccf79a1b267a6fa3ded5cadaa1ab545aa6611c064badb865a44",
+   "min_mae_vs_existing": 13.96
+  },
+  {
+   "file": "packdl_chucmung_cinnamoroll-lap-lanh.webp",
+   "emotion": "chucmung",
+   "name": "cinnamoroll-lap-lanh",
+   "source": "fstik.app/stickerSet/CinnamorollAllExpressions #1 (Telegram @wearexosticker)",
+   "text": null,
+   "bytes": 41694,
+   "sha256": "b7dba99f6fa98f49be0eb50fe60d45eba076496d6ac29d38b8a14ee6f5085d54",
+   "min_mae_vs_existing": 15.26
+  },
+  {
+   "file": "packdl_chucmung_cinnamoroll-vo-tay.webp",
+   "emotion": "chucmung",
+   "name": "cinnamoroll-vo-tay",
+   "source": "fstik.app/stickerSet/CinnamorollAllExpressions #3 (Telegram @wearexosticker); xóa component chữ Anh, vẽ chữ Việt (vá audit 17/12)",
+   "text": "Vỗ tay nào!",
+   "bytes": 20710,
+   "sha256": "86152abc85fb3429f9a07050b4fb78eccc0f4e778d8479b04969c89d2cbe212e",
+   "min_mae_vs_existing": 18.3
+  },
+  {
+   "file": "packdl_chu_cinnamoroll-ai-bang-chot-don.webp",
+   "emotion": "chu",
+   "name": "cinnamoroll-ai-bang-chot-don",
+   "source": "AI-gen Meowlish sheet sheet-c ô 8; chữ Việt vẽ code",
+   "text": "Chốt đơn!",
+   "bytes": 24476,
+   "sha256": "e49581e40c53d06f7950a7feb4030bd721eb90de517bedf6b6b6b92d4484f6e5",
+   "min_mae_vs_existing": 15.03
+  },
+  {
+   "file": "packdl_chu_cinnamoroll-ai-bang-chuc-mung.webp",
+   "emotion": "chu",
+   "name": "cinnamoroll-ai-bang-chuc-mung",
+   "source": "AI-gen Meowlish sheet sheet-b ô 8; chữ Việt vẽ code",
+   "text": "Chúc\nmừng!",
+   "bytes": 24136,
+   "sha256": "0e37deaaa437249f5ab670a293d25d2a08a184a702a6ee27984437306ac1ec70",
+   "min_mae_vs_existing": 13.06
+  },
+  {
+   "file": "packdl_chu_cinnamoroll-ai-bang-co-len.webp",
+   "emotion": "chu",
+   "name": "cinnamoroll-ai-bang-co-len",
+   "source": "AI-gen Meowlish sheet sheet-b ô 7; chữ Việt vẽ code",
+   "text": "Cố lên nhé!",
+   "bytes": 22724,
+   "sha256": "dde55790e5711b3235202e3a798b08bd37a05b754dd63b9da9e71f9075abf244",
+   "min_mae_vs_existing": 13.16
+  },
+  {
+   "file": "packdl_chu_cinnamoroll-ai-bang-xin-via.webp",
+   "emotion": "chu",
+   "name": "cinnamoroll-ai-bang-xin-via",
+   "source": "AI-gen Meowlish sheet sheet-c ô 7; chữ Việt vẽ code",
+   "text": "Xin vía\nmay mắn",
+   "bytes": 24670,
+   "sha256": "43268e538606a0bb65ed9098938151314133fc65603dcfec6f67563b65327d5b",
+   "min_mae_vs_existing": 16.49
+  }
+ ]
+}

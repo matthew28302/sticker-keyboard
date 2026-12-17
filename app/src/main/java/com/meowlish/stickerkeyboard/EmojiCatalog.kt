@@ -335,7 +335,7 @@ object EmojiCatalog {
      * Trộn xen kẽ gợi ý sticker theo emoji giữa bộ tải thêm và bộ
      * đóng gói trước khi cắt [limit] ô (audit v3.0 F1): danh sách
      * tab Sticker xếp 852 đóng gói trước nên lọc rồi take(24) thì
-     * đóng gói chiếm hết 24 ô, 0/719 sticker bộ đã tải lọt gợi ý ở
+     * đóng gói chiếm hết 24 ô, không sticker bộ đã tải nào lọt gợi ý ở
      * mọi biểu cảm. Xen kẽ 1 tải thêm : 1 đóng gói (tải thêm trước
      * để bộ mới tải hiện ngay đầu dải), nguồn nào hết trước thì
      * nguồn còn lại lấp đầy; không có bộ tải thêm thì giữ nguyên
