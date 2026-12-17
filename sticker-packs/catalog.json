@@ -1,0 +1,385 @@
+{
+ "version": 1,
+ "packs": [
+  {
+   "id": "meo-meme-anh",
+   "name": "Mèo meme ảnh thật",
+   "desc": "Mèo thật biểu cảm bựa kiểu meme Facebook/TikTok.",
+   "version": 1,
+   "count": 39,
+   "bytes": 426013,
+   "sha256": "32bc50df16e1afd6b84a900ee7b2ff2ccd18c67a65c8ba4cd8393a44a444a4f9",
+   "file": "meo-meme-anh.zip.b64",
+   "previews": [
+    "prev_meo-meme-anh_0.webp",
+    "prev_meo-meme-anh_1.webp",
+    "prev_meo-meme-anh_2.webp",
+    "prev_meo-meme-anh_3.webp"
+   ],
+   "emotions": {
+    "cuoi": 8,
+    "dethuong": 11,
+    "buon": 2,
+    "gian": 1,
+    "soc": 5,
+    "ngu": 6,
+    "nghi": 2,
+    "ngau": 3,
+    "anuong": 1
+   }
+  },
+  {
+   "id": "meo-hoa-trang",
+   "name": "Mèo hóa trang",
+   "desc": "Mèo thật mặc đồ hóa trang đủ nghề đủ kiểu.",
+   "version": 1,
+   "count": 54,
+   "bytes": 1652951,
+   "sha256": "eba6dc3b3c29e01e1b7951350acd7387f62d6f9678b984fb5b793d4a976787ab",
+   "file": "meo-hoa-trang.zip.b64",
+   "previews": [
+    "prev_meo-hoa-trang_0.webp",
+    "prev_meo-hoa-trang_1.webp",
+    "prev_meo-hoa-trang_2.webp",
+    "prev_meo-hoa-trang_3.webp"
+   ],
+   "emotions": {
+    "cuoi": 28,
+    "dethuong": 3,
+    "gian": 2,
+    "ngu": 2,
+    "ngau": 7,
+    "anuong": 3,
+    "dilam": 6,
+    "chucmung": 3
+   }
+  },
+  {
+   "id": "mofusand",
+   "name": "Mèo Mofusand",
+   "desc": "Mèo vẽ Mofusand mềm mại, ngủ ngon ăn ngon.",
+   "version": 1,
+   "count": 46,
+   "bytes": 1040481,
+   "sha256": "fc26ca28306fffea4fb1b2889df3bc072a417575969d83d71695a69905869e56",
+   "file": "mofusand.zip.b64",
+   "previews": [
+    "prev_mofusand_0.webp",
+    "prev_mofusand_1.webp",
+    "prev_mofusand_2.webp",
+    "prev_mofusand_3.webp"
+   ],
+   "emotions": {
+    "dethuong": 20,
+    "yeu": 7,
+    "soc": 1,
+    "ngu": 11,
+    "ngau": 1,
+    "chao": 1,
+    "anuong": 4,
+    "dilam": 1
+   }
+  },
+  {
+   "id": "mofusand-2",
+   "name": "Mèo Mofusand 2",
+   "desc": "Mèo Mofusand phần 2: ăn ngon, đạp xe, ngủ ấm.",
+   "version": 1,
+   "count": 49,
+   "bytes": 1319193,
+   "sha256": "b40313369f336ba753ad3e6d695a789f3e89eef69db646e00b102f2bdfa4590e",
+   "file": "mofusand-2.zip.b64",
+   "previews": [
+    "prev_mofusand-2_0.webp",
+    "prev_mofusand-2_1.webp",
+    "prev_mofusand-2_2.webp",
+    "prev_mofusand-2_3.webp"
+   ],
+   "emotions": {
+    "cuoi": 7,
+    "dethuong": 31,
+    "yeu": 1,
+    "buon": 1,
+    "ngu": 2,
+    "anuong": 7
+   }
+  },
+  {
+   "id": "capoo",
+   "name": "Mèo xanh Capoo",
+   "desc": "Bugcat Capoo xanh lè biểu cảm đủ mọi tâm trạng.",
+   "version": 1,
+   "count": 35,
+   "bytes": 607227,
+   "sha256": "7895b142d0bed7249e2bd40de935f3f12d96453be36a594559a97d0354c0eb7a",
+   "file": "capoo.zip.b64",
+   "previews": [
+    "prev_capoo_0.webp",
+    "prev_capoo_1.webp",
+    "prev_capoo_2.webp",
+    "prev_capoo_3.webp"
+   ],
+   "emotions": {
+    "cuoi": 3,
+    "dethuong": 3,
+    "yeu": 6,
+    "buon": 4,
+    "gian": 4,
+    "soc": 1,
+    "ngu": 7,
+    "nghi": 3,
+    "ngau": 2,
+    "chao": 1,
+    "anuong": 1
+   }
+  },
+  {
+   "id": "chiikawa",
+   "name": "Chiikawa & Hachiware",
+   "desc": "Chiikawa, Hachiware, Usagi nét vẽ tay siêu dễ thương.",
+   "version": 1,
+   "count": 47,
+   "bytes": 1188459,
+   "sha256": "a1870ead44a0acb4074551010de6d9f845302974750966c2029b726cffd6fb34",
+   "file": "chiikawa.zip.b64",
+   "previews": [
+    "prev_chiikawa_0.webp",
+    "prev_chiikawa_1.webp",
+    "prev_chiikawa_2.webp",
+    "prev_chiikawa_3.webp"
+   ],
+   "emotions": {
+    "cuoi": 10,
+    "dethuong": 7,
+    "yeu": 6,
+    "buon": 5,
+    "soc": 4,
+    "ngu": 4,
+    "chao": 8,
+    "anuong": 2,
+    "dilam": 1
+   }
+  },
+  {
+   "id": "vit-ech",
+   "name": "Vịt & ếch meme",
+   "desc": "Vịt vàng biểu cảm và ếch xanh chill đủ kiểu.",
+   "version": 1,
+   "count": 64,
+   "bytes": 1765971,
+   "sha256": "7964e577c24a36a8ee506271f2cc0c6b2019a8911d00c87ffc53a50ecd84edf1",
+   "file": "vit-ech.zip.b64",
+   "previews": [
+    "prev_vit-ech_0.webp",
+    "prev_vit-ech_1.webp",
+    "prev_vit-ech_2.webp",
+    "prev_vit-ech_3.webp"
+   ],
+   "emotions": {
+    "cuoi": 7,
+    "dethuong": 15,
+    "yeu": 4,
+    "buon": 7,
+    "gian": 5,
+    "soc": 2,
+    "ngu": 5,
+    "nghi": 1,
+    "ngau": 6,
+    "chao": 1,
+    "anuong": 7,
+    "dilam": 2,
+    "chucmung": 2
+   }
+  },
+  {
+   "id": "hamster-meme",
+   "name": "Hamster meme",
+   "desc": "Hamster trắng meme vẽ tay biểu cảm cực bựa.",
+   "version": 1,
+   "count": 46,
+   "bytes": 443849,
+   "sha256": "3b43fe34782b3cde731e72fb0de694d059d5375815ce4d85ef23a38a9e22c002",
+   "file": "hamster-meme.zip.b64",
+   "previews": [
+    "prev_hamster-meme_0.webp",
+    "prev_hamster-meme_1.webp",
+    "prev_hamster-meme_2.webp",
+    "prev_hamster-meme_3.webp"
+   ],
+   "emotions": {
+    "cuoi": 9,
+    "dethuong": 5,
+    "yeu": 2,
+    "buon": 4,
+    "gian": 3,
+    "soc": 4,
+    "nghi": 4,
+    "ngau": 7,
+    "chao": 2,
+    "anuong": 3,
+    "dilam": 1,
+    "chucmung": 2
+   }
+  },
+  {
+   "id": "shiba",
+   "name": "Chó Shiba",
+   "desc": "Shiba thật tròn vo, cười ngủ yêu đủ kiểu.",
+   "version": 1,
+   "count": 58,
+   "bytes": 1833954,
+   "sha256": "be0622c93e7a663a87815674ae5fe4dabc0332d56115d9a1181e198f17e5f1a9",
+   "file": "shiba.zip.b64",
+   "previews": [
+    "prev_shiba_0.webp",
+    "prev_shiba_1.webp",
+    "prev_shiba_2.webp",
+    "prev_shiba_3.webp"
+   ],
+   "emotions": {
+    "cuoi": 8,
+    "dethuong": 23,
+    "yeu": 3,
+    "gian": 4,
+    "soc": 1,
+    "ngu": 13,
+    "ngau": 1,
+    "anuong": 5
+   }
+  },
+  {
+   "id": "an-uong",
+   "name": "Ăn uống ngon",
+   "desc": "Kem, bánh, pizza, sushi… nhìn là thèm.",
+   "version": 1,
+   "count": 41,
+   "bytes": 1374884,
+   "sha256": "3f5aaddac13162b54028a65485aeb6b2a187452eed240a5192f0212f8dc68bde",
+   "file": "an-uong.zip.b64",
+   "previews": [
+    "prev_an-uong_0.webp",
+    "prev_an-uong_1.webp",
+    "prev_an-uong_2.webp",
+    "prev_an-uong_3.webp"
+   ],
+   "emotions": {
+    "anuong": 39,
+    "chucmung": 2
+   }
+  },
+  {
+   "id": "cap-doi",
+   "name": "Cặp đôi yêu thương",
+   "desc": "Cặp đôi anime đỏ xanh ôm ấp ngọt ngào.",
+   "version": 1,
+   "count": 63,
+   "bytes": 1736103,
+   "sha256": "5e996f6ef028dd825425034dc0aa684a1cb1644cfbf3278dc756c9e74ff23d81",
+   "file": "cap-doi.zip.b64",
+   "previews": [
+    "prev_cap-doi_0.webp",
+    "prev_cap-doi_1.webp",
+    "prev_cap-doi_2.webp",
+    "prev_cap-doi_3.webp"
+   ],
+   "emotions": {
+    "cuoi": 5,
+    "dethuong": 3,
+    "yeu": 33,
+    "buon": 1,
+    "gian": 1,
+    "soc": 5,
+    "ngu": 5,
+    "chao": 10
+   }
+  },
+  {
+   "id": "meme-chu-viet",
+   "name": "Meme chữ Việt",
+   "desc": "Mặt meme kinh điển kèm chữ Việt bựa đúng dấu.",
+   "version": 1,
+   "count": 72,
+   "bytes": 1536078,
+   "sha256": "2f54effc45859ffee9e474fb61f76e335560b6a2caf34fc9219d5b8b7ff7f98c",
+   "file": "meme-chu-viet.zip.b64",
+   "previews": [
+    "prev_meme-chu-viet_0.webp",
+    "prev_meme-chu-viet_1.webp",
+    "prev_meme-chu-viet_2.webp",
+    "prev_meme-chu-viet_3.webp"
+   ],
+   "emotions": {
+    "cuoi": 11,
+    "dethuong": 2,
+    "yeu": 1,
+    "buon": 4,
+    "gian": 6,
+    "soc": 3,
+    "nghi": 7,
+    "ngau": 6,
+    "dilam": 3,
+    "chu": 29
+   }
+  },
+  {
+   "id": "shin-kirby",
+   "name": "Shin-chan & Kirby",
+   "desc": "Shin bựa và Kirby hồng tròn vo.",
+   "version": 1,
+   "count": 49,
+   "bytes": 766621,
+   "sha256": "bb1025a547c802a8139a1cdcce36cf74676b72ad3a2784f839dccb7888332c86",
+   "file": "shin-kirby.zip.b64",
+   "previews": [
+    "prev_shin-kirby_0.webp",
+    "prev_shin-kirby_1.webp",
+    "prev_shin-kirby_2.webp",
+    "prev_shin-kirby_3.webp"
+   ],
+   "emotions": {
+    "cuoi": 6,
+    "dethuong": 4,
+    "yeu": 4,
+    "buon": 7,
+    "gian": 7,
+    "soc": 5,
+    "ngu": 9,
+    "nghi": 1,
+    "ngau": 1,
+    "anuong": 3,
+    "dilam": 1,
+    "chucmung": 1
+   }
+  },
+  {
+   "id": "meo-luna",
+   "name": "Mèo Luna",
+   "desc": "Mèo Luna mặt cận cảnh biểu cảm meme.",
+   "version": 1,
+   "count": 56,
+   "bytes": 685483,
+   "sha256": "4c1327abfc4caad851122f481e73105089bac2058fb01677dab1a4549e482f47",
+   "file": "meo-luna.zip.b64",
+   "previews": [
+    "prev_meo-luna_0.webp",
+    "prev_meo-luna_1.webp",
+    "prev_meo-luna_2.webp",
+    "prev_meo-luna_3.webp"
+   ],
+   "emotions": {
+    "cuoi": 5,
+    "dethuong": 25,
+    "yeu": 2,
+    "buon": 1,
+    "gian": 2,
+    "soc": 7,
+    "ngu": 5,
+    "nghi": 2,
+    "ngau": 1,
+    "anuong": 2,
+    "dilam": 1,
+    "chucmung": 3
+   }
+  }
+ ]
+}

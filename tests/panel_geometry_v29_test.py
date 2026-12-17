@@ -288,7 +288,7 @@ palettes = re.findall(
     r"accent = Color\.parseColor\(\"(#[0-9A-Fa-f]{6})\"\).*?"
     r"onAccent = (?:Color\.WHITE|Color\.parseColor\(\"(#[0-9A-Fa-f]{6})\"\))",
     SETTINGS, re.S)
-check("đủ 4 palette accent/onAccent", len(palettes) == 4)
+check("đủ 16 palette accent/onAccent (v3.0)", len(palettes) == 16)
 for accent, on_accent in palettes:
     fg = on_accent or "#FFFFFF"
     la, lf = luminance(accent), luminance(fg)
@@ -306,8 +306,8 @@ for token in ["ic.commitText(emoji, 1)", "KEY_EMOJI_RECENT",
               "pasteClipboardEntry", "history.setPinned",
               "history.remove(entry.text)", "history.clear()"]:
     check(f"giữ chức năng {token}", token in SVC)
-check("version 15/2.9", "versionCode = 15" in GRADLE
-      and 'versionName = "2.9"' in GRADLE)
+check("version 16/3.0", "versionCode = 16" in GRADLE
+      and 'versionName = "3.0"' in GRADLE)
 check("không ghi cứng key KLIPY trong panel/geometry",
       "klipy_api_key" not in GEO
       and not re.search(r"api[_-]?key\s*=\s*\"[A-Za-z0-9]{16,}\"",

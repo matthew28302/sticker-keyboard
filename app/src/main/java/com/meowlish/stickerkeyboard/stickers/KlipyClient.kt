@@ -210,16 +210,17 @@ object KlipyClient {
     }
 
     /**
-     * Tải + chọn file gửi cho app đích (chạy ở background thread,
-     * v2.5): tải format theo MediaMime.klipyFormatKeysOrder (WebP
-     * trong suốt trước, gồm bản tiny dáng nhỏ), nhận diện động/tĩnh
-     * + kích thước từ nội dung file thật, rồi StickerSendPlanner
-     * chọn theo contentMimeTypes app đích khai báo: động WebP nhỏ
-     * trong suốt thắng GIF to nền đen ở Zalo; app không nhận MIME
-     * động nào thì bản tĩnh trong suốt kèm cờ staticFallback để
-     * Service báo rõ, không hạ tĩnh trong im lặng. Dừng tải sớm khi
-     * đã có ứng viên lý tưởng (động WebP <=512 app nhận được).
-     * Trả về null khi tải thất bại mọi format.
+     * Tải + chọn file gửi cho app đích (v3.0, chạy ở background
+     * thread): tải ĐÚNG MỘT format tiny (~220px, thứ tự theo app
+     * đích ở MediaMime.klipyFormatKeysOrder) rồi gửi thẳng —
+     * động hay tĩnh đều gửi nguyên file nhỏ đó, không tải thêm
+     * format khác, không re-encode/thu nhỏ nặng (user chốt: GIF
+     * gửi thẳng, dạng tĩnh cũng được, nhỏ như sticker).
+     * Chỉ khi bản tải về vẫn >512px (KLIPY thiếu tiny, chỉ còn
+     * bản thường to) mới thử format kế; hết format mà vẫn to thì
+     * trả bản nhỏ nhất kèm needsResize để Service hạ tĩnh khung
+     * đầu <=384/512 (decode 1 khung, nhẹ) — không bao giờ gửi
+     * nguyên bản to đùng. Trả null khi tải thất bại mọi format.
      */
     fun prepareForSend(
         context: Context,
@@ -227,11 +228,9 @@ object KlipyClient {
         targetPackage: String,
         supportedMimes: Array<String>? = null,
     ): PreparedSticker? {
-        val downloaded = mutableListOf<Pair<StickerSendPlanner.Candidate, File>>()
+        var oversize: PreparedSticker? = null
         for (key in MediaMime.klipyFormatKeysOrder(targetPackage)) {
-            // Mọi lỗi tải/đọc/nhận diện của 1 format chỉ bỏ qua format
-            // đó, không giết thread gửi trong im lặng (vòng sửa 2:
-            // file WebP hỏng từng làm isAnimated ném exception ở đây).
+            // Mọi lỗi tải/đọc của 1 format chỉ bỏ qua format đó.
             try {
                 val url = result.urlForFormatKey(key) ?: continue
                 val mime = result.mimeForFormatKey(key)
@@ -239,64 +238,47 @@ object KlipyClient {
                     context, result.id + "_" + key, url, mime,
                 ) ?: continue
                 if (file.length() > MAX_DOWNLOAD_BYTES) continue
-                val bytes = file.readBytes()
-                // MIME/động/kích thước theo nội dung thật, không theo
-                // nhãn format KLIPY.
-                val realMime = AnimatedImage.mimeOf(bytes) ?: mime
-                val dims = AnimatedImage.dimensions(bytes)
-                val candidate = StickerSendPlanner.Candidate(
-                    id = key,
+                // Nhận diện MIME/động/cỡ: file tiny đọc cả file
+                // (nhỏ, đếm frame GIF chắc chắn), file to chỉ đọc
+                // 1MB đầu (chunk ANIM/frame 2 nằm sớm) cho nhẹ.
+                val headBytes = if (file.length() <= 2L * 1024 * 1024) {
+                    file.readBytes()
+                } else {
+                    val head = ByteArray(1024 * 1024)
+                    val read = file.inputStream().use { it.read(head) }
+                    if (read <= 0) continue
+                    head.copyOf(read)
+                }
+                val realMime = AnimatedImage.mimeOf(headBytes) ?: mime
+                val dims = AnimatedImage.dimensions(headBytes)
+                val maxDim = maxOf(dims?.first ?: 0, dims?.second ?: 0)
+                val prepared = PreparedSticker(
+                    file = file,
                     mimeType = realMime,
-                    animated = AnimatedImage.isAnimated(bytes),
+                    animated = AnimatedImage.isAnimated(headBytes),
                     width = dims?.first ?: 0,
                     height = dims?.second ?: 0,
                     sizeBytes = file.length(),
+                    needsResize = maxDim !in
+                        1..StickerSendPlanner.STICKER_MAX_PX,
                 )
-                downloaded.add(candidate to file)
-                // Đủ tốt rồi thì không tải thêm format thừa: chỉ
-                // dừng ở bản lý tưởng theo app đích (Zalo động
-                // WebP <=384 trong trần byte; app khác <=512).
-                // Bản 512 ở Zalo / 800 ở Messenger chưa lý tưởng
-                // nên vẫn tải tiếp tiny để planner chọn bản nhỏ
-                // (audit cuối v2.9: dừng sớm ở 512 bỏ tiny 220).
-                if (StickerSendPlanner.isIdeal(candidate, targetPackage) &&
-                    StickerSendPlanner.isSupported(
-                        supportedMimes, candidate, targetPackage,
-                    )
+                if (!prepared.needsResize) {
+                    // Bản tiny/small đủ dáng sticker: gửi thẳng.
+                    return prepared
+                }
+                // Bản to: giữ bản nhỏ nhất làm dự phòng, thử tiếp
+                // format khác xem có bản nhỏ hơn không.
+                val current = oversize
+                if (current == null ||
+                    maxDim < maxOf(current.width, current.height)
                 ) {
-                    break
+                    oversize = prepared
                 }
             } catch (e: Exception) {
                 continue
             }
         }
-        if (downloaded.isEmpty()) return null
-        val candidates = downloaded.map { it.first }
-        val decision = StickerSendPlanner.choose(
-            targetPackage, supportedMimes, candidates,
-        )
-        // App không nhận format nào qua commitContent: vẫn trả bản
-        // động tốt nhất (hoặc tĩnh tốt nhất) để Service fallback
-        // clipboard bằng chính file đó + toast, không gửi tĩnh lặng lẽ.
-        val chosen = decision?.candidate
-            ?: StickerSendPlanner.bestAnimatedForClipboard(
-                candidates, targetPackage,
-            )
-            ?: candidates.first()
-        val file = downloaded.first { it.first == chosen }.second
-        return PreparedSticker(
-            file = file,
-            mimeType = chosen.mimeType,
-            animated = chosen.animated,
-            width = chosen.width,
-            height = chosen.height,
-            staticFallback = decision?.staticFallback ?: false,
-            sizeBytes = chosen.sizeBytes,
-            needsResize = decision?.needsResize
-                ?: (chosen.animated &&
-                    chosen.maxDim !in
-                    1..StickerSendPlanner.STICKER_MAX_PX),
-        )
+        return oversize
     }
 
     /**

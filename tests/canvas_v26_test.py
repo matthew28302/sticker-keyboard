@@ -2,9 +2,9 @@
 """
 Test v2.6: render Canvas 1 view + phím dấu đồng bộ + nhóm sticker.
 Mirror hình học phím (trọng số/thụt hàng a-l/hit-test) và lọc nhóm
-pack28_<nhóm>_*, khẳng định source: không debounce/xếp hàng trên
+pack30_<nhóm>_*, khẳng định source: không debounce/xếp hàng trên
 đường phím dấu, rollover theo pointer, preview/gợi ý/toolbar vẽ
-trong canvas, allowlist pack28_ chặn sticker cũ sót trên remote
+trong canvas, allowlist pack30_ chặn sticker cũ sót trên remote
 (meo_* mèo v2.6 + pack_* bộ v2.6 + sticker mờ cũ hơn).
 Chạy: python3 tests/canvas_v26_test.py
 """
@@ -104,46 +104,46 @@ check("hit-test tâm phím s/f/r/x/j đúng phím dấu",
 
 # --- Sticker 100: allowlist + nhóm ---
 def is_bundled(name):
-    return name.startswith("pack28_") and name.endswith(".webp")
+    return name.startswith("pack30_") and name.endswith(".webp")
 
 
-check("allowlist CHỈ pack28_, loại meo_/pack_ cũ sót remote + mờ cũ",
-      is_bundled("pack28_meme_cuoi.webp")
-      and is_bundled("pack28_genz_1.webp")
-      and is_bundled("pack28_mochi_vui.webp")
+check("allowlist CHỈ pack30_, loại meo_/pack_ cũ sót remote + mờ cũ",
+      is_bundled("pack30_cuoi_meme-cuoi.webp")
+      and is_bundled("pack30_yeu_lovekittens-00.webp")
+      and is_bundled("pack30_dethuong_mochi-vui.webp")
+      and not is_bundled("pack28_meme_cuoi.webp")
       and not is_bundled("meo_happy.webp")
       and not is_bundled("pack_meme_cuoi.webp")
       and not is_bundled("pack_genz_1.webp")
       and not is_bundled("maotuan_01.webp")
       and not is_bundled("egg_01.webp")
       and not is_bundled("ai_cat.webp")
-      and not is_bundled("pack28_meme_cuoi.png"))
+      and not is_bundled("pack30_cuoi_meme-cuoi.png"))
 check("allowlist khớp build + store, không còn meo_/pack_ cũ",
-      'startsWith("pack28_")' in GRADLE and 'startsWith("pack28_")' in STORE
+      'startsWith("pack30_")' in GRADLE and 'startsWith("pack30_")' in STORE
       and 'startsWith("meo_")' not in GRADLE
       and 'startsWith("meo_")' not in STORE
       and 'startsWith("pack_")' not in GRADLE
       and 'startsWith("pack_")' not in STORE
-      and "bundled-v28" in STORE)
+      and "bundled-v30" in STORE)
 
 
 def group_of(name):
-    if name.startswith("pack28_"):
-        return name[len("pack28_"):].split("_")[0] or "khac"
+    if name.startswith("pack30_"):
+        return name[len("pack30_"):].split("_")[0] or "khac"
     return "khac"
 
 
-check("nhóm từ tên file pack28_<nhóm>_, tên cũ rơi khac",
-      group_of("pack28_dilam_01.webp") == "dilam"
-      and group_of("pack28_nguoiyeu_02.webp") == "nguoiyeu"
-      and group_of("pack28_genz_03.webp") == "genz"
-      and group_of("pack28_meme_cuoi.webp") == "meme"
+check("nhóm biểu cảm từ tên file pack30_<biểu cảm>_, tên cũ rơi khac",
+      group_of("pack30_dilam_01.webp") == "dilam"
+      and group_of("pack30_yeu_02.webp") == "yeu"
+      and group_of("pack30_cuoi_03.webp") == "cuoi"
+      and group_of("pack30_anuong_x.webp") == "anuong"
       and group_of("meo_happy.webp") == "khac"
       and group_of("pack_dilam_01.webp") == "khac")
-for group in ["camxuc", "hoatdong", "bieucam", "meme", "genz", "dethuong", "kemchu",
-              "dongvat", "anuong", "ngunghi", "dilam", "lamviec",
-              "hoc", "nguoiyeu", "yeuthuong", "chucmung", "sinhnhat",
-              "thethao", "thoitiet", "tienbac", "congnghe"]:
+for group in ["cuoi", "dethuong", "yeu", "buon", "gian", "soc",
+              "ngu", "nghi", "ngau", "chao", "anuong", "dilam",
+              "chucmung", "chu"]:
     check(f"nhãn nhóm {group}", f'"{group}" to' in STORE)
 check("chip lọc nhóm trong panel + lọc tại chỗ DiffUtil",
       "group_chips" in PANEL_XML and "buildGroupChips" in SVC
@@ -158,17 +158,19 @@ check("lưới 100 sticker: thumbnail đúng cỡ + recycle + placeholder",
       (BASE / "stickers/StickerAdapter.kt").read_text())
 import glob as _glob
 _assets = _glob.glob(str(ROOT / "app/src/main/assets/stickers-b64/*.webp.b64"))
-check("đóng gói v2.8: 255 pack28_ (meme 163 + mochi 24 + dudu 24 + cũ 44), không meo_/pack_ cũ",
-      len(_assets) == 255
-      and sum("/pack28_" in a for a in _assets) == 255
-      and sum("/pack28_meme_" in a for a in _assets) == 163
-      and sum("/pack28_mochi_" in a for a in _assets) == 24
-      and sum("/pack28_dudu_" in a for a in _assets) == 24
-      and not any("/meo_" in a for a in _assets)
-      and not any("/pack_" in a for a in _assets)
-      and not any("tan-lam" in a or "zombie" in a for a in _assets))
-check("version 15/2.9", "versionCode = 15" in GRADLE
-      and 'versionName = "2.9"' in GRADLE)
+import json as _json
+_manifest30 = _json.loads(
+    (ROOT / "sticker-pack-v30/manifest.json").read_text())
+check("đóng gói v3.0: pack30_ theo biểu cảm, khớp manifest, không pack cũ",
+      len(_assets) == len(_manifest30) == 852
+      and all("/pack30_" in a for a in _assets)
+      and not any("/pack28_" in a or "/meo_" in a for a in _assets)
+      and all(any(f"/pack30_{e}_" in a for a in _assets)
+              for e in ["cuoi", "dethuong", "yeu", "buon", "gian",
+                        "soc", "ngu", "nghi", "ngau", "chao",
+                        "anuong", "dilam", "chucmung", "chu"]))
+check("version 16/3.0", "versionCode = 16" in GRADLE
+      and 'versionName = "3.0"' in GRADLE)
 
 print(f"\ncanvas_v26_test: {passed} pass, {failed} fail")
 raise SystemExit(1 if failed else 0)

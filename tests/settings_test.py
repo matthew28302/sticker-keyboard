@@ -81,7 +81,7 @@ for enum in ("ThemeId", "KeyboardHeight", "KeyFontSize"):
           f"enum class {enum}" in KS and "firstOrNull" in KS)
 themes = re.findall(r'(\w+)\("(\w+)"\)', KS.split("enum class ThemeId")[1]
                     .split("companion")[0])
-check("4 theme", [t[1] for t in themes] == ["cream", "teal", "pink", "dark"])
+check("16 theme (v3.0)", len(themes) == 16 and themes[0][1] == "cream" and themes[-1][1] == "amoled")
 for t in ("CREAM", "TEAL", "PINK", "DARK"):
     check(f"palette {t} đủ", f"ThemeId.{t} -> Palette(" in KS)
 
@@ -201,8 +201,8 @@ check("VNI hoãn nói rõ, không lựa chọn giả",
 check("layout có ô gõ thử", "@+id/try_input" in LAYOUT)
 check("allowBackup=false giữ nguyên", 'android:allowBackup="false"' in MANIFEST)
 check("setup_tip icon sticker vector", "icon sticker" in STRINGS and "🐱" not in STRINGS)
-check("version 15/2.9", "versionCode = 15" in GRADLE
-      and 'versionName = "2.9"' in GRADLE)
+check("version 16/3.0", "versionCode = 16" in GRADLE
+      and 'versionName = "3.0"' in GRADLE)
 
 # XML parse mọi file res
 for f in (ROOT / "app/src/main/res").rglob("*.xml"):

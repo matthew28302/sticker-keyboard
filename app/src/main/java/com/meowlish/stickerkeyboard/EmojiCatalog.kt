@@ -313,20 +313,53 @@ object EmojiCatalog {
 
     private fun categoryKeywords(emoji: String): List<String> =
         when (categoryOf(emoji)) {
-            "animals" -> listOf("meo", "mochi", "dongvat", "doge")
+            "animals" -> listOf("dethuong", "meo", "mochi", "doge", "capybara")
             "food" -> listOf("anuong", "cafe")
-            "activities" -> listOf("hoatdong", "choi-game", "hat")
-            "people" -> listOf("dudu", "nguoiyeu", "om")
-            "travel" -> listOf("hoatdong", "selfie")
+            "activities" -> listOf("cuoi", "choi-game", "hat", "chucmung")
+            "people" -> listOf("chao", "yeu", "dudu", "om")
+            "travel" -> listOf("cuoi", "selfie", "chao")
             "objects" -> listOf("dilam", "code")
             "symbols" -> listOf("tim", "yeu", "chu")
             "flags" -> listOf("chucmung", "sinh-nhat")
             else -> listOf("cuoi", "meme", "he")
         }
 
-    /** Tên file sticker đóng gói có khớp biểu cảm này không. */
+    /** Tên file sticker có khớp biểu cảm này không (cả đóng gói
+     *  pack30_ lẫn bộ tải thêm packdl_). */
     fun matchesSticker(fileName: String, emoji: String): Boolean {
         val name = fileName.lowercase()
         return stickerKeywords(emoji).any { it in name }
+    }
+
+    /**
+     * Trộn xen kẽ gợi ý sticker theo emoji giữa bộ tải thêm và bộ
+     * đóng gói trước khi cắt [limit] ô (audit v3.0 F1): danh sách
+     * tab Sticker xếp 852 đóng gói trước nên lọc rồi take(24) thì
+     * đóng gói chiếm hết 24 ô, 0/719 sticker bộ đã tải lọt gợi ý ở
+     * mọi biểu cảm. Xen kẽ 1 tải thêm : 1 đóng gói (tải thêm trước
+     * để bộ mới tải hiện ngay đầu dải), nguồn nào hết trước thì
+     * nguồn còn lại lấp đầy; không có bộ tải thêm thì giữ nguyên
+     * thứ tự đóng gói như cũ. Thứ tự trong từng nguồn giữ nguyên.
+     */
+    fun <T> interleaveSuggestions(
+        matched: List<T>,
+        limit: Int = 24,
+        isDownloaded: (T) -> Boolean,
+    ): List<T> {
+        if (limit <= 0) return emptyList()
+        val downloaded = matched.filter(isDownloaded)
+        val bundled = matched.filterNot(isDownloaded)
+        val out = ArrayList<T>(minOf(limit, matched.size))
+        var i = 0
+        while (out.size < limit &&
+            (i < downloaded.size || i < bundled.size)
+        ) {
+            if (i < downloaded.size) out.add(downloaded[i])
+            if (out.size < limit && i < bundled.size) {
+                out.add(bundled[i])
+            }
+            i++
+        }
+        return out
     }
 }

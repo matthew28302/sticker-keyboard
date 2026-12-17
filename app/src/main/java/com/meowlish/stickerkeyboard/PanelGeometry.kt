@@ -87,12 +87,12 @@ object PanelGeometry {
             emojiRows(panelHeightDp)
 
     /**
-     * Chiều cao lưới sticker theo tab: bundled có hàng chip nhóm,
-     * KLIPY có hàng tìm kiếm, Của tôi không có hàng phụ.
+     * Chiều cao lưới sticker theo tab: bundled + Của tôi có hàng
+     * chip (biểu cảm / nhóm nhập, v3.0), KLIPY có hàng tìm kiếm.
      */
     fun stickerGridHeightDp(panelHeightDp: Int, packId: String): Int =
         panelHeightDp - TAB_BAR_DP - DIVIDER_DP - when (packId) {
-            "bundled" -> CHIP_ROW_DP
+            "bundled", "mine" -> CHIP_ROW_DP
             "klipy" -> SEARCH_ROW_DP
             else -> 0
         }

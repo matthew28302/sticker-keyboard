@@ -7,10 +7,22 @@ Zalo / Telegram / Messenger ngay từ bàn phím, giống kiểu sticker của i
 
 - **Gõ tiếng Việt Telex đầy đủ**: `aw` → ă, `aa` → â, `ee` → ê, `oo` → ô,
   `ow` → ơ, `uw` → ư, `dd` → đ, dấu `s f r x j`, `z` xóa dấu.
-- **Sticker có sẵn**: 255 sticker (v2.8: meme mạng 163 — Pepe/Wojak/
-  Doge/meme mèo chữ Việt vẽ code đúng dấu, Mochi Peach Cat 24,
-  Dudu Bubu 24, nhóm đi làm/người yêu/Gen Z... 44), WebP 512×512
-  nền trong suốt, panel có chip lọc nhóm.
+- **Sticker có sẵn**: 852 sticker riêng thật (v3.0: meme mạng
+  Pepe/Wojak/Doge/meme mèo chữ Việt vẽ code đúng dấu, Mochi Peach
+  Cat, Dudu Bubu, EggYolk, capybara... + 64 sticker AI-gen mới),
+  WebP 384×384 nền trong suốt, panel có chip lọc 14 biểu cảm
+  (cười/dễ thương/yêu/buồn/giận/sốc/ngủ/suy nghĩ/ngầu/chào/ăn
+  uống/đi làm/chúc mừng/kèm chữ). Nhập thêm sticker
+  PNG/WebP/GIF/JPG hoặc file .zip trực tiếp trong app theo nhóm
+  đặt tên được.
+- **Bộ sticker tải thêm theo nhu cầu**: trong app có danh sách 14
+  bộ (719 sticker: mèo meme, Mofusand, Capoo, Chiikawa, vịt & ếch,
+  hamster, Shiba, ăn uống, cặp đôi, meme chữ Việt, Shin-chan &
+  Kirby, mèo Luna...) kèm xem trước, số lượng, dung lượng; ấn
+  Tải về bộ nào dùng bộ đó, xóa/cập nhật bộ trong app, bộ đã tải
+  hiện ngay trong panel (chip riêng từng bộ + chip biểu cảm),
+  lưu bền qua cập nhật app. Bộ tải từ thư mục `sticker-packs/`
+  của chính repo này qua GitHub raw, kiểm SHA-256 trước khi cài.
 - **Panel biểu cảm kiểu Gboard** (v2.8, giao diện gọn lại v2.9):
   tab 😀 với danh mục gần đây/mặt cười/người/động vật/ăn uống/
   hoạt động/du lịch/đồ vật/biểu tượng/cờ chia đều một hàng, lưới

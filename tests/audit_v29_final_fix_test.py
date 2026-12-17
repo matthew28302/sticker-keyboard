@@ -24,7 +24,7 @@ CANVAS = (BASE / "KeyboardCanvasView.kt").read_text()
 ICONS = (BASE / "KeyboardIcons.kt").read_text()
 SETTINGS = (BASE / "KeyboardSettings.kt").read_text()
 PLANNER = (BASE / "stickers/StickerSendPlanner.kt").read_text()
-RESIZER = (BASE / "stickers/AnimatedGifResizer.kt").read_text()
+RESIZER = ""  # v3.0: bỏ re-encode GIF, hạ tĩnh khung đầu
 KLIPY = (BASE / "stickers/KlipyClient.kt").read_text()
 TELEX = (BASE / "telex/TelexEngine.kt").read_text()
 STRINGS = (ROOT / "app/src/main/res/values/strings.xml").read_text()
@@ -158,18 +158,11 @@ check("planner sizeBytes + trần mềm + needsResize",
 check("KLIPY sizeBytes từ file thật + dừng tải chỉ khi ideal",
       "sizeBytes = file.length()" in KLIPY
       and "animatedSmallSupported" not in KLIPY)
-check("GIF re-encode vuông trong suốt giữ động",
-      "object AnimatedGifResizer" in RESIZER
-      and "median-cut" in RESIZER
-      and "canvasSide" in RESIZER
-      and "không phóng to" in RESIZER)
-check("GIF loop NETSCAPE2.0 gốc giữ nguyên (hữu hạn/vô hạn/1 lần)",
-      "loopCount" in RESIZER
-      and "decoded.loopCount" in RESIZER
-      and "if (loopCount != null)" in RESIZER)
-check("service quá khổ: re-encode hoặc hạ tĩnh PNG + toast riêng",
-      "resizeAnimatedGifFile" in SVC
-      and "oversizeStaticFallback" in SVC
+check("v3.0 bỏ re-encode GIF (gửi thẳng tiny, quá khổ hạ tĩnh)",
+      "AnimatedGifResizer" not in SVC
+      and "hạ tĩnh khung đầu" in SVC)
+check("service quá khổ: hạ tĩnh PNG + toast riêng",
+      "oversizeStaticFallback" in SVC
       and "sticker_animated_oversize_static" in SVC
       and "sticker_animated_oversize_static" in STRINGS)
 # Mirror canvas/content của resizer: không phóng to, đệm vuông.
@@ -270,9 +263,9 @@ check("accent Hồng #C2255C trên panel #F7E8EE tương phản >=4.5",
       "#C2255C" in SETTINGS
       and contrast("#C2255C", "#F7E8EE") >= 4.5
       and contrast("#FFFFFF", "#C2255C") >= 4.5)
-check("version giữ 15/2.9",
-      "versionCode = 15" in (ROOT / "app/build.gradle.kts").read_text()
-      and 'versionName = "2.9"' in (ROOT / "app/build.gradle.kts").read_text())
+check("version 16/3.0",
+      "versionCode = 16" in (ROOT / "app/build.gradle.kts").read_text()
+      and 'versionName = "3.0"' in (ROOT / "app/build.gradle.kts").read_text())
 
 print(f"\naudit_v29_final_fix: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

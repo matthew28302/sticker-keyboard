@@ -8,13 +8,15 @@ import java.io.FileOutputStream
 
 /**
  * Quản lý các pack sticker:
- * - BUNDLED: sticker đóng gói trong assets (WebP 512x512, copy ra
- *   files/ lần đầu để lấy File): bộ v2.8 255 sticker pack28_<nhóm>_<tên>
- *   — Meme mạng 69 (Pepe/Wojak/Doge/meme mèo lấy nguồn nét trên mạng,
- *   chữ Việt vẽ code), Mochi Peach Cat 24, Dudu Bubu 24, và 44 sticker
- *   AI v2.6 còn vui (đi làm/người yêu/kèm chữ/Gen Z...). Nguồn từng
- *   sticker ở sticker-pack-v27/manifest.json.
- * - MINE: sticker người dùng tự tạo, lưu ở files/stickers/mine/ dạng WebP.
+ * - BUNDLED: sticker đóng gói trong assets (WebP 384x384, copy ra
+ *   files/ lần đầu để lấy File): bộ v3.0 pack30_<biểu cảm>_<tên>,
+ *   phân loại chip theo biểu cảm (cười/yêu/buồn/giận/sốc/ngủ...),
+ *   nguồn nét trên mạng + chữ Việt vẽ code. Nguồn từng sticker ở
+ *   sticker-pack-v30/manifest.json.
+ * - MINE: sticker tự tạo (files/stickers/mine/) + sticker nhập
+ *   trực tiếp trong app theo nhóm đặt tên được
+ *   (files/stickers/imported/<nhóm>/, PNG/WebP/GIF/JPG nguyên
+ *   gốc, bền qua cập nhật app).
  * - KLIPY: file tải về cache, quản lý riêng ở KlipyClient (không phải pack cố định).
  *
  * Gửi sticker dùng FileProvider để lấy content:// URI cho commitContent.
@@ -32,6 +34,7 @@ object StickerStore {
             get() = when (file.extension.lowercase()) {
                 "webp" -> "image/webp"
                 "gif" -> "image/gif"
+                "jpg", "jpeg" -> "image/jpeg"
                 else -> "image/png"
             }
     }
@@ -42,8 +45,18 @@ object StickerStore {
     // v2.6 đổi thư mục để bộ pack_* mới copy đủ, không lẫn bản cũ.
     // v2.7 đổi thư mục + tiền tố pack28_ để bộ meme/Mochi/Dudu thay
     // hẳn bộ v2.6 (file meo_*/pack_* cũ sót trên remote bị loại).
-    private const val BUNDLED_DIR = "stickers/bundled-v28"
+    private const val BUNDLED_DIR = "stickers/bundled-v30"
     private const val MINE_DIR = "stickers/mine"
+    private const val IMPORTED_DIR = "stickers/imported"
+
+    // Bộ sticker tải thêm theo nhu cầu (v3.0 bổ sung): mỗi bộ 1 thư
+    // mục con packs/<id>/ chứa packdl_<biểu cảm>_*.webp + _pack.txt
+    // (tên + version). Lưu filesDir nên bền qua cập nhật app; tải/
+    // xóa qua StickerPackDownloader, hiện trong tab Sticker của
+    // panel (chip biểu cảm + chip riêng từng bộ).
+    const val PACKS_DIR = "stickers/packs"
+    const val PACK_META_FILE = "_pack.txt"
+    private const val GROUP_NAME_FILE = "_group.txt"
 
     // Pack mèo có sẵn không đổi trong lúc chạy, nhớ lại để khỏi copy file nhiều lần.
     @Volatile
@@ -75,10 +88,9 @@ object StickerStore {
         bundledCache?.let { return it }
         val dir = File(context.filesDir, BUNDLED_DIR).apply { mkdirs() }
         // Allowlist cứng khớp build.gradle.kts: CHỈ nhận
-        // pack28_<nhóm>_*.webp (bộ 255 sticker v2.7). File meo_*.webp
-        // (mèo v2.2/v2.6), pack_*.webp (bộ v2.6) và sticker mờ cũ
-        // (maotuan/egg/ai_*...) sót trên remote/APK cũ không khớp tiền
-        // tố pack28_ nên không bao giờ quay lại pack.
+        // pack30_<biểu cảm>_*.webp (bộ v3.0). File pack28_*/meo_*/
+        // pack_* cũ sót trên remote/APK cũ không khớp tiền tố
+        // pack30_ nên không bao giờ quay lại pack.
         val names = try {
             context.assets.list("stickers")?.filter { isBundledName(it) }
                 ?: emptyList()
@@ -89,7 +101,16 @@ object StickerStore {
         dir.listFiles()?.forEach { f ->
             if (f.isFile && f.name !in names) f.delete()
         }
-        val result = names.sorted().mapNotNull { name ->
+        // Sắp theo thứ tự biểu cảm (chip) rồi tên: tab Tất cả mở
+        // đầu bằng Cười/Dễ thương/Yêu thay vì thứ tự alphabet.
+        val emotionOrder = GROUP_LABELS.keys.toList()
+        val result = names.sortedWith(
+            compareBy<String> {
+                emotionOrder.indexOf(groupOf(it)).let { i ->
+                    if (i < 0) emotionOrder.size else i
+                }
+            }.thenBy { it },
+        ).mapNotNull { name ->
             try {
                 val out = File(dir, name)
                 if (!isValidWebP(out)) {
@@ -122,13 +143,18 @@ object StickerStore {
 
     /** Tên file sticker đóng gói hợp lệ (khớp allowlist build). */
     fun isBundledName(name: String): Boolean =
-        name.startsWith("pack28_") && name.endsWith(".webp")
+        name.startsWith("pack30_") && name.endsWith(".webp")
 
     /** Nhóm của sticker đóng gói theo tiền tố pack28_ rồi tới tên
      *  nhóm. Tên cũ không qua allowlist nên rơi vào "khac". */
     fun groupOf(fileName: String): String = when {
-        fileName.startsWith("pack28_") ->
-            fileName.removePrefix("pack28_").substringBefore('_')
+        fileName.startsWith("pack30_") ->
+            fileName.removePrefix("pack30_").substringBefore('_')
+                .ifEmpty { "khac" }
+        // Sticker bộ tải thêm: packdl_<biểu cảm>_<tên>.webp, cùng
+        // chip biểu cảm với bộ đóng gói.
+        fileName.startsWith("packdl_") ->
+            fileName.removePrefix("packdl_").substringBefore('_')
                 .ifEmpty { "khac" }
         else -> "khac"
     }
@@ -137,44 +163,228 @@ object StickerStore {
      *  (agent sticker đặt tên khác dự kiến) vẫn hiện chip với nhãn
      *  viết hoa tên nhóm, không bị giấu sticker. */
     val GROUP_LABELS: Map<String, String> = linkedMapOf(
-        "meme" to "Meme mạng",
-        "mochi" to "Mochi Peach Cat",
-        "dudu" to "Dudu Bubu",
-        "dilam" to "Đi làm",
-        "nguoiyeu" to "Người yêu",
-        "chu" to "Kèm chữ",
-        "genz" to "Meme Gen Z",
-        "camxuc" to "Cảm xúc",
-        "dongvat" to "Động vật",
-        "anuong" to "Ăn uống",
-        "hoatdong" to "Hoạt động",
-        "chucmung" to "Chúc mừng",
-        "meo" to "Mèo",
-        "bieucam" to "Biểu cảm",
+        // v3.0: chip theo biểu cảm, mọi biểu cảm chính có sticker riêng.
+        "cuoi" to "Cười / hài",
         "dethuong" to "Dễ thương",
-        "kemchu" to "Kèm chữ",
-        "ngunghi" to "Ngủ nghỉ",
-        "ngu" to "Ngủ nghỉ",
-        "lamviec" to "Làm việc",
-        "hoc" to "Học tập",
-        "yeuthuong" to "Yêu thương",
-        "sinhnhat" to "Sinh nhật",
-        "thethao" to "Thể thao",
-        "thoitiet" to "Thời tiết",
-        "tienbac" to "Tiền bạc",
-        "congnghe" to "Công nghệ",
+        "yeu" to "Yêu thương",
+        "buon" to "Buồn / khóc",
+        "gian" to "Giận",
+        "soc" to "Sốc / ngạc nhiên",
+        "ngu" to "Ngủ / mệt",
+        "nghi" to "Suy nghĩ",
+        "ngau" to "Ngầu",
+        "chao" to "Chào / OK",
+        "anuong" to "Ăn uống",
+        "dilam" to "Đi làm / học",
+        "chucmung" to "Chúc mừng",
+        "chu" to "Kèm chữ",
         "khac" to "Khác",
     )
     fun groupLabel(group: String): String =
         GROUP_LABELS[group] ?: group.replaceFirstChar { it.uppercase() }
 
+    private val IMAGE_EXTS = setOf("png", "webp", "gif", "jpg", "jpeg")
+
+    /** Nhóm sticker nhập trong app (v3.0): thư mục con của
+     *  imported/, tên hiển thị trong _group.txt. */
+    data class ImportedGroup(
+        val id: String,
+        val name: String,
+        val stickers: List<Sticker>,
+    )
+
+    private fun importedRoot(context: Context): File =
+        File(context.filesDir, IMPORTED_DIR).apply { mkdirs() }
+
+    /** Thư mục nhóm nhập + cờ vừa tạo mới (vá audit v3.0 B1:
+     *  importer chỉ được dọn thư mục rỗng khi createdNew, nhập
+     *  fail vào nhóm cũ không được xóa sticker cũ). */
+    data class GroupDir(val dir: File, val createdNew: Boolean)
+
+    /** Thư mục nhóm nhập theo tên: trùng tên thì dùng lại nhóm cũ
+     *  (nhập thêm vào cùng nhóm), tên mới tạo nhóm mới. */
+    fun importedGroupDirInfo(
+        context: Context, groupName: String,
+    ): GroupDir {
+        val root = importedRoot(context)
+        val existing = root.listFiles()?.firstOrNull { dir ->
+            dir.isDirectory &&
+                File(dir, GROUP_NAME_FILE).let {
+                    it.isFile && it.readText().trim() == groupName
+                }
+        }
+        if (existing != null) return GroupDir(existing, false)
+        val slug = groupName.lowercase()
+            .replace(Regex("[^a-z0-9]+"), "-")
+            .trim('-').ifBlank { "nhom" }.take(32)
+        var dir = File(root, slug)
+        var suffix = 2
+        while (dir.exists()) {
+            dir = File(root, "$slug-${suffix++}")
+        }
+        dir.mkdirs()
+        File(dir, GROUP_NAME_FILE).writeText(groupName)
+        return GroupDir(dir, true)
+    }
+
+    fun importedGroupDir(context: Context, groupName: String): File =
+        importedGroupDirInfo(context, groupName).dir
+
+    fun getImportedGroups(context: Context): List<ImportedGroup> {
+        val root = importedRoot(context)
+        return root.listFiles()
+            ?.filter { it.isDirectory }
+            ?.mapNotNull { dir ->
+                val name = File(dir, GROUP_NAME_FILE).let {
+                    if (it.isFile) {
+                        it.readText().trim().ifBlank { dir.name }
+                    } else {
+                        dir.name
+                    }
+                }
+                val stickers = dir.listFiles()
+                    ?.filter {
+                        it.isFile &&
+                            it.extension.lowercase() in IMAGE_EXTS
+                    }
+                    ?.sortedByDescending { it.lastModified() }
+                    ?.map {
+                        Sticker(
+                            id = "imported:${dir.name}/${it.name}",
+                            file = it, source = Source.MINE,
+                        )
+                    }
+                    ?: emptyList()
+                if (stickers.isEmpty()) {
+                    null
+                } else {
+                    ImportedGroup(dir.name, name, stickers)
+                }
+            }
+            ?.sortedBy { it.name.lowercase() }
+            ?: emptyList()
+    }
+
+    fun renameImportedGroup(
+        context: Context, groupId: String, newName: String,
+    ): Boolean {
+        val name = newName.trim()
+        if (name.isBlank()) return false
+        return try {
+            val dir = File(importedRoot(context), groupId)
+            if (!dir.isDirectory) return false
+            File(dir, GROUP_NAME_FILE).writeText(name)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    fun deleteImportedGroup(context: Context, groupId: String): Boolean {
+        return try {
+            val root = importedRoot(context).canonicalFile
+            val dir = File(root, groupId).canonicalFile
+            if (dir.parentFile != root) return false
+            dir.deleteRecursively()
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Bộ sticker đã tải thêm trên máy (v3.0 bổ sung). */
+    data class DownloadedPack(
+        val id: String,
+        val name: String,
+        val version: Int,
+        val stickers: List<Sticker>,
+    )
+
+    private fun packsRoot(context: Context): File =
+        File(context.filesDir, PACKS_DIR).apply { mkdirs() }
+
+    /**
+     * Mọi bộ đã tải, sắp theo tên. Thư mục tạm/cũ (tiền tố .tmp-
+     * và .old-)
+     * và bộ rỗng bị bỏ qua; sticker sắp theo thứ tự biểu cảm rồi
+     * tên như bộ đóng gói.
+     */
+    fun getDownloadedPacks(context: Context): List<DownloadedPack> {
+        val emotionOrder = GROUP_LABELS.keys.toList()
+        return packsRoot(context).listFiles()
+            ?.filter { it.isDirectory && !it.name.startsWith(".") }
+            ?.mapNotNull { dir ->
+                val meta = File(dir, PACK_META_FILE).let {
+                    if (it.isFile) it.readLines() else emptyList()
+                }
+                val stickers = dir.listFiles()
+                    ?.filter {
+                        it.isFile && it.name.startsWith("packdl_") &&
+                            it.extension.lowercase() == "webp"
+                    }
+                    ?.sortedWith(
+                        compareBy<File> {
+                            emotionOrder.indexOf(groupOf(it.name))
+                                .let { i ->
+                                    if (i < 0) emotionOrder.size else i
+                                }
+                        }.thenBy { it.name },
+                    )
+                    ?.map {
+                        Sticker(
+                            id = "pack:${dir.name}/${it.name}",
+                            file = it, source = Source.BUNDLED,
+                        )
+                    }
+                    ?: emptyList()
+                if (stickers.isEmpty()) {
+                    null
+                } else {
+                    DownloadedPack(
+                        id = dir.name,
+                        name = meta.getOrNull(0)?.trim()
+                            ?.ifBlank { dir.name } ?: dir.name,
+                        version = meta.getOrNull(1)?.trim()
+                            ?.toIntOrNull() ?: 1,
+                        stickers = stickers,
+                    )
+                }
+            }
+            ?.sortedBy { it.name.lowercase() }
+            ?: emptyList()
+    }
+
+    /** Dấu hiệu nhận biết tập bộ đã tải thay đổi (tải/xóa/cập
+     *  nhật bộ trong app) để panel bỏ cache và hiện ngay, không
+     *  phải khởi động lại bàn phím. */
+    fun downloadedPacksSignature(context: Context): String =
+        packsRoot(context).listFiles()
+            ?.filter { it.isDirectory && !it.name.startsWith(".") }
+            ?.sortedBy { it.name }
+            ?.joinToString(",") { dir ->
+                val meta = File(dir, PACK_META_FILE)
+                "${dir.name}:${meta.lastModified()}:" +
+                    "${dir.list()?.size ?: 0}"
+            }
+            ?: ""
+
+    /** Toàn bộ pack "Của tôi": tự tạo + mọi nhóm nhập (v3.0),
+     *  hiện ngay trong panel để gửi, bền qua cập nhật app. */
     fun getMyStickers(context: Context): List<Sticker> {
         val dir = File(context.filesDir, MINE_DIR).apply { mkdirs() }
-        return dir.listFiles()
-            ?.filter { it.isFile && it.extension.lowercase() in setOf("png", "webp") }
+        val mine = dir.listFiles()
+            ?.filter {
+                it.isFile && it.extension.lowercase() in IMAGE_EXTS
+            }
             ?.sortedByDescending { it.lastModified() }
-            ?.map { Sticker(id = "mine:${it.name}", file = it, source = Source.MINE) }
+            ?.map {
+                Sticker(
+                    id = "mine:${it.name}", file = it,
+                    source = Source.MINE,
+                )
+            }
             ?: emptyList()
+        return mine + getImportedGroups(context)
+            .flatMap { it.stickers }
     }
 
     /** Lưu 1 sticker vào pack "Của tôi", trả về Sticker. */
@@ -191,15 +401,29 @@ object StickerStore {
     )
 
     /**
-     * Xóa 1 sticker tự tạo. Chỉ xóa file nằm trong thư mục mine
-     * (canonical path), không xóa file ngoài pack.
+     * Xóa 1 sticker tự tạo/nhập. Chỉ xóa file nằm trong
+     * stickers/mine/ hoặc stickers/imported/<nhóm>/ (canonical
+     * path), không xóa file ngoài pack. Nhóm nhập hết sticker thì
+     * dọn luôn thư mục nhóm.
      */
     fun deleteMySticker(context: Context, file: File): Boolean {
         return try {
             val mineDir = File(context.filesDir, MINE_DIR).canonicalFile
+            val importedRoot = importedRoot(context).canonicalFile
             val target = file.canonicalFile
-            if (target.parentFile != mineDir) return false
-            target.delete()
+            val parent = target.parentFile ?: return false
+            val allowed = parent == mineDir ||
+                parent.parentFile == importedRoot
+            if (!allowed) return false
+            val deleted = target.delete()
+            if (deleted && parent.parentFile == importedRoot) {
+                val left = parent.listFiles()?.any {
+                    it.isFile &&
+                        it.extension.lowercase() in IMAGE_EXTS
+                } ?: false
+                if (!left) parent.deleteRecursively()
+            }
+            deleted
         } catch (e: Exception) {
             false
         }

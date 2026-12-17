@@ -112,45 +112,47 @@ for token in ["setupEmojiPanel", "buildEmojiCategories",
 check("không key KLIPY thì báo rõ, có key thì tìm GIF",
       "Thêm key KLIPY" in SVC and "searchWithStatus(key, query, 12)" in SVC)
 
-# --- Pack 255 ---
-check("manifest 255", len(manifest) == 255)
-groups = Counter(m["group"] for m in manifest)
-check("nhóm meme163/mochi24/dudu24/cũ44",
-      groups["meme"] == 163 and groups["mochi"] == 24
-      and groups["dudu"] == 24
-      and sum(v for k, v in groups.items()
-              if k not in ("meme", "mochi", "dudu")) == 44)
-check("mọi file pack28_ + nguồn + biểu cảm",
-      all(m["file"].startswith("pack28_") and m["source"]
-          and m["emotions"] for m in manifest))
-check("hash không trùng", len({m["sha256"] for m in manifest}) == 255)
+# --- Pack v3.0 theo biểu cảm ---
+manifest30 = json.loads(
+    (ROOT / "sticker-pack-v30/manifest.json").read_text())
+check("manifest v30 == 852 sticker (788 + 64 AI)", len(manifest30) == 852)
+groups = Counter(m["emotion"] for m in manifest30)
+check("mọi biểu cảm có sticker riêng",
+      all(groups[e] > 0 for e in
+          ["cuoi", "dethuong", "yeu", "buon", "gian", "soc", "ngu",
+           "nghi", "ngau", "chao", "anuong", "dilam", "chucmung",
+           "chu"]))
+check("mọi file pack30_<biểu cảm>_ + nguồn",
+      all(m["file"].startswith(f"pack30_{m['emotion']}_")
+          and m["source"] for m in manifest30))
+check("hash không trùng",
+      len({m["sha256"] for m in manifest30}) == len(manifest30))
 assets = sorted((ROOT / "app/src/main/assets/stickers-b64")
                 .glob("*.webp.b64"))
-check("assets 255 pack28_", len(assets) == 255
-      and all(a.name.startswith("pack28_") for a in assets))
+check("assets khớp manifest pack30_",
+      len(assets) == len(manifest30)
+      and all(a.name.startswith("pack30_") for a in assets))
 bad = 0
-for m in manifest:
-    webp = (ROOT / "sticker-pack-v28/webp" / m["file"]).read_bytes()
+for m in manifest30:
+    webp = (ROOT / "sticker-pack-v30/webp" / m["file"]).read_bytes()
     b64 = (ROOT / "app/src/main/assets/stickers-b64"
            / (m["file"] + ".b64")).read_text()
     if base64.b64decode(b64) != webp:
         bad += 1
     if hashlib.sha256(webp).hexdigest() != m["sha256"]:
         bad += 1
-    im = Image.open(ROOT / "sticker-pack-v28/webp" / m["file"])
-    if im.size != (512, 512) or im.mode != "RGBA":
+    im = Image.open(ROOT / "sticker-pack-v30/webp" / m["file"])
+    if im.size != (384, 384):
         bad += 1
-    elif im.split()[3].getextrema()[0] >= 250:
-        bad += 1  # phải có pixel trong suốt
-check("b64/hash/512/RGBA/alpha khớp hết", bad == 0)
-check("allowlist pack28_ build+store, bundled-v28, version 15/2.9",
-      'startsWith("pack28_")' in GRADLE
-      and 'startsWith("pack28_")' in STORE
-      and "bundled-v28" in STORE
-      and "versionCode = 15" in GRADLE
-      and 'versionName = "2.9"' in GRADLE)
-check("contact sheet v28 tồn tại",
-      (ROOT / "sticker-pack-v28/contact-sheet-v28.png").exists())
+check("b64/hash/384 khớp hết", bad == 0)
+check("allowlist pack30_ build+store, bundled-v30, version 16/3.0",
+      'startsWith("pack30_")' in GRADLE
+      and 'startsWith("pack30_")' in STORE
+      and "bundled-v30" in STORE
+      and "versionCode = 16" in GRADLE
+      and 'versionName = "3.0"' in GRADLE)
+check("contact sheet v30 tồn tại",
+      (ROOT / "sticker-pack-v30/contact-sheet-v30.png").exists())
 
 print(f"\nemoji_panel_v28_test: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

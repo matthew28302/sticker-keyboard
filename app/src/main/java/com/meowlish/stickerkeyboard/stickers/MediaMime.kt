@@ -130,22 +130,19 @@ object MediaMime {
         listOf("image/webp", "image/gif")
 
     /**
-     * Thứ tự format key KLIPY cần tải (gồm bản tiny): bản thường
-     * trước để nét, bản tiny động là phương án dáng nhỏ <=512 khi
-     * bản thường động nhưng quá to (Android không resize được ảnh
-     * động). Zalo/Messenger xét tinywebp trước GIF; Telegram/
-     * WhatsApp xét GIF trước tinywebp vì hai app này hiển thị GIF
-     * động tử tế và WebP thường đã là sticker native.
+     * Thứ tự format key KLIPY cần tải (v3.0, user chốt "GIF gửi
+     * thẳng luôn, nhỏ như sticker, không chờ xử lý nặng"): bản
+     * TINY (~220px) TRƯỚC, tải đúng 1 file nhỏ rồi gửi ngay,
+     * không tải bản thường 800px rồi thu nhỏ/re-encode. MIME theo
+     * app đích: Messenger GIF động native nên tinygif trước;
+     * Zalo/Telegram/WhatsApp/app khác tinywebp trong suốt trước.
+     * Bản thường chỉ là dự phòng khi KLIPY không có bản tiny.
      */
     fun klipyFormatKeysOrder(targetPackage: String): List<String> {
-        return when {
-            // Messenger: GIF động native trước, WebP là dự phòng.
-            isMessenger(targetPackage) ->
-                listOf("gif", "tinygif", "webp", "tinywebp")
-            isTelegram(targetPackage) || isWhatsApp(targetPackage) ->
-                listOf("webp", "tinywebp", "gif", "tinygif")
-            else ->
-                listOf("webp", "tinywebp", "gif", "tinygif")
+        return if (isMessenger(targetPackage)) {
+            listOf("tinygif", "tinywebp", "gif", "webp")
+        } else {
+            listOf("tinywebp", "tinygif", "webp", "gif")
         }
     }
 

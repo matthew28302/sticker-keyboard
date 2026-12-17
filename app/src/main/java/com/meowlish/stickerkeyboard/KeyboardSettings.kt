@@ -58,6 +58,10 @@ object KeyboardSettings {
     // Giao diện
     const val KEY_THEME = "keyboard_theme"
     const val KEY_KEY_FONT_SIZE = "key_font_size"
+    // v3.0: kiểu phím (bo góc/vuông/tròn/phẳng) + màu nhấn tùy chọn
+    // độc lập với chủ đề ("theme" = theo chủ đề).
+    const val KEY_KEY_STYLE = "key_style"
+    const val KEY_ACCENT_COLOR = "accent_color"
 
     // Biểu cảm gần đây (v2.8, dữ liệu như clipboard history)
     const val KEY_EMOJI_RECENT = "emoji_recent"
@@ -73,7 +77,8 @@ object KeyboardSettings {
         KEY_NUMBER_ROW, KEY_HAPTIC, KEY_KEY_SOUND, KEY_KEY_PREVIEW,
         KEY_LONG_PRESS_ALTERNATES, KEY_SPACE_SWIPE_CURSOR,
         KEY_DELETE_SWIPE_WORD, KEY_SHOW_STICKER_KEY, KEY_KEYBOARD_HEIGHT,
-        KEY_THEME, KEY_KEY_FONT_SIZE, KEY_CLIPBOARD_ENABLED,
+        KEY_THEME, KEY_KEY_FONT_SIZE, KEY_KEY_STYLE, KEY_ACCENT_COLOR,
+        KEY_CLIPBOARD_ENABLED,
     )
 
     /** Thư mục cache sticker thật trong cacheDir (xóa được ở Settings).
@@ -84,11 +89,54 @@ object KeyboardSettings {
     )
 
     enum class ThemeId(val storage: String) {
-        CREAM("cream"), TEAL("teal"), PINK("pink"), DARK("dark");
+        CREAM("cream"), TEAL("teal"), PINK("pink"), OCEAN("ocean"),
+        SKY("sky"), LAVENDER("lavender"), MINT("mint"), MATCHA("matcha"),
+        PEACH("peach"), LEMON("lemon"), SUNSET("sunset"), DARK("dark"),
+        MIDNIGHT("midnight"), FOREST("forest"), PLUM("plum"),
+        AMOLED("amoled");
 
         companion object {
             fun fromStorage(value: String?): ThemeId =
                 entries.firstOrNull { it.storage == value } ?: CREAM
+        }
+    }
+
+    /** Kiểu phím v3.0: bán kính bo góc + bóng/viền. FLAT bỏ bóng
+     *  và viền, phím phẳng kiểu Gboard borderless. */
+    enum class KeyStyle(
+        val storage: String,
+        val cornerDp: Float,
+        val flat: Boolean,
+    ) {
+        ROUNDED("rounded", 7f, false),
+        SQUARE("square", 2f, false),
+        PILL("pill", 18f, false),
+        FLAT("flat", 7f, true);
+
+        companion object {
+            fun fromStorage(value: String?): KeyStyle =
+                entries.firstOrNull { it.storage == value } ?: ROUNDED
+        }
+    }
+
+    /** Màu nhấn tùy chọn v3.0 (phím Enter/Shift/tab chọn). THEME =
+     *  theo chủ đề. Màu chữ trên accent tự chọn trắng/đen theo
+     *  tương phản, mọi màu ở đây đạt >=4,5 với một trong hai. */
+    enum class AccentColor(val storage: String, val hex: String?) {
+        THEME("theme", null),
+        TEAL("teal", "#0F766E"),
+        BLUE("blue", "#0F61B3"),
+        PURPLE("purple", "#6837BE"),
+        PINK("pink", "#C2255C"),
+        RED("red", "#C83019"),
+        ORANGE("orange", "#C14315"),
+        GREEN("green", "#4A7E25"),
+        BROWN("brown", "#8D5524"),
+        BLACK("black", "#202124");
+
+        companion object {
+            fun fromStorage(value: String?): AccentColor =
+                entries.firstOrNull { it.storage == value } ?: THEME
         }
     }
 
@@ -200,6 +248,226 @@ object KeyboardSettings {
             hintText = Color.parseColor("#8A6272"),
             keyShadow = Color.parseColor("#1F000000"),
         )
+
+        // v3.0: 12 chủ đề mới, mọi cặp chữ/nền đo tương phản
+        // WCAG: chữ phím >=10, muted/hint >=4,6, onAccent >=4,5,
+        // accent trên panel >=3,7 (script kiểm trong tests).
+        ThemeId.OCEAN -> Palette(
+            keyboardBg = Color.parseColor("#E1EBF4"),
+            keyBg = Color.parseColor("#FFFFFF"),
+            keyPressed = Color.parseColor("#BCD1E6"),
+            keyText = Color.parseColor("#172430"),
+            keyStroke = Color.parseColor("#C4D6E9"),
+            funcBg = Color.parseColor("#CBDBEB"),
+            funcPressed = Color.parseColor("#A6C2DD"),
+            funcText = Color.parseColor("#2B3D50"),
+            accent = Color.parseColor("#0F61B3"),
+            accentPressed = Color.parseColor("#0C4F92"),
+            onAccent = Color.WHITE,
+            panelBg = Color.parseColor("#E1EBF4"),
+            mutedText = Color.parseColor("#455C73"),
+            divider = Color.parseColor("#AEC7E0"),
+            hintText = Color.parseColor("#50667C"),
+            keyShadow = Color.parseColor("#1F000000"),
+        )
+        ThemeId.SKY -> Palette(
+            keyboardBg = Color.parseColor("#DFF0F6"),
+            keyBg = Color.parseColor("#FFFFFF"),
+            keyPressed = Color.parseColor("#B8DEEA"),
+            keyText = Color.parseColor("#172A30"),
+            keyStroke = Color.parseColor("#C0E1ED"),
+            funcBg = Color.parseColor("#C8E5EF"),
+            funcPressed = Color.parseColor("#A0D3E3"),
+            funcText = Color.parseColor("#2B4650"),
+            accent = Color.parseColor("#0977AE"),
+            accentPressed = Color.parseColor("#07608D"),
+            onAccent = Color.WHITE,
+            panelBg = Color.parseColor("#DFF0F6"),
+            mutedText = Color.parseColor("#456773"),
+            divider = Color.parseColor("#A8D6E6"),
+            hintText = Color.parseColor("#50717C"),
+            keyShadow = Color.parseColor("#1F000000"),
+        )
+        ThemeId.LAVENDER -> Palette(
+            keyboardBg = Color.parseColor("#E8E1F4"),
+            keyBg = Color.parseColor("#FFFFFF"),
+            keyPressed = Color.parseColor("#CCBCE6"),
+            keyText = Color.parseColor("#201730"),
+            keyStroke = Color.parseColor("#D1C4E9"),
+            funcBg = Color.parseColor("#D7CBEB"),
+            funcPressed = Color.parseColor("#BAA6DD"),
+            funcText = Color.parseColor("#382B50"),
+            accent = Color.parseColor("#6837BE"),
+            accentPressed = Color.parseColor("#592FA2"),
+            onAccent = Color.WHITE,
+            panelBg = Color.parseColor("#E8E1F4"),
+            mutedText = Color.parseColor("#564573"),
+            divider = Color.parseColor("#C0AEE0"),
+            hintText = Color.parseColor("#60507C"),
+            keyShadow = Color.parseColor("#1F000000"),
+        )
+        ThemeId.MINT -> Palette(
+            keyboardBg = Color.parseColor("#E2F3EB"),
+            keyBg = Color.parseColor("#FFFFFF"),
+            keyPressed = Color.parseColor("#BFE3D1"),
+            keyText = Color.parseColor("#173024"),
+            keyStroke = Color.parseColor("#C6E7D6"),
+            funcBg = Color.parseColor("#CDEADB"),
+            funcPressed = Color.parseColor("#A9DAC2"),
+            funcText = Color.parseColor("#2B503D"),
+            accent = Color.parseColor("#0B7350"),
+            accentPressed = Color.parseColor("#095C40"),
+            onAccent = Color.WHITE,
+            panelBg = Color.parseColor("#E2F3EB"),
+            mutedText = Color.parseColor("#45735C"),
+            divider = Color.parseColor("#B0DDC7"),
+            hintText = Color.parseColor("#507C66"),
+            keyShadow = Color.parseColor("#1F000000"),
+        )
+        ThemeId.MATCHA -> Palette(
+            keyboardBg = Color.parseColor("#E9F2E3"),
+            keyBg = Color.parseColor("#FFFFFF"),
+            keyPressed = Color.parseColor("#CEE1C1"),
+            keyText = Color.parseColor("#223017"),
+            keyStroke = Color.parseColor("#D4E4C8"),
+            funcBg = Color.parseColor("#D9E8CF"),
+            funcPressed = Color.parseColor("#BED7AC"),
+            funcText = Color.parseColor("#3A502B"),
+            accent = Color.parseColor("#4A7E25"),
+            accentPressed = Color.parseColor("#3A631D"),
+            onAccent = Color.WHITE,
+            panelBg = Color.parseColor("#E9F2E3"),
+            mutedText = Color.parseColor("#587345"),
+            divider = Color.parseColor("#C4DBB3"),
+            hintText = Color.parseColor("#627C50"),
+            keyShadow = Color.parseColor("#1F000000"),
+        )
+        ThemeId.PEACH -> Palette(
+            keyboardBg = Color.parseColor("#F8E7DD"),
+            keyBg = Color.parseColor("#FFFFFF"),
+            keyPressed = Color.parseColor("#EFC9B3"),
+            keyText = Color.parseColor("#302017"),
+            keyStroke = Color.parseColor("#F1CFBC"),
+            funcBg = Color.parseColor("#F3D5C4"),
+            funcPressed = Color.parseColor("#EAB79A"),
+            funcText = Color.parseColor("#50382B"),
+            accent = Color.parseColor("#C14315"),
+            accentPressed = Color.parseColor("#A13812"),
+            onAccent = Color.WHITE,
+            panelBg = Color.parseColor("#F8E7DD"),
+            mutedText = Color.parseColor("#735645"),
+            divider = Color.parseColor("#EBBDA2"),
+            hintText = Color.parseColor("#7C6050"),
+            keyShadow = Color.parseColor("#1F000000"),
+        )
+        ThemeId.LEMON -> Palette(
+            keyboardBg = Color.parseColor("#F9F3DC"),
+            keyBg = Color.parseColor("#FFFFFF"),
+            keyPressed = Color.parseColor("#F1E4B1"),
+            keyText = Color.parseColor("#302B17"),
+            keyStroke = Color.parseColor("#F3E7BA"),
+            funcBg = Color.parseColor("#F4EAC2"),
+            funcPressed = Color.parseColor("#EDDC97"),
+            funcText = Color.parseColor("#50482B"),
+            accent = Color.parseColor("#A56609"),
+            accentPressed = Color.parseColor("#835107"),
+            onAccent = Color.WHITE,
+            panelBg = Color.parseColor("#F9F3DC"),
+            mutedText = Color.parseColor("#736A45"),
+            divider = Color.parseColor("#EEDEA0"),
+            hintText = Color.parseColor("#7C7350"),
+            keyShadow = Color.parseColor("#1F000000"),
+        )
+        ThemeId.SUNSET -> Palette(
+            keyboardBg = Color.parseColor("#F7E4DE"),
+            keyBg = Color.parseColor("#FFFFFF"),
+            keyPressed = Color.parseColor("#EDC2B6"),
+            keyText = Color.parseColor("#301D17"),
+            keyStroke = Color.parseColor("#EFC9BE"),
+            funcBg = Color.parseColor("#F1D0C6"),
+            funcPressed = Color.parseColor("#E7AE9D"),
+            funcText = Color.parseColor("#50332B"),
+            accent = Color.parseColor("#C83019"),
+            accentPressed = Color.parseColor("#A82815"),
+            onAccent = Color.WHITE,
+            panelBg = Color.parseColor("#F7E4DE"),
+            mutedText = Color.parseColor("#735045"),
+            divider = Color.parseColor("#E9B5A5"),
+            hintText = Color.parseColor("#7C5A50"),
+            keyShadow = Color.parseColor("#1F000000"),
+        )
+        ThemeId.MIDNIGHT -> Palette(
+            keyboardBg = Color.parseColor("#0F1729"),
+            keyBg = Color.parseColor("#1B2846"),
+            keyPressed = Color.parseColor("#2A3F6F"),
+            keyText = Color.parseColor("#F2F4F7"),
+            keyStroke = Color.parseColor("#243660"),
+            funcBg = Color.parseColor("#223259"),
+            funcPressed = Color.parseColor("#30477E"),
+            funcText = Color.parseColor("#E4E7EC"),
+            accent = Color.parseColor("#2BCDEE"),
+            accentPressed = Color.parseColor("#12BCDE"),
+            onAccent = Color.parseColor("#08252B"),
+            panelBg = Color.parseColor("#0F1729"),
+            mutedText = Color.parseColor("#9FA8BC"),
+            divider = Color.parseColor("#223259"),
+            hintText = Color.parseColor("#A0A8BA"),
+            keyShadow = Color.parseColor("#00000000"),
+        )
+        ThemeId.FOREST -> Palette(
+            keyboardBg = Color.parseColor("#12261C"),
+            keyBg = Color.parseColor("#1F4130"),
+            keyPressed = Color.parseColor("#32674D"),
+            keyText = Color.parseColor("#F2F4F7"),
+            keyStroke = Color.parseColor("#2B5A42"),
+            funcBg = Color.parseColor("#28533D"),
+            funcPressed = Color.parseColor("#387557"),
+            funcText = Color.parseColor("#E4E7EC"),
+            accent = Color.parseColor("#2DD280"),
+            accentPressed = Color.parseColor("#25B16B"),
+            onAccent = Color.parseColor("#082B1A"),
+            panelBg = Color.parseColor("#12261C"),
+            mutedText = Color.parseColor("#9FBCAD"),
+            divider = Color.parseColor("#28533D"),
+            hintText = Color.parseColor("#A0BAAD"),
+            keyShadow = Color.parseColor("#00000000"),
+        )
+        ThemeId.PLUM -> Palette(
+            keyboardBg = Color.parseColor("#221127"),
+            keyBg = Color.parseColor("#3A1D44"),
+            keyPressed = Color.parseColor("#5C2E6B"),
+            keyText = Color.parseColor("#F2F4F7"),
+            keyStroke = Color.parseColor("#50285D"),
+            funcBg = Color.parseColor("#492556"),
+            funcPressed = Color.parseColor("#683479"),
+            funcText = Color.parseColor("#E4E7EC"),
+            accent = Color.parseColor("#E755B6"),
+            accentPressed = Color.parseColor("#E232A7"),
+            onAccent = Color.parseColor("#2B081F"),
+            panelBg = Color.parseColor("#221127"),
+            mutedText = Color.parseColor("#B59FBC"),
+            divider = Color.parseColor("#492556"),
+            hintText = Color.parseColor("#B4A0BA"),
+            keyShadow = Color.parseColor("#00000000"),
+        )
+        ThemeId.AMOLED -> Palette(
+            keyboardBg = Color.parseColor("#000000"),
+            keyBg = Color.parseColor("#1A1A1A"),
+            keyPressed = Color.parseColor("#4C4C4C"),
+            keyText = Color.parseColor("#F2F4F7"),
+            keyStroke = Color.parseColor("#424242"),
+            funcBg = Color.parseColor("#3D3D3D"),
+            funcPressed = Color.parseColor("#575757"),
+            funcText = Color.parseColor("#E4E7EC"),
+            accent = Color.parseColor("#19E6D1"),
+            accentPressed = Color.parseColor("#15C1B0"),
+            onAccent = Color.parseColor("#082B28"),
+            panelBg = Color.parseColor("#000000"),
+            mutedText = Color.parseColor("#A8A8A8"),
+            divider = Color.parseColor("#3D3D3D"),
+            hintText = Color.parseColor("#A8A8A8"),
+            keyShadow = Color.parseColor("#00000000"),
+        )
         ThemeId.DARK -> Palette(
             keyboardBg = Color.parseColor("#202124"),
             keyBg = Color.parseColor("#303134"),
@@ -238,14 +506,116 @@ object KeyboardSettings {
         val keyboardHeight: KeyboardHeight = KeyboardHeight.MEDIUM,
         val theme: ThemeId = ThemeId.CREAM,
         val keyFontSize: KeyFontSize = KeyFontSize.MEDIUM,
+        val keyStyle: KeyStyle = KeyStyle.ROUNDED,
+        val accentColor: AccentColor = AccentColor.THEME,
     ) {
         // Cache palette trong snapshot (v2.5): trước đây mỗi lần đọc
         // settings.palette là paletteFor() chạy lại 13 lần
         // Color.parseColor(String) — mà palette bị đọc ở refresh nhãn
         // Shift, tô sáng popup ký tự phụ (mỗi MOVE), preview phím...
         // Nay parse đúng 1 lần cho mỗi snapshot.
-        val palette: Palette by lazy { paletteFor(theme) }
+        val palette: Palette by lazy {
+            val base = paletteFor(theme)
+            val hex = accentColor.hex ?: return@lazy base
+            // Vá audit v3.0 B5: accent tùy chọn phải đạt tương
+            // phản >=3,2 với nền panel/bàn phím của theme đang
+            // dùng (trước đây Đen trên theme Tối = 1,00, phím
+            // Enter/chip chọn biến mất). Accent quá tối trên
+            // theme tối được làm sáng dần về phía trắng, accent
+            // quá sáng trên theme sáng được làm tối dần về phía
+            // đen, giữ nguyên sắc độ gốc nhất có thể.
+            val accent = ensureAccentContrast(
+                Color.parseColor(hex), base.panelBg, base.keyboardBg,
+            )
+            // Chữ trên accent: trắng hay đen tùy tương phản cao hơn
+            // (mọi màu đều đạt >=4,5 với một trong hai).
+            val onAccent = if (contrastRatio(accent, Color.WHITE) >=
+                contrastRatio(accent, Color.BLACK)
+            ) {
+                Color.WHITE
+            } else {
+                Color.BLACK
+            }
+            // Trạng thái nhấn đi xa nền hơn (theme tối: sáng hơn,
+            // theme sáng: tối hơn) để không chìm vào nền.
+            val pressed = if (luminance(base.panelBg) < 0.5) {
+                blend(accent, Color.WHITE, 0.18f)
+            } else {
+                darken(accent, 0.82f)
+            }
+            base.copy(
+                accent = accent,
+                accentPressed = pressed,
+                onAccent = onAccent,
+            )
+        }
     }
+
+    /** Độ sáng tương đối WCAG của một màu. */
+    fun luminance(c: Int): Double {
+        fun chan(v: Int): Double {
+            val x = v / 255.0
+            return if (x <= 0.03928) {
+                x / 12.92
+            } else {
+                Math.pow((x + 0.055) / 1.055, 2.4)
+            }
+        }
+        return 0.2126 * chan(Color.red(c)) +
+            0.7152 * chan(Color.green(c)) +
+            0.0722 * chan(Color.blue(c))
+    }
+
+    /** Tương phản WCAG giữa 2 màu (dùng chọn chữ trên accent). */
+    fun contrastRatio(a: Int, b: Int): Double {
+        val la = luminance(a)
+        val lb = luminance(b)
+        val hi = maxOf(la, lb)
+        val lo = minOf(la, lb)
+        return (hi + 0.05) / (lo + 0.05)
+    }
+
+    /** Trộn màu [a] về phía [b] theo tỉ lệ [t] 0..1. */
+    fun blend(a: Int, b: Int, t: Float): Int = Color.rgb(
+        (Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt(),
+        (Color.green(a) + (Color.green(b) - Color.green(a)) * t)
+            .toInt(),
+        (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).toInt(),
+    )
+
+    /**
+     * Vá audit v3.0 B5: trả accent đạt tương phản >=3,2 với cả
+     * hai nền (panel + bàn phím). Đã đạt thì giữ nguyên màu gốc;
+     * chưa đạt thì trộn dần từng bước 5% về phía trắng (nền tối)
+     * hoặc đen (nền sáng) tới khi đạt — luôn đạt được vì trắng
+     * trên nền tối/đen trên nền sáng đều tương phản cao.
+     */
+    fun ensureAccentContrast(
+        accent: Int, panelBg: Int, keyboardBg: Int,
+    ): Int {
+        fun ok(c: Int): Boolean =
+            contrastRatio(c, panelBg) >= 3.2 &&
+                contrastRatio(c, keyboardBg) >= 3.2
+        if (ok(accent)) return accent
+        val target = if (luminance(panelBg) < 0.5) {
+            Color.WHITE
+        } else {
+            Color.BLACK
+        }
+        var step = 1
+        while (step <= 20) {
+            val candidate = blend(accent, target, step * 0.05f)
+            if (ok(candidate)) return candidate
+            step++
+        }
+        return target
+    }
+
+    private fun darken(color: Int, factor: Float): Int = Color.rgb(
+        (Color.red(color) * factor).toInt(),
+        (Color.green(color) * factor).toInt(),
+        (Color.blue(color) * factor).toInt(),
+    )
 
     fun load(prefs: SharedPreferences): Snapshot = Snapshot(
         autoCapitalize = prefs.getBoolean(KEY_AUTO_CAPITALIZE, true),
@@ -270,6 +640,12 @@ object KeyboardSettings {
         theme = ThemeId.fromStorage(prefs.getString(KEY_THEME, null)),
         keyFontSize = KeyFontSize.fromStorage(
             prefs.getString(KEY_KEY_FONT_SIZE, null),
+        ),
+        keyStyle = KeyStyle.fromStorage(
+            prefs.getString(KEY_KEY_STYLE, null),
+        ),
+        accentColor = AccentColor.fromStorage(
+            prefs.getString(KEY_ACCENT_COLOR, null),
         ),
     )
 

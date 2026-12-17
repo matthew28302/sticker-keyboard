@@ -451,6 +451,92 @@
                     app:backgroundTint="@color/teal"
                     app:cornerRadius="12dp" />
 
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/import_title"
+                    android:textColor="@color/key_text"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/import_desc"
+                    android:textColor="@color/tab_text"
+                    android:textSize="14sp" />
+
+                <Button
+                    android:id="@+id/btn_import_files"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/import_files"
+                    android:textColor="@android:color/white"
+                    app:backgroundTint="@color/teal"
+                    app:cornerRadius="12dp" />
+
+                <Button
+                    android:id="@+id/btn_import_zip"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/import_zip"
+                    android:textColor="@color/key_text"
+                    app:backgroundTint="@color/key_func_bg"
+                    app:cornerRadius="12dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/import_groups_title"
+                    android:textColor="@color/key_text"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:id="@+id/import_groups_container"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <TextView
+                    android:id="@+id/packs_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/packs_title"
+                    android:textColor="@color/key_text"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/packs_desc"
+                    android:textColor="@color/tab_text"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/packs_status"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/packs_status_embedded"
+                    android:textColor="@color/tab_text"
+                    android:textSize="13sp" />
+
+                <LinearLayout
+                    android:id="@+id/pack_list_container"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="vertical" />
+
                 <Button
                     android:id="@+id/btn_maker"
                     android:layout_width="match_parent"

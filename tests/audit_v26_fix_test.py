@@ -528,8 +528,8 @@ palettes = re.findall(
     r"keyBg = Color\.parseColor\(\"(#[0-9A-Fa-f]{6})\"\).*?"
     r"hintText = Color\.parseColor\(\"(#[0-9A-Fa-f]{6})\"\)",
     SETTINGS, re.S)
-check("hint tương phản >= 4.5 cả 4 theme",
-      len(palettes) == 4
+check("hint tương phản >= 4.5 cả 16 theme (v3.0)",
+      len(palettes) == 16
       and all(contrast(hint, bg) >= 4.5 for bg, hint in palettes))
 check("hint chỉ hiện khi long-press alternates bật",
       "snapshot.longPressAlternates" in CANVAS)
@@ -540,9 +540,9 @@ check("onDraw không cấp phát RectF/list pressed",
       and "pressedScratch" in ondraw)
 check("ellipsize gợi ý + nhãn Enter",
       CANVAS.count("TextUtils.ellipsize(") == 2)
-check("version 15/2.9, không key KLIPY cứng",
-      "versionCode = 15" in (ROOT / "app/build.gradle.kts").read_text()
-      and 'versionName = "2.9"' in (ROOT / "app/build.gradle.kts").read_text())
+check("version 16/3.0, không key KLIPY cứng",
+      "versionCode = 16" in (ROOT / "app/build.gradle.kts").read_text()
+      and 'versionName = "3.0"' in (ROOT / "app/build.gradle.kts").read_text())
 
 print(f"\naudit_v26_fix_test: {passed} pass, {failed} fail")
 raise SystemExit(1 if failed else 0)

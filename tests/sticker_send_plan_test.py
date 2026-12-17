@@ -196,12 +196,12 @@ check("dimensions parser trong AnimatedImage",
       and "VP8L" in ANIMATED_KT)
 check("KLIPY giữ tinywebp/tinygif",
       "tinyWebpUrl" in KLIPY_KT and "tinyGifUrl" in KLIPY_KT)
-check("KLIPY chọn theo planner + contentMimeTypes",
-      "StickerSendPlanner.choose" in KLIPY_KT
-      and "supportedMimes" in KLIPY_KT)
-check("thứ tự format webp trước gif",
-      'listOf("image/webp", "image/gif")' in MEDIA_KT
-      and '"webp", "tinywebp", "gif", "tinygif"' in MEDIA_KT)
+check("KLIPY tiny-first gửi thẳng 1 file (v3.0)",
+      "if (!prepared.needsResize)" in KLIPY_KT
+      and "StickerSendPlanner.choose" not in KLIPY_KT)
+check("thứ tự format tiny trước (v3.0)",
+      'listOf("tinywebp", "tinygif", "webp", "gif")' in MEDIA_KT
+      and 'listOf("tinygif", "tinywebp", "gif", "webp")' in MEDIA_KT)
 check("tĩnh >512 thu nhỏ trong suốt",
       "toResizedTransparentFile" in SVC
       and "STICKER_MAX_PX" in SVC)
@@ -244,10 +244,9 @@ check("fallback clipboard file động + toast",
       "sticker_animated_clipboard_fallback" in SVC)
 check("Messenger tĩnh vuông 512 giữ nguyên",
       "toSquareWebPFile" in SVC)
-check("động <=512 không transcode, >512 re-encode/hạ tĩnh",
-      "resizeAnimatedGifFile" in SVC
-      and "oversizeStaticFallback" in SVC
-      and "AnimatedGifResizer" in SVC)
+check("động <=512 không transcode, >512 hạ tĩnh khung đầu (v3.0)",
+      "oversizeStaticFallback" in SVC
+      and "AnimatedGifResizer" not in SVC)
 
 print(f"\nsticker_send_plan_test: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

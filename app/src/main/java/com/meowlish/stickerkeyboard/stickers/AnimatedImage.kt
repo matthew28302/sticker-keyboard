@@ -102,11 +102,39 @@ object AnimatedImage {
                     }
                 }
                 Format.WEBP -> webpDimensions(bytes)
+                Format.JPEG -> jpegDimensions(bytes)
                 else -> null
             }
         } catch (e: Exception) {
             null
         }
+    }
+
+    /** JPEG: duyệt marker tới SOF0/SOF2 đọc cao/rộng (v3.0, JPG nhập). */
+    private fun jpegDimensions(bytes: ByteArray): Pair<Int, Int>? {
+        var i = 2
+        while (i + 9 < bytes.size) {
+            if (bytes[i] != 0xFF.toByte()) return null
+            val marker = bytes[i + 1].toInt() and 0xFF
+            if (marker == 0xC0 || marker == 0xC2) {
+                val h = ((bytes[i + 5].toInt() and 0xFF) shl 8) or
+                    (bytes[i + 6].toInt() and 0xFF)
+                val w = ((bytes[i + 7].toInt() and 0xFF) shl 8) or
+                    (bytes[i + 8].toInt() and 0xFF)
+                return if (w > 0 && h > 0) w to h else null
+            }
+            if (marker == 0xD8 || marker == 0x01 ||
+                marker in 0xD0..0xD7
+            ) {
+                i += 2
+                continue
+            }
+            val len = ((bytes[i + 2].toInt() and 0xFF) shl 8) or
+                (bytes[i + 3].toInt() and 0xFF)
+            if (len < 2) return null
+            i += 2 + len
+        }
+        return null
     }
 
     /** Kích thước canvas của file (đọc tối đa 64KB đầu), null nếu lạ. */

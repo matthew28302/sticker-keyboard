@@ -1,3 +1,226 @@
+# Meowlish Keyboard v3.0 — sửa 2 lỗi chặn audit cuối F1/F2 (17/12/2026, CHƯA push/build/gửi)
+
+Audit độc lập cuối (`sticker-keyboard-review/audit-v30-final.md`)
+kết luận sát đạt, còn 2 lỗi chặn nhỏ. Vòng sửa này (giữ
+versionCode 16/3.0, không push/build/gửi user, không đụng
+workflow, không ghi cứng key, giữ B1–B6/list bộ/852+719/gõ
+~80 từ/phút):
+
+- **F1 gợi ý emoji không hiện bộ đã tải**: gốc là
+  `loadStickerTabItems()` xếp 852 đóng gói trước, gợi ý lọc rồi
+  `take(24)` nên đóng gói chiếm hết 24 ô, 0/719 sticker tải thêm
+  lọt gợi ý ở cả 14 biểu cảm. Sửa: `EmojiCatalog.
+  interleaveSuggestions()` trộn xen kẽ 1 tải thêm (`packdl_`) :
+  1 đóng gói, tải thêm đứng đầu dải, nguồn hết trước thì nguồn
+  còn lại lấp đầy, chưa tải bộ nào thì giữ nguyên thứ tự đóng
+  gói cũ; `submitEmojiStickerSuggestions()` dùng hàm này thay
+  `take(24)` thẳng. Đo trên tên file thật 852+719, emoji đại
+  diện đủ 14 biểu cảm: trước sửa 0 sticker tải thêm/24 ô ở cả
+  14, sau sửa **12 tải thêm + 12 đóng gói/24 ô ở cả 14** (khớp
+  đóng gói 25–249, tải thêm 13–262 tùy biểu cảm), không trùng,
+  giữ thứ tự trong từng nguồn.
+- **F2 xem trước remote đọc không trần**: `loadPackPreview()`
+  cũ `readBytes()` toàn bộ rồi mới kiểm 300 KB, máy chủ trả
+  file khổng lồ là OOM trước khi trần được kiểm. Sửa:
+  `StickerPackDownloader.fetchRemotePreview()` kiểm tên theo
+  regex `prev_...webp` rồi tải qua `httpGet` dùng chung với
+  trần `MAX_PREVIEW_BYTES = 300 KB` ngay trong lúc đọc (kiểm
+  Content-Length trước + dừng khi tổng byte đọc vượt trần,
+  tách `readCappedStream()` để harness đo); MainActivity bỏ
+  hẳn `readBytes()`, thêm chặn kích thước bitmap xem trước
+  1–512px (bản thật 160×160) chống OOM khi decode ảnh khai
+  kích thước khổng lồ.
+- **Kiểm chứng**: harness Kotlin thật `EmojiSuggestHarness`
+  (mới, EmojiCatalog thật + 852/719 tên thật) failures=0;
+  `PacksHarness` 65 PASS/0 fail (60 cũ + 5 F2: đúng trần qua,
+  vượt 1 byte loại, file 10 MB chỉ đọc 311.296 byte rồi dừng,
+  tên xem trước độc loại trước khi tải); `V30Harness` gõ
+  79,6/80,6/80,6 từ/phút charErrors=0; toàn bộ 22 test Python
+  **78.663 pass/0 fail** (v30_packs 292 -> 328, thêm 36 ca
+  F1/F2 gồm đủ 14 biểu cảm). Biên dịch subset chứa code đã sửa
+  (EmojiCatalog, StickerPackDownloader/StickerStore/
+  StickerImporter + harness) bằng kotlinc embeddable 1.9.22 +
+  JDK 17 sạch lỗi; biên dịch toàn bộ source với android.jar
+  còn lỗi thiếu thư viện androidx/Glide/ML Kit/R trong môi
+  trường này, vùng code mới sửa ở StickerKeyboardService/
+  MainActivity không có lỗi nào ngoài unresolved thư viện có
+  từ trước (Glide/runOnUiThread). Chưa Gradle/APK/CI, chưa máy
+  thật (gợi ý emoji khi đã tải bộ, xem trước bộ mới từ catalog
+  remote, TalkBack).
+- **Manifest push sinh lại 24 lô** (make_manifest_v30.py):
+  1.092 entry text NUL-delimited, mỗi lô <=1,95 MB; code 114
+  file (thêm tests/kotlin/EmojiSuggestHarness.kt) vượt trần
+  1 lô nên script đóng gói greedy liên tục code -> sticker,
+  code tràn sang lô 2, tổng vẫn đúng 24 lô. Chờ tester
+  re-audit nhanh F1/F2 rồi mới push đủ 24 lô.
+
+# Meowlish Keyboard v3.0 bổ sung — bộ sticker tải thêm + 852 đóng gói (17/12/2026 chiều, CHƯA push/build/gửi)
+
+User bổ sung: "nặng cũng được mà, hoặc là hiển thị 1 list các loại
+sticker, thích loại nào thì ấn download loại đó. và bạn xem thu
+thập nhiều sticker vào, sticker cho mỗi biểu cảm. còn loại sticker
+do bạn gen ra thì gen thêm nhiều biểu cảm vào."
+
+- **Danh sách bộ tải theo nhu cầu, tải thật**: app hiện 14 bộ trong
+  mục "Bộ sticker tải thêm" (tên, mô tả, 4 ảnh xem trước thật, số
+  sticker, dung lượng tải, biểu cảm chính), ấn Tải về từng bộ,
+  tiến trình %, Đã tải/Xóa bộ (hỏi xác nhận), Cập nhật bộ khi
+  catalog có version mới. Nguồn tải: thư mục `sticker-packs/` của
+  chính repo public matthew28302/sticker-keyboard qua
+  raw.githubusercontent.com (HTTPS, không key): app tải
+  `<id>.zip.b64`, kiểm SHA-256 khớp catalog, giải mã, kiểm chứng
+  từng sticker (tên packdl_<biểu cảm>, WebP decode/cấu trúc như
+  import B2, trần dung lượng/số lượng, chặn traversal/file lạ),
+  cài nguyên tử vào filesDir/stickers/packs/<id>/ (lưu bền qua
+  cập nhật app, chỉ mất khi gỡ app/xóa dữ liệu). Lỗi tải/SHA/zip
+  không để bộ dở dang, bộ cũ nguyên vẹn. Catalog nhúng trong app
+  + thử tải sticker-packs/catalog.json mới nhất khi mở danh sách
+  (bộ mới/cập nhật không cần cập nhật app; lỗi mạng dùng bản
+  nhúng, hiện trạng thái rõ). Bộ đã tải hiện ngay trong panel:
+  chip riêng từng bộ + gộp chip 14 biểu cảm + gợi ý theo emoji;
+  chip "+ Bộ tải thêm" trong panel mở thẳng danh sách bộ.
+  GIỚI HẠN THẬT: bộ chỉ tải được SAU KHI thư mục sticker-packs/
+  được push lên repo (trước đó GitHub raw 404, app báo lỗi tải rõ
+  ràng, không giả thành công). Thêm bộ ngoài catalog: dùng Import
+  sticker PNG/WebP/GIF/JPG/zip đã có; thêm bộ vào catalog: đóng
+  zip.b64 + cập nhật catalog.json theo
+  sticker-pack-v30/make_downloadable_packs.py rồi push.
+- **14 bộ tải thêm, 719 sticker, tổng tải 16,38 MB** (từng bộ
+  0,43–1,83 MB): Mèo meme ảnh thật 39, Mèo hóa trang 54, Mèo
+  Mofusand 46 + Mofusand 2 49, Mèo xanh Capoo 35, Chiikawa &
+  Hachiware 47, Vịt & ếch meme 64, Hamster meme 46, Chó Shiba 58,
+  Ăn uống ngon 41, Cặp đôi yêu thương 63, Meme chữ Việt 72
+  (31 sticker vẽ chữ Việt bằng code đúng dấu), Shin-chan & Kirby
+  49, Mèo Luna 56. Nguồn nét sticked.app 512, lọc tay theo contact
+  sheet (bỏ chữ nước ngoài/nền đen/mờ/không phù hợp), khử trùng
+  MAE thumbnail 32x32 <4,0 với bộ đóng gói + giữa các bộ (bỏ 7 bản
+  trùng). Theo biểu cảm tải thêm: Cười 107, Dễ thương 152, Yêu 69,
+  Buồn 36, Giận 35, Sốc 38, Ngủ 69, Suy nghĩ 20, Ngầu 35, Chào 23,
+  Ăn uống 77, Đi làm 16, Chúc mừng 13, Kèm chữ 29 — mọi biểu cảm
+  có sticker riêng. Contact sheet tester:
+  sticker-pack-v30/contact-sheet-packs/<id>.png (nhãn biểu cảm).
+- **Sticker AI-gen mới 64** (4 sheet 4x4, mèo/capybara/hamster/
+  vịt/ếch/gấu trúc/shiba/thỏ/cánh cụt, nền trong suốt, chữ Việt
+  vẽ code đúng dấu: Cố lên nhé!, Chốt đơn!, Deadline dí!, Đỉnh của
+  chóp!...), cộng vào bộ đóng gói cân biểu cảm yếu: Đi làm +7,
+  Chúc mừng +8, Ăn uống +10, Giận +8, Chào +7, Kèm chữ +4, Yêu +6,
+  Suy nghĩ +4, Cười +3, Ngủ +2, Dễ thương +2, Sốc/Buồn/Ngầu +1.
+  Contact sheet: sticker-pack-v30/contact-sheet-ai-v30.png, sheet
+  nguồn sticker-pack-v30/ai-sheets/ (binary, không vào manifest).
+- **Bộ đóng gói 788 -> 852**: Cười 185, Dễ thương 109, Yêu 78,
+  Sốc 60, Ngủ 61, Suy nghĩ 57, Buồn 52, Ngầu 43, Chào 41, Kèm chữ
+  38, Giận 38, Ăn uống 35, Chúc mừng 30, Đi làm 25 (yếu nhất 25).
+  Tổng sticker dùng được nếu tải hết: 852 + 719 = 1571.
+- **Giữ B1–B6/theme/import/GIF**, gõ ~80 từ/phút 0 lỗi (harness
+  V30Harness 3 đoạn 79,6–80,6 wpm charErrors=0). Không đụng
+  workflow, không push/build/gửi user, versionCode 16/3.0 giữ.
+- **Test vòng này**: tests/v30_packs_test.py 292 pass (catalog
+  JSON khớp Kotlin/file/SHA/zip/sticker 384/preview, cơ chế tải);
+  PacksHarness cài thật 14 bộ từ sticker-packs + zip hỏng/
+  traversal/file lạ/thiếu/rác bị loại, bộ cũ nguyên, xóa bộ,
+  failures=0; toàn bộ 22 test Python pass (v30_audit_fix 4767,
+  gồm B6 manifest mới); biên dịch toàn bộ source app bằng kotlinc
+  embeddable + android.jar + stub AndroidX/Glide/ML Kit sạch lỗi
+  (bắt được 1 lỗi comment chứa */ trong StickerStore đã sửa).
+- **Manifest push mới 24 lô** (make_manifest_v30.py): 1091 entry
+  text NUL-delimited, mỗi lô <=1,95 MB (lô 1 code/docs/test/
+  catalog 113 file; lô 2–11 sticker đóng gói + xem trước; lô
+  12–22 bộ tải thêm zip.b64; lô 23–24 xem trước trên repo). Push
+  đủ 24 lô rồi mới build/tải bộ được. Chi tiết lô/file/byte ở
+  báo cáo coder; script sinh lại được.
+- **Chưa kiểm chứng**: Gradle/APK/CI thật, máy thật (tải bộ từ
+  GitHub sau push, cuộn panel khi tải hết 14 bộ, TalkBack, gửi
+  sticker bộ tải thêm vào Zalo/Telegram/Messenger), cảm giác nặng
+  APK với 852 sticker đóng gói + 56 xem trước.
+
+# Meowlish Keyboard v3.0 — GIF gửi thẳng + 788 sticker + theme/import (17/12/2026, CHƯA push/build/gửi)
+
+User test v2.9 gõ OK. Vòng v3.0 (versionCode 16 / versionName 3.0,
+không push/build/gửi, không đụng workflow, không ghi cứng key KLIPY):
+
+- **GIF KLIPY gửi thẳng nhỏ như sticker**: thứ tự format tiny-first
+  (Messenger tinygif trước; Zalo/Telegram/app khác tinywebp trước),
+  tải đúng một bản tiny/small đầu tiên, cạnh dài <=512 gửi thẳng
+  nguyên file (động hay tĩnh), không tải nhiều format chọn planner,
+  không re-encode GIF toàn frame (xóa AnimatedGifResizer). Bản tải
+  về vẫn >512 mới thử format kế/giữ bản nhỏ nhất; sticker/GIF động
+  quá khổ hạ tĩnh PNG vuông trong suốt 384 (Zalo) / 512 (app khác)
+  decode khung đầu + toast. JPG tĩnh gửi đổi WebP/PNG theo app nhận.
+- **Sticker đóng gói 255 -> 788 sticker riêng thật, phân loại biểu
+  cảm**: giữ 255 cũ + sticker mới tải nguồn nét 512 từ sticked.app
+  (EggYolk, capybaraandco, BoysClub, Pepetopanim, MemesWithCats,
+  BrokenCats, Lovekittens, gatinhuus, miaww, Qubylin, HamstersTG,
+  SillyGoofyHamster, DogeTheDog, RaccoonReactions, LolAnimals,
+  BasicDogMeme, Goose_honk, cats_memes_tiktok). Bản đầu 869 bị
+  tester audit bắt 71 cặp trùng hình chéo cũ/mới + chữ nước ngoài
+  sót + lệch biểu cảm; vòng vá B4 (sticker-pack-v30/
+  fix_pack_v30_audit.py) khử 71 bản trùng (MAE thumbnail 32x32
+  <3,0, sau vá 0 cặp <4,0), sửa 23 sticker chữ nước ngoài thành
+  chữ Việt/xóa chữ (Doge WOW/TELL ME MORE..., I'm OK, KISSING
+  BOOTH, THIS IS FINE, hug department, EWWW, NO, WAOW, OMG,
+  WELL..., chữ Hán), bỏ 10 sticker chữ nước ngoài không sửa sạch
+  được (HALP, Desculpa, NAO, WTF, not hehe, meh...), chuyển 46
+  sticker cân biểu cảm yếu. Đóng 384x384 WebP tổng 12,20MB.
+  Số thật theo biểu cảm: Cười 182, Dễ thương 107, Yêu 72, Sốc 59,
+  Ngủ/mệt 59, Suy nghĩ 53, Buồn/khóc 51, Ngầu 42, Chào/OK 34,
+  Kèm chữ 34, Giận 30, Ăn uống 25, Chúc mừng 22, Đi làm/học 18.
+  Tên file pack30_<biểu cảm>_<tên>, chip lọc 14 biểu cảm, tab Tất
+  cả sắp theo thứ tự biểu cảm. Allowlist pack30_ (pack28_ cũ sót
+  remote bị chặn, thư mục bundled-v30).
+- **Theme/màu/kiểu phím**: 16 theme (Sáng, Xanh ngọc, Hồng, Đại
+  dương, Trời xanh, Tím lavender, Bạc hà, Trà xanh, Đào, Chanh,
+  Hoàng hôn, Tối, Đêm xanh, Rừng đêm, Mận tối, Đen AMOLED), 4 kiểu
+  phím (bo góc/vuông/tròn/phẳng không bóng), 10 màu nhấn độc lập
+  (theo chủ đề + 9 màu, chữ trên accent tự chọn trắng/đen theo
+  tương phản). Vá audit B5: accent tùy chọn tự làm sáng/tối theo
+  nền theme để đạt tương phản >=3,2 với panel/bàn phím (trước đây
+  Đen trên Tối = 1,00, Enter/chip biến mất); kiểm đủ 160 tổ hợp
+  16 theme x 10 accent, xấu nhất 3,20, chữ trên accent >=4,59.
+  Tương phản kiểm máy mọi theme: chữ phím >=7, chữ phụ/gợi ý
+  >=4.5, accent >=3. Xem trước bằng đúng
+  KeyboardCanvasView trong app, chạm áp dụng ngay cả trong panel
+  cài đặt tại bàn phím. Icon vector giữ nguyên.
+- **Import sticker trong app**: PNG trong suốt/WebP tĩnh+động/GIF/
+  JPG, từng file + nhiều file + file .zip, đặt tên nhóm, giữ
+  nguyên byte gốc (động không tĩnh hóa, alpha giữ), dedupe
+  SHA-256 trong lần nhập, trần 10MB/file, 300 file. Vá audit
+  B1-B3: nhập fail vào nhóm cũ không đụng sticker cũ (chỉ dọn
+  nhóm vừa tạo mà rỗng); file phải qua kiểm chứng cấu trúc đầy
+  đủ (PNG chunk/CRC/inflate, GIF duyệt block, WebP RIFF/chunk,
+  JPEG marker/EOI) + decode khung đầu BitmapFactory, rác gắn
+  magic bị loại; trần 100MB tổng byte đọc/giải nén tính cả entry
+  trùng/hỏng/bỏ qua + trần 1.000 entry zip, chạm trần dừng ngay
+  chống zip bomb. Lưu filesDir/stickers/imported/
+  <nhóm>/ bền qua cập nhật. Hiện ngay tab Của tôi (chip Tất cả/Tự
+  tạo/từng nhóm/+ Nhập sticker), đổi tên/xóa nhóm trong app, nhấn
+  giữ xóa từng sticker. IME mở thẳng luồng nhập qua extra
+  open_import.
+- **Gõ giữ nguyên**: V30Harness TelexEngine thật 117 từ 79,6
+  từ/phút, 87 từ 80,6, 112 từ 80,6 — 0 lỗi ký tự khớp tuyệt đối.
+  Panel Gboard gọn giữ nguyên.
+- **Kiểm chứng**: 21 file test Python pass hết 77.505 ca (gồm
+  v30_audit_fix 3.941, v30_test 144, tone_coda 63.207,
+  english_corpus 8.713, settings 178, panel geometry 137,
+  emoji/pack 54, canvas 34). Harness Kotlin thật (kotlinc
+  embeddable 1.9.22 + JDK17, stub Context/FileProvider/
+  BitmapFactory): B1 nhóm cũ nguyên vẹn sau nhập rác, B2 5 định
+  dạng thật qua/4 rác magic + 4 file cụt rớt, B3 zip trùng dừng
+  ở 100 entry, zip 5.000 entry dừng ở trần 1.000, zip rác
+  50x9MB dừng ở 12 entry, B5 160 tổ hợp đạt; V30Harness gõ
+  79,6-80,6 từ/phút 0 lỗi. Contact sheet sticker-pack-v30/
+  contact-sheet-v30.png (788) đã nhìn kiểm, 23 sticker sửa chữ
+  đã xem cận cảnh nền sáng/tối.
+- **Chưa kiểm chứng**: Gradle/APK/CI, máy thật (cảm giác theme/
+  kiểu phím, cuộn 788 sticker, file picker/zip thật, GIF KLIPY key
+  thật hiển thị từng app Zalo/Telegram/Messenger, TalkBack).
+  App đích vẫn quyết định hiển thị GIF cuối; Zalo không mở sticker
+  native cho bàn phím bên thứ ba.
+- **Manifest push** `~/workspace/sticker-keyboard-manifest-v30-*.txt`
+  10 lô NUL-delimited ngoài source, mỗi lô <=1,95MB (lot1
+  code/docs/test, lot2-10 sticker b64 pack30_); pack28_
+  b64 cũ trên remote cần xóa khi push (allowlist đã chặn nên sót
+  cũng không hiện, chỉ nặng repo/APK).
+
 # Meowlish Keyboard v2.9 — vòng sửa re-audit cuối tester (17/12/2026, CHƯA push/build/gửi)
 
 Tester re-audit độc lập (`sticker-keyboard-review/audit-v29-final-reaudit.md`):
@@ -2070,4 +2293,15 @@ không đổi trần buffer/homograph/hot path phím thường.
 - Push 8 lô 92b43b53..0e0871ee, CI run 49896925455 SUCCESS.
   APK ~/workspace/your_files/meowlish-keyboard-v2.8.apk aapt2
   versionCode 14/2.8, 255 sticker pack28_. Đã gửi thẳng .apk,
+  dặn gỡ bản cũ. Chờ user test máy thật.
+
+## v2.9 ĐÃ PUSH 1 LÔ + BUILD + GỬI (17/12/2026)
+- User test v2.8: UX/UI panel chán/xấu, thao tác khó do kích
+  thước/hiển thị. Thiết kế lại panel Gboard, icon vector sạch,
+  clipboard cả ảnh, Cài đặt tại bàn phím, dịch ML Kit trên máy
+  Việt->Anh/Trung/Nhật/Hàn/Pháp/TBN/Đức/Thái, GIF KLIPY thu nhỏ
+  như sticker (Zalo <=384). Tester gõ ~81 từ/phút 0 lỗi, ĐẠT.
+- Push 1 lô commit 723358b0, CI run 49976543680 SUCCESS. APK
+  ~/workspace/your_files/meowlish-keyboard-v2.9.apk aapt2
+  versionCode 15/2.9, 255 sticker pack28_. Đã gửi thẳng .apk,
   dặn gỡ bản cũ. Chờ user test máy thật.

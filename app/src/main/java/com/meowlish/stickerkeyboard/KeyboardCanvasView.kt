@@ -374,7 +374,8 @@ class KeyboardCanvasView(context: Context) : View(context) {
         drawStrip(canvas, pal)
         val gapX = dp(2f)
         val gapY = dp(2.5f)
-        val radius = dp(7f)
+        // v3.0 kiểu phím: bo góc/vuông/tròn/phẳng (phẳng bỏ bóng).
+        val radius = dp(snapshot.keyStyle.cornerDp)
         // Phím đang nhấn gom vào mảng scratch, không cấp phát
         // list/RectF mỗi frame.
         var pressedCount = 0
@@ -398,11 +399,16 @@ class KeyboardCanvasView(context: Context) : View(context) {
                 }
             }
             // Bóng phím 1px: vẽ rect lệch xuống, không elevation.
-            fillPaint.color = pal.keyShadow
-            shadowScratch.set(r.left, r.top + dp(1f), r.right, r.bottom + dp(1f))
-            canvas.drawRoundRect(
-                shadowScratch, radius, radius, fillPaint,
-            )
+            // Kiểu FLAT (v3.0) bỏ bóng, phím phẳng không viền.
+            if (!snapshot.keyStyle.flat) {
+                fillPaint.color = pal.keyShadow
+                shadowScratch.set(
+                    r.left, r.top + dp(1f), r.right, r.bottom + dp(1f),
+                )
+                canvas.drawRoundRect(
+                    shadowScratch, radius, radius, fillPaint,
+                )
+            }
             fillPaint.color = when {
                 cell.key == "SHIFT" && shiftOn -> pal.accent
                 cell.kind == Kind.ENTER ->

@@ -48,7 +48,6 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.meowlish.stickerkeyboard.stickers.StickerAdapter
 import com.meowlish.stickerkeyboard.stickers.StickerStore
-import com.meowlish.stickerkeyboard.stickers.AnimatedGifResizer
 import com.meowlish.stickerkeyboard.stickers.AnimatedImage
 import com.meowlish.stickerkeyboard.stickers.KlipyClient
 import com.meowlish.stickerkeyboard.stickers.MediaMime
@@ -181,6 +180,15 @@ class StickerKeyboardService : InputMethodService() {
     // Nhóm sticker đóng gói đang lọc ("all" = tất cả), chip theo
     // tiền tố pack28_<nhóm>_ (v2.8 bộ 255 sticker meme/Mochi/Dudu).
     private var currentGroup = "all"
+    // v3.0: lọc tab Của tôi theo nhóm nhập ("all"/"mine"/id nhóm).
+    private var currentMineGroup = "all"
+    private var mineGroupLabels: Map<String, String> = emptyMap()
+    // v3.0 bổ sung: bộ sticker tải thêm đã cài (id -> tên) hiện
+    // chip riêng trong tab Sticker; dấu hiệu tập bộ để bỏ cache
+    // khi user vừa tải/xóa bộ trong app rồi quay lại bàn phím.
+    @Volatile
+    private var downloadedPackLabels: Map<String, String> = emptyMap()
+    private var lastPacksSignature: String? = null
     private val groupChipButtons = mutableListOf<Pair<Button, String>>()
 
     private var longPressPopup: PopupWindow? = null
@@ -528,6 +536,16 @@ class StickerKeyboardService : InputMethodService() {
         imeWindowShown = true
         clipHasTextCache = null
         mineItemsCache = null
+        // Bộ tải thêm vừa tải/xóa trong app: bỏ cache tab Sticker
+        // để bộ mới hiện ngay lần mở panel tới.
+        val packsSignature =
+            StickerStore.downloadedPacksSignature(this)
+        if (lastPacksSignature != null &&
+            packsSignature != lastPacksSignature
+        ) {
+            bundledItemsCache = null
+        }
+        lastPacksSignature = packsSignature
         // Đổi Settings trong app rồi quay lại gõ: nạp lại + áp dụng
         // ngay (applySettings tự bỏ qua nếu snapshot không đổi).
         if (rootView != null) {
@@ -3616,6 +3634,23 @@ class StickerKeyboardService : InputMethodService() {
         }
     }
 
+    /**
+     * Toàn bộ sticker tab Sticker: bộ đóng gói + mọi bộ tải thêm
+     * đã cài (v3.0 bổ sung), cập nhật nhãn chip từng bộ. Chạy ở
+     * luồng nền (đọc đĩa).
+     */
+    private fun loadStickerTabItems(): List<StickerAdapter.Item> {
+        val packs = StickerStore.getDownloadedPacks(this)
+        downloadedPackLabels = packs.associate { it.id to it.name }
+        lastPacksSignature =
+            StickerStore.downloadedPacksSignature(this)
+        val stickers = StickerStore.getBundledStickers(this) +
+            packs.flatMap { it.stickers }
+        return stickers.map {
+            StickerAdapter.Item.FileItem(it.file, it.mimeType)
+        }
+    }
+
     /** Lọc sticker đóng gói theo chip nhóm đang chọn. */
     private fun filterBundledByGroup(
         items: List<StickerAdapter.Item>,
@@ -3627,9 +3662,20 @@ class StickerKeyboardService : InputMethodService() {
             filteredBundledCache.clear()
         }
         return filteredBundledCache.getOrPut(currentGroup) {
-            items.filter { item ->
-                item is StickerAdapter.Item.FileItem &&
-                    StickerStore.groupOf(item.file.name) == currentGroup
+            if (currentGroup.startsWith("pack:")) {
+                // Chip riêng 1 bộ tải thêm: lọc theo thư mục bộ.
+                val packId = currentGroup.removePrefix("pack:")
+                items.filter { item ->
+                    item is StickerAdapter.Item.FileItem &&
+                        item.file.parentFile?.name == packId &&
+                        item.file.name.startsWith("packdl_")
+                }
+            } else {
+                items.filter { item ->
+                    item is StickerAdapter.Item.FileItem &&
+                        StickerStore.groupOf(item.file.name) ==
+                        currentGroup
+                }
             }
         }
     }
@@ -3648,12 +3694,24 @@ class StickerKeyboardService : InputMethodService() {
         val ordered = StickerStore.GROUP_LABELS.keys.filter {
             it in present
         } + present.filter { it !in StickerStore.GROUP_LABELS }.sorted()
-        if (currentGroup != "all" && currentGroup !in present) {
+        // Chip riêng từng bộ tải thêm đã cài (sau chip biểu cảm).
+        val packGroups = downloadedPackLabels.keys
+            .sortedBy { downloadedPackLabels[it] }
+            .map { "pack:$it" }
+        if (currentGroup != "all" && currentGroup !in present &&
+            currentGroup !in packGroups
+        ) {
             currentGroup = "all"
         }
         // Cùng bộ nhóm thì giữ nguyên hàng chip đã dựng (v2.9):
         // chuyển tab qua lại không rebuild view.
-        val signature = ordered.joinToString(",")
+        val signature = "bundled:" + ordered.joinToString(",") +
+            "|" + packGroups.joinToString(",") { group ->
+                group + "=" +
+                    (downloadedPackLabels[
+                        group.removePrefix("pack:"),
+                    ] ?: "")
+            }
         if (signature == builtGroupSignature &&
             container.childCount > 0
         ) {
@@ -3663,13 +3721,16 @@ class StickerKeyboardService : InputMethodService() {
         builtGroupSignature = signature
         container.removeAllViews()
         groupChipButtons.clear()
-        val groups = listOf("all") + ordered
+        val groups = listOf("all") + ordered + packGroups
         for (group in groups) {
             val chip = Button(this).apply {
-                text = if (group == "all") {
-                    "Tất cả"
-                } else {
-                    StickerStore.groupLabel(group)
+                text = when {
+                    group == "all" -> "Tất cả"
+                    group.startsWith("pack:") ->
+                        downloadedPackLabels[
+                            group.removePrefix("pack:"),
+                        ] ?: group
+                    else -> StickerStore.groupLabel(group)
                 }
                 textSize = 13f
                 // Chạm 40dp, pill vẽ 28dp (inset dọc 6dp).
@@ -3694,6 +3755,37 @@ class StickerKeyboardService : InputMethodService() {
             groupChipButtons.add(chip to group)
             container.addView(chip)
         }
+        // Chip mở danh sách bộ tải thêm trong app (tải/xóa bộ).
+        val packsChip = Button(this).apply {
+            text = getString(R.string.packs_chip)
+            textSize = 13f
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                dp(PanelGeometry.CHIP_ROW_DP),
+            ).apply { setMargins(dp(2), 0, dp(2), 0) }
+            setPadding(dp(12), 0, dp(12), 0)
+            compactButton(this)
+            setOnClickListener { v ->
+                haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+                try {
+                    startActivity(
+                        Intent(
+                            this@StickerKeyboardService,
+                            MainActivity::class.java,
+                        )
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            .putExtra("open_packs", true),
+                    )
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        this@StickerKeyboardService,
+                        R.string.klipy_error, Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        }
+        groupChipButtons.add(packsChip to "__packs__")
+        container.addView(packsChip)
         styleGroupChips()
     }
 
@@ -3709,6 +3801,140 @@ class StickerKeyboardService : InputMethodService() {
             }
             chip.setTextColor(
                 if (selected) pal.onAccent else pal.funcText,
+            )
+        }
+    }
+
+    /** Nhóm của 1 sticker Của tôi: "mine" (tự tạo) hoặc id nhóm nhập. */
+    private fun mineGroupOf(file: File): String {
+        val parent = file.parentFile ?: return "mine"
+        return if (parent.name == "mine") "mine" else parent.name
+    }
+
+    private fun filterMineByGroup(
+        items: List<StickerAdapter.Item>,
+    ): List<StickerAdapter.Item> {
+        if (currentMineGroup == "all") return items
+        return items.filter { item ->
+            item is StickerAdapter.Item.FileItem &&
+                mineGroupOf(item.file) == currentMineGroup
+        }
+    }
+
+    /**
+     * Chip tab Của tôi (v3.0): Tất cả + Tự tạo + từng nhóm nhập
+     * (tên user đặt) + chip "+ Nhập sticker" mở app nhập trực tiếp.
+     * Nhóm nhập hiện ngay sau khi nhập vì mineItemsCache bị xóa mỗi
+     * lần bàn phím hiện lại (onWindowShown).
+     */
+    private fun buildMineChips(items: List<StickerAdapter.Item>) {
+        val container = groupChipsContainer ?: return
+        val present = items.mapNotNull { item ->
+            (item as? StickerAdapter.Item.FileItem)
+                ?.let { mineGroupOf(it.file) }
+        }.toSet()
+        val ordered = listOf("mine").filter { it in present } +
+            present.filter { it != "mine" }
+                .sortedBy { mineGroupLabels[it] ?: it }
+        if (currentMineGroup != "all" &&
+            currentMineGroup !in present
+        ) {
+            currentMineGroup = "all"
+        }
+        val signature = "mine:" + ordered.joinToString(",") +
+            mineGroupLabels.values.joinToString(",")
+        if (signature == builtGroupSignature &&
+            container.childCount > 0
+        ) {
+            styleMineChips()
+            return
+        }
+        builtGroupSignature = signature
+        container.removeAllViews()
+        groupChipButtons.clear()
+        for (group in listOf("all") + ordered) {
+            val chip = Button(this).apply {
+                text = when (group) {
+                    "all" -> getString(R.string.mine_all)
+                    "mine" -> getString(R.string.mine_created)
+                    else -> mineGroupLabels[group] ?: group
+                }
+                textSize = 13f
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    dp(PanelGeometry.CHIP_ROW_DP),
+                ).apply { setMargins(dp(2), 0, dp(2), 0) }
+                setPadding(dp(12), 0, dp(12), 0)
+                compactButton(this)
+                setOnClickListener { v ->
+                    haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+                    currentMineGroup = group
+                    styleMineChips()
+                    mineItemsCache?.let { all ->
+                        stickerAdapter?.submitItems(
+                            filterMineByGroup(all),
+                        )
+                    }
+                    stickerGrid.scrollToPosition(0)
+                }
+            }
+            groupChipButtons.add(chip to group)
+            container.addView(chip)
+        }
+        // Chip nhập sticker: mở app thẳng vào luồng nhập.
+        val importChip = Button(this).apply {
+            text = getString(R.string.mine_import)
+            textSize = 13f
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                dp(PanelGeometry.CHIP_ROW_DP),
+            ).apply { setMargins(dp(2), 0, dp(2), 0) }
+            setPadding(dp(12), 0, dp(12), 0)
+            compactButton(this)
+            setOnClickListener { v ->
+                haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+                try {
+                    startActivity(
+                        Intent(this@StickerKeyboardService,
+                            MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            .putExtra("open_import", true),
+                    )
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        this@StickerKeyboardService,
+                        R.string.klipy_error, Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        }
+        groupChipButtons.add(importChip to "__import__")
+        container.addView(importChip)
+        styleMineChips()
+    }
+
+    private fun styleMineChips() {
+        val pal = settings.palette
+        for ((chip, group) in groupChipButtons) {
+            val selected = group == currentMineGroup
+            chip.isSelected = selected
+            chip.background = when {
+                group == "__import__" -> pillBackground(
+                    pal.funcBg, pal.funcPressed, 0, 6, 14,
+                )
+                selected -> pillBackground(
+                    pal.accent, pal.accentPressed, 0, 6, 14,
+                )
+                else -> pillBackground(
+                    pal.funcBg, pal.funcPressed, 0, 6, 14,
+                )
+            }
+            chip.setTextColor(
+                if (selected && group != "__import__") {
+                    pal.onAccent
+                } else {
+                    pal.funcText
+                },
             )
         }
     }
@@ -3972,9 +4198,7 @@ class StickerKeyboardService : InputMethodService() {
             submitEmojiStickerSuggestions(cached, emoji)
         } else {
             Thread {
-                val items = StickerStore.getBundledStickers(this).map {
-                    StickerAdapter.Item.FileItem(it.file, it.mimeType)
-                }
+                val items = loadStickerTabItems()
                 bundledItemsCache = items
                 mainHandler.post {
                     if (seq == emojiSuggestSeq) {
@@ -4011,10 +4235,19 @@ class StickerKeyboardService : InputMethodService() {
         items: List<StickerAdapter.Item>,
         emoji: String,
     ) {
-        val related = items.filter { item ->
+        // Xen kẽ bộ tải thêm (packdl_) với đóng gói trước khi cắt
+        // 24 ô (F1): items xếp đóng gói trước nên take(24) thẳng
+        // thì bộ đã tải không bao giờ lọt gợi ý.
+        val matched = items.filter { item ->
             item is StickerAdapter.Item.FileItem &&
                 EmojiCatalog.matchesSticker(item.file.name, emoji)
-        }.take(24)
+        }
+        val related = EmojiCatalog.interleaveSuggestions(
+            matched, 24,
+        ) { item ->
+            item is StickerAdapter.Item.FileItem &&
+                item.file.name.startsWith("packdl_")
+        }
         // KLIPY có thể đã về trước sticker đóng gói: giữ phần KLIPY.
         val klipyPart = emojiSuggestItems.filter {
             it is StickerAdapter.Item.KlipyItem
@@ -4023,7 +4256,7 @@ class StickerKeyboardService : InputMethodService() {
         emojiSuggestAdapter?.submitItems(emojiSuggestItems)
         if (related.isEmpty()) {
             emojiSuggestStatus?.text =
-                "Chưa có sticker đóng gói khớp $emoji, thử tab Sticker " +
+                "Chưa có sticker khớp $emoji, thử tab Sticker " +
                     "hoặc KLIPY"
         }
     }
@@ -4035,7 +4268,11 @@ class StickerKeyboardService : InputMethodService() {
         if (imeMode == ImeMode.SEARCH) exitSearchMode()
         searchRow.visibility = if (packId == "klipy") View.VISIBLE else View.GONE
         groupChipsScroll?.visibility =
-            if (packId == "bundled") View.VISIBLE else View.GONE
+            if (packId == "bundled" || packId == "mine") {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
         emojiContainer?.visibility =
             if (packId == "emoji") View.VISIBLE else View.GONE
         // Credit KLIPY chỉ ở tab KLIPY, phủ góc lưới không tốn hàng.
@@ -4082,19 +4319,26 @@ class StickerKeyboardService : InputMethodService() {
                             filterBundledByGroup(cached),
                         )
                     } else {
-                        stickerAdapter?.submitItems(cached)
+                        buildMineChips(cached)
+                        stickerAdapter?.submitItems(
+                            filterMineByGroup(cached),
+                        )
                     }
                     updateMineEmptyRow(cached)
                 } else {
                     val seq = ++packLoadSeq
                     Thread {
-                        val stickers = if (packId == "bundled") {
-                            StickerStore.getBundledStickers(this)
+                        val items = if (packId == "bundled") {
+                            loadStickerTabItems()
                         } else {
-                            StickerStore.getMyStickers(this)
-                        }
-                        val items = stickers.map {
-                            StickerAdapter.Item.FileItem(it.file, it.mimeType)
+                            mineGroupLabels = StickerStore
+                                .getImportedGroups(this)
+                                .associate { it.id to it.name }
+                            StickerStore.getMyStickers(this).map {
+                                StickerAdapter.Item.FileItem(
+                                    it.file, it.mimeType,
+                                )
+                            }
                         }
                         if (packId == "bundled") {
                             bundledItemsCache = items
@@ -4109,7 +4353,10 @@ class StickerKeyboardService : InputMethodService() {
                                         filterBundledByGroup(items),
                                     )
                                 } else {
-                                    stickerAdapter?.submitItems(items)
+                                    buildMineChips(items)
+                                    stickerAdapter?.submitItems(
+                                        filterMineByGroup(items),
+                                    )
                                 }
                                 updateMineEmptyRow(items)
                             }
@@ -4374,13 +4621,13 @@ class StickerKeyboardService : InputMethodService() {
      *   bản gốc >512/không rõ cỡ thì trả null báo lỗi, không gửi
      *   nguyên bản to.
      * - Động <=512: giữ file gốc động, không transcode/vuông hóa.
-     * - Động >512/không rõ cỡ (hoặc GIF nặng >1 MB còn thu được):
-     *   GIF re-encode AnimatedGifResizer về vuông 384 (Zalo) /
-     *   512 (app khác) đệm trong suốt giữ động; WebP động/APNG
-     *   không re-encode được thì hạ tĩnh PNG vuông <=512 kèm cờ
-     *   oversizeStaticFallback để toast rõ. Không đường nào gửi
-     *   nguyên bản 800/1024, kể cả fallback clipboard (plan.file
-     *   là file đã thu/hạ tĩnh).
+     * - Động >512/không rõ cỡ: hạ tĩnh PNG vuông 384 (Zalo) /
+     *   512 (app khác) đệm trong suốt, decode đúng khung đầu
+     *   (v3.0 user chốt gửi thẳng nhỏ như sticker, tĩnh cũng
+     *   được — bỏ re-encode GIF toàn bộ frame nặng/chậm của
+     *   v2.9) kèm cờ oversizeStaticFallback để toast rõ. Không
+     *   đường nào gửi nguyên bản 800/1024, kể cả fallback
+     *   clipboard (plan.file là file đã hạ tĩnh).
      * Ứng viên MIME theo MediaMime, file từng ứng viên chuẩn bị sẵn.
      */
     private fun prepareSendPlan(
@@ -4404,31 +4651,20 @@ class StickerKeyboardService : InputMethodService() {
         var oversizeStaticFallback = false
         if (animated) {
             val needsResize = maxDim !in
-                1..StickerSendPlanner.STICKER_MAX_PX ||
-                (isGif && file.length() >
-                    StickerSendPlanner.SOFT_MAX_BYTES && maxDim > side)
+                1..StickerSendPlanner.STICKER_MAX_PX
             if (needsResize) {
-                val resized = if (isGif) {
-                    resizeAnimatedGifFile(file, side)
-                } else {
-                    null
-                }
-                if (resized != null) {
-                    sendFile = resized
-                    sendMime = "image/gif"
-                } else {
-                    // Không re-encode được: hạ tĩnh PNG vuông
-                    // trong suốt <=512 + toast, không gửi nguyên.
-                    val png = toSquareWebPFile(
-                        file, "image/png", side, upscale = false,
-                    ) ?: toResizedTransparentFile(file, "image/png")
-                    if (png == null) return null
-                    sendFile = png
-                    sendMime = "image/png"
-                    animated = false
-                    staticFallback = true
-                    oversizeStaticFallback = true
-                }
+                // v3.0: bản động quá khổ hạ tĩnh khung đầu PNG
+                // vuông trong suốt 384/512 (decode 1 khung, gửi
+                // ngay) thay vì re-encode GIF mọi frame như v2.9.
+                val png = toSquareWebPFile(
+                    file, "image/png", side, upscale = false,
+                ) ?: toResizedTransparentFile(file, "image/png")
+                if (png == null) return null
+                sendFile = png
+                sendMime = "image/png"
+                animated = false
+                staticFallback = true
+                oversizeStaticFallback = true
             }
         }
         if (!animated && !oversizeStaticFallback) {
@@ -4491,6 +4727,29 @@ class StickerKeyboardService : InputMethodService() {
                         sendMime = "image/webp"
                     }
                 }
+                contentMime == "image/jpeg" -> {
+                    // JPG nhập (v3.0): đổi WebP dáng sticker khi app
+                    // nhận, không thì PNG; app chỉ nhận JPG thì giữ
+                    // nguyên file gốc.
+                    val targetMime = when {
+                        isMimeSupported(supported, "image/webp") ->
+                            "image/webp"
+                        isMimeSupported(supported, "image/png") ->
+                            "image/png"
+                        else -> null
+                    }
+                    if (targetMime == "image/webp") {
+                        toWebPFile(file)?.let {
+                            sendFile = it
+                            sendMime = "image/webp"
+                        }
+                    } else if (targetMime == "image/png") {
+                        toPngFile(file)?.let {
+                            sendFile = it
+                            sendMime = "image/png"
+                        }
+                    }
+                }
             }
         }
 
@@ -4540,37 +4799,6 @@ class StickerKeyboardService : InputMethodService() {
             sendFile, sendMime, animated, candidates, staticFallback,
             oversizeStaticFallback,
         )
-    }
-
-    /**
-     * Re-encode GIF động quá khổ về vuông [side] đệm trong suốt
-     * giữ động (cache theo nguồn + cạnh đích). Null khi decode/
-     * encode thất bại để caller hạ tĩnh PNG + toast.
-     */
-    private fun resizeAnimatedGifFile(file: File, side: Int): File? {
-        return try {
-            val out = transcodeCacheFile(
-                "gif-resized", file, "_$side", "gif",
-            )
-            if (out.exists() && out.length() > 0 &&
-                AnimatedImage.isAnimatedFile(out)
-            ) {
-                val dims = AnimatedImage.dimensionsOfFile(out)
-                val maxDim = maxOf(dims?.first ?: 0, dims?.second ?: 0)
-                if (maxDim in 1..StickerSendPlanner.STICKER_MAX_PX) {
-                    return out
-                }
-            }
-            if (file.length() > 16L * 1024 * 1024) return null
-            val result = AnimatedGifResizer.resize(
-                file.readBytes(), side,
-            ) ?: return null
-            FileOutputStream(out).use { it.write(result.bytes) }
-            out
-        } catch (e: Exception) {
-            Log.w("MeowlishKeyboard", "resize animated gif failed", e)
-            null
-        }
     }
 
     /**
@@ -5264,6 +5492,29 @@ class StickerKeyboardService : InputMethodService() {
         if (imeMode == ImeMode.SETTINGS) refreshImeSettingsBody()
     }
 
+    private fun themeLabelRes(
+        theme: KeyboardSettings.ThemeId,
+    ): Int = when (theme) {
+        KeyboardSettings.ThemeId.CREAM -> R.string.settings_theme_cream
+        KeyboardSettings.ThemeId.TEAL -> R.string.settings_theme_teal
+        KeyboardSettings.ThemeId.PINK -> R.string.settings_theme_pink
+        KeyboardSettings.ThemeId.OCEAN -> R.string.settings_theme_ocean
+        KeyboardSettings.ThemeId.SKY -> R.string.settings_theme_sky
+        KeyboardSettings.ThemeId.LAVENDER ->
+            R.string.settings_theme_lavender
+        KeyboardSettings.ThemeId.MINT -> R.string.settings_theme_mint
+        KeyboardSettings.ThemeId.MATCHA -> R.string.settings_theme_matcha
+        KeyboardSettings.ThemeId.PEACH -> R.string.settings_theme_peach
+        KeyboardSettings.ThemeId.LEMON -> R.string.settings_theme_lemon
+        KeyboardSettings.ThemeId.SUNSET -> R.string.settings_theme_sunset
+        KeyboardSettings.ThemeId.DARK -> R.string.settings_theme_dark
+        KeyboardSettings.ThemeId.MIDNIGHT ->
+            R.string.settings_theme_midnight
+        KeyboardSettings.ThemeId.FOREST -> R.string.settings_theme_forest
+        KeyboardSettings.ThemeId.PLUM -> R.string.settings_theme_plum
+        KeyboardSettings.ThemeId.AMOLED -> R.string.settings_theme_amoled
+    }
+
     private fun refreshImeSettingsBody() {
         val body = imeSettingsBody ?: return
         val pal = settings.palette
@@ -5289,15 +5540,22 @@ class StickerKeyboardService : InputMethodService() {
             options: List<Pair<String, Boolean>>,
             onPick: (Int) -> Unit,
         ) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                )
-            }
+            // v3.0: nhiều lựa chọn (16 theme) tự xuống hàng, tối
+            // đa 4 chip/hàng, hàng cuối thiếu ô thì đệm trống để
+            // chip giữ cùng bề ngang.
+            var row: LinearLayout? = null
             for ((index, option) in options.withIndex()) {
-                row.addView(Button(this).apply {
+                if (index % 4 == 0) {
+                    row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ).apply { if (index > 0) topMargin = dp(6) }
+                    }
+                    body.addView(row)
+                }
+                row?.addView(Button(this).apply {
                     text = option.first
                     textSize = 13f
                     compactButton(this)
@@ -5317,7 +5575,7 @@ class StickerKeyboardService : InputMethodService() {
                     layoutParams = LinearLayout.LayoutParams(
                         0, dp(40), 1f,
                     ).apply {
-                        if (index > 0) leftMargin = dp(6)
+                        if (index % 4 > 0) leftMargin = dp(6)
                     }
                     setOnClickListener { v ->
                         haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
@@ -5325,7 +5583,16 @@ class StickerKeyboardService : InputMethodService() {
                     }
                 })
             }
-            body.addView(row)
+            val remainder = options.size % 4
+            if (remainder != 0 && options.size > 4) {
+                repeat(4 - remainder) {
+                    row?.addView(View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            0, dp(40), 1f,
+                        ).apply { leftMargin = dp(6) }
+                    })
+                }
+            }
         }
 
         fun toggle(
@@ -5362,21 +5629,64 @@ class StickerKeyboardService : InputMethodService() {
         }
 
         section(R.string.settings_group_appearance)
+        // v3.0: 16 chủ đề, chạm là panel + bàn phím đổi màu ngay
+        // (updateSetting -> applySettings + vẽ lại panel).
         chips(
-            listOf(
-                getString(R.string.settings_theme_cream) to
-                    (settings.theme == KeyboardSettings.ThemeId.CREAM),
-                getString(R.string.settings_theme_teal) to
-                    (settings.theme == KeyboardSettings.ThemeId.TEAL),
-                getString(R.string.settings_theme_pink) to
-                    (settings.theme == KeyboardSettings.ThemeId.PINK),
-                getString(R.string.settings_theme_dark) to
-                    (settings.theme == KeyboardSettings.ThemeId.DARK),
-            ),
+            KeyboardSettings.ThemeId.entries.map { theme ->
+                getString(themeLabelRes(theme)) to
+                    (settings.theme == theme)
+            },
         ) { index ->
             val theme = KeyboardSettings.ThemeId.entries[index]
             updateSetting {
                 it.putString(KeyboardSettings.KEY_THEME, theme.storage)
+            }
+        }
+        chips(
+            listOf(
+                getString(R.string.settings_key_style_rounded) to
+                    (settings.keyStyle ==
+                        KeyboardSettings.KeyStyle.ROUNDED),
+                getString(R.string.settings_key_style_square) to
+                    (settings.keyStyle ==
+                        KeyboardSettings.KeyStyle.SQUARE),
+                getString(R.string.settings_key_style_pill) to
+                    (settings.keyStyle ==
+                        KeyboardSettings.KeyStyle.PILL),
+                getString(R.string.settings_key_style_flat) to
+                    (settings.keyStyle ==
+                        KeyboardSettings.KeyStyle.FLAT),
+            ),
+        ) { index ->
+            val style = KeyboardSettings.KeyStyle.entries[index]
+            updateSetting {
+                it.putString(
+                    KeyboardSettings.KEY_KEY_STYLE, style.storage,
+                )
+            }
+        }
+        chips(
+            KeyboardSettings.AccentColor.entries.map { accent ->
+                (when (accent) {
+                    KeyboardSettings.AccentColor.THEME ->
+                        getString(R.string.settings_accent_theme)
+                    KeyboardSettings.AccentColor.TEAL -> "Ngọc"
+                    KeyboardSettings.AccentColor.BLUE -> "Dương"
+                    KeyboardSettings.AccentColor.PURPLE -> "Tím"
+                    KeyboardSettings.AccentColor.PINK -> "Hồng"
+                    KeyboardSettings.AccentColor.RED -> "Đỏ"
+                    KeyboardSettings.AccentColor.ORANGE -> "Cam"
+                    KeyboardSettings.AccentColor.GREEN -> "Lá"
+                    KeyboardSettings.AccentColor.BROWN -> "Nâu"
+                    KeyboardSettings.AccentColor.BLACK -> "Đen"
+                }) to (settings.accentColor == accent)
+            },
+        ) { index ->
+            val accent = KeyboardSettings.AccentColor.entries[index]
+            updateSetting {
+                it.putString(
+                    KeyboardSettings.KEY_ACCENT_COLOR, accent.storage,
+                )
             }
         }
         chips(

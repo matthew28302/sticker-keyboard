@@ -14,8 +14,8 @@ android {
         applicationId = "com.meowlish.stickerkeyboard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 15
-        versionName = "2.9"
+        versionCode = 16
+        versionName = "3.0"
     }
 
     buildTypes {
@@ -79,18 +79,24 @@ dependencies {
 val decodeBundledStickers by tasks.registering {
     val srcDir = layout.projectDirectory.dir("src/main/assets/stickers-b64")
     val outDir = layout.buildDirectory.dir("generated/stickerAssets/stickers")
+    val previewSrcDir =
+        layout.projectDirectory.dir("src/main/assets/pack-previews-b64")
+    val previewOutDir =
+        layout.buildDirectory.dir("generated/stickerAssets/pack-previews")
+    inputs.dir(srcDir)
+    inputs.dir(previewSrcDir)
     outputs.dir(outDir)
+    outputs.dir(previewOutDir)
     doLast {
         val src = srcDir.asFile
-        // Allowlist cứng: CHỈ giải mã pack28_<nhóm>_*.webp.b64 (bộ 255
-        // sticker v2.7: meme mạng/Mochi/Dudu + nhóm cũ còn vui).
-        // Snapshot push không xóa file trên remote nên remote vẫn còn
-        // 24 meo_*.webp.b64 (mèo v2.2/v2.6) + 102 pack_*.webp.b64
-        // (bộ v2.6) và 33 sticker mờ cũ hơn; tiền tố pack28_ riêng của
-        // v2.7 khiến mọi file cũ sót đó không khớp allowlist, tuyệt đối
-        // không bị giải mã quay lại APK (kẻo APK phình, bộ chán quay lại).
+        // Allowlist cứng: CHỈ giải mã pack30_<biểu cảm>_*.webp.b64
+        // (bộ v3.0 phân loại theo biểu cảm, 384px). Snapshot push
+        // không xóa file trên remote nên remote vẫn còn pack28_*
+        // (255 sticker v2.8) + meo_*/pack_* cũ; tiền tố pack30_
+        // riêng của v3.0 khiến mọi file cũ sót đó không khớp
+        // allowlist, tuyệt đối không bị giải mã quay lại APK.
         val files = src.listFiles()?.filter {
-            it.name.startsWith("pack28_") &&
+            it.name.startsWith("pack30_") &&
                 it.name.endsWith(".webp.b64")
         } ?: emptyList()
         require(files.isNotEmpty()) {
@@ -108,6 +114,24 @@ val decodeBundledStickers by tasks.registering {
             // MimeDecoder (bỏ qua ký tự xuống dòng) thay vì decoder chuẩn.
             val bytes = Base64.getMimeDecoder().decode(f.readText().trim())
             File(out, f.name.removeSuffix(".b64")).writeBytes(bytes)
+        }
+        // Ảnh xem trước bộ sticker tải thêm (v3.0 bổ sung): chỉ
+        // prev_<bộ>_<n>.webp.b64 ở assets/pack-previews-b64 giải
+        // mã thành assets/pack-previews/*.webp để danh sách bộ
+        // hiện xem trước thật ngay cả khi chưa tải bộ/chưa có mạng.
+        val previewSrc = layout.projectDirectory
+            .dir("src/main/assets/pack-previews-b64").asFile
+        val previewOut = File(out.parentFile, "pack-previews")
+        previewOut.deleteRecursively()
+        previewOut.mkdirs()
+        val previews = previewSrc.listFiles()?.filter {
+            it.name.startsWith("prev_") &&
+                it.name.endsWith(".webp.b64")
+        } ?: emptyList()
+        previews.forEach { f ->
+            val bytes = Base64.getMimeDecoder().decode(f.readText().trim())
+            File(previewOut, f.name.removeSuffix(".b64"))
+                .writeBytes(bytes)
         }
     }
 }

@@ -8,10 +8,12 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -24,7 +26,11 @@ import com.bumptech.glide.Glide
 import com.meowlish.stickerkeyboard.clipboard.ClipboardImageHistory
 import com.meowlish.stickerkeyboard.clipboard.ClipboardStore
 import java.io.File
+import com.meowlish.stickerkeyboard.stickers.StickerImporter
 import com.meowlish.stickerkeyboard.stickers.StickerMakerActivity
+import com.meowlish.stickerkeyboard.stickers.StickerPackCatalog
+import com.meowlish.stickerkeyboard.stickers.StickerPackDownloader
+import com.meowlish.stickerkeyboard.stickers.StickerStore
 
 /**
  * Màn hình chính + Settings đầy đủ theo nhóm (như Gboard
@@ -52,6 +58,22 @@ class MainActivity : AppCompatActivity() {
     private lateinit var clearCacheBtn: Button
     private lateinit var deleteKeyBtn: Button
     private lateinit var keyInput: EditText
+
+    // v3.0: picker nhập sticker + tên nhóm đang chờ.
+    private var pendingImportGroup: String = ""
+    private val importFilesLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts
+            .OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isNotEmpty()) runImport(uris)
+    }
+    private val importZipLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts
+            .OpenDocument(),
+    ) { uri ->
+        if (uri != null) runImport(listOf(uri))
+    }
+    private var appearancePickers: LinearLayout? = null
 
     // Để "Đặt lại mặc định" dựng lại UI đúng trạng thái mới.
     private val switchBindings = mutableListOf<Triple<Switch, String, Boolean>>()
@@ -93,6 +115,8 @@ class MainActivity : AppCompatActivity() {
         buildSuggestionsGroup()
         buildKeyboardGroup()
         buildKlipyGroup()
+        buildImportGroup()
+        buildPackGroup()
         buildGuideGroup()
         refreshPreview()
     }
@@ -104,27 +128,35 @@ class MainActivity : AppCompatActivity() {
         refreshClipboardCount()
         refreshKlipyStatus()
         refreshCacheSize()
+        refreshImportGroups()
+        refreshPackList()
+        refreshAppearancePickers()
+        refreshPreview()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("open_import", false)) {
+            askImportGroupName(zip = false)
+        }
+        if (intent.getBooleanExtra("open_packs", false)) {
+            scrollToPacks()
+        }
     }
 
     // ================= Dựng nhóm Settings =================
 
     private fun buildAppearanceGroup() {
         val group = findViewById<LinearLayout>(R.id.group_appearance)
-        addChoiceGroup(
-            group, R.string.settings_theme,
-            listOf(
-                KeyboardSettings.ThemeId.CREAM.storage to
-                    R.string.settings_theme_cream,
-                KeyboardSettings.ThemeId.TEAL.storage to
-                    R.string.settings_theme_teal,
-                KeyboardSettings.ThemeId.PINK.storage to
-                    R.string.settings_theme_pink,
-                KeyboardSettings.ThemeId.DARK.storage to
-                    R.string.settings_theme_dark,
-            ),
-            KeyboardSettings.KEY_THEME,
-            KeyboardSettings.ThemeId.CREAM.storage,
-        )
+        // v3.0: lưới chủ đề có màu xem trước (16 theme), kiểu phím
+        // và màu nhấn — chạm là áp dụng + preview đổi ngay.
+        val pickers = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        appearancePickers = pickers
+        group.addView(pickers)
+        refreshAppearancePickers()
         addChoiceGroup(
             group, R.string.settings_keyboard_height,
             listOf(
@@ -153,6 +185,721 @@ class MainActivity : AppCompatActivity() {
             KeyboardSettings.KEY_KEY_FONT_SIZE,
             KeyboardSettings.KeyFontSize.MEDIUM.storage,
         )
+    }
+
+    private fun themeLabel(theme: KeyboardSettings.ThemeId): Int =
+        when (theme) {
+            KeyboardSettings.ThemeId.CREAM -> R.string.settings_theme_cream
+            KeyboardSettings.ThemeId.TEAL -> R.string.settings_theme_teal
+            KeyboardSettings.ThemeId.PINK -> R.string.settings_theme_pink
+            KeyboardSettings.ThemeId.OCEAN -> R.string.settings_theme_ocean
+            KeyboardSettings.ThemeId.SKY -> R.string.settings_theme_sky
+            KeyboardSettings.ThemeId.LAVENDER ->
+                R.string.settings_theme_lavender
+            KeyboardSettings.ThemeId.MINT -> R.string.settings_theme_mint
+            KeyboardSettings.ThemeId.MATCHA ->
+                R.string.settings_theme_matcha
+            KeyboardSettings.ThemeId.PEACH -> R.string.settings_theme_peach
+            KeyboardSettings.ThemeId.LEMON -> R.string.settings_theme_lemon
+            KeyboardSettings.ThemeId.SUNSET ->
+                R.string.settings_theme_sunset
+            KeyboardSettings.ThemeId.DARK -> R.string.settings_theme_dark
+            KeyboardSettings.ThemeId.MIDNIGHT ->
+                R.string.settings_theme_midnight
+            KeyboardSettings.ThemeId.FOREST ->
+                R.string.settings_theme_forest
+            KeyboardSettings.ThemeId.PLUM -> R.string.settings_theme_plum
+            KeyboardSettings.ThemeId.AMOLED ->
+                R.string.settings_theme_amoled
+        }
+
+    /** Dựng lại lưới theme/kiểu phím/màu nhấn theo prefs hiện tại
+     *  (sau khi chọn, reset, hoặc quay lại app). */
+    private fun refreshAppearancePickers() {
+        val container = appearancePickers ?: return
+        container.removeAllViews()
+        fun label(res: Int) {
+            container.addView(TextView(this).apply {
+                setText(res)
+                textSize = 15f
+                setTextColor(
+                    ContextCompat.getColor(context, R.color.key_text),
+                )
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(12) }
+            })
+        }
+        fun grid(
+            options: List<Triple<String, String, Pair<Int, Int>>>,
+            cols: Int,
+            prefKey: String,
+            default: String,
+        ) {
+            val current = prefs.getString(prefKey, default) ?: default
+            var row: LinearLayout? = null
+            for ((index, option) in options.withIndex()) {
+                if (index % cols == 0) {
+                    row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ).apply { topMargin = dp(6) }
+                    }
+                    container.addView(row)
+                }
+                val (value, text, colors) = option
+                val selected = value == current
+                row?.addView(Button(this).apply {
+                    this.text = text
+                    textSize = 12f
+                    isAllCaps = false
+                    minWidth = 0
+                    minHeight = 0
+                    setPadding(dp(2), dp(8), dp(2), dp(8))
+                    setTextColor(colors.second)
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(10).toFloat()
+                        setColor(colors.first)
+                        if (selected) {
+                            setStroke(
+                                dp(3),
+                                ContextCompat.getColor(
+                                    context, R.color.teal,
+                                ),
+                            )
+                        }
+                    }
+                    contentDescription = text +
+                        if (selected) " ✓" else ""
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
+                    ).apply {
+                        if (index % cols > 0) leftMargin = dp(6)
+                    }
+                    setOnClickListener {
+                        prefs.edit().putString(prefKey, value).apply()
+                        refreshAppearancePickers()
+                        refreshPreview()
+                    }
+                })
+            }
+        }
+        label(R.string.settings_theme)
+        grid(
+            KeyboardSettings.ThemeId.entries.map { theme ->
+                val pal = KeyboardSettings.paletteFor(theme)
+                Triple(
+                    theme.storage, getString(themeLabel(theme)),
+                    pal.keyboardBg to pal.keyText,
+                )
+            },
+            cols = 4,
+            prefKey = KeyboardSettings.KEY_THEME,
+            default = KeyboardSettings.ThemeId.CREAM.storage,
+        )
+        label(R.string.settings_key_style)
+        grid(
+            listOf(
+                KeyboardSettings.KeyStyle.ROUNDED to
+                    R.string.settings_key_style_rounded,
+                KeyboardSettings.KeyStyle.SQUARE to
+                    R.string.settings_key_style_square,
+                KeyboardSettings.KeyStyle.PILL to
+                    R.string.settings_key_style_pill,
+                KeyboardSettings.KeyStyle.FLAT to
+                    R.string.settings_key_style_flat,
+            ).map { (style, res) ->
+                Triple(
+                    style.storage, getString(res),
+                    ContextCompat.getColor(this, R.color.key_func_bg) to
+                        ContextCompat.getColor(this, R.color.key_text),
+                )
+            },
+            cols = 4,
+            prefKey = KeyboardSettings.KEY_KEY_STYLE,
+            default = KeyboardSettings.KeyStyle.ROUNDED.storage,
+        )
+        label(R.string.settings_accent)
+        grid(
+            KeyboardSettings.AccentColor.entries.map { accent ->
+                val bg = accent.hex?.let {
+                    android.graphics.Color.parseColor(it)
+                } ?: ContextCompat.getColor(this, R.color.key_func_bg)
+                val fg = if (accent.hex == null) {
+                    ContextCompat.getColor(this, R.color.key_text)
+                } else {
+                    android.graphics.Color.WHITE
+                }
+                Triple(
+                    accent.storage,
+                    if (accent == KeyboardSettings.AccentColor.THEME) {
+                        getString(R.string.settings_accent_theme)
+                    } else {
+                        "●"
+                    },
+                    bg to fg,
+                )
+            },
+            cols = 5,
+            prefKey = KeyboardSettings.KEY_ACCENT_COLOR,
+            default = KeyboardSettings.AccentColor.THEME.storage,
+        )
+    }
+
+    // ================= Nhập sticker (v3.0) =================
+
+    private fun buildImportGroup() {
+        findViewById<Button>(R.id.btn_import_files)
+            .setOnClickListener { askImportGroupName(zip = false) }
+        findViewById<Button>(R.id.btn_import_zip)
+            .setOnClickListener { askImportGroupName(zip = true) }
+        refreshImportGroups()
+        if (intent?.getBooleanExtra("open_import", false) == true) {
+            askImportGroupName(zip = false)
+        }
+    }
+
+    private fun askImportGroupName(zip: Boolean) {
+        val input = EditText(this).apply {
+            hint = getString(R.string.import_group_name_hint)
+            setText(getString(R.string.import_group_default))
+            setSelection(text.length)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.import_group_name_title)
+            .setView(input)
+            .setNegativeButton(R.string.settings_cancel, null)
+            .setPositiveButton(
+                if (zip) R.string.import_zip else R.string.import_files,
+            ) { _, _ ->
+                pendingImportGroup = input.text.toString().trim()
+                    .ifBlank {
+                        getString(R.string.import_group_default)
+                    }
+                if (zip) {
+                    importZipLauncher.launch(
+                        arrayOf(
+                            "application/zip",
+                            "application/x-zip-compressed",
+                            "*/*",
+                        ),
+                    )
+                } else {
+                    importFilesLauncher.launch(
+                        arrayOf(
+                            "image/png", "image/webp", "image/gif",
+                            "image/jpeg",
+                        ),
+                    )
+                }
+            }
+            .show()
+    }
+
+    private fun runImport(uris: List<Uri>) {
+        val group = pendingImportGroup
+            .ifBlank { getString(R.string.import_group_default) }
+        Toast.makeText(
+            this, R.string.sticker_downloading, Toast.LENGTH_SHORT,
+        ).show()
+        Thread {
+            val sources = uris.mapNotNull { uri ->
+                try {
+                    contentResolver.openInputStream(uri)
+                        ?.let { uri.toString() to it }
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            val result = StickerImporter.importStreams(
+                this, group, sources,
+            )
+            runOnUiThread {
+                refreshImportGroups()
+                Toast.makeText(
+                    this,
+                    when {
+                        result.imported == 0 ->
+                            getString(R.string.import_failed)
+                        result.skipped > 0 -> getString(
+                            R.string.import_done_skipped,
+                            result.imported, result.groupName,
+                            result.skipped,
+                        )
+                        else -> getString(
+                            R.string.import_done,
+                            result.imported, result.groupName,
+                        )
+                    },
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }.start()
+    }
+
+    private fun refreshImportGroups() {
+        val container = findViewById<LinearLayout>(
+            R.id.import_groups_container,
+        ) ?: return
+        Thread {
+            val groups = StickerStore.getImportedGroups(this)
+            runOnUiThread {
+                container.removeAllViews()
+                if (groups.isEmpty()) {
+                    container.addView(TextView(this).apply {
+                        setText(R.string.import_groups_empty)
+                        textSize = 13f
+                        setTextColor(
+                            ContextCompat.getColor(
+                                context, R.color.tab_text,
+                            ),
+                        )
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ).apply { topMargin = dp(6) }
+                    })
+                    return@runOnUiThread
+                }
+                for (group in groups) {
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ).apply { topMargin = dp(8) }
+                    }
+                    row.addView(TextView(this).apply {
+                        text = getString(
+                            R.string.import_group_count,
+                            group.name, group.stickers.size,
+                        )
+                        textSize = 14f
+                        setTextColor(
+                            ContextCompat.getColor(
+                                context, R.color.key_text,
+                            ),
+                        )
+                        layoutParams = LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
+                        )
+                    })
+                    row.addView(Button(this).apply {
+                        setText(R.string.import_rename)
+                        textSize = 13f
+                        isAllCaps = false
+                        setOnClickListener {
+                            val input = EditText(this@MainActivity)
+                                .apply {
+                                    setText(group.name)
+                                    setSelection(text.length)
+                                }
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle(
+                                    R.string.import_group_name_title,
+                                )
+                                .setView(input)
+                                .setNegativeButton(
+                                    R.string.settings_cancel, null,
+                                )
+                                .setPositiveButton(
+                                    R.string.import_rename,
+                                ) { _, _ ->
+                                    if (StickerStore
+                                            .renameImportedGroup(
+                                                this@MainActivity,
+                                                group.id,
+                                                input.text.toString(),
+                                            )
+                                    ) {
+                                        refreshImportGroups()
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            R.string.import_renamed,
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                }
+                                .show()
+                        }
+                    })
+                    row.addView(Button(this).apply {
+                        setText(R.string.import_delete_group)
+                        textSize = 13f
+                        isAllCaps = false
+                        setOnClickListener {
+                            AlertDialog.Builder(this@MainActivity)
+                                .setMessage(
+                                    getString(
+                                        R.string.import_delete_confirm,
+                                        group.name,
+                                        group.stickers.size,
+                                    ),
+                                )
+                                .setNegativeButton(
+                                    R.string.settings_cancel, null,
+                                )
+                                .setPositiveButton(
+                                    R.string.import_delete_group,
+                                ) { _, _ ->
+                                    Thread {
+                                        StickerStore
+                                            .deleteImportedGroup(
+                                                this@MainActivity,
+                                                group.id,
+                                            )
+                                        runOnUiThread {
+                                            refreshImportGroups()
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                R.string.import_deleted,
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                    }.start()
+                                }
+                                .show()
+                        }
+                    })
+                    container.addView(row)
+                }
+            }
+        }.start()
+    }
+
+    // ---------- Bộ sticker tải thêm (v3.0 bổ sung) ----------
+
+    private var packCatalog: List<StickerPackDownloader.PackInfo> =
+        StickerPackCatalog.PACKS
+    private var downloadingPackId: String? = null
+    private var downloadPercent = 0
+    private val packPreviewCache =
+        mutableMapOf<String, android.graphics.Bitmap>()
+
+    private fun scrollToPacks() {
+        val title = findViewById<TextView>(R.id.packs_title)
+            ?: return
+        title.post {
+            title.requestRectangleOnScreen(
+                android.graphics.Rect(
+                    0, 0, title.width, title.height,
+                ),
+                false,
+            )
+        }
+    }
+
+    private fun buildPackGroup() {
+        refreshPackList()
+        if (intent?.getBooleanExtra("open_packs", false) == true) {
+            scrollToPacks()
+        }
+        // Thử lấy catalog mới nhất từ repo (bộ mới không cần cập
+        // nhật app); lỗi mạng/404 thì giữ catalog nhúng, báo rõ.
+        Thread {
+            val remote = StickerPackDownloader.fetchRemoteCatalog()
+            runOnUiThread {
+                val status = findViewById<TextView>(
+                    R.id.packs_status,
+                )
+                if (remote != null) {
+                    // Bộ remote thắng bản nhúng cùng id (version/
+                    // sha mới), bộ chỉ có ở bản nhúng vẫn giữ.
+                    val merged = remote.toMutableList()
+                    for (embedded in StickerPackCatalog.PACKS) {
+                        if (merged.none { it.id == embedded.id }) {
+                            merged.add(embedded)
+                        }
+                    }
+                    packCatalog = merged
+                    status?.setText(R.string.packs_status_remote)
+                } else {
+                    status?.setText(R.string.packs_status_offline)
+                }
+                refreshPackList()
+            }
+        }.start()
+    }
+
+    /** Vẽ lại danh sách bộ: xem trước, tên, số sticker, dung
+     *  lượng tải, biểu cảm chính, nút Tải về/Đã tải/Xóa/Cập nhật. */
+    private fun refreshPackList() {
+        val container = findViewById<LinearLayout>(
+            R.id.pack_list_container,
+        ) ?: return
+        Thread {
+            val installed = StickerStore.getDownloadedPacks(this)
+                .associate { it.id to it.version }
+            runOnUiThread {
+                container.removeAllViews()
+                for (pack in packCatalog) {
+                    container.addView(
+                        packRow(pack, installed[pack.id]),
+                    )
+                }
+            }
+        }.start()
+    }
+
+    private fun packRow(
+        pack: StickerPackDownloader.PackInfo,
+        installedVersion: Int?,
+    ): View {
+        val keyText = ContextCompat.getColor(
+            this, R.color.key_text,
+        )
+        val tabText = ContextCompat.getColor(
+            this, R.color.tab_text,
+        )
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(12) }
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(
+                    ContextCompat.getColor(
+                        this@MainActivity, R.color.key_func_bg,
+                    ),
+                )
+            }
+        }
+        // Dải xem trước thật của bộ (4 sticker mẫu).
+        if (pack.previews.isNotEmpty()) {
+            val strip = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            for (preview in pack.previews.take(4)) {
+                val image = ImageView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        dp(56), dp(56),
+                    ).apply { marginEnd = dp(8) }
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    contentDescription = pack.name
+                }
+                loadPackPreview(image, preview)
+                strip.addView(image)
+            }
+            card.addView(strip)
+        }
+        card.addView(TextView(this).apply {
+            text = pack.name
+            textSize = 16f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(keyText)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) }
+        })
+        if (pack.desc.isNotBlank()) {
+            card.addView(TextView(this).apply {
+                text = pack.desc
+                textSize = 13f
+                setTextColor(tabText)
+            })
+        }
+        val emotionSummary = pack.emotions.entries
+            .sortedByDescending { it.value }
+            .take(4)
+            .joinToString(" • ") {
+                "${StickerStore.groupLabel(it.key)} ${it.value}"
+            }
+        card.addView(TextView(this).apply {
+            text = getString(
+                R.string.packs_meta,
+                pack.count, formatBytes(pack.downloadBytes),
+            ) + if (emotionSummary.isNotBlank()) {
+                "\n$emotionSummary"
+            } else {
+                ""
+            }
+            textSize = 13f
+            setTextColor(tabText)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(4) }
+        })
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) }
+        }
+        val downloading = downloadingPackId == pack.id
+        val mainButton = Button(this).apply {
+            textSize = 14f
+            isAllCaps = false
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
+            )
+            when {
+                downloading -> {
+                    text = getString(
+                        R.string.packs_downloading, downloadPercent,
+                    )
+                    isEnabled = false
+                }
+                installedVersion == null -> {
+                    setText(R.string.packs_download)
+                    isEnabled = downloadingPackId == null
+                    setOnClickListener { downloadPack(pack) }
+                }
+                installedVersion < pack.version -> {
+                    setText(R.string.packs_update)
+                    isEnabled = downloadingPackId == null
+                    setOnClickListener { downloadPack(pack) }
+                }
+                else -> {
+                    setText(R.string.packs_installed)
+                    isEnabled = downloadingPackId == null
+                    setOnClickListener { confirmDeletePack(pack) }
+                }
+            }
+        }
+        buttons.addView(mainButton)
+        if (installedVersion != null &&
+            installedVersion < pack.version && !downloading
+        ) {
+            buttons.addView(Button(this).apply {
+                setText(R.string.import_delete_group)
+                textSize = 14f
+                isAllCaps = false
+                setOnClickListener { confirmDeletePack(pack) }
+            })
+        }
+        card.addView(buttons)
+        return card
+    }
+
+    /** Xem trước: ưu tiên bản đóng gói trong app; bộ mới từ
+     *  catalog remote chưa có trong APK thì tải bản xem trước
+     *  (.webp.b64) từ cùng thư mục repo, giải mã rồi hiện. */
+    private fun loadPackPreview(image: ImageView, preview: String) {
+        packPreviewCache[preview]?.let {
+            image.setImageBitmap(it)
+            return
+        }
+        try {
+            assets.open("pack-previews/$preview").close()
+            Glide.with(this)
+                .load("file:///android_asset/pack-previews/$preview")
+                .into(image)
+            return
+        } catch (e: Exception) {
+            // Chưa đóng gói: tải từ máy chủ ở luồng nền.
+        }
+        Thread {
+            try {
+                // Đọc có trần 300 KB trong lúc tải qua httpGet
+                // dùng chung (F2): vượt trần dừng ngay, không đọc
+                // toàn bộ vào RAM rồi mới kiểm.
+                val b64 = StickerPackDownloader
+                    .fetchRemotePreview(preview)
+                if (b64 != null) {
+                    val bytes = android.util.Base64.decode(
+                        b64, android.util.Base64.DEFAULT,
+                    )
+                    // Xem trước thật 160x160: chặn ảnh khai kích
+                    // thước khổng lồ làm OOM khi decode bitmap.
+                    val bounds = android.graphics.BitmapFactory
+                        .Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeByteArray(
+                        bytes, 0, bytes.size, bounds,
+                    )
+                    if (bounds.outWidth in 1..512 &&
+                        bounds.outHeight in 1..512
+                    ) {
+                        val bitmap =
+                            android.graphics.BitmapFactory
+                                .decodeByteArray(
+                                    bytes, 0, bytes.size,
+                                )
+                        if (bitmap != null) {
+                            runOnUiThread {
+                                packPreviewCache[preview] = bitmap
+                                image.setImageBitmap(bitmap)
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                // Không có xem trước: giữ ô trống, nút tải vẫn thật.
+            }
+        }.start()
+    }
+
+    private fun downloadPack(
+        pack: StickerPackDownloader.PackInfo,
+    ) {
+        if (downloadingPackId != null) return
+        downloadingPackId = pack.id
+        downloadPercent = 0
+        refreshPackList()
+        Thread {
+            var lastShown = -1
+            val outcome = StickerPackDownloader.download(
+                this, pack,
+            ) { percent ->
+                downloadPercent = percent
+                if (percent / 5 != lastShown / 5) {
+                    lastShown = percent
+                    runOnUiThread { refreshPackList() }
+                }
+            }
+            runOnUiThread {
+                downloadingPackId = null
+                refreshPackList()
+                Toast.makeText(
+                    this,
+                    when (outcome) {
+                        is StickerPackDownloader.Outcome.Ok ->
+                            getString(
+                                R.string.packs_done,
+                                pack.name, outcome.installed,
+                            )
+                        is StickerPackDownloader.Outcome.Fail ->
+                            outcome.reason
+                    },
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }.start()
+    }
+
+    private fun confirmDeletePack(
+        pack: StickerPackDownloader.PackInfo,
+    ) {
+        AlertDialog.Builder(this)
+            .setMessage(
+                getString(
+                    R.string.packs_delete_confirm, pack.name,
+                ),
+            )
+            .setNegativeButton(R.string.settings_cancel, null)
+            .setPositiveButton(R.string.import_delete_group) { _, _ ->
+                Thread {
+                    StickerPackDownloader.deletePack(this, pack.id)
+                    runOnUiThread {
+                        refreshPackList()
+                        Toast.makeText(
+                            this,
+                            R.string.packs_deleted,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }.start()
+            }
+            .show()
     }
 
     private fun buildVietnameseGroup() {
@@ -340,6 +1087,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     editor.apply()
                     refreshAllBindings()
+                    refreshAppearancePickers()
                     refreshPreview()
                     // Reset không xóa lịch sử/từ đã học (giữ nguyên
                     // theo mô tả), đếm phải vẽ lại cho khớp thực tế.
