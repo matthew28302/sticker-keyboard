@@ -364,14 +364,64 @@ object TelexEngine {
         return false
     }
 
+    /**
+     * Âm tiết mở sạch, cụm mũ/móc (aa/ee/oo/aw/ow/uw, kể cả đệm
+     * u trong uee/uoo) + dấu thanh, không phụ âm cuối/đuôi thừa:
+     * tiếng Việt thắng lớp Anh (audit cuối v2.9: soos từng ra
+     * soos vì lớp Anh suy gốc ngắn so + -es; saas/sees/saws/foos/
+     * roos/caas/maas cùng họ qua gốc sa/see/saw/foo/ro/caa/ma
+     * hoặc từ điển trực tiếp sees). Đây là dạng Telex không thể
+     * là cách gõ Anh thông thường (gấp đôi nguyên âm + phím dấu
+     * ở cuối âm tiết mở), nên Việt thắng phái sinh Anh có chủ
+     * đích; từ Anh trực tiếp trong từ điển (beef/door/bees/fees/
+     * laws/rows/aws...) vẫn thắng như homograph đã khóa, sees
+     * đã gỡ khỏi từ điển theo audit này nên sế thắng phái sinh
+     * see + s. Anh có phụ âm cuối/cấu trúc khác (test/chest/
+     * songs/online, casa/sara, kéo dài casaa/meooof) không thuộc
+     * họ này. Onset j chỉ nhận trước cụm mũ/móc (jooj=jộ,
+     * jaas=jấ): java/json/just/jira/jason giữ nguyên như cũ.
+     */
+    private fun isModifiedOpenSyllable(st: State): Boolean {
+        if (st.literal != null || st.tone == 0 || st.coda.isNotEmpty() ||
+            st.suffix.isNotEmpty() || st.clusterCancelled ||
+            st.onsetCancelled
+        ) {
+            return false
+        }
+        return effectiveCluster(st) in MODIFIED_OPEN_CLUSTERS
+    }
+
+    private val MODIFIED_OPEN_CLUSTERS = setOf(
+        "aa", "ee", "oo", "aw", "ow", "uw", "uee", "uoo",
+    )
+
+    /**
+     * Re-audit cuối v2.9: từ Việt cực thường bị lớp Anh thắng oan
+     * qua phái sinh gốc + -s (không nằm trực tiếp trong từ điển):
+     * mays = máy (may + s, "mays" Anh gần như không ai gõ; tiền
+     * lệ sees gỡ khỏi từ điển để sế thắng), trais = trái
+     * (trai -> tray + s qua biến thể i->y, "trais" không phải từ
+     * Anh), vias = vía (via + s, xin vía/vía hè thông dụng trong
+     * chat Việt, "vias" số nhiều Anh rất hiếm; via đơn giữ
+     * nguyên). Rà soát toàn bộ ENGLISH_WINS_OPEN: chỉ 3 ca này
+     * Việt rõ ràng thường hơn hẳn; chaos=cháo/hair=hải/
+     * chair=chải/vary=vảy giữ Anh vì từ Anh cũng thường, còn lại
+     * cách đọc Việt hiếm/vô nghĩa (days/pays/says/bays...).
+     * may/mary/marys/via/trai không đổi.
+     */
+    private val VIETNAMESE_WINS_DERIVED = setOf("mays", "trais", "vias")
+
     /** Token giữ nguyên văn (Anh/cấu trúc lạ): compose trả raw. */
     private fun isLiteralToken(text: String, st: State): Boolean =
+        text !in VIETNAMESE_WINS_DERIVED &&
+            !(isModifiedOpenSyllable(st) &&
+            !EnglishWordlist.contains(text)) && (
         // st.literal: replay đã vào chế độ chữ thường (class/
         // blog/sara/casa/banana/characteristics) — compose
         // nguyên văn dù không khớp từ điển/cấu trúc, z/backspace
         // vẫn literal.
         st.literal != null || isEnglishWord(text) ||
-            isImpossibleVietnamese(text, st)
+            isImpossibleVietnamese(text, st))
 
     /**
      * Buffer thô có phải token Anh/cấu trúc lạ giữ nguyên văn
@@ -622,6 +672,16 @@ object TelexEngine {
             // Phụ âm.
             if (st.vowel.isEmpty()) {
                 when {
+                    // j chỉ là phụ âm đầu trước cụm mũ/móc
+                    // (jooj=jộ); java/jira/jason literal như cũ.
+                    ch == 'j' && st.onset.isEmpty() &&
+                        idx + 2 < text.length &&
+                        (text.substring(idx + 1, idx + 3) in
+                            MODIFIED_OPEN_CLUSTERS ||
+                            (idx + 3 < text.length &&
+                                text.substring(idx + 1, idx + 4) in
+                                MODIFIED_OPEN_CLUSTERS)) ->
+                        st.onset += ch
                     st.onset == "dd" && ch == 'd' -> st.onsetCancelled = true
                     (st.onset + ch) in ONSET_PREFIXES -> st.onset += ch
                     // Phụ âm đầu không phải cấu trúc Việt: chữ thường.
@@ -694,11 +754,17 @@ object TelexEngine {
         val capitalized = raw[0].isUpperCase()
         val allCaps = raw.all { !it.isLetter() || it.isUpperCase() }
         val text = raw.lowercase()
-        // Từ tiếng Anh (từ điển + hậu tố): giữ nguyên, khỏi replay.
-        if (isEnglishWord(text)) {
+        val st = replay(raw)
+        // Từ tiếng Anh (từ điển + hậu tố): giữ nguyên, trừ âm
+        // tiết mở mũ/móc + dấu sạch (soos=số, xem
+        // isModifiedOpenSyllable) — họ đó Việt thắng.
+        if (text !in VIETNAMESE_WINS_DERIVED &&
+            !(isModifiedOpenSyllable(st) &&
+                !EnglishWordlist.contains(text)) &&
+            isEnglishWord(text)
+        ) {
             return raw
         }
-        val st = replay(raw)
         // Cụm không thể là âm tiết Việt: giữ nguyên, không mất chữ.
         if (isImpossibleVietnamese(text, st)) {
             return raw

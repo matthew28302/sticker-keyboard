@@ -167,8 +167,8 @@ check("đóng gói v2.8: 255 pack28_ (meme 163 + mochi 24 + dudu 24 + cũ 44), k
       and not any("/meo_" in a for a in _assets)
       and not any("/pack_" in a for a in _assets)
       and not any("tan-lam" in a or "zombie" in a for a in _assets))
-check("version 14/2.8", "versionCode = 14" in GRADLE
-      and 'versionName = "2.8"' in GRADLE)
+check("version 15/2.9", "versionCode = 15" in GRADLE
+      and 'versionName = "2.9"' in GRADLE)
 
 print(f"\ncanvas_v26_test: {passed} pass, {failed} fail")
 raise SystemExit(1 if failed else 0)

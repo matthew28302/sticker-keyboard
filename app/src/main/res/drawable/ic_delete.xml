@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icon vector bộ Meowlish (lưới 24, nét 1.8 bo tròn) — cùng hình học
+     KeyboardIcons.kt; màu đen gốc được tint theo theme khi dùng. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M9,5.5 L18,5.5 A2,2 0 0,1 20,7.5 L20,16.5 A2,2 0 0,1 18,18.5 L9,18.5 L3.5,12 Z" android:fillColor="@android:color/transparent" android:strokeColor="#FF000000" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:pathData="M11.5,9.5 L16.5,14.5" android:fillColor="@android:color/transparent" android:strokeColor="#FF000000" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:pathData="M16.5,9.5 L11.5,14.5" android:fillColor="@android:color/transparent" android:strokeColor="#FF000000" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+</vector>

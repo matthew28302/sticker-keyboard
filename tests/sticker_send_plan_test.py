@@ -69,11 +69,20 @@ def size_rank(c):
 
 
 def best(cands, pkg=""):
-    # v2.8: MIME đúng dạng app đích TRƯỚC kích thước.
-    def key(c):
+    # Audit cuối v2.9: trần cứng 512 TRƯỚC MIME, trần mềm byte,
+    # MIME theo app, Zalo ưu tiên <=384 cùng MIME.
+    def sharp(c):
         d = max(c["w"], c["h"])
-        return (mime_rank(c["mime"], pkg), size_rank(c),
-                -d if size_rank(c) == 0 else d)
+        if size_rank(c) != 0:
+            return d
+        if pkg == "com.zing.zalo":
+            return -d if d <= 384 else d
+        return -d
+    def key(c):
+        return (size_rank(c),
+                0 if c.get("bytes", 0) <= 1_000_000 else 1,
+                mime_rank(c["mime"], pkg), sharp(c),
+                c.get("bytes", 0))
     return sorted(cands, key=key)[0]
 
 
@@ -92,8 +101,9 @@ def choose(pkg, supported, cands):
     return None
 
 
-def cand(cid, mime, animated, w, h):
-    return {"id": cid, "mime": mime, "animated": animated, "w": w, "h": h}
+def cand(cid, mime, animated, w, h, size_bytes=0):
+    return {"id": cid, "mime": mime, "animated": animated, "w": w,
+            "h": h, "bytes": size_bytes}
 
 
 ZALO = "com.zing.zalo"
@@ -198,20 +208,21 @@ check("tĩnh >512 thu nhỏ trong suốt",
 check("GIF tĩnh mọi app sang PNG trong suốt",
       "isGif -> {" in SVC
       and 'toResizedTransparentFile(file, "image/png")' in SVC)
-# v2.8: MIME đúng dạng app đích thắng kích thước (GIF không thành video)
+# Audit cuối v2.9: trần cứng 512 trước MIME (bản nhỏ khác MIME
+# thắng bản >512 đúng MIME, không gửi to đùng vào Zalo)
 r = choose(ZALO, ["image/webp", "image/gif"], [
     cand("webp800", "image/webp", True, 800, 800),
     cand("gif220", "image/gif", True, 220, 220),
 ])
-check("Zalo WebP động 800 thắng GIF tiny (không thành video)", r[0]["id"] == "webp800")
+check("Zalo tinygif 220 thắng WebP động 800", r[0]["id"] == "gif220")
 r = choose(ZALO, ["image/webp", "image/gif"], [
     cand("webp0", "image/webp", True, 0, 0),
     cand("gif320", "image/gif", True, 320, 320),
 ])
-check("Zalo WebP không rõ cỡ thắng GIF 320", r[0]["id"] == "webp0")
-check("planner source mimeRank trước sizeRank (v2.8)",
-      PLANNER_KT.index("mimeRank(it.mimeType, targetPackage)")
-      < PLANNER_KT.index("sizeRank(it)"))
+check("Zalo GIF 320 rõ cỡ thắng WebP không rõ cỡ", r[0]["id"] == "gif320")
+check("planner source sizeRank trước mimeRank (audit v2.9)",
+      PLANNER_KT.index("sizeRank(it)")
+      < PLANNER_KT.index("mimeRank(it.mimeType, targetPackage)"))
 check("planner/MediaMime không gửi video/*",
       'startsWith("video/")' in PLANNER_KT
       and 'startsWith("video/")' in MEDIA_KT
@@ -233,8 +244,10 @@ check("fallback clipboard file động + toast",
       "sticker_animated_clipboard_fallback" in SVC)
 check("Messenger tĩnh vuông 512 giữ nguyên",
       "toSquareWebPFile" in SVC)
-check("động không transcode (guard !animated)",
-      "if (!animated) {" in SVC)
+check("động <=512 không transcode, >512 re-encode/hạ tĩnh",
+      "resizeAnimatedGifFile" in SVC
+      and "oversizeStaticFallback" in SVC
+      and "AnimatedGifResizer" in SVC)
 
 print(f"\nsticker_send_plan_test: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

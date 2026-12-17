@@ -274,14 +274,15 @@ for sentence in SUPPORT_SENTENCES:
 # Homograph: tiếng Việt thắng khi Telex tạo từ Việt thông dụng
 # (nguyên tắc STATUS vòng sửa 4). bees/sees/pan: kỳ vọng audit
 # bé/sé/pân sai Telex (bé gõ bes, sé gõ ses, pân gõ paan) —
-# bế/sế hiếm nên bees/sees giữ tiếng Anh, pan nguyên văn cả hai.
+# bế hiếm nên bees giữ tiếng Anh; sees=sế theo audit cuối v2.9
+# (họ âm tiết mở ee+dấu, sees gỡ khỏi từ điển), pan nguyên văn.
 VN_HOMOGRAPH = {
     "been": "bên", "teen": "tên", "moon": "môn", "too": "tô",
     "how": "hơ", "now": "nơ", "low": "lơ", "queen": "quên",
     "her": "hẻ", "beens": "bến", "kees": "kế", "teens": "tến",
     "moons": "mốn", "queens": "quến", "hers": "hé", "pans": "pán",
     "bes": "bé", "ses": "sé", "paan": "pân", "pan": "pan",
-    "bees": "bees", "sees": "sees", "ke": "ke", "tw": "tư",
+    "bees": "bees", "sees": "sế", "ke": "ke", "tw": "tư",
     "cats": "cát", "tops": "tóp", "longs": "lóng", "room": "rôm",
     "beer": "bể", "car": "cả", "bar": "bả", "quest": "quét",
     "visa": "vía", "sex": "sẽ", "own": "ơn", "mais": "mái",
@@ -1034,7 +1035,7 @@ EN_R6 = (
     "scott scratch screen screens screenshot screenshots script scripts "
     "scroll scuff sdk sea seabank seafood sean search season seat second "
     "secondary seconds secret secrets sectigo section sections sector "
-    "secure security see seed seek seem seen sees seeyou segment segments "
+    "secure security see seed seek seem seen seeyou segment segments "
     "segoe seize select selected selection selector self sell semantic "
     "semester send sendo sends senior sense sensitive sensor sent sentence "
     "sentences separate separated separately september sequence serial "

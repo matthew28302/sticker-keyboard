@@ -11,10 +11,13 @@ Zalo / Telegram / Messenger ngay từ bàn phím, giống kiểu sticker của i
   Doge/meme mèo chữ Việt vẽ code đúng dấu, Mochi Peach Cat 24,
   Dudu Bubu 24, nhóm đi làm/người yêu/Gen Z... 44), WebP 512×512
   nền trong suốt, panel có chip lọc nhóm.
-- **Panel biểu cảm kiểu Gboard** (v2.8): tab 😀 với danh mục gần
-  đây/mặt cười/người/động vật/ăn uống/hoạt động/du lịch/đồ vật/
-  biểu tượng/cờ, ấn emoji chèn thật + gợi ý sticker/GIF liên quan
-  biểu cảm đó (GIF qua KLIPY khi có key).
+- **Panel biểu cảm kiểu Gboard** (v2.8, giao diện gọn lại v2.9):
+  tab 😀 với danh mục gần đây/mặt cười/người/động vật/ăn uống/
+  hoạt động/du lịch/đồ vật/biểu tượng/cờ chia đều một hàng, lưới
+  emoji 8 cột thấy 5 hàng trọn, ấn emoji chèn thật + dải gợi ý
+  sticker/GIF thumbnail nhỏ cuộn ngang phủ đáy lưới (GIF qua
+  KLIPY khi có key). Panel sticker 5 cột x 3 hàng ở màn 360dp,
+  tab/chip pill gọn kiểu Gboard, chiều cao panel khớp bàn phím.
 - **Render phím**: một custom view vẽ Canvas kiểu AOSP/Gboard
   (v2.6), phím ăn ngay khi chạm xuống, rollover hai ngón, preview
   bong bóng và thanh gợi ý/toolbar vẽ trong cùng canvas.

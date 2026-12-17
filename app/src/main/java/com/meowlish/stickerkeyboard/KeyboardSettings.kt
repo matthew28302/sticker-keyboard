@@ -35,6 +35,14 @@ object KeyboardSettings {
     // KEY_CLIPBOARD_ENABLED là công tắc, tắt thì xóa lịch sử luôn.
     const val KEY_CLIPBOARD_ENABLED = "clipboard_enabled"
     const val KEY_CLIPBOARD_HISTORY = "clipboard_history"
+    // Clipboard ảnh (v2.9 hoàn thiện): siêu dữ liệu ảnh đã copy;
+    // file ảnh thật ở filesDir/clipboard-images. Dữ liệu như
+    // KEY_CLIPBOARD_HISTORY: không reset cùng settings.
+    const val KEY_CLIPBOARD_IMAGE_HISTORY = "clipboard_image_history"
+
+    // Dịch tại bàn phím (ML Kit on-device, không key): ngôn ngữ
+    // đích gần nhất user chọn (mã ML Kit, vd "en").
+    const val KEY_TRANSLATE_TARGET = "translate_target"
 
     // Bàn phím
     const val KEY_NUMBER_ROW = "number_row"
@@ -180,8 +188,11 @@ object KeyboardSettings {
             funcBg = Color.parseColor("#EFD3DE"),
             funcPressed = Color.parseColor("#E2B4C6"),
             funcText = Color.parseColor("#5C3546"),
-            accent = Color.parseColor("#D6336C"),
-            accentPressed = Color.parseColor("#B02557"),
+            // Accent đậm hơn (audit cuối v2.9): #D6336C trên nền
+            // panel Hồng tương phản 3,90 -> #C2255C đạt 4,78,
+            // chữ trắng trên accent 5,66.
+            accent = Color.parseColor("#C2255C"),
+            accentPressed = Color.parseColor("#A61E4D"),
             onAccent = Color.WHITE,
             panelBg = Color.parseColor("#F7E8EE"),
             mutedText = Color.parseColor("#7A5563"),

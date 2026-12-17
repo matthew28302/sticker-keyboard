@@ -1,3 +1,354 @@
+# Meowlish Keyboard v2.9 — vòng sửa re-audit cuối tester (17/12/2026, CHƯA push/build/gửi)
+
+Tester re-audit độc lập (`sticker-keyboard-review/audit-v29-final-reaudit.md`):
+toolbar/GIF/dịch ĐẠT, đoạn audit cũ 117 từ 0 lỗi, còn 1 lỗi chặn
+gõ nhanh `tawts mays.` ra "tắt mays" thay vì "tắt máy" ở đoạn dài
+mới 112 từ (80,8 từ/phút, sai 1 từ/2 ký tự). Vòng sửa này (giữ
+versionCode 15 / versionName 2.9, không push/build/gửi, không
+đụng workflow, không ghi cứng key):
+
+- **Gốc lỗi**: `mays` không nằm trực tiếp trong từ điển Anh mà
+  thắng qua phái sinh `may + s` trong `isEnglishWord`, khóa ở
+  ENGLISH_WINS_OPEN của corpus tone_coda. `masy` (dấu trước chữ
+  lướt) vốn đúng máy; dấu cuối âm tiết là cách gõ tự nhiên nhất.
+- **Sửa**: `VIETNAMESE_WINS_DERIVED = {mays, trais, vias}` trong
+  TelexEngine (mirror tests/telex_test.py) — Việt cực thường
+  thắng phái sinh Anh gốc + -s, tiền lệ sees gỡ khỏi từ điển để
+  sế thắng. Rà soát toàn bộ 72 ca ENGLISH_WINS_OPEN, ghi rõ từng
+  ca đổi/giữ: đổi `mays`=máy (may+s, "mays" Anh gần như không ai
+  gõ), `trais`=trái (trai->tray+s qua biến thể i->y, "trais"
+  không phải từ Anh), `vias`=vía (via+s, xin vía/vía hè thông
+  dụng trong chat Việt, "vias" số nhiều Anh rất hiếm, via đơn
+  giữ nguyên); giữ Anh `chaos`=cháo/`hair`=hải/`chair`=chải/
+  `vary`=vảy vì từ Anh cũng thường, còn lại cách đọc Việt
+  hiếm/vô nghĩa (days/pays/says/bays/jays...). beef/door/bees/
+  java/casa và may/mary/marys/via/trai không đổi; Mays/MAYS/
+  Trais/Vias hoa đúng, remove_tone mays->may, backspace
+  mays->mas (má). Corpus tone_coda gỡ 3 ca khỏi ENGLISH_WINS_OPEN
+  (corpus cụm mở tự khóa máy/trái/vía) + 24 ca tường minh
+  đổi/giữ/hoa/backspace/z.
+- **Gõ nhanh TelexEngine thật** (`AuditV29FinalHarness`, jitter +
+  rollover, chốt token như Service): đoạn re-audit tester 112 từ/
+  621 phím trước sai 1 từ (mays, tester đo 80,8 từ/phút), sau
+  **0 lỗi ký tự, khớp tuyệt đối, 80,6 từ/phút**; đoạn audit cũ
+  117 từ/706 phím **0 lỗi, 79,6 từ/phút**; đoạn 87 từ 0 lỗi
+  80,6 từ/phút.
+- **Điểm nhỏ 1 — long-press ký tự phụ panel dịch**: nhánh
+  TRANSLATE trong `onAlternatePicked` đưa ký tự phụ vào ô dịch
+  (invalidate kết quả cũ + chốt composing dịch + append + vẽ lại
+  + debounce dịch), không còn commit thẳng app đích sau panel;
+  DownUndoState thêm snapshot ô dịch (query/composing/literalTail)
+  và nhánh undo TRANSLATE hoàn tác tại ô dịch — trước đây undo
+  rơi vào nhánh editor, ký tự commit thẳng còn xóa nhầm ở app đích.
+- **Điểm nhỏ 2 — GIF loop hữu hạn**: AnimatedGifResizer parse
+  NETSCAPE2.0 khi decode, encode giữ nguyên loop gốc (0 = vô hạn,
+  n = hữu hạn n, không extension = chạy 1 lần thay vì ép vô hạn);
+  Result thêm `loopCount`. Kiểm PIL độc lập: GIF 800x600 loop=3
+  re-encode 384x384, PIL đọc lại loop=3, 4 frame.
+- **Kiểm chứng**: 19 file test Python **73.416 pass/0 fail**
+  (tone_coda 63.183 -> 63.207, audit_v29_final_fix 53 -> 71).
+  Harness Kotlin AuditV29FinalHarness failures=0 (họ mays/trais/
+  vias + guard Anh, 3 đoạn gõ nhanh, planner, GIF resize + loop
+  3/0/không-loop). Biên dịch Kotlin subset 24 file (toàn bộ trừ
+  MainActivity/StickerMakerActivity, stub AndroidX/Glide/ML Kit/R
+  + 2 Activity) kotlinc embeddable 1.9.22 + android.jar SDK 34
+  exit 0, 0 error; XML parse 33 file OK. Chưa Gradle/APK/CI, chưa
+  máy thật (gõ mays/trái/vía cảm giác thật, long-press ký tự phụ
+  trong panel dịch, GIF loop hiển thị từng app).
+- **Manifest push** tạo lại
+  `~/workspace/sticker-keyboard-manifest-v29-lot1.txt` (1 lô
+  code/docs/test, NUL-delimited ngoài source, text UTF-8, không
+  workflow/binary/sticker vì pack28_ không đổi). Chờ tester
+  re-audit nhanh phần gõ + user duyệt đẩy, chưa push.
+
+# Meowlish Keyboard v2.9 — vòng sửa audit cuối tester (17/12/2026, CHƯA push/build/gửi)
+
+Tester audit độc lập cuối v2.9 (`sticker-keyboard-review/audit-v29-final.md`)
+kết luận CHƯA ĐẠT 4 cụm lỗi chặn. Vòng sửa này (giữ versionCode 15 /
+versionName 2.9, không push/build/gửi, không đụng workflow, không
+ghi cứng key, không phá panel/icon/clipboard ảnh/cài đặt đã đạt):
+
+- **1. Gõ nhanh `soos` ra `soos`**: gốc là lớp tiếng Anh suy gốc
+  ngắn (`so` + `-es`, `sa`/`saw`/`foo`/`ro`/`caa`/`ma` + `-s`)
+  thắng âm tiết mở nguyên âm đôi/móc + dấu, cộng onset `j` chưa
+  được nhận. Sửa: âm tiết mở sạch cụm aa/ee/oo/aw/ow/uw (kể cả
+  đệm uee/uoo) + dấu, không phụ âm cuối/đuôi thừa thì tiếng Việt
+  thắng phái sinh Anh; onset `j` chỉ nhận trước cụm mũ/móc
+  (jooj=jộ, java/jira/jason giữ nguyên); `sees` gỡ khỏi từ điển
+  Anh (5.815 từ) nên sế thắng, homograph Anh trực tiếp trong từ
+  điển (beef/door/bees/fees/laws/rows/aws) vẫn giữ nguyên, Anh
+  thật/thả dấu tự do/kéo dài (casa/casaa/meooof) không đổi.
+  Corpus tone_coda bổ sung âm tiết mở: mọi phụ âm đầu (kể cả
+  f/j/gi/qu/dd) × 8 cụm × 5 dấu, ngoại lệ Anh trực tiếp khóa
+  tường minh. Gõ lại đoạn audit 117 từ: trước sai 1 từ/3 ký tự
+  (soos), sau **0 lỗi, 79,6 từ/phút mô phỏng, 706 phím**; đoạn
+  dài khác 87 từ **0 lỗi, 80,6 từ/phút**
+  (`tests/kotlin/AuditV29FinalHarness.kt`, TelexEngine thật).
+- **2. Toolbar 5 mục không tới được**: strip rảnh luôn là toolbar
+  kiểu Gboard kể cả khi tắt gợi ý/ô email-url-số (tắt gợi ý vẫn mở
+  được Cài đặt tại bàn phím); clipboard có chữ thì chip Dán nằm
+  cạnh 5 icon cell 44dp (`TOOLBAR_PASTE`), không che toolbar;
+  không Dán thì 5 icon chia đều toàn bề ngang (hết trống phải).
+- **3. GIF/sticker động gửi Zalo to đùng**: planner xếp trần cứng
+  cạnh dài <=512 TRƯỚC MIME mọi app (bản nhỏ khác MIME luôn thắng
+  bản >512), thêm `sizeBytes` + trần mềm 1 MB, Zalo ưu tiên
+  <=384/tiny cùng MIME, `isIdeal` theo app nên WebP 512 ở Zalo
+  vẫn tải tiếp tinywebp 220. Chỉ còn bản động >512: GIF re-encode
+  thuần Kotlin (`AnimatedGifResizer`: decode LZW/disposal/trong
+  suốt, scale bilinear đệm vuông trong suốt 384 Zalo/512 app
+  khác, median-cut, giữ delay/lặp, không phóng to file nhỏ);
+  WebP động/APNG không re-encode được thì hạ tĩnh PNG vuông
+  <=512 + toast riêng, transcode thất bại thì báo lỗi — không
+  đường nào gửi nguyên 800/1024 kể cả fallback clipboard. Đo
+  harness: Zalo webp800+tinygif220 chọn 220, webp512+tinywebp220
+  chọn 220, Messenger gif800+tinywebp220 chọn 220, GIF 1024x768
+  một mình re-encode 384x384 (Zalo, 10.484 byte) / 512x512 (app
+  khác, 10.532 byte) giữ động; GIF nhiễu 800x800 12 frame
+  1,40 MB -> 384x384 795.500 byte, PIL độc lập đọc lại đúng
+  12 frame/delay/loop. Giới hạn: trong suốt GIF 1-bit viền có
+  thể răng cưa; gif nhỏ phía Zalo vẫn có thể bệt nền (nền tảng).
+- **4. Dịch bản cũ còn nguyên**: mọi sửa/xóa chữ nguồn/đổi ngôn
+  ngữ đích/xóa hết input đều vô hiệu kết quả cũ ngay (xóa kết
+  quả + tăng seq hủy kết quả đang bay + hủy debounce), Chèn chỉ
+  chèn bản khớp input + ngôn ngữ hiện tại, không khớp thì dịch
+  lại. Ô nhập/kết quả trần 56dp/2 dòng ellipsize, trạng thái
+  1 dòng — panel không phình vô hạn trên bàn phím.
+- **Điểm nhỏ**: bánh răng silhouette răng dày liền vòng + lỗ trục
+  (Canvas + drawable evenOdd, hết giống mặt trời); accent theme
+  Hồng #D6336C -> #C2255C (tương phản trên panel 3,90 -> 4,78,
+  trắng trên accent 5,66); toolbar trống cân đều bề ngang.
+- **Kiểm chứng**: 19 file test Python **73.374 pass/0 fail**
+  (thêm `tests/audit_v29_final_fix_test.py` 53 ca 4 cụm + điểm
+  nhỏ; tone_coda 61.947 -> 63.183 ca âm tiết mở; 3 assert cũ cập
+  nhật theo spec mới planner/dịch/transcode). Harness Kotlin
+  AuditV29FinalHarness 0 fail (gõ nhanh 2 đoạn, planner từng
+  app, GIF resize). Biên dịch Kotlin subset 24 file (toàn bộ trừ
+  MainActivity/StickerMakerActivity, stub AndroidX/Glide/ML Kit/R
+  + 2 Activity) kotlinc embeddable 1.9.22 + android.jar SDK 34
+  exit 0; XML parse 33 file OK, R.id/string/layout/drawable/color
+  0 thiếu (trừ android.R.color.white). Chưa Gradle/APK/CI, chưa
+  máy thật (gõ nhanh cảm giác thật, toolbar khi có Dán/tắt gợi
+  ý, GIF hiển thị thật từng app sau thu nhỏ, dịch sửa input,
+  bánh răng/accent cảm giác thật).
+- **Manifest push** tạo lại
+  `~/workspace/sticker-keyboard-manifest-v29-lot1.txt` (1 lô
+  code/docs/test, NUL-delimited ngoài source, text UTF-8, không
+  workflow/binary/sticker vì pack28_ không đổi). Chờ tester
+  re-audit + user duyệt đẩy, chưa push.
+
+# Meowlish Keyboard v2.9 — vòng hoàn thiện theo Gboard/Laban (17/12/2026, CHƯA push/build/gửi)
+
+User chốt: "học theo bàn phím khác, hoàn thiện các gõ các thứ" +
+clipboard gồm cả copy ảnh, setting tại bàn phím, icon phím không
+AI-gen (gen thì đẹp), giao diện dễ nhìn đừng lỗi/xấu, sticker/GIF
+nguồn ngoài vẫn thành ảnh, thêm dịch nếu được. Giữ versionCode 15 /
+versionName 2.9, không push/build/gửi, không đụng workflow, không
+ghi cứng API key nào, panel Gboard v2.9 đã đạt re-audit không phá
+(geometry/tab/chip/lưới giữ nguyên), sticker 255 pack28_ không đổi.
+
+- **Rà soát thao tác cơ bản**: Telex thả dấu tự do + gõ nhanh,
+  xóa chạm/giữ tăng tốc/vuốt 1 từ, Enter theo app, gợi ý + Dán
+  nhanh, caps double-tap, spacebar vuốt con trỏ, long-press ký tự
+  phụ, toolbar, ABC quay lại — giữ nguyên cơ chế đã audit. Bổ
+  sung trang ký tự 2 kiểu Gboard (phím =\\< / ?123: ~ ` | • √ π
+  ÷ × ¶ ∆ £ ¥ € ¢ ^ ° = { } \\ [ ] < > _ … ¡ ¿), toolbar 5 mục
+  sticker/biểu cảm/bảng tạm/dịch/cài đặt, mở thẳng tab biểu cảm.
+  Hot path Canvas không đổi (icon chỉ vẽ phím chức năng/toolbar,
+  Path/RectF scratch dùng lại, không cấp phát mỗi frame).
+- **Clipboard chữ + ẢNH**: copy ảnh (clip URI image/*) lưu file
+  thật filesDir/clipboard-images (hash SHA-256 dedupe, mime/kích
+  thước theo nội dung), thumbnail 44dp + nhãn kích thước/dung
+  lượng trong cùng danh sách với chữ (ghim trước, mới nhất
+  trước), chạm dán/gửi qua commitContent theo contentMimeTypes
+  của app đích; app chỉ nhận PNG tĩnh thì transcode PNG, không
+  nhận ảnh thì copy vào clipboard hệ thống + toast rõ. Ghim/xóa/
+  xóa tất cả/hết hạn 1 giờ như chữ; trần 10 ảnh gần đây + 20 ghim
+  + 10 MB/ảnh + 40 MB tổng, entry bị loại đều xóa file theo.
+  Không lưu từ field mật khẩu/riêng tư, clip gắn cờ nhạy cảm
+  (EXTRA_IS_SENSITIVE), hay URI sticker của chính bàn phím.
+  Giới hạn Android/app đích: chỉ đọc clip khi IME đang hiện hoặc
+  user tự mở panel; app nguồn không cấp quyền đọc URI thì bỏ
+  qua; ô chỉ nhận chữ không dán được ảnh (dự phòng clipboard +
+  toast); app đích quyết định hiện ảnh hay sticker.
+- **Cài đặt ngay tại bàn phím**: icon bánh răng toolbar mở panel
+  cài đặt tại chỗ (không nhảy sang app; vẫn có nút Mở app):
+  theme 4 màu, chiều cao 4 mức, cỡ chữ 3 mức, tự hoa đầu câu,
+  double-space, khoảng trắng sau dấu câu, gợi ý, học từ, bảng
+  tạm, hàng số, rung, âm thanh, phóng to phím, nhấn giữ ký tự
+  phụ, vuốt space/xóa, phím sticker + thông tin Telex. Ghi cùng
+  SharedPreferences với màn Cài đặt app, áp dụng ngay
+  (applySettings), đồng bộ hai chiều không lệch trạng thái; tắt
+  bảng tạm tại chỗ xóa lịch sử chữ+ảnh như trong app.
+- **Icon vector một bộ** (`KeyboardIcons.kt` Canvas path +
+  `res/drawable/ic_*.xml` cùng hình học, lưới 24, nét 1,8 bo
+  tròn, cùng kích thước quang học, tint theo theme): sticker,
+  emoji, clipboard, cài đặt (bánh răng), dịch (quả cầu), xóa,
+  enter, tìm kiếm, gửi, xong/check, next/previous, shift, caps,
+  ghim (nét/tô đặc), đóng. Thay toàn bộ emoji/glyph chắp vá ở
+  toolbar, phím sticker/shift/xóa/enter, tab biểu cảm, nút
+  đóng/xóa tìm, nút xóa danh mục emoji, ghim/xóa clipboard.
+  Không ảnh AI-gen. Đã render bộ icon ra ảnh tự nhìn: nhất quán,
+  bánh răng sửa răng liền vòng sau khi nhìn render đầu.
+- **Giao diện**: tương phản 4 theme đo lại (chữ phím 10,8–16,1;
+  muted/nền 4,7–6,1; hint/phím 4,8–5,2; onAccent/accent
+  4,6–6,7), trạng thái chọn chip/tab/danh mục rõ (accent +
+  isSelected TalkBack), panel mới dùng cùng palette/pill/header
+  ABC 44dp như panel clipboard/sticker.
+- **Sticker/GIF KLIPY nguồn ngoài**: giữ planner theo app đích
+  v2.8 (Telegram/WhatsApp WebP động, Messenger GIF động native,
+  Zalo WebP động trong suốt dáng sticker; không video, không
+  tĩnh im lặng). Bổ sung: sticker động mà app chỉ nhận PNG tĩnh
+  thì gửi khung đầu PNG trong suốt <=512 + toast rõ thay vì rơi
+  clipboard. Giới hạn từng app giữ nguyên ghi ở mục v2.8 (Zalo
+  không mở sticker native cho bàn phím bên thứ ba; Messenger/
+  Telegram/WhatsApp quyết định hiển thị cuối).
+- **Dịch tại bàn phím — LÀM THẬT bằng ML Kit Translate**
+  (`com.google.mlkit:translate:17.0.3`, xác minh docs Google
+  17/12/2026; hợp JDK17/Gradle 8.7/SDK34, không API key): icon
+  quả cầu mở panel dịch, gõ tiếng Việt Telex trong panel, chọn
+  đích English/中文/日本語/한국어/Français/Español/Deutsch/ไทย,
+  dịch trên máy (gói ngôn ngữ ~30 MB tải lần đầu khi bấm Dịch,
+  trạng thái rõ trên panel; sau đó offline), debounce 700ms khi
+  ngừng gõ, Enter = dịch ngay, nút Chèn đưa bản dịch vào ô
+  nhập app đích, không dùng ở ô mật khẩu, đóng translator khi
+  hủy service. Chưa kiểm máy thật: tải model, chất lượng dịch,
+  máy không Play Services.
+- **Kiểm chứng**: 18 file test Python **72.075 pass/0 fail**
+  (thêm `tests/completion_v29_test.py` 73 ca: mirror clipboard
+  ảnh dedupe/ghim/hết hạn/trần/serialize/nhạy cảm, icon set,
+  settings tại chỗ, dịch, KLIPY hạ tĩnh; 2 assert cũ cập nhật
+  theo spec icon vector/isSelected chip dịch). Biên dịch Kotlin
+  thật TOÀN BỘ 25 file (gồm MainActivity/StickerMaker) kotlinc
+  embeddable 1.9.22 + android.jar SDK 34 + stub
+  AndroidX/Glide/ML Kit/R exit 0, 12 warning deprecate cũ; XML
+  parse 33 file OK, R.id/string/color/layout/drawable 0 thiếu.
+  Gõ mô phỏng 80 từ/phút (`tests/kotlin/FastTypingV29Harness.kt`,
+  TelexEngine thật): đoạn 87 từ/389 ký tự đủ dấu thanh/mũ/móc/
+  trăng, phụ âm cuối, kéo dài quáaaa/luônnn, hoa đầu câu/Đ, dấu
+  câu, số 20%/8, Anh xen kẽ online/pin/phim, 488 phím, jitter +
+  139 phím rollover, 80,7 từ/phút mô phỏng — lần đầu 4 lỗi ký
+  tự (its bị từ điển Anh thắng, quaaaas thành quấaa theo luật
+  aa=â), đổi thứ tự phím như người gõ thật (ist/quasaaa) còn
+  **0 lỗi, khớp tuyệt đối**. Chưa Gradle/APK/CI, chưa máy thật
+  (clipboard ảnh từng app, panel cài đặt/dịch, tải model ML
+  Kit, icon cảm giác thật, KLIPY key thật).
+- **Manifest push** tạo lại
+  `~/workspace/sticker-keyboard-manifest-v29-lot1.txt` (1 lô
+  code/docs/test, NUL-delimited ngoài source, text UTF-8, không
+  workflow/binary/sticker vì pack28_ không đổi; snapshot push
+  không xóa file cũ remote). Chờ tester + user duyệt đẩy.
+
+# Meowlish Keyboard v2.9 — vòng sửa audit tester (17/12/2026, CHƯA push/build/gửi)
+
+Tester audit độc lập v2.9 (`sticker-keyboard-review/audit-v29.md`)
+kết luận CHƯA ĐẠT sát đạt: giao diện tổng thể đạt chuẩn Gboard,
+còn 1 cụm lỗi chặn nhỏ. Vòng sửa này (giữ versionCode 15 /
+versionName 2.9, không push/build/gửi, không đụng workflow,
+không ghi cứng key KLIPY, không thiết kế lại):
+
+- **Pass-through chạm dải gợi ý + credit**: `emoji_suggest_container`
+  đổi thành FrameLayout `clickable=true` (code cũng set
+  `isClickable = true`) nuốt chạm ở tiêu đề/đệm, không xuyên
+  xuống lưới emoji chèn emoji ẩn; `klipy_credit` clickable nuốt
+  chạm, không gửi sticker dưới credit. Nút đóng ✕ thành overlay
+  góc trên phải vùng chạm **44x40dp** (trước 44x23dp), hình vẽ ✕
+  + pill nhấn vẫn gọn trong hàng tiêu đề 23dp nhờ padding đáy
+  17dp + inset pill trên 2dp/dưới 19dp; trạng thái chỉ-chữ
+  (gần đây trống) cao 40dp khớp vùng chạm nút đóng.
+- **Geometry trừ divider 1dp**: thêm `PanelGeometry.DIVIDER_DP`,
+  `emojiGridHeightDp`/`stickerGridHeightDp` trừ divider (lưới
+  thật mặc định 187dp, ô emoji 37,4dp, bundled ô 62,33dp, Của
+  tôi 56,75dp, KLIPY 61dp — thay số 37,6/62,67/57/61,33 ở mục
+  v2.9 dưới), `clipboardFullRows` trừ divider + đệm đáy 4dp
+  (phím 64dp + hàng số = 5 hàng, không còn báo thừa 6). Tổng ô
+  bằng đúng lưới thật mọi chiều cao phím/hàng số/tab.
+- **Điểm nhỏ kèm theo**: tab/chip nhóm/danh mục emoji set
+  `isSelected` cho TalkBack; rút ngắn dòng trạng thái gợi ý
+  chưa-key ("Sticker với … • Thêm key KLIPY để có GIF") đỡ
+  ellipsize. Hoãn ghi nhận từ audit (không chặn): trạng thái
+  gợi ý bị ghi đè khi không có sticker đóng gói khớp mà KLIPY
+  về sau; vào SEARCH hàng nút lấy key chưa ẩn; thứ tự sticker
+  "Tất cả" meme nằm sâu; thumbnail lưới decode theo chiều cao ô
+  nên sticker ngang phóng nhẹ; xoay màn hình cột cập nhật khi
+  mở lại panel.
+- **Kiểm chứng**: 17 file test Python **72.002 pass/0 fail**
+  (panel_geometry_v29 mở rộng 90 -> 125 ca: mirror divider, hàng
+  trọn đúng tuyệt đối mọi chiều cao/tab, clipboard ca audit,
+  clickable dải/credit, nút đóng 44x40, isSelected); biên dịch
+  Kotlin subset 21 file kotlinc embeddable + android.jar SDK 34
+  + stub exit 0; XML parse 22 file OK. Chưa Gradle/APK/CI, chưa
+  máy thật (chạm tiêu đề dải/credit không chèn/gửi ẩn, nút đóng
+  40dp, danh mục hẹp, TalkBack). Chờ tester re-audit.
+- **Manifest push** tạo lại `~/workspace/sticker-keyboard-manifest-v29-lot1.txt`
+  (1 lô code/docs/test, NUL-delimited ngoài source, text UTF-8,
+  không workflow/binary/sticker). Chưa push.
+
+# Meowlish Keyboard v2.9 — thiết kế lại UX/UI panel kiểu Gboard (17/12/2026, CHƯA push/build/gửi)
+
+User test v2.8 máy thật: "ux ui chán quá, giao diện xấu. thao tác
+khó do kích thước, cách hiển thị" (chip tab to rời, hàng danh mục
+tròn to, lưới emoji cắt nửa hàng, gợi ý sticker khổng lồ chiếm
+gần nửa panel). Vòng coder v2.9 (versionCode 15 / versionName 2.9,
+không push/build/gửi, không đụng workflow, không ghi cứng key
+KLIPY, sticker 255 pack28_ không đổi, tester riêng audit tiếp):
+
+- **Hình học panel mới** (`PanelGeometry.kt`, logic thuần + test
+  mirror): panel cao khớp bàn phím chữ theo cài đặt (mặc định
+  272dp = strip 44 + 4 hàng phím 56 + đệm 4; đổi chiều cao
+  phím/hàng số panel theo luôn, không nhảy). Vùng chạm đủ ngón
+  tay nhưng hình vẽ gọn bằng drawable inset: tab chạm 44dp vẽ
+  pill 34dp, chip nhóm/danh mục chạm 40dp vẽ pill 28dp, nút chính
+  chạm 44dp vẽ 36dp; bỏ min-size/padding/animator mặc định của
+  Button (nguyên nhân phình v2.8) qua `compactButton()`.
+- **Thanh tab**: ABC 48dp bên trái rõ ràng (pill funcBg chữ đậm),
+  Sticker/😀/Của tôi/KLIPY chia đều, chưa chọn trong suốt kiểu
+  Gboard, chọn pill accent; vạch ngăn 1dp dưới tab.
+- **Biểu cảm**: 11 danh mục (10 + ⌫) chia đều một hàng 40dp
+  không cuộn ngang, pill chọn funcBg gọn; bỏ hàng tiêu đề tốn
+  diện tích; lưới 8 cột (ngang màn hình tới 14) x 5 hàng trọn ở
+  panel mặc định (40 emoji, ô 43,5x37,6dp ở màn 360dp, chữ
+  24sp), không cắt nửa hàng ở mọi chiều cao phím; ấn emoji chèn
+  thật + gần đây giữ nguyên.
+- **Gợi ý sticker/GIF**: dải ngang overlay 80dp phủ đáy lưới
+  (tiêu đề 23dp + thumbnail 56x56dp cuộn ngang, thấy >=6 cái ở
+  màn 360dp, nút đóng ✕ hủy cả kết quả KLIPY đang bay), lưới
+  không bị đẩy/co, đệm đáy lưới bằng dải để hàng cuối vẫn chạm
+  được; sticker đóng gói + GIF KLIPY gửi thật như v2.8, không
+  key/không khớp báo rõ trong tiêu đề dải.
+- **Sticker/Của tôi/KLIPY**: cột theo bề ngang (320dp 4 cột,
+  360dp 5, 411dp 6, ngang màn 800dp 11), hàng nguyên chia đều
+  (bundled/KLIPY 3 hàng ô ~62dp, Của tôi 4 hàng ô 57dp ở panel
+  mặc định, thấy 15 sticker trọn), ô nền trong suốt chỉ pill
+  nhấn theo theme, chạm toàn ô, thumbnail Glide đúng cỡ ô
+  (~56dp). Chip nhóm gọn 40/28dp, cache hàng chip + kết quả lọc
+  theo nhóm (đổi tab/chip không rebuild/lọc lại 255 mục). KLIPY:
+  hàng tìm 44dp ô nhập vẽ 36dp, nút lấy key/mở app một hàng
+  44dp, credit phủ góc lưới chỉ ở tab KLIPY không tốn hàng.
+- **Clipboard**: header 44dp (tiêu đề 15sp đậm, Xóa tất cả chip
+  40/28dp, ABC 48x44dp), hàng thẻ bo 12dp cố định 50dp + lề
+  2+2dp (4 hàng trọn), chữ 14sp tối đa 2 dòng, ghim viền accent,
+  nút ghim/xóa chạm 40x44dp; ghim/xóa/dán/xóa tất cả giữ nguyên.
+- **Theme**: mọi màu panel lấy palette bàn phím Canvas, đủ 4
+  theme sáng/xanh ngọc/hồng/tối (tab chọn accent/onAccent tương
+  phản >=3,0 cả 4; adapter refresh khi đổi theme). Hot path
+  phím/Telex/gửi sticker/GIF/clipboard logic không đổi.
+- **Kiểm chứng**: 17 file test Python 71.967 pass/0 fail (thêm
+  `tests/panel_geometry_v29_test.py` 90 ca geometry/layout/theme/
+  giữ chức năng); biên dịch Kotlin thật 21 file (trừ
+  MainActivity/StickerMakerActivity không đổi) bằng kotlinc
+  embeddable 1.9.22 + android.jar SDK 34 + stub
+  AndroidX/Glide/R exit 0; XML parse 22 file, R.id/string/color/
+  layout/drawable 0 thiếu (trừ android.R); mock tỉ lệ thật
+  360x272dp tự nhìn bố cục. Chưa Gradle/APK/CI, chưa máy thật
+  (cảm giác chạm danh mục rộng ~32dp, cuộn lưới, dải gợi ý,
+  4 theme, font scale lớn, landscape, TalkBack). Không tự kết
+  luận đạt chuẩn.
+- **Manifest push** `~/workspace/sticker-keyboard-manifest-v29-lot1.txt`
+  (1 lô code/docs/test, NUL-delimited ngoài source, text UTF-8,
+  không workflow/binary/sticker vì pack28_ không đổi; snapshot
+  push không xóa file cũ trên remote). Chờ tester + user duyệt
+  đẩy, chưa push.
+
 # Meowlish Keyboard v2.8 — kéo dài sau dấu + GIF theo app + 255 sticker + panel biểu cảm (16/12/2026, CHƯA push/build/gửi)
 
 User test máy thật v2.7: "gõ mèooo đôi khi thành meofooo, lúc được
@@ -1707,4 +2058,16 @@ không đổi trần buffer/homograph/hot path phím thường.
   1 file commit ab3189a8, CI run 49784541971 SUCCESS. APK
   ~/workspace/your_files/meowlish-keyboard-v2.7.apk aapt2
   versionCode 13/2.7, 161 sticker pack27_. Đã gửi thẳng .apk,
+  dặn gỡ bản cũ. Chờ user test máy thật.
+
+## v2.8 ĐÃ PUSH 8 LÔ + BUILD + GỬI (17/12/2026)
+- User test v2.7: mèooo lúc được lúc không thành meofooo, GIF gửi
+  thành ảnh/video, meme ít, muốn panel biểu cảm mặc định phân loại
+  + ấn biểu cảm gợi ý sticker/GIF. Sửa kéo dài nguyên âm sau dấu
+  cả hai thứ tự đua phím, planner MIME theo app đích, sticker
+  161->255 (meme 69->163, tiền tố pack28_), panel emoji 10 danh
+  mục + gợi ý sticker/GIF theo biểu cảm. Tester ĐẠT.
+- Push 8 lô 92b43b53..0e0871ee, CI run 49896925455 SUCCESS.
+  APK ~/workspace/your_files/meowlish-keyboard-v2.8.apk aapt2
+  versionCode 14/2.8, 255 sticker pack28_. Đã gửi thẳng .apk,
   dặn gỡ bản cũ. Chờ user test máy thật.

@@ -21,9 +21,10 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.bumptech.glide.Glide
+import com.meowlish.stickerkeyboard.clipboard.ClipboardImageHistory
 import com.meowlish.stickerkeyboard.clipboard.ClipboardStore
-import com.meowlish.stickerkeyboard.stickers.StickerMakerActivity
 import java.io.File
+import com.meowlish.stickerkeyboard.stickers.StickerMakerActivity
 
 /**
  * Màn hình chính + Settings đầy đủ theo nhóm (như Gboard
@@ -197,14 +198,14 @@ class MainActivity : AppCompatActivity() {
                 // Tắt lịch sử bảng tạm thì xóa luôn lịch sử đã lưu
                 // (như Gboard), không giữ dữ liệu copy cũ trên máy.
                 if (!checked) {
-                    ClipboardStore.clear(prefs)
+                    clearClipboardAll()
                     refreshClipboardCount()
                 }
             },
         )
         findViewById<Button>(R.id.btn_clear_clipboard)
             .setOnClickListener {
-                ClipboardStore.clear(prefs)
+                clearClipboardAll()
                 refreshClipboardCount()
                 Toast.makeText(
                     this, R.string.settings_clipboard_cleared,
@@ -549,10 +550,25 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btn_clear_learned).isEnabled = count > 0
     }
 
+    /** Xóa lịch sử bảng tạm gồm cả ảnh: siêu dữ liệu + file ảnh
+     *  trong filesDir/clipboard-images (đồng bộ panel IME). */
+    private fun clearClipboardAll() {
+        ClipboardStore.clear(prefs)
+        prefs.edit()
+            .remove(KeyboardSettings.KEY_CLIPBOARD_IMAGE_HISTORY)
+            .apply()
+        File(filesDir, "clipboard-images").listFiles()
+            ?.forEach { it.delete() }
+    }
+
     private fun refreshClipboardCount() {
-        val count = ClipboardStore.count(
-            prefs, System.currentTimeMillis(),
-        )
+        val now = System.currentTimeMillis()
+        val imageCount = ClipboardImageHistory.deserialize(
+            prefs.getString(
+                KeyboardSettings.KEY_CLIPBOARD_IMAGE_HISTORY, null,
+            ),
+        ).entries(now).size
+        val count = ClipboardStore.count(prefs, now) + imageCount
         clipboardCount.text = if (count == 0) {
             getString(R.string.settings_clipboard_none)
         } else {

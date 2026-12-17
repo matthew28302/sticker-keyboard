@@ -10,8 +10,10 @@ import android.content.SharedPreferences
 import android.util.Log
 import android.view.WindowManager
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.BitmapFactory
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.StateListDrawable
 import android.media.AudioManager
 import android.provider.Settings as AndroidSettings
@@ -33,6 +35,8 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -44,16 +48,23 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.meowlish.stickerkeyboard.stickers.StickerAdapter
 import com.meowlish.stickerkeyboard.stickers.StickerStore
+import com.meowlish.stickerkeyboard.stickers.AnimatedGifResizer
 import com.meowlish.stickerkeyboard.stickers.AnimatedImage
 import com.meowlish.stickerkeyboard.stickers.KlipyClient
 import com.meowlish.stickerkeyboard.stickers.MediaMime
 import com.meowlish.stickerkeyboard.clipboard.ClipboardAdapter
 import com.meowlish.stickerkeyboard.clipboard.ClipboardHistory
+import com.meowlish.stickerkeyboard.clipboard.ClipboardImageHistory
 import com.meowlish.stickerkeyboard.clipboard.ClipboardSyncState
+import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.Translator
+import com.google.mlkit.nl.translate.TranslatorOptions
 import com.meowlish.stickerkeyboard.stickers.StickerSendPlanner
 import com.meowlish.stickerkeyboard.telex.TelexEngine
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 
 /**
  * Bàn phím IME v2.0: gõ Telex chuẩn (UniKey/Laban) + panel sticker.
@@ -147,6 +158,19 @@ class StickerKeyboardService : InputMethodService() {
     private var emojiSectionTitle: TextView? = null
     private var emojiSuggestStatus: TextView? = null
     private var emojiSuggestGrid: RecyclerView? = null
+    private var emojiSuggestContainer: View? = null
+    private var emojiSuggestClose: Button? = null
+    private var emojiSuggestDivider: View? = null
+    private var panelDivider: View? = null
+    private var stickerArea: View? = null
+    private var panelCreateBtn: Button? = null
+    private var mineEmptyText: TextView? = null
+    // Chip nhóm đã dựng cho bộ sticker nào (v2.9: đổi tab không
+    // dựng lại hàng chip + lọc lại 255 sticker mỗi lần).
+    private var builtGroupSignature: String? = null
+    private var filteredCacheItems: List<StickerAdapter.Item>? = null
+    private val filteredBundledCache =
+        mutableMapOf<String, List<StickerAdapter.Item>>()
     private var emojiAdapter: EmojiAdapter? = null
     private var emojiSuggestAdapter: StickerAdapter? = null
     private var currentEmojiCategory = "smileys"
@@ -210,7 +234,7 @@ class StickerKeyboardService : InputMethodService() {
      * panel sticker. SEARCH: đang gõ từ khóa tìm kiếm (bàn phím chữ
      * hiện lại dưới ô tìm). Đổi field / ẩn bàn phím thì reset về TEXT.
      */
-    private enum class ImeMode { TEXT, MEDIA, SEARCH, CLIPBOARD }
+    private enum class ImeMode { TEXT, MEDIA, SEARCH, CLIPBOARD, SETTINGS, TRANSLATE }
 
     private val prefs by lazy {
         getSharedPreferences(KeyboardSettings.PREFS_NAME, MODE_PRIVATE)
@@ -301,6 +325,34 @@ class StickerKeyboardService : InputMethodService() {
     private var clipboardClearAllBtn: Button? = null
     private var clipboardBackBtn: Button? = null
     private var clipboardTitleView: TextView? = null
+
+    // --- Clipboard ảnh (v2.9 hoàn thiện) ---
+    // Siêu dữ liệu nạp từ prefs mỗi lần mở panel/capture (không
+    // nằm trên hot path phím); file ảnh ở filesDir/clipboard-images.
+    private var clipboardImageHistory: ClipboardImageHistory? = null
+    private var capturingImageUri: String? = null
+
+    // --- Cài đặt tại bàn phím + Dịch (v2.9 hoàn thiện) ---
+    private var imeSettingsPanel: LinearLayout? = null
+    private var imeSettingsBody: LinearLayout? = null
+    private var translatePanel: LinearLayout? = null
+    private var translateInputView: TextView? = null
+    private var translateResultView: TextView? = null
+    private var translateStatusView: TextView? = null
+    private var translateChipsRow: LinearLayout? = null
+    private val translateQuery = StringBuilder()
+    private val translateComposing = StringBuilder()
+    private var translateLiteralTail = false
+    private var translateResult: String = ""
+    // Input/ngôn ngữ mà translateResult thuộc về (audit cuối
+    // v2.9): sửa/xóa chữ nguồn là bản dịch cũ bị vô hiệu ngay,
+    // Chèn chỉ chèn bản khớp input hiện tại, không chèn bản cũ.
+    private var translateResultForInput: String? = null
+    private var translateResultForTarget: String? = null
+    private var translateTarget: String = "en"
+    private var translateSeq = 0
+    private val translators = mutableMapOf<String, Translator>()
+    private val translateDebounce = Runnable { runTranslate(auto = true) }
     private var imeWindowShown = false
 
     // Panel clipboard mở lâu: đoạn quá 1 giờ phải tự biến mất, không
@@ -408,6 +460,14 @@ class StickerKeyboardService : InputMethodService() {
         cm?.removePrimaryClipChangedListener(clipChangedListener)
         prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         flushLearnedWords()
+        for (translator in translators.values) {
+            try {
+                translator.close()
+            } catch (e: Exception) {
+                // Đóng lỗi thì thôi, service đang hủy.
+            }
+        }
+        translators.clear()
         mainHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -565,11 +625,12 @@ class StickerKeyboardService : InputMethodService() {
         if (::keyboardContainer.isInitialized) {
             keyboardContainer.visibility = View.VISIBLE
         }
-        if (::stickerGrid.isInitialized) {
-            stickerGrid.visibility = View.VISIBLE
-        }
+        stickerArea?.visibility = View.VISIBLE
         emojiContainer?.visibility = View.GONE
         clipboardPanel?.let { it.visibility = View.GONE }
+        imeSettingsPanel?.let { it.visibility = View.GONE }
+        translatePanel?.let { it.visibility = View.GONE }
+        mainHandler.removeCallbacks(translateDebounce)
     }
 
     // Phân loại field cache theo (inputType, hint): trước v2.6
@@ -934,20 +995,16 @@ class StickerKeyboardService : InputMethodService() {
             flushPendingInOrder()
             when (action) {
                 "STICKER" -> onKey("STICKER")
-                "CLIP" -> onKey("CLIP")
-                "SETTINGS" -> {
-                    try {
-                        startActivity(
-                            Intent(
-                                this@StickerKeyboardService,
-                                MainActivity::class.java,
-                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    } catch (e: Exception) {
-                        // Không mở được app cài đặt: im lặng, bàn phím
-                        // vẫn dùng bình thường.
-                    }
+                "EMOJI" -> {
+                    // Mở thẳng tab biểu cảm của panel sticker.
+                    currentPack = "emoji"
+                    onKey("STICKER")
                 }
+                "CLIP" -> onKey("CLIP")
+                "TRANSLATE" -> showTranslate()
+                // Cài đặt NGAY tại bàn phím (user chốt v2.9), không
+                // nhảy sang app; trong panel vẫn có nút Mở app.
+                "SETTINGS" -> showImeSettings()
             }
             keyFeedback(keyboardContainer, action)
         }
@@ -964,6 +1021,103 @@ class StickerKeyboardService : InputMethodService() {
             setColor(color)
             if (strokeColor != null) setStroke(dp(1), strokeColor)
         }
+
+    /**
+     * Pill gọn trong vùng chạm lớn (v2.9): drawable inset để hình
+     * vẽ nhỏ hơn vùng chạm — tab chạm 44dp vẽ 34dp, chip/danh mục
+     * chạm 40dp vẽ 28dp, đúng chuẩn Gboard không phình.
+     */
+    private fun pillBackground(
+        normalColor: Int,
+        pressedColor: Int,
+        insetHDp: Int,
+        insetVDp: Int,
+        radiusDp: Int,
+    ): StateListDrawable {
+        fun pill(color: Int): InsetDrawable =
+            InsetDrawable(
+                roundedBg(color, radiusDp = radiusDp),
+                dp(insetHDp), dp(insetVDp), dp(insetHDp), dp(insetVDp),
+            )
+        return StateListDrawable().apply {
+            addState(
+                intArrayOf(android.R.attr.state_pressed),
+                pill(pressedColor),
+            )
+            addState(intArrayOf(), pill(normalColor))
+        }
+    }
+
+    /** Bỏ min-size/padding/animator mặc định của Button (Material
+     *  phình nút panel ở v2.8) để kích thước đúng layout đã đặt. */
+    private fun compactButton(btn: Button) {
+        btn.minimumWidth = 0
+        btn.minimumHeight = 0
+        btn.stateListAnimator = null
+        btn.isAllCaps = false
+        btn.gravity = Gravity.CENTER
+        btn.backgroundTintList = null
+    }
+
+    /** Chiều cao panel khớp bàn phím chữ theo cài đặt hiện tại. */
+    private fun panelHeightDp(): Int = PanelGeometry.panelHeightDp(
+        settings.keyboardHeight.keyHeightDp,
+        settings.numberRow,
+    )
+
+    private fun dpFloat(v: Float): Int =
+        (v * resources.displayMetrics.density).toInt()
+
+    /**
+     * Áp hình học panel v2.9: số cột sticker theo bề ngang, chiều
+     * cao ô emoji/sticker chia đều hàng nguyên (không cắt nửa
+     * hàng), thumbnail Glide đúng cỡ ô. Chỉ notify khi cỡ đổi.
+     */
+    private fun applyPanelGeometry() {
+        val panelH = panelHeightDp()
+        val widthDp = (resources.displayMetrics.widthPixels /
+            resources.displayMetrics.density).toInt()
+        if (::stickerGrid.isInitialized) {
+            val lm = stickerGrid.layoutManager as? GridLayoutManager
+            val cols = PanelGeometry.stickerColumns(widthDp)
+            if (lm != null && lm.spanCount != cols) lm.spanCount = cols
+        }
+        emojiGrid?.let { grid ->
+            val lm = grid.layoutManager as? GridLayoutManager
+            val cols = PanelGeometry.emojiColumns(widthDp)
+            if (lm != null && lm.spanCount != cols) lm.spanCount = cols
+        }
+        emojiAdapter?.let { adapter ->
+            val cell = dpFloat(PanelGeometry.emojiCellHeightDp(panelH))
+            if (adapter.cellHeightPx != cell) {
+                adapter.cellHeightPx = cell
+                adapter.notifyDataSetChanged()
+            }
+        }
+        stickerAdapter?.let { adapter ->
+            val pack = if (currentPack == "emoji") "bundled" else currentPack
+            val cell = dpFloat(
+                PanelGeometry.stickerCellHeightDp(panelH, pack),
+            )
+            if (adapter.cellHeightPx != cell) {
+                adapter.cellHeightPx = cell
+                adapter.thumbPx = (cell - dp(6)).coerceIn(dp(40), dp(72))
+                adapter.notifyDataSetChanged()
+            }
+        }
+        emojiSuggestAdapter?.let { adapter ->
+            adapter.cellHeightPx = dp(PanelGeometry.SUGGEST_THUMB_DP)
+            adapter.itemWidthPx = dp(PanelGeometry.SUGGEST_THUMB_DP)
+            adapter.thumbPx = dp(PanelGeometry.SUGGEST_THUMB_DP - 6)
+        }
+        clipboardPanel?.let { panel ->
+            val lp = panel.layoutParams
+            if (lp != null && lp.height != dp(panelH)) {
+                lp.height = dp(panelH)
+                panel.layoutParams = lp
+            }
+        }
+    }
 
     private fun keyBackground(kind: KeyKind): StateListDrawable {
         val pal = settings.palette
@@ -1024,10 +1178,16 @@ class StickerKeyboardService : InputMethodService() {
         refreshKeyLabels()
         applyPanelTheme()
         applyClipboardTheme()
+        applyImeSettingsTheme()
+        applyTranslateTheme()
+        applyPanelGeometry()
+        if (imeMode != ImeMode.SEARCH) setPanelExpanded(true)
         refreshSuggestions()
     }
 
-    /** Màu panel sticker theo theme: nền, tab, ô tìm, nút, chữ phụ. */
+    /** Màu panel theo theme (v2.9): nền, tab pill, chip, danh
+     *  mục, ô tìm, nút, dải gợi ý, credit — đủ 4 theme, đồng bộ
+     *  palette bàn phím Canvas. */
     private fun applyPanelTheme() {
         if (!::stickerPanel.isInitialized) return
         val pal = settings.palette
@@ -1040,34 +1200,112 @@ class StickerKeyboardService : InputMethodService() {
             )
             setColor(pal.panelBg)
         }
+        panelDivider?.setBackgroundColor(pal.divider)
+        emojiSuggestDivider?.setBackgroundColor(pal.divider)
+        emojiSuggestContainer?.setBackgroundColor(pal.panelBg)
         if (::queryView.isInitialized) {
-            queryView.background = roundedBg(pal.keyBg, null, radiusDp = 20)
+            queryView.background = roundedBg(pal.keyBg, pal.divider, radiusDp = 18)
             queryView.setTextColor(pal.mutedText)
         }
         if (::klipyStatus.isInitialized) {
             klipyStatus.setTextColor(pal.mutedText)
         }
-        panelCreditView?.setTextColor(pal.mutedText)
-        panelSearchBtn?.let {
-            it.backgroundTintList = null
-            it.background = keyBackground(KeyKind.ENTER)
-            it.setTextColor(pal.onAccent)
+        mineEmptyText?.setTextColor(pal.mutedText)
+        panelCreditView?.let {
+            it.background = roundedBg(pal.funcBg, radiusDp = 10)
+            it.setTextColor(pal.mutedText)
         }
-        panelGetKeyBtn?.let {
-            it.backgroundTintList = null
-            it.background = keyBackground(KeyKind.ENTER)
-            it.setTextColor(pal.onAccent)
+        // Nút chính accent: pill vẽ 36dp trong vùng chạm 44dp.
+        for (btn in listOfNotNull(
+            panelSearchBtn, panelGetKeyBtn, panelCreateBtn,
+        )) {
+            compactButton(btn)
+            btn.background = pillBackground(
+                pal.accent, pal.accentPressed, 0, 4, 18,
+            )
+            btn.setTextColor(pal.onAccent)
         }
-        for (btn in listOfNotNull(panelClearBtn, panelBackBtn, panelOpenAppBtn)) {
-            btn.backgroundTintList = null
-            btn.background = keyBackground(KeyKind.NORMAL)
-            btn.setTextColor(pal.mutedText)
+        // Nút phụ: pill funcBg vẽ 36dp (xóa tìm/mở app dán key).
+        for (btn in listOfNotNull(panelClearBtn, panelOpenAppBtn)) {
+            compactButton(btn)
+            btn.background = pillBackground(
+                pal.funcBg, pal.funcPressed, 0, 4, 18,
+            )
+            btn.setTextColor(pal.funcText)
+        }
+        // ABC về bàn phím: pill funcBg vẽ 34dp, chữ đậm rõ ràng.
+        panelBackBtn?.let {
+            compactButton(it)
+            it.background = pillBackground(
+                pal.funcBg, pal.funcPressed, 2, 5, 17,
+            )
+            it.setTextColor(pal.keyText)
+        }
+        emojiSuggestClose?.let {
+            compactButton(it)
+            // Vùng chạm 44x40dp, pill nhấn vẽ gọn trong hàng
+            // tiêu đề 23dp (inset trên 2dp, dưới 19dp).
+            fun closePill(color: Int): InsetDrawable =
+                InsetDrawable(
+                    roundedBg(color, radiusDp = 12),
+                    dp(6), dp(2), dp(6), dp(19),
+                )
+            it.background = StateListDrawable().apply {
+                addState(
+                    intArrayOf(android.R.attr.state_pressed),
+                    closePill(pal.funcPressed),
+                )
+                addState(intArrayOf(), closePill(Color.TRANSPARENT))
+            }
+            it.setTextColor(pal.mutedText)
+        }
+        // Overlay nuốt chạm, không xuyên xuống lưới bên dưới.
+        emojiSuggestContainer?.isClickable = true
+        panelCreditView?.isClickable = true
+        // Icon vector thay emoji/glyph: tab biểu cảm + nút đóng
+        // dải gợi ý/xóa tìm, tint theo trạng thái/theme.
+        if (::tabEmoji.isInitialized) {
+            tabEmoji.text = ""
+            val emojiIcon = ContextCompat.getDrawable(
+                this, R.drawable.ic_emoji,
+            )?.mutate()
+            emojiIcon?.setBounds(0, 0, dp(22), dp(22))
+            emojiIcon?.setTint(
+                if (currentPack == "emoji") pal.onAccent
+                else pal.mutedText,
+            )
+            tabEmoji.setCompoundDrawables(
+                emojiIcon, null, null, null,
+            )
+            tabEmoji.compoundDrawablePadding = 0
+        }
+        for (btn in listOfNotNull(emojiSuggestClose, panelClearBtn)) {
+            btn.text = ""
+            val closeIcon = ContextCompat.getDrawable(
+                this, R.drawable.ic_close,
+            )?.mutate()
+            closeIcon?.setBounds(0, 0, dp(18), dp(18))
+            closeIcon?.setTint(pal.mutedText)
+            btn.setCompoundDrawables(closeIcon, null, null, null)
+            btn.compoundDrawablePadding = 0
+        }
+        emojiCategoryRow?.findViewWithTag<Button>("emoji_del")?.let {
+            val delIcon = ContextCompat.getDrawable(
+                this, R.drawable.ic_delete,
+            )?.mutate()
+            delIcon?.setBounds(0, 0, dp(20), dp(20))
+            delIcon?.setTint(pal.mutedText)
+            it.setCompoundDrawables(delIcon, null, null, null)
+            it.compoundDrawablePadding = 0
         }
         if (::tabBundled.isInitialized) updateTabs(currentPack)
         styleGroupChips()
         emojiSectionTitle?.setTextColor(pal.keyText)
         emojiSuggestStatus?.setTextColor(pal.mutedText)
         styleEmojiCategories()
+        stickerAdapter?.refreshTheme()
+        emojiSuggestAdapter?.refreshTheme()
+        emojiAdapter?.refreshTheme()
     }
 
     /** Shift đổi: canvas vẽ lại nhãn chữ + phím Shift, không dựng view. */
@@ -1078,10 +1316,13 @@ class StickerKeyboardService : InputMethodService() {
         )
     }
 
-    private fun setSymbolMode(on: Boolean) {
+    private var symbolPage2 = false
+
+    private fun setSymbolMode(on: Boolean, page2: Boolean = false) {
         symbolMode = on
+        symbolPage2 = on && page2
         if (::keyboardContainer.isInitialized) {
-            keyboardContainer.setSymbolMode(on)
+            keyboardContainer.setSymbolMode(on, page2)
         }
     }
 
@@ -1239,7 +1480,8 @@ class StickerKeyboardService : InputMethodService() {
             "DEL" -> onBackspace()
             "SPACE" -> onSpace()
             "ENTER" -> onEnter()
-            "?123" -> setSymbolMode(true)
+            "?123" -> setSymbolMode(true, page2 = false)
+            "=\\<" -> setSymbolMode(true, page2 = true)
             "ABC" -> setSymbolMode(false)
             "STICKER" -> showStickers()
             "CLIP" -> showClipboard()
@@ -1258,7 +1500,12 @@ class StickerKeyboardService : InputMethodService() {
         if (imeMode == ImeMode.SEARCH) {
             return onSearchTextKey(key)
         }
-        if (imeMode == ImeMode.MEDIA || imeMode == ImeMode.CLIPBOARD) {
+        if (imeMode == ImeMode.TRANSLATE) {
+            return onTranslateTextKey(key)
+        }
+        if (imeMode == ImeMode.MEDIA || imeMode == ImeMode.CLIPBOARD ||
+            imeMode == ImeMode.SETTINGS
+        ) {
             // Rollover: phím chữ chạm xuống đúng lúc panel vừa mở
             // bằng ngón kia — không gõ xuyên qua panel vào app.
             return 0
@@ -1493,6 +1740,9 @@ class StickerKeyboardService : InputMethodService() {
         var searchQueryLenBefore: Int = 0
         var searchComposingBefore: String = ""
         var searchLiteralTailBefore: Boolean = false
+        var translateQueryLenBefore: Int = 0
+        var translateComposingBefore: String = ""
+        var translateLiteralTailBefore: Boolean = false
         var shiftBefore: ShiftState = ShiftState.OFF
         var committedChars: Int = 0
         var seq: Int = -1
@@ -1511,6 +1761,9 @@ class StickerKeyboardService : InputMethodService() {
         st.searchQueryLenBefore = searchQuery.length
         st.searchComposingBefore = searchComposing.toString()
         st.searchLiteralTailBefore = searchLiteralTail
+        st.translateQueryLenBefore = translateQuery.length
+        st.translateComposingBefore = translateComposing.toString()
+        st.translateLiteralTailBefore = translateLiteralTail
         st.shiftBefore = shiftState
         st.committedChars = 0
     }
@@ -1534,6 +1787,21 @@ class StickerKeyboardService : InputMethodService() {
                 searchComposing.append(st.searchComposingBefore)
                 searchLiteralTail = st.searchLiteralTailBefore
                 updateSearchQueryView()
+            }
+            st.mode == ImeMode.TRANSLATE -> {
+                // Panel dịch: phím chạm xuống đi vào ô dịch, hoàn
+                // tác tại ô dịch — không xóa/commit vào app đích
+                // sau panel (điểm nhỏ re-audit cuối v2.9).
+                if (translateQuery.length > st.translateQueryLenBefore) {
+                    translateQuery.delete(
+                        st.translateQueryLenBefore, translateQuery.length,
+                    )
+                }
+                translateComposing.clear()
+                translateComposing.append(st.translateComposingBefore)
+                translateLiteralTail = st.translateLiteralTailBefore
+                invalidateTranslateResult()
+                updateTranslateViews()
             }
             st.committedChars > 0 -> {
                 // Dấu câu/ký tự/mật khẩu đã commit thẳng: xóa đúng số
@@ -1644,6 +1912,10 @@ class StickerKeyboardService : InputMethodService() {
     private fun onBackspace(): Int {
         clearAutoSpace()
         if (!flushingPendingDelete) flushPendingSpace()
+        if (imeMode == ImeMode.TRANSLATE) {
+            return onTranslateBackspace()
+        }
+        if (imeMode == ImeMode.SETTINGS) return 0
         if (imeMode == ImeMode.SEARCH) {
             if (searchComposing.isNotEmpty()) {
                 // Xóa 1 ký tự hiển thị của âm tiết đang compose;
@@ -1975,6 +2247,19 @@ class StickerKeyboardService : InputMethodService() {
      * Trả về số đơn vị UTF-16 đã xóa thật.
      */
     private fun deleteWord(): Int {
+        if (imeMode == ImeMode.TRANSLATE) {
+            // Xóa cả từ trong ô dịch, không đụng app đích.
+            commitTranslateComposing()
+            val q = translateQuery.toString().trimEnd()
+            val cut = q.lastIndexOf(' ')
+            val removed = translateQuery.length -
+                if (cut < 0) 0 else cut + 1
+            translateQuery.setLength(if (cut < 0) 0 else cut + 1)
+            updateTranslateViews()
+            scheduleAutoTranslate()
+            return removed
+        }
+        if (imeMode == ImeMode.SETTINGS) return 0
         clearAutoSpace()
         if (!flushingPendingDelete) flushPendingSpace()
         if (imeMode == ImeMode.SEARCH) {
@@ -2016,6 +2301,15 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     private fun onSpace() {
+        if (imeMode == ImeMode.TRANSLATE) {
+            clearAutoSpace()
+            commitTranslateComposing()
+            translateQuery.append(' ')
+            updateTranslateViews()
+            scheduleAutoTranslate()
+            return
+        }
+        if (imeMode == ImeMode.SETTINGS) return
         if (imeMode == ImeMode.SEARCH) {
             clearAutoSpace()
             commitSearchComposing()
@@ -2071,6 +2365,13 @@ class StickerKeyboardService : InputMethodService() {
 
     private fun onEnter() {
         clearAutoSpace()
+        if (imeMode == ImeMode.TRANSLATE) {
+            // Enter trong panel dịch = dịch ngay (không chèn xuống
+            // dòng vào app đích, không gửi tin nhắn nhầm).
+            runTranslate(auto = false)
+            return
+        }
+        if (imeMode == ImeMode.SETTINGS) return
         if (imeMode == ImeMode.SEARCH) {
             runKlipySearch()
             return
@@ -2164,7 +2465,7 @@ class StickerKeyboardService : InputMethodService() {
     /** Di chuyển con trỏ 1 ký tự (vuốt spacebar). */
     private fun moveCursor(direction: Int) {
         clearAutoSpace()
-        if (imeMode == ImeMode.SEARCH) return
+        if (imeMode != ImeMode.TEXT) return
         commitComposing()
         val keyCode = if (direction < 0)
             android.view.KeyEvent.KEYCODE_DPAD_LEFT
@@ -2394,6 +2695,17 @@ class StickerKeyboardService : InputMethodService() {
             updateSearchQueryView()
             return
         }
+        if (imeMode == ImeMode.TRANSLATE) {
+            // Ký tự phụ nhấn giữ trong panel dịch vào ô dịch,
+            // không commit thẳng app đích sau panel.
+            invalidateTranslateResult()
+            commitTranslateComposing()
+            consumeShiftOnce()
+            translateQuery.append(text)
+            updateTranslateViews()
+            scheduleAutoTranslate()
+            return
+        }
         val ic = currentInputConnection ?: return
         commitComposing(learn = true)
         consumeShiftOnce()
@@ -2532,12 +2844,36 @@ class StickerKeyboardService : InputMethodService() {
 
     private fun refreshSuggestions() {
         if (!::keyboardContainer.isInitialized) return
-        // Ô không cho gợi ý (password/email/url/số/NO_SUGGESTIONS)
-        // hoặc tắt gợi ý: strip không hiện gợi ý. Preview phím cần
-        // khoảng trống phía trên hàng phím đầu nên giữ chỗ RESERVED
-        // (vẽ trống) khi bật preview; tắt cả preview thì GONE hẳn.
-        // Đang mở panel thì bàn phím ẩn, không giữ chỗ thừa; ô tìm
-        // KLIPY vẫn giữ chỗ cho preview hàng trên.
+        // Toolbar 5 mục luôn tới được khi rảnh (audit cuối v2.9,
+        // kiểu Gboard): chưa gõ gì ở ô chữ thì strip là toolbar
+        // kể cả khi tắt gợi ý / ô email-url-số không cho gợi ý —
+        // tắt "Hiện thanh gợi ý" trong cài đặt tại bàn phím không
+        // còn mất đường quay lại cài đặt. Clipboard có chữ thì
+        // chip Dán nằm cạnh icon (TOOLBAR_PASTE), không che
+        // toolbar như bản cũ chỉ hiện mỗi nút Dán ở giữa.
+        // Đang gõ dở: gợi ý như cũ; tắt gợi ý/không cho gợi ý thì
+        // giữ chỗ preview RESERVED hoặc GONE hẳn. Panel đang mở
+        // (MEDIA/CLIPBOARD/SETTINGS) bàn phím ẩn; ô tìm KLIPY và
+        // panel dịch giữ chỗ preview hàng trên.
+        if (imeMode == ImeMode.TEXT && composing.isEmpty()) {
+            val personalized = !isNoPersonalizedLearning()
+            val showPaste = settings.showSuggestions &&
+                suggestionsAllowed() && personalized &&
+                clipboardHasText()
+            keyboardContainer.setStripMode(
+                if (showPaste) {
+                    KeyboardCanvasView.StripMode.TOOLBAR_PASTE
+                } else {
+                    KeyboardCanvasView.StripMode.TOOLBAR
+                },
+            )
+            val words = if (showPaste) listOf("Dán") else emptyList()
+            if (words != lastSuggestionWords) {
+                lastSuggestionWords = words
+                keyboardContainer.setSuggestions(words)
+            }
+            return
+        }
         val show = imeMode == ImeMode.TEXT && settings.showSuggestions &&
             suggestionsAllowed()
         if (!show) {
@@ -2545,7 +2881,8 @@ class StickerKeyboardService : InputMethodService() {
             keyboardContainer.setSuggestions(emptyList())
             keyboardContainer.setStripMode(
                 if (settings.keyPreview &&
-                    (imeMode == ImeMode.TEXT || imeMode == ImeMode.SEARCH)
+                    (imeMode == ImeMode.TEXT || imeMode == ImeMode.SEARCH ||
+                        imeMode == ImeMode.TRANSLATE)
                 ) {
                     KeyboardCanvasView.StripMode.RESERVED
                 } else {
@@ -2554,28 +2891,15 @@ class StickerKeyboardService : InputMethodService() {
             )
             return
         }
-        // Ô ẩn danh (NO_PERSONALIZED_LEARNING): không hiện gợi ý cá
-        // nhân — từ đã học và nút Dán đều ẩn, chỉ còn từ điển chung.
+        // Ô ẩn danh (NO_PERSONALIZED_LEARNING): không gợi ý cá
+        // nhân — chỉ từ điển chung.
         val personalized = !isNoPersonalizedLearning()
-        val prefix = if (composing.isEmpty()) "" else composedText()
-        var suggestions = SuggestionEngine.suggest(
-            prefix,
+        val suggestions = SuggestionEngine.suggest(
+            composedText(),
             if (personalized) learnedWords() else emptyMap(),
         )
-        if (personalized && prefix.isEmpty() && clipboardHasText()) {
-            // Chưa gõ gì: hiện nút Dán nhanh nếu clipboard có chữ. Chỉ
-            // kiểm tra mô tả clip ở đây, KHÔNG đọc nội dung; nội dung
-            // chỉ đọc khi user bấm Dán trong acceptSuggestion().
-            suggestions = listOf("📋 Dán")
-        }
-        // Rảnh (chưa gõ, không có Dán nhanh): toolbar icon kiểu
-        // Gboard (sticker/clipboard/cài đặt) thay strip trống.
         keyboardContainer.setStripMode(
-            if (suggestions.isEmpty() && prefix.isEmpty()) {
-                KeyboardCanvasView.StripMode.TOOLBAR
-            } else {
-                KeyboardCanvasView.StripMode.SUGGESTIONS
-            },
+            KeyboardCanvasView.StripMode.SUGGESTIONS,
         )
         // Chỉ vẽ lại strip khi danh sách thật sự đổi; canvas chỉ
         // invalidate rect strip, không measure/layout như Button cũ.
@@ -2589,7 +2913,7 @@ class StickerKeyboardService : InputMethodService() {
         clearAutoSpace()
         keyDownSeq++
         val ic = currentInputConnection ?: return
-        if (word == "📋 Dán") {
+        if (word == "Dán") {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val text = cm.primaryClip?.takeIf { it.itemCount > 0 }
                 ?.getItemAt(0)?.coerceToText(this)?.toString()
@@ -2631,8 +2955,21 @@ class StickerKeyboardService : InputMethodService() {
         searchRow = stickerPanel.findViewById(R.id.klipy_search_row)
         queryView = stickerPanel.findViewById(R.id.klipy_query)
         klipyStatus = stickerPanel.findViewById(R.id.klipy_status)
+        panelDivider = stickerPanel.findViewById(R.id.panel_divider)
+        stickerArea = stickerPanel.findViewById(R.id.sticker_area)
+        for (btn in listOf(
+            tabBundled, tabEmoji, tabMine, tabKlipy,
+            backBtn, searchBtn, clearBtn,
+        )) compactButton(btn)
         stickerGrid = stickerPanel.findViewById(R.id.sticker_grid)
-        stickerGrid.layoutManager = GridLayoutManager(this, 4)
+        // Cột theo bề ngang (360dp -> 5 cột), ô cao chia đều hàng.
+        stickerGrid.layoutManager = GridLayoutManager(
+            this,
+            PanelGeometry.stickerColumns(
+                (resources.displayMetrics.widthPixels /
+                    resources.displayMetrics.density).toInt(),
+            ),
+        )
         stickerGrid.setHasFixedSize(true)
         // Cuộn mượt: không animation đổi item, giữ sẵn vài ô ngoài
         // màn hình để cuộn ngược không bind/decode lại từ đầu.
@@ -2641,9 +2978,14 @@ class StickerKeyboardService : InputMethodService() {
 
         stickerAdapter = StickerAdapter(
             items = emptyList(),
-            // Thumbnail đúng cỡ ô lưới (màn hình/4), trần 256px.
-            thumbPx = (resources.displayMetrics.widthPixels / 4)
-                .coerceIn(96, 256),
+            palette = { settings.palette },
+            // Thumbnail đúng cỡ ô lưới (~56dp), không decode thừa.
+            thumbPx = dp(56),
+            cellHeightPx = dpFloat(
+                PanelGeometry.stickerCellHeightDp(
+                    panelHeightDp(), "bundled",
+                ),
+            ),
             onClick = { item ->
                 stickerPanel.let {
                     haptic(it, HapticFeedbackConstants.KEYBOARD_TAP)
@@ -2673,7 +3015,11 @@ class StickerKeyboardService : InputMethodService() {
         panelClearBtn = clearBtn
         panelCreditView = stickerPanel.findViewById(R.id.klipy_credit)
         mineEmptyRow = stickerPanel.findViewById(R.id.mine_empty_row)
-        stickerPanel.findViewById<Button>(R.id.btn_create_sticker)
+        mineEmptyText = stickerPanel.findViewById(R.id.mine_empty_text)
+        panelCreateBtn =
+            stickerPanel.findViewById(R.id.btn_create_sticker)
+        panelCreateBtn?.let { compactButton(it) }
+        panelCreateBtn
             ?.setOnClickListener { v ->
                 haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
                 try {
@@ -2735,12 +3081,15 @@ class StickerKeyboardService : InputMethodService() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(intent)
         }
+        panelGetKeyBtn?.let { compactButton(it) }
+        panelOpenAppBtn?.let { compactButton(it) }
         queryView.setOnClickListener {
             // Bấm vào ô tìm kiếm: hiện bàn phím chữ để gõ từ khóa
             // (trước đây panel che mất bàn phím nên không gõ được).
             imeMode = ImeMode.SEARCH
             enterSearchMode()
         }
+        applyPanelGeometry()
         showPack("bundled")
     }
 
@@ -2754,6 +3103,8 @@ class StickerKeyboardService : InputMethodService() {
         refreshSuggestions()
         keyboardContainer.visibility = View.GONE
         clipboardPanel?.let { it.visibility = View.GONE }
+        imeSettingsPanel?.let { it.visibility = View.GONE }
+        translatePanel?.let { it.visibility = View.GONE }
         stickerPanel.visibility = View.VISIBLE
         showPack(currentPack)
     }
@@ -2815,6 +3166,20 @@ class StickerKeyboardService : InputMethodService() {
                     ClipDescription.EXTRA_IS_SENSITIVE, false,
                 ) == true
             if (sensitive) return
+            // Ảnh đã copy (v2.9): clip chứa URI ảnh thì lưu file
+            // vào lịch sử ảnh. Bỏ qua URI của chính bàn phím
+            // (sticker fallback clipboard) kẻo tự lưu vòng lặp.
+            val imageUri = clip.getItemAt(0).uri
+            val hasImageMime = desc.hasMimeType("image/*") ||
+                (0 until desc.mimeTypeCount).any {
+                    desc.getMimeType(it).startsWith("image/")
+                }
+            if (hasImageMime && imageUri != null &&
+                imageUri.authority != "$packageName.fileprovider"
+            ) {
+                captureImageClip(imageUri)
+                return
+            }
             val hasTextMime = desc.hasMimeType(
                 ClipDescription.MIMETYPE_TEXT_PLAIN,
             ) || desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML)
@@ -2853,6 +3218,8 @@ class StickerKeyboardService : InputMethodService() {
         if (::stickerPanel.isInitialized) {
             stickerPanel.visibility = View.GONE
         }
+        imeSettingsPanel?.let { it.visibility = View.GONE }
+        translatePanel?.let { it.visibility = View.GONE }
         panel.visibility = View.VISIBLE
         refreshClipboardPanel()
     }
@@ -2862,53 +3229,70 @@ class StickerKeyboardService : InputMethodService() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(272),
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(panelHeightDp()),
             )
-            setPadding(dp(8), dp(8), dp(8), dp(4))
-            setBackgroundColor(pal.panelBg)
+            setPadding(0, 0, 0, dp(4))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadii = floatArrayOf(
+                    dp(16).toFloat(), dp(16).toFloat(),
+                    dp(16).toFloat(), dp(16).toFloat(),
+                    0f, 0f, 0f, 0f,
+                )
+                setColor(pal.panelBg)
+            }
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), 0, dp(6), 0)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
+                dp(PanelGeometry.CLIPBOARD_HEADER_DP),
             )
         }
         clipboardTitleView = TextView(this).apply {
             text = getString(R.string.clipboard_title)
-            textSize = 16f
+            textSize = 15f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(pal.keyText)
             layoutParams = LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
-            ).apply { leftMargin = dp(8) }
+            )
         }
         clipboardClearAllBtn = Button(this).apply {
             text = getString(R.string.clipboard_clear_all)
-            textSize = 14f
-            backgroundTintList = null
-            background = keyBackground(KeyKind.NORMAL)
-            setTextColor(pal.mutedText)
+            textSize = 13f
+            setPadding(dp(12), 0, dp(12), 0)
+            compactButton(this)
+            background = pillBackground(pal.funcBg, pal.funcPressed, 0, 6, 14)
+            setTextColor(pal.funcText)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(40),
-            ).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
+            )
             setOnClickListener { v ->
                 haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
                 val history = clipboardHistory()
                 history.clear()
                 saveClipboardHistory()
+                val images = clipboardImageHistory()
+                deleteClipboardImageFiles(images.clear())
+                saveClipboardImageHistory()
                 refreshClipboardPanel()
             }
         }
         clipboardBackBtn = Button(this).apply {
             text = "ABC"
-            textSize = 14f
-            backgroundTintList = null
-            background = keyBackground(KeyKind.NORMAL)
-            setTextColor(pal.mutedText)
+            textSize = 13f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            compactButton(this)
+            background = pillBackground(pal.funcBg, pal.funcPressed, 2, 5, 17)
+            setTextColor(pal.keyText)
             contentDescription = getString(R.string.clipboard_back)
-            layoutParams = LinearLayout.LayoutParams(dp(64), dp(40))
-                .apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
+            layoutParams = LinearLayout.LayoutParams(
+                dp(PanelGeometry.BACK_TAB_WIDTH_DP),
+                dp(PanelGeometry.TAB_BAR_DP),
+            ).apply { leftMargin = dp(4) }
             setOnClickListener { v ->
                 haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
                 showKeyboard()
@@ -2918,12 +3302,20 @@ class StickerKeyboardService : InputMethodService() {
         header.addView(clipboardClearAllBtn)
         header.addView(clipboardBackBtn)
         panel.addView(header)
+        panel.addView(View(this).apply {
+            setBackgroundColor(pal.divider)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1),
+            )
+            tag = "clipboard_divider"
+        })
 
         clipboardEmptyView = TextView(this).apply {
             gravity = Gravity.CENTER
-            textSize = 14f
+            textSize = 13f
+            setLineSpacing(0f, 1.2f)
             setTextColor(pal.mutedText)
-            setPadding(dp(16), dp(24), dp(16), dp(16))
+            setPadding(dp(28), dp(24), dp(28), dp(16))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -2936,8 +3328,11 @@ class StickerKeyboardService : InputMethodService() {
             pinLabel = getString(R.string.clipboard_pin),
             unpinLabel = getString(R.string.clipboard_unpin),
             deleteLabel = getString(R.string.clipboard_delete),
-            onPaste = { entry -> pasteClipboardEntry(entry) },
-            onTogglePin = { entry ->
+            imageLabel = getString(R.string.clipboard_image_label),
+            imageFile = { entry -> clipboardImageFile(entry) },
+            onPasteText = { entry -> pasteClipboardEntry(entry) },
+            onPasteImage = { entry -> pasteClipboardImage(entry) },
+            onTogglePinText = { entry ->
                 clipboardPanel?.let {
                     haptic(it, HapticFeedbackConstants.KEYBOARD_TAP)
                 }
@@ -2947,8 +3342,6 @@ class StickerKeyboardService : InputMethodService() {
                     System.currentTimeMillis(),
                 )) {
                     ClipboardHistory.PinResult.PINNED_FULL -> {
-                        // Đủ 50 đoạn ghim: báo rõ, đoạn giữ nguyên
-                        // chưa ghim, không biến mất im lặng.
                         Toast.makeText(
                             this,
                             R.string.clipboard_pin_full,
@@ -2963,13 +3356,50 @@ class StickerKeyboardService : InputMethodService() {
                     ClipboardHistory.PinResult.UNCHANGED -> Unit
                 }
             },
-            onDelete = { entry ->
+            onTogglePinImage = { entry ->
+                clipboardPanel?.let {
+                    haptic(it, HapticFeedbackConstants.KEYBOARD_TAP)
+                }
+                val history = clipboardImageHistory()
+                val (result, removed) = history.setPinned(
+                    entry.hash, !entry.pinned,
+                    System.currentTimeMillis(),
+                )
+                when (result) {
+                    ClipboardImageHistory.PinResult.PINNED_FULL -> {
+                        Toast.makeText(
+                            this,
+                            R.string.clipboard_image_pin_full,
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                    ClipboardImageHistory.PinResult.CHANGED,
+                    ClipboardImageHistory.PinResult.EXPIRED_REMOVED -> {
+                        deleteClipboardImageFiles(removed)
+                        saveClipboardImageHistory()
+                        refreshClipboardPanel()
+                    }
+                    ClipboardImageHistory.PinResult.UNCHANGED -> Unit
+                }
+            },
+            onDeleteText = { entry ->
                 clipboardPanel?.let {
                     haptic(it, HapticFeedbackConstants.KEYBOARD_TAP)
                 }
                 val history = clipboardHistory()
                 if (history.remove(entry.text)) {
                     saveClipboardHistory()
+                    refreshClipboardPanel()
+                }
+            },
+            onDeleteImage = { entry ->
+                clipboardPanel?.let {
+                    haptic(it, HapticFeedbackConstants.KEYBOARD_TAP)
+                }
+                val history = clipboardImageHistory()
+                history.remove(entry.hash)?.let { removed ->
+                    deleteClipboardImageFiles(listOf(removed))
+                    saveClipboardImageHistory()
                     refreshClipboardPanel()
                 }
             },
@@ -2981,6 +3411,7 @@ class StickerKeyboardService : InputMethodService() {
                 )
             setHasFixedSize(true)
             itemAnimator = null
+            overScrollMode = View.OVER_SCROLL_NEVER
             setItemViewCacheSize(8)
             adapter = clipboardAdapter
             layoutParams = LinearLayout.LayoutParams(
@@ -3005,11 +3436,27 @@ class StickerKeyboardService : InputMethodService() {
         // Đoạn hết hạn bị prune thì ghi lại prefs ngay: bản cũ chỉ
         // prune trong bộ nhớ, đoạn quá 1 giờ nằm mãi trong prefs.
         if (history.prune(now)) saveClipboardHistory()
-        val entries = if (settings.clipboardEnabled) {
-            history.entries(now)
-        } else {
-            emptyList()
+        val imageHistory = clipboardImageHistory()
+        val expiredImages = imageHistory.prune(now)
+        if (expiredImages.isNotEmpty()) {
+            deleteClipboardImageFiles(expiredImages)
+            saveClipboardImageHistory()
         }
+        val entries: List<ClipboardAdapter.Item> =
+            if (settings.clipboardEnabled) {
+                // Chữ + ảnh một danh sách: ghim trước, rồi mới nhất
+                // trước (cùng quy tắc sắp xếp hai lịch sử).
+                (history.entries(now).map {
+                    ClipboardAdapter.Item.TextItem(it)
+                } + imageHistory.entries(now).map {
+                    ClipboardAdapter.Item.ImageItem(it)
+                }).sortedWith(
+                    compareByDescending<ClipboardAdapter.Item> { it.pinned }
+                        .thenByDescending { it.sortKey },
+                )
+            } else {
+                emptyList()
+            }
         clipboardAdapter?.submitItems(entries)
         val empty = entries.isEmpty()
         clipboardEmptyView?.let {
@@ -3053,15 +3500,32 @@ class StickerKeyboardService : InputMethodService() {
     private fun applyClipboardTheme() {
         val panel = clipboardPanel ?: return
         val pal = settings.palette
-        panel.setBackgroundColor(pal.panelBg)
+        panel.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadii = floatArrayOf(
+                dp(16).toFloat(), dp(16).toFloat(),
+                dp(16).toFloat(), dp(16).toFloat(),
+                0f, 0f, 0f, 0f,
+            )
+            setColor(pal.panelBg)
+        }
+        panel.findViewWithTag<View>("clipboard_divider")
+            ?.setBackgroundColor(pal.divider)
         clipboardTitleView?.setTextColor(pal.keyText)
         clipboardEmptyView?.setTextColor(pal.mutedText)
-        for (btn in listOfNotNull(
-            clipboardClearAllBtn, clipboardBackBtn,
-        )) {
-            btn.backgroundTintList = null
-            btn.background = keyBackground(KeyKind.NORMAL)
-            btn.setTextColor(pal.mutedText)
+        clipboardClearAllBtn?.let {
+            compactButton(it)
+            it.background = pillBackground(
+                pal.funcBg, pal.funcPressed, 0, 6, 14,
+            )
+            it.setTextColor(pal.funcText)
+        }
+        clipboardBackBtn?.let {
+            compactButton(it)
+            it.background = pillBackground(
+                pal.funcBg, pal.funcPressed, 2, 5, 17,
+            )
+            it.setTextColor(pal.keyText)
         }
         // Hàng clipboard đọc palette lúc bind: theme đổi thì bind lại.
         clipboardAdapter?.notifyDataSetChanged()
@@ -3072,7 +3536,7 @@ class StickerKeyboardService : InputMethodService() {
         imeMode = ImeMode.SEARCH
         refreshSuggestions()
         keyboardContainer.visibility = View.VISIBLE
-        stickerGrid.visibility = View.GONE
+        stickerArea?.visibility = View.GONE
         klipyStatus.visibility = View.GONE
         setPanelExpanded(false)
     }
@@ -3085,15 +3549,20 @@ class StickerKeyboardService : InputMethodService() {
         imeMode = ImeMode.MEDIA
         refreshSuggestions()
         keyboardContainer.visibility = View.GONE
-        stickerGrid.visibility = View.VISIBLE
+        stickerArea?.visibility = View.VISIBLE
         setPanelExpanded(true)
     }
 
-    /** Panel thu (chỉ tab + ô tìm) hay mở đầy đủ (272dp khớp chiều cao bàn phím, có lưới sticker). */
+    /** Panel thu (chỉ tab + ô tìm) hay mở đầy đủ khớp chiều cao
+     *  bàn phím chữ theo cài đặt (mặc định 272dp). */
     private fun setPanelExpanded(expanded: Boolean) {
         if (!::stickerPanel.isInitialized) return
         val params = stickerPanel.layoutParams ?: return
-        params.height = if (expanded) dp(272) else ViewGroup.LayoutParams.WRAP_CONTENT
+        params.height = if (expanded) {
+            dp(panelHeightDp())
+        } else {
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        }
         stickerPanel.layoutParams = params
     }
 
@@ -3107,11 +3576,16 @@ class StickerKeyboardService : InputMethodService() {
         val pal = settings.palette
         for ((btn, id) in tabs) {
             val selected = id == packId
-            btn.backgroundTintList = null
+            btn.isSelected = selected
+            compactButton(btn)
+            // Tab chạm 44dp, pill vẽ 34dp; chưa chọn trong suốt
+            // kiểu Gboard, chọn accent rõ trạng thái.
             btn.background = if (selected) {
-                roundedBg(pal.accent, radiusDp = 20)
+                pillBackground(pal.accent, pal.accentPressed, 2, 5, 17)
             } else {
-                roundedBg(pal.funcBg, radiusDp = 20)
+                pillBackground(
+                    Color.TRANSPARENT, pal.funcPressed, 2, 5, 17,
+                )
             }
             btn.setTextColor(if (selected) pal.onAccent else pal.mutedText)
         }
@@ -3136,9 +3610,9 @@ class StickerKeyboardService : InputMethodService() {
         val show = currentPack == "mine" && items != null && items.isEmpty()
         mineEmptyRow?.visibility = if (show) View.VISIBLE else View.GONE
         if (show) {
-            stickerGrid.visibility = View.GONE
+            stickerArea?.visibility = View.GONE
         } else if (imeMode != ImeMode.SEARCH && currentPack != "emoji") {
-            stickerGrid.visibility = View.VISIBLE
+            stickerArea?.visibility = View.VISIBLE
         }
     }
 
@@ -3147,9 +3621,16 @@ class StickerKeyboardService : InputMethodService() {
         items: List<StickerAdapter.Item>,
     ): List<StickerAdapter.Item> {
         if (currentGroup == "all") return items
-        return items.filter { item ->
-            item is StickerAdapter.Item.FileItem &&
-                StickerStore.groupOf(item.file.name) == currentGroup
+        // Cache theo bộ sticker: đổi chip/tab không lọc lại 255 mục.
+        if (filteredCacheItems !== items) {
+            filteredCacheItems = items
+            filteredBundledCache.clear()
+        }
+        return filteredBundledCache.getOrPut(currentGroup) {
+            items.filter { item ->
+                item is StickerAdapter.Item.FileItem &&
+                    StickerStore.groupOf(item.file.name) == currentGroup
+            }
         }
     }
 
@@ -3170,6 +3651,16 @@ class StickerKeyboardService : InputMethodService() {
         if (currentGroup != "all" && currentGroup !in present) {
             currentGroup = "all"
         }
+        // Cùng bộ nhóm thì giữ nguyên hàng chip đã dựng (v2.9):
+        // chuyển tab qua lại không rebuild view.
+        val signature = ordered.joinToString(",")
+        if (signature == builtGroupSignature &&
+            container.childCount > 0
+        ) {
+            styleGroupChips()
+            return
+        }
+        builtGroupSignature = signature
         container.removeAllViews()
         groupChipButtons.clear()
         val groups = listOf("all") + ordered
@@ -3181,12 +3672,13 @@ class StickerKeyboardService : InputMethodService() {
                     StickerStore.groupLabel(group)
                 }
                 textSize = 13f
-                isAllCaps = false
-                backgroundTintList = null
+                // Chạm 40dp, pill vẽ 28dp (inset dọc 6dp).
                 layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(36),
-                ).apply { setMargins(dp(3), dp(2), dp(3), dp(4)) }
-                setPadding(dp(14), 0, dp(14), 0)
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    dp(PanelGeometry.CHIP_ROW_DP),
+                ).apply { setMargins(dp(2), 0, dp(2), 0) }
+                setPadding(dp(12), 0, dp(12), 0)
+                compactButton(this)
                 setOnClickListener { v ->
                     haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
                     currentGroup = group
@@ -3209,12 +3701,15 @@ class StickerKeyboardService : InputMethodService() {
         val pal = settings.palette
         for ((chip, group) in groupChipButtons) {
             val selected = group == currentGroup
+            chip.isSelected = selected
             chip.background = if (selected) {
-                roundedBg(pal.accent, radiusDp = 18)
+                pillBackground(pal.accent, pal.accentPressed, 0, 6, 14)
             } else {
-                roundedBg(pal.funcBg, radiusDp = 18)
+                pillBackground(pal.funcBg, pal.funcPressed, 0, 6, 14)
             }
-            chip.setTextColor(if (selected) pal.onAccent else pal.mutedText)
+            chip.setTextColor(
+                if (selected) pal.onAccent else pal.funcText,
+            )
         }
     }
 
@@ -3226,14 +3721,39 @@ class StickerKeyboardService : InputMethodService() {
         emojiSectionTitle = stickerPanel.findViewById(R.id.emoji_section_title)
         emojiSuggestStatus =
             stickerPanel.findViewById(R.id.emoji_suggest_status)
+        emojiSuggestContainer =
+            stickerPanel.findViewById(R.id.emoji_suggest_container)
+        emojiSuggestDivider =
+            stickerPanel.findViewById(R.id.emoji_suggest_divider)
+        emojiSuggestClose =
+            stickerPanel.findViewById(R.id.emoji_suggest_close)
+        emojiSuggestClose?.let { btn ->
+            compactButton(btn)
+            btn.setOnClickListener { v ->
+                haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+                // Đóng dải gợi ý: hủy kết quả KLIPY đang bay để
+                // không tự mở lại sau khi user đã đóng.
+                emojiSuggestSeq++
+                hideEmojiSuggestions()
+            }
+        }
         emojiGrid = stickerPanel.findViewById<RecyclerView>(R.id.emoji_grid)
             .apply {
-                layoutManager = GridLayoutManager(this@StickerKeyboardService, 8)
+                layoutManager = GridLayoutManager(
+                    this@StickerKeyboardService,
+                    PanelGeometry.EMOJI_COLUMNS,
+                )
                 setHasFixedSize(true)
                 itemAnimator = null
                 setItemViewCacheSize(24)
             }
-        emojiAdapter = EmojiAdapter(emptyList()) { emoji ->
+        emojiAdapter = EmojiAdapter(
+            emptyList(),
+            palette = { settings.palette },
+            cellHeightPx = dpFloat(
+                PanelGeometry.emojiCellHeightDp(panelHeightDp()),
+            ),
+        ) { emoji ->
             onEmojiClicked(emoji)
         }
         emojiGrid?.adapter = emojiAdapter
@@ -3250,7 +3770,11 @@ class StickerKeyboardService : InputMethodService() {
                 }
         emojiSuggestAdapter = StickerAdapter(
             items = emptyList(),
-            thumbPx = dp(76).coerceIn(96, 256),
+            palette = { settings.palette },
+            // Thumbnail dải gợi ý 50dp trong ô 56x56dp.
+            thumbPx = dp(PanelGeometry.SUGGEST_THUMB_DP - 6),
+            cellHeightPx = dp(PanelGeometry.SUGGEST_THUMB_DP),
+            itemWidthPx = dp(PanelGeometry.SUGGEST_THUMB_DP),
             onClick = { item ->
                 if (item is StickerAdapter.Item.FileItem) {
                     onStickerFileClicked(item)
@@ -3280,12 +3804,14 @@ class StickerKeyboardService : InputMethodService() {
             val btn = Button(this).apply {
                 text = cat.icon
                 textSize = 18f
-                isAllCaps = false
-                backgroundTintList = null
                 contentDescription = cat.label
-                layoutParams = LinearLayout.LayoutParams(dp(44), dp(40))
-                    .apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
+                // 11 mục chia đều bề ngang, chạm cao 40dp, pill
+                // vẽ 28dp; không cuộn ngang, không mục nào khuất.
+                layoutParams = LinearLayout.LayoutParams(
+                    0, dp(PanelGeometry.CATEGORY_ROW_DP), 1f,
+                )
                 setPadding(0, 0, 0, 0)
+                compactButton(this)
                 setOnClickListener { v ->
                     haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
                     showEmojiCategory(cat.id)
@@ -3295,14 +3821,14 @@ class StickerKeyboardService : InputMethodService() {
             row.addView(btn)
         }
         val delBtn = Button(this).apply {
-            text = "⌫"
-            textSize = 18f
-            isAllCaps = false
-            backgroundTintList = null
+            text = ""
+            tag = "emoji_del"
             contentDescription = "Xóa"
-            layoutParams = LinearLayout.LayoutParams(dp(44), dp(40))
-                .apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
+            layoutParams = LinearLayout.LayoutParams(
+                0, dp(PanelGeometry.CATEGORY_ROW_DP), 1f,
+            )
             setPadding(0, 0, 0, 0)
+            compactButton(this)
             setOnClickListener { v ->
                 haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
                 deleteBeforeCursorGrapheme()
@@ -3317,13 +3843,51 @@ class StickerKeyboardService : InputMethodService() {
         val pal = settings.palette
         for ((btn, id) in emojiCategoryButtons) {
             val selected = id == currentEmojiCategory
+            btn.isSelected = selected
+            // Danh mục chọn: pill funcBg gọn kiểu Gboard; chưa
+            // chọn trong suốt, không hàng tròn to rời rạc.
             btn.background = if (selected) {
-                roundedBg(pal.accent, radiusDp = 18)
+                pillBackground(pal.funcBg, pal.funcPressed, 3, 6, 14)
             } else {
-                roundedBg(pal.funcBg, radiusDp = 18)
+                pillBackground(
+                    Color.TRANSPARENT, pal.funcPressed, 3, 6, 14,
+                )
             }
-            btn.setTextColor(if (selected) pal.onAccent else pal.mutedText)
+            btn.setTextColor(
+                if (selected) pal.keyText else pal.mutedText,
+            )
         }
+    }
+
+    /**
+     * Dải gợi ý phủ đáy lưới emoji (overlay 80dp): lưới không bị
+     * đẩy/co, đệm đáy lưới bằng chiều cao dải để hàng cuối vẫn
+     * cuộn lên xem/chạm được. showGrid=false chỉ hiện dòng trạng
+     * thái (vd gần đây trống) cao gọn 40dp (vùng chạm nút đóng).
+     */
+    private fun showEmojiSuggestStrip(status: String, showGrid: Boolean) {
+        val container = emojiSuggestContainer ?: return
+        emojiSuggestStatus?.text = status
+        emojiSuggestStatus?.visibility = View.VISIBLE
+        emojiSuggestGrid?.visibility =
+            if (showGrid) View.VISIBLE else View.GONE
+        val lp = container.layoutParams
+        lp.height = if (showGrid) {
+            dp(PanelGeometry.SUGGEST_STRIP_DP)
+        } else {
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        }
+        container.layoutParams = lp
+        container.visibility = View.VISIBLE
+        emojiGrid?.setPadding(
+            dp(6), 0, dp(6),
+            if (showGrid) dp(PanelGeometry.SUGGEST_STRIP_DP) else dp(40),
+        )
+    }
+
+    private fun hideEmojiSuggestions() {
+        emojiSuggestContainer?.visibility = View.GONE
+        emojiGrid?.setPadding(dp(6), 0, dp(6), 0)
     }
 
     private fun showEmojiCategory(categoryId: String) {
@@ -3338,11 +3902,12 @@ class StickerKeyboardService : InputMethodService() {
             cat.emojis
         }
         emojiAdapter?.submitItems(items)
+        hideEmojiSuggestions()
         if (categoryId == "recent" && items.isEmpty()) {
-            emojiSuggestStatus?.visibility = View.VISIBLE
-            emojiSuggestStatus?.text =
-                "Chưa có biểu cảm gần đây — ấn một biểu cảm để dùng."
-            emojiSuggestGrid?.visibility = View.GONE
+            showEmojiSuggestStrip(
+                "Chưa có biểu cảm gần đây — ấn một biểu cảm để dùng.",
+                showGrid = false,
+            )
         }
         emojiGrid?.scrollToPosition(0)
         styleEmojiCategories()
@@ -3394,14 +3959,14 @@ class StickerKeyboardService : InputMethodService() {
         emojiSuggestItems = emptyList()
         val key = prefs.getString(KeyboardSettings.KEY_KLIPY_API_KEY, "")
             ?: ""
-        emojiSuggestStatus?.visibility = View.VISIBLE
-        emojiSuggestStatus?.text = if (key.isBlank()) {
-            "Sticker liên quan với $emoji • Thêm key KLIPY trong " +
-                "Cài đặt để gợi ý GIF"
-        } else {
-            "Sticker & GIF liên quan với $emoji"
-        }
-        emojiSuggestGrid?.visibility = View.VISIBLE
+        showEmojiSuggestStrip(
+            if (key.isBlank()) {
+                "Sticker với $emoji • Thêm key KLIPY để có GIF"
+            } else {
+                "Sticker & GIF liên quan với $emoji"
+            },
+            showGrid = true,
+        )
         val cached = bundledItemsCache
         if (cached != null) {
             submitEmojiStickerSuggestions(cached, emoji)
@@ -3473,14 +4038,20 @@ class StickerKeyboardService : InputMethodService() {
             if (packId == "bundled") View.VISIBLE else View.GONE
         emojiContainer?.visibility =
             if (packId == "emoji") View.VISIBLE else View.GONE
+        // Credit KLIPY chỉ ở tab KLIPY, phủ góc lưới không tốn hàng.
+        panelCreditView?.visibility =
+            if (packId == "klipy") View.VISIBLE else View.GONE
+        applyPanelGeometry()
         if (packId == "emoji") {
-            stickerGrid.visibility = View.GONE
+            stickerArea?.visibility = View.GONE
             setKlipyStatus(null)
             updateMineEmptyRow(null)
             showEmojiCategory(currentEmojiCategory)
             return
         }
-        if (imeMode != ImeMode.SEARCH) stickerGrid.visibility = View.VISIBLE
+        if (imeMode != ImeMode.SEARCH) {
+            stickerArea?.visibility = View.VISIBLE
+        }
         if (packId != "mine") updateMineEmptyRow(null)
         when (packId) {
             "klipy" -> {
@@ -3786,34 +4357,81 @@ class StickerKeyboardService : InputMethodService() {
         val mimeType: String,
         val animated: Boolean,
         val candidates: List<Pair<File, String>>,
+        /** true khi bản động phải hạ tĩnh PNG vì app chỉ nhận
+         *  tĩnh: commit xong báo toast rõ, không im lặng. */
+        val staticFallback: Boolean = false,
+        /** true khi hạ tĩnh vì bản động quá khổ >512 không
+         *  re-encode được: toast riêng, không gửi nguyên. */
+        val oversizeStaticFallback: Boolean = false,
     )
 
     /**
      * Chuẩn bị gửi sticker (CHẠY Ở LUỒNG NỀN — đọc file, decode,
-     * transcode): nhận diện động/tĩnh bằng nội dung thật, sticker
-     * tĩnh về dáng <=512 trong suốt (Messenger vuông 512 theo MIME
-     * app nhận, GIF tĩnh luôn sang PNG trong suốt ở mọi app vì GIF
-     * 1-bit dễ bệt đen, bản >512 thu nhỏ), sticker động giữ nguyên
-     * file gốc không transcode/vuông hóa. Ứng viên MIME theo
-     * MediaMime, file từng ứng viên transcode sẵn ở đây.
+     * transcode): nhận diện động/tĩnh bằng nội dung thật, trần
+     * cứng cạnh dài <=512 mọi app đích (audit cuối v2.9):
+     * - Tĩnh: dáng <=512 trong suốt (Messenger vuông 512, GIF
+     *   tĩnh sang PNG, bản >512 thu nhỏ); transcode thất bại mà
+     *   bản gốc >512/không rõ cỡ thì trả null báo lỗi, không gửi
+     *   nguyên bản to.
+     * - Động <=512: giữ file gốc động, không transcode/vuông hóa.
+     * - Động >512/không rõ cỡ (hoặc GIF nặng >1 MB còn thu được):
+     *   GIF re-encode AnimatedGifResizer về vuông 384 (Zalo) /
+     *   512 (app khác) đệm trong suốt giữ động; WebP động/APNG
+     *   không re-encode được thì hạ tĩnh PNG vuông <=512 kèm cờ
+     *   oversizeStaticFallback để toast rõ. Không đường nào gửi
+     *   nguyên bản 800/1024, kể cả fallback clipboard (plan.file
+     *   là file đã thu/hạ tĩnh).
+     * Ứng viên MIME theo MediaMime, file từng ứng viên chuẩn bị sẵn.
      */
     private fun prepareSendPlan(
         file: File,
         mimeType: String,
         targetPkg: String,
         supported: Array<String>?,
-    ): SendPlan {
-        val animated = AnimatedImage.isAnimatedFile(file)
+    ): SendPlan? {
+        var animated = AnimatedImage.isAnimatedFile(file)
         // MIME gửi theo nội dung thật, không theo nhãn đuôi file/tham số
         // (FileItem lệch nhãn thì candidate từng sai, vòng sửa 2).
         val contentMime = AnimatedImage.mimeOfFile(file) ?: mimeType
         val isGif = contentMime == "image/gif"
+        val dims = AnimatedImage.dimensionsOfFile(file)
+        val maxDim = maxOf(dims?.first ?: 0, dims?.second ?: 0)
+        val side = StickerSendPlanner.targetSidePx(targetPkg)
 
         var sendFile = file
         var sendMime = contentMime
-        if (!animated) {
-            val dims = AnimatedImage.dimensionsOfFile(file)
-            val maxDim = maxOf(dims?.first ?: 0, dims?.second ?: 0)
+        var staticFallback = false
+        var oversizeStaticFallback = false
+        if (animated) {
+            val needsResize = maxDim !in
+                1..StickerSendPlanner.STICKER_MAX_PX ||
+                (isGif && file.length() >
+                    StickerSendPlanner.SOFT_MAX_BYTES && maxDim > side)
+            if (needsResize) {
+                val resized = if (isGif) {
+                    resizeAnimatedGifFile(file, side)
+                } else {
+                    null
+                }
+                if (resized != null) {
+                    sendFile = resized
+                    sendMime = "image/gif"
+                } else {
+                    // Không re-encode được: hạ tĩnh PNG vuông
+                    // trong suốt <=512 + toast, không gửi nguyên.
+                    val png = toSquareWebPFile(
+                        file, "image/png", side, upscale = false,
+                    ) ?: toResizedTransparentFile(file, "image/png")
+                    if (png == null) return null
+                    sendFile = png
+                    sendMime = "image/png"
+                    animated = false
+                    staticFallback = true
+                    oversizeStaticFallback = true
+                }
+            }
+        }
+        if (!animated && !oversizeStaticFallback) {
             when {
                 MediaMime.isMessenger(targetPkg) -> {
                     // Vuông 512; app không nhận WebP thì vuông thẳng
@@ -3825,29 +4443,45 @@ class StickerKeyboardService : InputMethodService() {
                     } else {
                         "image/png"
                     }
-                    toSquareWebPFile(file, squareMime)?.let {
-                        sendFile = it
+                    val square = toSquareWebPFile(file, squareMime)
+                    if (square != null) {
+                        sendFile = square
                         sendMime = squareMime
+                    } else if (maxDim !in
+                        1..StickerSendPlanner.STICKER_MAX_PX
+                    ) {
+                        return null
                     }
                 }
                 isGif -> {
                     // GIF tĩnh ở MỌI app sang PNG trong suốt <=512
                     // (bản cũ chỉ Zalo/>512, app khác còn bệt đen).
-                    toResizedTransparentFile(file, "image/png")?.let {
-                        sendFile = it
+                    val png = toResizedTransparentFile(file, "image/png")
+                    if (png != null) {
+                        sendFile = png
                         sendMime = "image/png"
+                    } else if (maxDim !in
+                        1..StickerSendPlanner.STICKER_MAX_PX
+                    ) {
+                        return null
                     }
                 }
-                maxDim > StickerSendPlanner.STICKER_MAX_PX -> {
+                maxDim > StickerSendPlanner.STICKER_MAX_PX ||
+                    maxDim == 0 -> {
                     // Zalo ưu tiên PNG (alpha chắc chắn), app khác WebP.
                     val targetMime = if (MediaMime.isZalo(targetPkg)) {
                         "image/png"
                     } else {
                         "image/webp"
                     }
-                    toResizedTransparentFile(file, targetMime)?.let {
-                        sendFile = it
+                    val resized = toResizedTransparentFile(
+                        file, targetMime,
+                    )
+                    if (resized != null) {
+                        sendFile = resized
                         sendMime = targetMime
+                    } else {
+                        return null
                     }
                 }
                 contentMime == "image/png" &&
@@ -3869,16 +4503,74 @@ class StickerKeyboardService : InputMethodService() {
         for (mime in candidateMimes) {
             if (!isMimeSupported(supported, mime)) continue
             val tryFile = fileForMime(sendFile, sendMime, mime) ?: continue
+            // Ứng viên transcode (webp->png) cũng phải trong trần.
+            val tryDims = AnimatedImage.dimensionsOfFile(tryFile)
+            val tryMax = maxOf(tryDims?.first ?: 0, tryDims?.second ?: 0)
+            if (tryMax !in 1..StickerSendPlanner.STICKER_MAX_PX) {
+                continue
+            }
             candidates.add(tryFile to mime)
         }
         // GIF tĩnh đã sang PNG mà app chỉ nhận GIF: thử file GIF gốc
-        // cuối cùng thay vì rơi thẳng clipboard.
-        if (!animated && isGif && sendMime != "image/gif" &&
+        // cuối cùng thay vì rơi thẳng clipboard — chỉ khi gốc
+        // trong trần 512, không gửi GIF tĩnh to nguyên bản.
+        if (!animated && !oversizeStaticFallback && isGif &&
+            sendMime != "image/gif" &&
+            maxDim in 1..StickerSendPlanner.STICKER_MAX_PX &&
             isMimeSupported(supported, "image/gif")
         ) {
             candidates.add(file to "image/gif")
         }
-        return SendPlan(sendFile, sendMime, animated, candidates)
+        // Sticker động mà app đích chỉ nhận ảnh tĩnh PNG (không
+        // nhận webp/gif động): gửi khung đầu PNG vuông trong suốt
+        // <=512 kèm cờ staticFallback để toast rõ, thay vì rơi
+        // clipboard khi app thật ra nhận được ảnh tĩnh.
+        if (animated && candidates.isEmpty() &&
+            isMimeSupported(supported, "image/png")
+        ) {
+            val png = toSquareWebPFile(
+                sendFile, "image/png", side, upscale = false,
+            ) ?: toResizedTransparentFile(sendFile, "image/png")
+            if (png != null) {
+                candidates.add(png to "image/png")
+                staticFallback = true
+            }
+        }
+        return SendPlan(
+            sendFile, sendMime, animated, candidates, staticFallback,
+            oversizeStaticFallback,
+        )
+    }
+
+    /**
+     * Re-encode GIF động quá khổ về vuông [side] đệm trong suốt
+     * giữ động (cache theo nguồn + cạnh đích). Null khi decode/
+     * encode thất bại để caller hạ tĩnh PNG + toast.
+     */
+    private fun resizeAnimatedGifFile(file: File, side: Int): File? {
+        return try {
+            val out = transcodeCacheFile(
+                "gif-resized", file, "_$side", "gif",
+            )
+            if (out.exists() && out.length() > 0 &&
+                AnimatedImage.isAnimatedFile(out)
+            ) {
+                val dims = AnimatedImage.dimensionsOfFile(out)
+                val maxDim = maxOf(dims?.first ?: 0, dims?.second ?: 0)
+                if (maxDim in 1..StickerSendPlanner.STICKER_MAX_PX) {
+                    return out
+                }
+            }
+            if (file.length() > 16L * 1024 * 1024) return null
+            val result = AnimatedGifResizer.resize(
+                file.readBytes(), side,
+            ) ?: return null
+            FileOutputStream(out).use { it.write(result.bytes) }
+            out
+        } catch (e: Exception) {
+            Log.w("MeowlishKeyboard", "resize animated gif failed", e)
+            null
+        }
     }
 
     /**
@@ -3892,7 +4584,20 @@ class StickerKeyboardService : InputMethodService() {
         val ic = currentInputConnection ?: return
         val info = currentInputEditorInfo ?: return
         for ((tryFile, mime) in plan.candidates) {
-            if (commitContentFile(ic, info, tryFile, mime)) return
+            if (commitContentFile(ic, info, tryFile, mime)) {
+                if (plan.staticFallback) {
+                    Toast.makeText(
+                        this,
+                        if (plan.oversizeStaticFallback) {
+                            R.string.sticker_animated_oversize_static
+                        } else {
+                            R.string.sticker_animated_static_fallback
+                        },
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+                return
+            }
         }
         if (copyStickerToClipboard(plan.file, plan.mimeType)) {
             Toast.makeText(
@@ -3991,27 +4696,32 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     /**
-     * Vuông hóa sticker về 512×512, nền trong suốt (Messenger bắt
-     * sticker vuông 512). Ảnh không vuông thì đặt vào giữa khung vuông,
-     * không cắt, không méo. Ép dung lượng ≤100KB (giới hạn sticker của
-     * app chat): nén lần lượt quality 85 → 70 → 55 → 40 cho tới khi
-     * đạt, cache lại để khỏi làm nhiều lần.
+     * Vuông hóa sticker về [side]×[side], nền trong suốt
+     * (Messenger bắt sticker vuông 512; hạ tĩnh bản động quá khổ
+     * dùng 384 Zalo/512 app khác). Ảnh không vuông đặt giữa khung,
+     * không cắt/méo; [upscale] false thì không phóng to file nhỏ
+     * (chỉ đệm trong suốt). WebP ép ≤100KB quality 85→40, cache lại.
      */
     private fun toSquareWebPFile(
         srcFile: File,
         targetMime: String = "image/webp",
+        side: Int = StickerSendPlanner.STICKER_MAX_PX,
+        upscale: Boolean = true,
     ): File? {
         return try {
             val ext = if (targetMime == "image/png") "png" else "webp"
-            val out = transcodeCacheFile("square", srcFile, "_512", ext)
+            val out = transcodeCacheFile(
+                "square", srcFile, "_${side}_${if (upscale) 1 else 0}", ext,
+            )
             if (out.exists() && out.length() > 0) return out
             val src = BitmapFactory.decodeFile(srcFile.absolutePath) ?: return null
-            val square = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
+            val square = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
             val canvas = android.graphics.Canvas(square)
-            val scale = 512f / maxOf(src.width, src.height)
-            val w = (src.width * scale).toInt()
-            val h = (src.height * scale).toInt()
-            val dst = android.graphics.Rect((512 - w) / 2, (512 - h) / 2, (512 + w) / 2, (512 + h) / 2)
+            var scale = side.toFloat() / maxOf(src.width, src.height)
+            if (!upscale && scale > 1f) scale = 1f
+            val w = maxOf(1, (src.width * scale).toInt())
+            val h = maxOf(1, (src.height * scale).toInt())
+            val dst = android.graphics.Rect((side - w) / 2, (side - h) / 2, (side + w) / 2, (side + h) / 2)
             canvas.drawBitmap(src, null, dst, null)
             var bytes = ByteArray(0)
             if (targetMime == "image/png") {
@@ -4155,4 +4865,1169 @@ class StickerKeyboardService : InputMethodService() {
                 .show()
         }
     }
+    // ================= Clipboard ảnh (v2.9 hoàn thiện) =================
+
+    private fun clipboardImageDir(): File =
+        File(filesDir, "clipboard-images").apply { mkdirs() }
+
+    private fun clipboardImageFile(
+        entry: ClipboardImageHistory.Entry,
+    ): File = File(clipboardImageDir(), entry.fileName)
+
+    /** Nạp siêu dữ liệu ảnh từ prefs (đồng bộ xóa/tắt từ app). */
+    private fun clipboardImageHistory(): ClipboardImageHistory {
+        val raw = prefs.getString(
+            KeyboardSettings.KEY_CLIPBOARD_IMAGE_HISTORY, null,
+        )
+        val current = clipboardImageHistory
+        if (current == null ||
+            raw != current.serialize()
+        ) {
+            // Prefs khác bản bộ nhớ (app xóa/tắt, hoặc nạp đầu):
+            // tin prefs, bỏ bản cũ — như ClipboardSyncState cho chữ.
+            val loaded = ClipboardImageHistory.deserialize(raw)
+            clipboardImageHistory = loaded
+            return loaded
+        }
+        return current
+    }
+
+    private fun saveClipboardImageHistory() {
+        val history = clipboardImageHistory ?: return
+        prefs.edit().putString(
+            KeyboardSettings.KEY_CLIPBOARD_IMAGE_HISTORY,
+            history.serialize(),
+        ).apply()
+    }
+
+    private fun deleteClipboardImageFiles(
+        entries: List<ClipboardImageHistory.Entry>,
+    ) {
+        for (entry in entries) {
+            try {
+                clipboardImageFile(entry).delete()
+            } catch (e: Exception) {
+                // File đã mất thì thôi, siêu dữ liệu mới là nguồn thật.
+            }
+        }
+    }
+
+    /**
+     * Lưu ảnh vừa copy vào lịch sử (luồng nền: đọc URI, hash,
+     * ghi file). Trần 10 MB/ảnh; mime/kích thước theo nội dung
+     * thật; trùng hash thì chỉ làm mới hạn, không ghi file mới.
+     * Giới hạn Android: chỉ đọc được khi IME đang hiện hoặc user
+     * tự mở panel (captureCurrentClip đã cổng nhạy cảm/mật khẩu);
+     * app nguồn không cấp quyền đọc URI thì bỏ qua, không crash.
+     */
+    private fun captureImageClip(uri: Uri) {
+        val uriKey = uri.toString()
+        if (capturingImageUri == uriKey) return
+        capturingImageUri = uriKey
+        Thread {
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use {
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    var total = 0L
+                    while (true) {
+                        val n = it.read(buffer)
+                        if (n < 0) break
+                        total += n
+                        if (total > ClipboardImageHistory.MAX_IMAGE_BYTES) {
+                            return@Thread
+                        }
+                        out.write(buffer, 0, n)
+                    }
+                    out.toByteArray()
+                } ?: return@Thread
+                if (bytes.isEmpty()) return@Thread
+                val mime = AnimatedImage.mimeOf(bytes)
+                    ?: contentResolver.getType(uri)
+                    ?: return@Thread
+                if (!mime.startsWith("image/")) return@Thread
+                val hash = MessageDigest.getInstance("SHA-256")
+                    .digest(bytes)
+                    .joinToString("") { "%02x".format(it) }
+                val dims = AnimatedImage.dimensions(bytes)
+                mainHandler.post {
+                    val history = clipboardImageHistory()
+                    val now = System.currentTimeMillis()
+                    if (history.findByHash(hash) != null) {
+                        // Copy lại ảnh cũ: làm mới hạn, không file mới.
+                        history.add(
+                            ClipboardImageHistory.Entry(
+                                fileName = history.findByHash(hash)!!
+                                    .fileName,
+                                mimeType = mime,
+                                sizeBytes = bytes.size.toLong(),
+                                width = dims?.first ?: 0,
+                                height = dims?.second ?: 0,
+                                hash = hash,
+                                pinned = false,
+                                copiedAtMs = now,
+                            ),
+                            now,
+                        )
+                        saveClipboardImageHistory()
+                        if (imeMode == ImeMode.CLIPBOARD) {
+                            refreshClipboardPanel()
+                        }
+                        return@post
+                    }
+                    val ext = when (mime) {
+                        "image/png" -> "png"
+                        "image/jpeg" -> "jpg"
+                        "image/gif" -> "gif"
+                        "image/webp" -> "webp"
+                        else -> "img"
+                    }
+                    val fileName = "clip_${hash.take(24)}.$ext"
+                    val file = File(clipboardImageDir(), fileName)
+                    try {
+                        FileOutputStream(file).use { it.write(bytes) }
+                    } catch (e: Exception) {
+                        return@post
+                    }
+                    val removed = history.add(
+                        ClipboardImageHistory.Entry(
+                            fileName = fileName,
+                            mimeType = mime,
+                            sizeBytes = bytes.size.toLong(),
+                            width = dims?.first ?: 0,
+                            height = dims?.second ?: 0,
+                            hash = hash,
+                            pinned = false,
+                            copiedAtMs = now,
+                        ),
+                        now,
+                    )
+                    if (removed == null) {
+                        file.delete()
+                        return@post
+                    }
+                    deleteClipboardImageFiles(removed)
+                    saveClipboardImageHistory()
+                    if (imeMode == ImeMode.CLIPBOARD) {
+                        refreshClipboardPanel()
+                    }
+                }
+            } catch (e: Exception) {
+                // URI hết quyền/app nguồn chặn: bỏ qua lần copy này.
+            } finally {
+                if (capturingImageUri == uriKey) {
+                    capturingImageUri = null
+                }
+            }
+        }.start()
+    }
+
+    /**
+     * Chạm ảnh clipboard: gửi vào app đích theo contentMimeTypes
+     * (commitContent như sticker). App không nhận mime ảnh đó thì
+     * thử PNG tĩnh (nếu app nhận PNG), cuối cùng copy ảnh vào
+     * clipboard hệ thống + toast rõ — không im lặng. Giới hạn:
+     * app đích quyết định hiện ảnh/sticker; ô chỉ nhận chữ thì
+     * không dán được ảnh (đường clipboard là dự phòng thật).
+     */
+    private fun pasteClipboardImage(
+        entry: ClipboardImageHistory.Entry,
+    ) {
+        if (!entry.pinned &&
+            System.currentTimeMillis() - entry.copiedAtMs >=
+            ClipboardImageHistory.EXPIRY_MS
+        ) {
+            Toast.makeText(
+                this, R.string.clipboard_image_expired,
+                Toast.LENGTH_SHORT,
+            ).show()
+            refreshClipboardPanel()
+            return
+        }
+        clipboardPanel?.let {
+            haptic(it, HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+        val ic = currentInputConnection ?: return
+        val info = currentInputEditorInfo ?: return
+        val file = clipboardImageFile(entry)
+        if (!file.exists()) {
+            refreshClipboardPanel()
+            return
+        }
+        val supported = EditorInfoCompat.getContentMimeTypes(info)
+        commitComposing(learn = true)
+        if (isMimeSupported(supported, entry.mimeType) &&
+            commitContentFile(ic, info, file, entry.mimeType)
+        ) {
+            showKeyboard()
+            return
+        }
+        // App chỉ nhận PNG mà ảnh là jpeg/webp tĩnh: transcode nền.
+        if (entry.mimeType != "image/png" &&
+            isMimeSupported(supported, "image/png") &&
+            !AnimatedImage.isAnimatedFile(file)
+        ) {
+            Thread {
+                val png = toPngFile(file)
+                mainHandler.post {
+                    val ic2 = currentInputConnection
+                    val info2 = currentInputEditorInfo
+                    if (png != null && ic2 != null && info2 != null &&
+                        commitContentFile(ic2, info2, png, "image/png")
+                    ) {
+                        showKeyboard()
+                    } else if (copyStickerToClipboard(
+                            file, entry.mimeType,
+                        )
+                    ) {
+                        Toast.makeText(
+                            this,
+                            R.string.clipboard_image_unsupported,
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
+            }.start()
+            return
+        }
+        if (copyStickerToClipboard(file, entry.mimeType)) {
+            Toast.makeText(
+                this, R.string.clipboard_image_unsupported,
+                Toast.LENGTH_LONG,
+            ).show()
+        } else {
+            Toast.makeText(
+                this, R.string.sticker_unsupported, Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    // ================= Cài đặt tại bàn phím =================
+
+    private fun showImeSettings() {
+        keyboardContainer.clearPressed()
+        clearAutoSpace()
+        commitComposing(learn = true)
+        imeMode = ImeMode.SETTINGS
+        val panel = imeSettingsPanel ?: buildImeSettingsPanel()
+        refreshSuggestions()
+        keyboardContainer.visibility = View.GONE
+        if (::stickerPanel.isInitialized) {
+            stickerPanel.visibility = View.GONE
+        }
+        clipboardPanel?.let { it.visibility = View.GONE }
+        translatePanel?.let { it.visibility = View.GONE }
+        panel.visibility = View.VISIBLE
+        refreshImeSettingsBody()
+    }
+
+    private fun panelHeader(
+        titleRes: Int,
+        extraLabel: String?,
+        onExtra: (() -> Unit)?,
+    ): LinearLayout {
+        val pal = settings.palette
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), 0, dp(6), 0)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44),
+            )
+        }
+        header.addView(TextView(this).apply {
+            text = getString(titleRes)
+            textSize = 15f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(pal.keyText)
+            tag = "panel_title"
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
+            )
+        })
+        if (extraLabel != null && onExtra != null) {
+            header.addView(Button(this).apply {
+                text = extraLabel
+                textSize = 13f
+                setPadding(dp(12), 0, dp(12), 0)
+                compactButton(this)
+                background = pillBackground(
+                    pal.funcBg, pal.funcPressed, 0, 6, 14,
+                )
+                setTextColor(pal.funcText)
+                tag = "panel_extra"
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(40),
+                )
+                setOnClickListener { v ->
+                    haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+                    onExtra()
+                }
+            })
+        }
+        header.addView(Button(this).apply {
+            text = "ABC"
+            textSize = 13f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            compactButton(this)
+            background = pillBackground(
+                pal.funcBg, pal.funcPressed, 2, 5, 17,
+            )
+            setTextColor(pal.keyText)
+            contentDescription = getString(R.string.clipboard_back)
+            tag = "panel_back"
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(44))
+                .apply { leftMargin = dp(4) }
+            setOnClickListener { v ->
+                haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+                showKeyboard()
+            }
+        })
+        return header
+    }
+
+    private fun panelShell(): LinearLayout {
+        val pal = settings.palette
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(panelHeightDp()),
+            )
+            setPadding(0, 0, 0, dp(4))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadii = floatArrayOf(
+                    dp(16).toFloat(), dp(16).toFloat(),
+                    dp(16).toFloat(), dp(16).toFloat(),
+                    0f, 0f, 0f, 0f,
+                )
+                setColor(pal.panelBg)
+            }
+        }
+    }
+
+    private fun insertPanelAboveKeyboard(panel: LinearLayout) {
+        val column = stickerPanel.parent as? LinearLayout ?: return
+        column.addView(panel, 0)
+    }
+
+    private fun buildImeSettingsPanel(): LinearLayout {
+        val panel = panelShell()
+        panel.addView(
+            panelHeader(
+                R.string.ime_settings_title,
+                getString(R.string.ime_settings_open_app),
+            ) {
+                try {
+                    startActivity(
+                        Intent(this, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                } catch (e: Exception) {
+                    // Không mở được app: panel tại chỗ vẫn dùng đủ.
+                }
+            },
+        )
+        panel.addView(View(this).apply {
+            setBackgroundColor(settings.palette.divider)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1),
+            )
+            tag = "panel_divider"
+        })
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(6), dp(14), dp(10))
+        }
+        imeSettingsBody = body
+        panel.addView(ScrollView(this).apply {
+            isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_NEVER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f,
+            )
+            addView(body)
+        })
+        insertPanelAboveKeyboard(panel)
+        imeSettingsPanel = panel
+        return panel
+    }
+
+    /** Ghi 1 cài đặt + áp dụng ngay + vẽ lại panel (đồng bộ app
+     *  qua cùng SharedPreferences; MainActivity đọc lại khi mở). */
+    private fun updateSetting(write: (SharedPreferences.Editor) -> Unit) {
+        val editor = prefs.edit()
+        write(editor)
+        editor.apply()
+        settingsDirty = true
+        applySettings()
+        if (imeMode == ImeMode.SETTINGS) refreshImeSettingsBody()
+    }
+
+    private fun refreshImeSettingsBody() {
+        val body = imeSettingsBody ?: return
+        val pal = settings.palette
+        body.removeAllViews()
+        body.addView(TextView(this).apply {
+            text = getString(R.string.ime_settings_hint)
+            textSize = 12f
+            setTextColor(pal.mutedText)
+            setPadding(0, dp(2), 0, dp(8))
+        })
+
+        fun section(labelRes: Int) {
+            body.addView(TextView(this).apply {
+                text = getString(labelRes)
+                textSize = 13f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(pal.accent)
+                setPadding(0, dp(10), 0, dp(4))
+            })
+        }
+
+        fun chips(
+            options: List<Pair<String, Boolean>>,
+            onPick: (Int) -> Unit,
+        ) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                )
+            }
+            for ((index, option) in options.withIndex()) {
+                row.addView(Button(this).apply {
+                    text = option.first
+                    textSize = 13f
+                    compactButton(this)
+                    isSelected = option.second
+                    background = if (option.second) {
+                        pillBackground(
+                            pal.accent, pal.accentPressed, 2, 5, 17,
+                        )
+                    } else {
+                        pillBackground(
+                            pal.funcBg, pal.funcPressed, 2, 5, 17,
+                        )
+                    }
+                    setTextColor(
+                        if (option.second) pal.onAccent else pal.funcText,
+                    )
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, dp(40), 1f,
+                    ).apply {
+                        if (index > 0) leftMargin = dp(6)
+                    }
+                    setOnClickListener { v ->
+                        haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+                        onPick(index)
+                    }
+                })
+            }
+            body.addView(row)
+        }
+
+        fun toggle(
+            labelRes: Int,
+            key: String,
+            default: Boolean,
+            onChanged: ((Boolean) -> Unit)? = null,
+        ) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(44),
+                )
+            }
+            row.addView(TextView(this).apply {
+                text = getString(labelRes)
+                textSize = 14f
+                setTextColor(pal.keyText)
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
+                )
+            })
+            row.addView(Switch(this).apply {
+                isChecked = prefs.getBoolean(key, default)
+                contentDescription = getString(labelRes)
+                setOnCheckedChangeListener { v, checked ->
+                    haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+                    updateSetting { it.putBoolean(key, checked) }
+                    onChanged?.invoke(checked)
+                }
+            })
+            body.addView(row)
+        }
+
+        section(R.string.settings_group_appearance)
+        chips(
+            listOf(
+                getString(R.string.settings_theme_cream) to
+                    (settings.theme == KeyboardSettings.ThemeId.CREAM),
+                getString(R.string.settings_theme_teal) to
+                    (settings.theme == KeyboardSettings.ThemeId.TEAL),
+                getString(R.string.settings_theme_pink) to
+                    (settings.theme == KeyboardSettings.ThemeId.PINK),
+                getString(R.string.settings_theme_dark) to
+                    (settings.theme == KeyboardSettings.ThemeId.DARK),
+            ),
+        ) { index ->
+            val theme = KeyboardSettings.ThemeId.entries[index]
+            updateSetting {
+                it.putString(KeyboardSettings.KEY_THEME, theme.storage)
+            }
+        }
+        chips(
+            listOf(
+                getString(R.string.settings_height_low) to
+                    (settings.keyboardHeight ==
+                        KeyboardSettings.KeyboardHeight.LOW),
+                getString(R.string.settings_height_medium) to
+                    (settings.keyboardHeight ==
+                        KeyboardSettings.KeyboardHeight.MEDIUM),
+                getString(R.string.settings_height_high) to
+                    (settings.keyboardHeight ==
+                        KeyboardSettings.KeyboardHeight.HIGH),
+                getString(R.string.settings_height_extra_high) to
+                    (settings.keyboardHeight ==
+                        KeyboardSettings.KeyboardHeight.EXTRA_HIGH),
+            ),
+        ) { index ->
+            val height = KeyboardSettings.KeyboardHeight.entries[index]
+            updateSetting {
+                it.putString(
+                    KeyboardSettings.KEY_KEYBOARD_HEIGHT, height.storage,
+                )
+            }
+        }
+        chips(
+            listOf(
+                getString(R.string.settings_font_small) to
+                    (settings.keyFontSize ==
+                        KeyboardSettings.KeyFontSize.SMALL),
+                getString(R.string.settings_font_medium) to
+                    (settings.keyFontSize ==
+                        KeyboardSettings.KeyFontSize.MEDIUM),
+                getString(R.string.settings_font_large) to
+                    (settings.keyFontSize ==
+                        KeyboardSettings.KeyFontSize.LARGE),
+            ),
+        ) { index ->
+            val font = KeyboardSettings.KeyFontSize.entries[index]
+            updateSetting {
+                it.putString(
+                    KeyboardSettings.KEY_KEY_FONT_SIZE, font.storage,
+                )
+            }
+        }
+
+        section(R.string.settings_group_vietnamese)
+        body.addView(TextView(this).apply {
+            text = getString(R.string.settings_input_method) +
+                " — " + getString(R.string.settings_input_method_desc)
+            textSize = 12f
+            setTextColor(pal.mutedText)
+            setPadding(0, 0, 0, dp(4))
+        })
+        toggle(
+            R.string.settings_autocap,
+            KeyboardSettings.KEY_AUTO_CAPITALIZE, true,
+        )
+        toggle(
+            R.string.settings_double_space,
+            KeyboardSettings.KEY_DOUBLE_SPACE_PERIOD, true,
+        )
+        toggle(
+            R.string.settings_space_after_punct,
+            KeyboardSettings.KEY_SPACE_AFTER_PUNCTUATION, false,
+        )
+
+        section(R.string.settings_group_suggestions)
+        toggle(
+            R.string.settings_show_suggestions,
+            KeyboardSettings.KEY_SHOW_SUGGESTIONS, true,
+        )
+        toggle(
+            R.string.settings_learn_words,
+            KeyboardSettings.KEY_LEARN_WORDS, true,
+        )
+        toggle(
+            R.string.settings_clipboard,
+            KeyboardSettings.KEY_CLIPBOARD_ENABLED, true,
+        ) { checked ->
+            if (!checked) {
+                // Tắt bảng tạm tại bàn phím cũng xóa lịch sử chữ+ảnh
+                // như trong app, không giữ dữ liệu copy cũ.
+                val history = clipboardHistory()
+                history.clear()
+                saveClipboardHistory()
+                val images = clipboardImageHistory()
+                deleteClipboardImageFiles(images.clear())
+                saveClipboardImageHistory()
+            }
+        }
+
+        section(R.string.settings_group_keyboard)
+        toggle(
+            R.string.settings_number_row,
+            KeyboardSettings.KEY_NUMBER_ROW, false,
+        )
+        toggle(
+            R.string.settings_haptic,
+            KeyboardSettings.KEY_HAPTIC, true,
+        )
+        toggle(
+            R.string.settings_key_sound,
+            KeyboardSettings.KEY_KEY_SOUND, false,
+        )
+        toggle(
+            R.string.settings_key_preview,
+            KeyboardSettings.KEY_KEY_PREVIEW, true,
+        )
+        toggle(
+            R.string.settings_long_press,
+            KeyboardSettings.KEY_LONG_PRESS_ALTERNATES, true,
+        )
+        toggle(
+            R.string.settings_space_swipe,
+            KeyboardSettings.KEY_SPACE_SWIPE_CURSOR, true,
+        )
+        toggle(
+            R.string.settings_delete_swipe,
+            KeyboardSettings.KEY_DELETE_SWIPE_WORD, true,
+        )
+        toggle(
+            R.string.settings_sticker_key,
+            KeyboardSettings.KEY_SHOW_STICKER_KEY, true,
+        )
+    }
+
+    private fun applyImeSettingsTheme() {
+        val panel = imeSettingsPanel ?: return
+        panel.background = panelShell().background
+        panel.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(panelHeightDp()),
+        )
+        panel.findViewWithTag<View>("panel_divider")
+            ?.setBackgroundColor(settings.palette.divider)
+        panel.findViewWithTag<TextView>("panel_title")
+            ?.setTextColor(settings.palette.keyText)
+        if (imeMode == ImeMode.SETTINGS) refreshImeSettingsBody()
+    }
+
+    // ================= Dịch tại bàn phím (ML Kit on-device) =================
+    // Gõ tiếng Việt trong panel, dịch trên máy bằng ML Kit
+    // Translate (dependency com.google.mlkit:translate, không key,
+    // không gửi chữ lên server sau khi tải gói ngôn ngữ ~30 MB lần
+    // đầu). Chèn bản dịch vào ô nhập của app đích. Không chạy trên
+    // hot path gõ thường: chỉ panel dịch mới chạm ML Kit, dịch
+    // debounce 700ms sau khi ngừng gõ.
+
+    private val translateLanguages = listOf(
+        "en" to "English",
+        "zh" to "中文",
+        "ja" to "日本語",
+        "ko" to "한국어",
+        "fr" to "Français",
+        "es" to "Español",
+        "de" to "Deutsch",
+        "th" to "ไทย",
+    )
+
+    private fun showTranslate() {
+        if (isPasswordField()) {
+            Toast.makeText(
+                this, R.string.translate_password_field,
+                Toast.LENGTH_SHORT,
+            ).show()
+            return
+        }
+        keyboardContainer.clearPressed()
+        clearAutoSpace()
+        commitComposing(learn = true)
+        imeMode = ImeMode.TRANSLATE
+        translateTarget = prefs.getString(
+            KeyboardSettings.KEY_TRANSLATE_TARGET, "en",
+        ) ?: "en"
+        if (translateLanguages.none { it.first == translateTarget }) {
+            translateTarget = "en"
+        }
+        val panel = translatePanel ?: buildTranslatePanel()
+        refreshSuggestions()
+        if (::stickerPanel.isInitialized) {
+            stickerPanel.visibility = View.GONE
+        }
+        clipboardPanel?.let { it.visibility = View.GONE }
+        imeSettingsPanel?.let { it.visibility = View.GONE }
+        panel.visibility = View.VISIBLE
+        keyboardContainer.visibility = View.VISIBLE
+        refreshTranslateChips()
+        updateTranslateViews()
+    }
+
+    private fun buildTranslatePanel(): LinearLayout {
+        val pal = settings.palette
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+            setPadding(0, 0, 0, dp(6))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadii = floatArrayOf(
+                    dp(16).toFloat(), dp(16).toFloat(),
+                    dp(16).toFloat(), dp(16).toFloat(),
+                    0f, 0f, 0f, 0f,
+                )
+                setColor(pal.panelBg)
+            }
+        }
+        panel.addView(
+            panelHeader(
+                R.string.translate_title,
+                getString(R.string.translate_clear),
+            ) {
+                translateQuery.setLength(0)
+                translateComposing.setLength(0)
+                translateLiteralTail = false
+                invalidateTranslateResult()
+                updateTranslateViews()
+            },
+        )
+        val chips = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(10), dp(2), dp(10), dp(2))
+        }
+        translateChipsRow = chips
+        panel.addView(
+            android.widget.HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(44),
+                )
+                addView(chips)
+            },
+        )
+        translateInputView = TextView(this).apply {
+            textSize = 15f
+            minHeight = dp(42)
+            // Trần chiều cao (audit cuối v2.9): đoạn dài không
+            // làm panel phình vô hạn trên bàn phím (~524dp).
+            maxHeight = dp(56)
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            tag = "translate_input"
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                leftMargin = dp(10)
+                rightMargin = dp(10)
+            }
+        }
+        panel.addView(translateInputView)
+        translateResultView = TextView(this).apply {
+            textSize = 15f
+            minHeight = dp(42)
+            maxHeight = dp(56)
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            tag = "translate_result"
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                leftMargin = dp(10)
+                rightMargin = dp(10)
+                topMargin = dp(6)
+            }
+        }
+        panel.addView(translateResultView)
+        translateStatusView = TextView(this).apply {
+            textSize = 12f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(12), dp(4), dp(12), 0)
+            tag = "translate_status"
+        }
+        panel.addView(translateStatusView)
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(10), dp(6), dp(10), 0)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48),
+            )
+        }
+        buttons.addView(Button(this).apply {
+            text = getString(R.string.translate_action)
+            textSize = 14f
+            compactButton(this)
+            tag = "translate_btn"
+            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
+            setOnClickListener { v ->
+                haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+                runTranslate(auto = false)
+            }
+        })
+        buttons.addView(Button(this).apply {
+            text = getString(R.string.translate_insert)
+            textSize = 14f
+            compactButton(this)
+            tag = "translate_insert_btn"
+            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1.4f)
+                .apply { leftMargin = dp(8) }
+            setOnClickListener { v ->
+                haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+                insertTranslation()
+            }
+        })
+        panel.addView(buttons)
+        insertPanelAboveKeyboard(panel)
+        translatePanel = panel
+        applyTranslateTheme()
+        return panel
+    }
+
+    private fun refreshTranslateChips() {
+        val row = translateChipsRow ?: return
+        val pal = settings.palette
+        row.removeAllViews()
+        // Nhãn nguồn cố định tiếng Việt + chip ngôn ngữ đích.
+        row.addView(TextView(this).apply {
+            text = getString(R.string.translate_from_vi) + " →"
+            textSize = 13f
+            gravity = Gravity.CENTER_VERTICAL
+            setTextColor(pal.mutedText)
+            setPadding(dp(2), 0, dp(6), 0)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40),
+            )
+        })
+        for ((code, label) in translateLanguages) {
+            val selected = code == translateTarget
+            row.addView(Button(this).apply {
+                text = label
+                textSize = 13f
+                compactButton(this)
+                isSelected = selected
+                background = if (selected) {
+                    pillBackground(
+                        pal.accent, pal.accentPressed, 2, 5, 17,
+                    )
+                } else {
+                    pillBackground(pal.funcBg, pal.funcPressed, 2, 5, 17)
+                }
+                setTextColor(if (selected) pal.onAccent else pal.funcText)
+                setPadding(dp(12), 0, dp(12), 0)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(40),
+                ).apply { leftMargin = dp(6) }
+                setOnClickListener { v ->
+                    haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+                    translateTarget = code
+                    prefs.edit().putString(
+                        KeyboardSettings.KEY_TRANSLATE_TARGET, code,
+                    ).apply()
+                    invalidateTranslateResult()
+                    refreshTranslateChips()
+                    updateTranslateViews()
+                    if (translateInputText().isNotBlank()) {
+                        runTranslate(auto = false)
+                    }
+                }
+            })
+        }
+    }
+
+    private fun applyTranslateTheme() {
+        val panel = translatePanel ?: return
+        val pal = settings.palette
+        panel.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadii = floatArrayOf(
+                dp(16).toFloat(), dp(16).toFloat(),
+                dp(16).toFloat(), dp(16).toFloat(),
+                0f, 0f, 0f, 0f,
+            )
+            setColor(pal.panelBg)
+        }
+        panel.findViewWithTag<TextView>("panel_title")
+            ?.setTextColor(pal.keyText)
+        translateInputView?.let {
+            it.background = roundedBg(pal.keyBg, pal.divider, 12)
+            it.setTextColor(pal.keyText)
+        }
+        translateResultView?.let {
+            it.background = roundedBg(pal.funcBg, null, 12)
+            it.setTextColor(pal.keyText)
+        }
+        translateStatusView?.setTextColor(pal.mutedText)
+        panel.findViewWithTag<Button>("translate_btn")?.let {
+            it.background = pillBackground(
+                pal.funcBg, pal.funcPressed, 0, 4, 18,
+            )
+            it.setTextColor(pal.funcText)
+        }
+        panel.findViewWithTag<Button>("translate_insert_btn")?.let {
+            it.background = pillBackground(
+                pal.accent, pal.accentPressed, 0, 4, 18,
+            )
+            it.setTextColor(pal.onAccent)
+        }
+        if (imeMode == ImeMode.TRANSLATE) refreshTranslateChips()
+    }
+
+    private fun translateComposedText(): String =
+        if (translateLiteralTail) {
+            translateComposing.toString()
+        } else {
+            TelexEngine.compose(translateComposing.toString())
+        }
+
+    private fun translateInputText(): String =
+        translateQuery.toString() +
+            if (translateComposing.isEmpty()) {
+                ""
+            } else {
+                translateComposedText()
+            }
+
+    private fun commitTranslateComposing() {
+        if (translateComposing.isEmpty()) {
+            translateLiteralTail = false
+            return
+        }
+        translateQuery.append(translateComposedText())
+        translateComposing.clear()
+        translateLiteralTail = false
+    }
+
+    private fun updateTranslateViews() {
+        val input = translateInputText()
+        translateInputView?.let {
+            it.text = input.ifEmpty {
+                getString(R.string.translate_input_hint)
+            }
+            it.setTextColor(
+                if (input.isEmpty()) {
+                    settings.palette.mutedText
+                } else {
+                    settings.palette.keyText
+                },
+            )
+        }
+        val shownResult = currentTranslation()
+        translateResultView?.let {
+            it.text = shownResult.ifEmpty {
+                getString(R.string.translate_result_hint)
+            }
+            it.setTextColor(
+                if (shownResult.isEmpty()) {
+                    settings.palette.mutedText
+                } else {
+                    settings.palette.keyText
+                },
+            )
+        }
+    }
+
+    private fun setTranslateStatus(resId: Int?) {
+        translateStatusView?.text =
+            if (resId == null) "" else getString(resId)
+    }
+
+    /** Bản dịch còn khớp input + ngôn ngữ hiện tại không. */
+    private fun currentTranslation(): String =
+        if (translateResultForInput == translateInputText().trim() &&
+            translateResultForTarget == translateTarget
+        ) {
+            translateResult
+        } else {
+            ""
+        }
+
+    /**
+     * Mọi thay đổi input/ngôn ngữ đích gọi hàm này TRƯỚC khi vẽ
+     * lại: xóa kết quả cũ, tăng seq hủy kết quả đang bay, hủy
+     * debounce chờ — xóa hết chữ nguồn cũng không còn bản cũ
+     * để Chèn nhầm (audit cuối v2.9).
+     */
+    private fun invalidateTranslateResult() {
+        translateResult = ""
+        translateResultForInput = null
+        translateResultForTarget = null
+        translateSeq++
+        mainHandler.removeCallbacks(translateDebounce)
+        setTranslateStatus(null)
+    }
+
+    private fun scheduleAutoTranslate() {
+        mainHandler.removeCallbacks(translateDebounce)
+        if (translateInputText().isNotBlank()) {
+            mainHandler.postDelayed(translateDebounce, 700L)
+        }
+    }
+
+    private fun onTranslateTextKey(key: String): Int {
+        if (key.length != 1) return 0
+        invalidateTranslateResult()
+        val c = key[0]
+        if (c.isLetter() && !symbolMode) {
+            var ch = key
+            if (shiftOn) {
+                ch = ch.uppercase()
+                consumeShiftOnce()
+            }
+            if (translateComposing.isEmpty() && translateLiteralTail &&
+                (translateQuery.isEmpty() ||
+                    !translateQuery[translateQuery.length - 1]
+                        .isLetterOrDigit())
+            ) {
+                translateLiteralTail = false
+            }
+            translateLiteralTail = appendTelexKey(
+                translateComposing, ch, translateLiteralTail,
+            ) { commitTranslateComposing() }
+            updateTranslateViews()
+            scheduleAutoTranslate()
+            return 0
+        }
+        commitTranslateComposing()
+        consumeShiftOnce()
+        translateQuery.append(key)
+        updateTranslateViews()
+        scheduleAutoTranslate()
+        return 1
+    }
+
+    private fun onTranslateBackspace(): Int {
+        if (translateComposing.isNotEmpty()) {
+            invalidateTranslateResult()
+            val beforeLen = translateComposedText().length
+            if (!translateLiteralTail &&
+                TelexEngine.isLiteralToken(translateComposing.toString())
+            ) {
+                translateLiteralTail = true
+            }
+            val next = if (translateLiteralTail) {
+                translateComposing.toString().dropLast(1)
+            } else {
+                TelexEngine.backspace(translateComposing.toString())
+            }
+            translateComposing.clear()
+            translateComposing.append(next)
+            updateTranslateViews()
+            scheduleAutoTranslate()
+            val count = maxOf(
+                0,
+                beforeLen - if (next.isEmpty()) {
+                    0
+                } else {
+                    translateComposedText().length
+                },
+            )
+            noteGestureDeleted(count)
+            return count
+        }
+        if (translateQuery.isEmpty()) return 0
+        invalidateTranslateResult()
+        val count = graphemeLengthBefore(translateQuery.toString())
+        translateQuery.delete(
+            translateQuery.length - count, translateQuery.length,
+        )
+        updateTranslateViews()
+        scheduleAutoTranslate()
+        noteGestureDeleted(count)
+        return count
+    }
+
+    private fun translatorFor(target: String): Translator =
+        translators.getOrPut(target) {
+            Translation.getClient(
+                TranslatorOptions.Builder()
+                    .setSourceLanguage("vi")
+                    .setTargetLanguage(target)
+                    .build(),
+            )
+        }
+
+    /**
+     * Dịch thật bằng ML Kit: tải gói ngôn ngữ nếu chưa có (trạng
+     * thái rõ trên panel), rồi dịch trên máy. [auto] từ debounce
+     * gõ: lỗi tải model không toast, chỉ ghi trạng thái; bấm Dịch
+     * tay thì báo rõ. Kết quả cũ (seq lệch) bị bỏ.
+     */
+    private fun runTranslate(auto: Boolean) {
+        commitTranslateComposing()
+        updateTranslateViews()
+        val input = translateQuery.toString().trim()
+        if (input.isEmpty()) {
+            if (!auto) setTranslateStatus(R.string.translate_empty)
+            return
+        }
+        val seq = ++translateSeq
+        val target = translateTarget
+        val translator = try {
+            translatorFor(target)
+        } catch (e: Exception) {
+            setTranslateStatus(R.string.translate_failed)
+            return
+        }
+        setTranslateStatus(R.string.translate_downloading)
+        translator.downloadModelIfNeeded(
+            DownloadConditions.Builder().build(),
+        ).addOnSuccessListener {
+            if (seq != translateSeq || imeMode != ImeMode.TRANSLATE) {
+                return@addOnSuccessListener
+            }
+            translator.translate(input)
+                .addOnSuccessListener { result ->
+                    if (seq == translateSeq &&
+                        imeMode == ImeMode.TRANSLATE &&
+                        translateInputText().trim() == input &&
+                        translateTarget == target
+                    ) {
+                        translateResult = result
+                        translateResultForInput = input
+                        translateResultForTarget = target
+                        setTranslateStatus(R.string.translate_ready)
+                        updateTranslateViews()
+                    }
+                }
+                .addOnFailureListener {
+                    if (seq == translateSeq) {
+                        setTranslateStatus(R.string.translate_failed)
+                    }
+                }
+        }.addOnFailureListener {
+            if (seq == translateSeq) {
+                setTranslateStatus(R.string.translate_failed)
+            }
+        }
+    }
+
+    private fun insertTranslation() {
+        // Chỉ chèn bản dịch khớp input hiện tại; bản cũ (input đã
+        // sửa/xóa) bị coi như chưa dịch, dịch lại thay vì chèn cũ.
+        val result = currentTranslation()
+        if (result.isBlank()) {
+            runTranslate(auto = false)
+            return
+        }
+        val ic = currentInputConnection ?: return
+        commitComposing(learn = true)
+        ic.commitText(result, 1)
+        showKeyboard()
+        maybeAutoCapitalize()
+    }
+
 }

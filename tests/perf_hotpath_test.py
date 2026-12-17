@@ -92,7 +92,10 @@ check("lưới sticker DiffUtil + thumbnail cache + hủy khi recycle",
       "DiffUtil.calculateDiff" in ADAPTER_KT
       and "DiskCacheStrategy.ALL" in ADAPTER_KT
       and "onViewRecycled" in ADAPTER_KT
-      and "notifyDataSetChanged()" not in ADAPTER_KT)
+      # v2.9: notify toàn lưới chỉ khi đổi theme (refreshTheme),
+      # đổi dữ liệu vẫn DiffUtil.
+      and ADAPTER_KT.count("notifyDataSetChanged()") == 1
+      and "fun refreshTheme()" in ADAPTER_KT)
 check("clipboard RecyclerView + DiffUtil",
       "DiffUtil.calculateDiff" in CLIP_ADAPTER_KT)
 check("grid không animation thừa + view cache",

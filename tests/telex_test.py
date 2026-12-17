@@ -215,7 +215,14 @@ def _replay(raw):
                 st.suffix += ch
             continue
         if not st.vowel:
-            if st.onset == 'dd' and ch == 'd':
+            if (ch == 'j' and not st.onset
+                    and (text[idx + 1:idx + 3] in
+                         {"aa", "ee", "oo", "aw", "ow", "uw"}
+                         or text[idx + 1:idx + 4] in
+                         {"uee", "uoo"})):
+                # j chỉ là phụ âm đầu trước cụm mũ/móc (jooj=jộ)
+                st.onset += ch
+            elif st.onset == 'dd' and ch == 'd':
                 st.onset_cancelled = True
             elif st.onset + ch in ONSET_PREFIXES:
                 st.onset += ch
@@ -356,9 +363,35 @@ def _is_impossible_vietnamese(text, st):
     return False
 
 
+MODIFIED_OPEN_CLUSTERS = {"aa", "ee", "oo", "aw", "ow", "uw",
+                          "uee", "uoo"}
+
+
+def _is_modified_open_syllable(st):
+    # Mirror audit cuối v2.9: soos=số, Việt thắng lớp Anh suy
+    # gốc ngắn (so+-es) ở âm tiết mở mũ/móc + dấu sạch.
+    return (st.literal is None and st.tone and not st.coda
+            and not st.suffix and not st.cluster_cancelled
+            and not st.onset_cancelled
+            and _eff_cluster(st) in MODIFIED_OPEN_CLUSTERS)
+
+
+# Re-audit cuối v2.9: Việt cực thường thắng phái sinh Anh gốc+-s
+# (mays=máy may+s, trais=trái trai->tray+s, vias=vía via+s);
+# chaos/hair/chair/vary giữ Anh (Anh cũng thường), days/pays/says
+# cách đọc Việt vô nghĩa nên giữ. may/mary/marys/via không đổi.
+VIETNAMESE_WINS_DERIVED = {"mays", "trais", "vias"}
+
+
 def _is_literal_token(text, st):
-    return (st.literal is not None or _is_english_word(text)
-            or _is_impossible_vietnamese(text, st))
+    # Từ Anh trực tiếp trong từ điển (beef/door/bees) vẫn thắng;
+    # sees đã gỡ khỏi từ điển nên sế thắng phái sinh see+s.
+    viet_wins = (text in VIETNAMESE_WINS_DERIVED
+                 or (_is_modified_open_syllable(st)
+                     and text not in ENGLISH_WORDS))
+    return (not viet_wins
+            and (st.literal is not None or _is_english_word(text)
+                 or _is_impossible_vietnamese(text, st)))
 
 
 def is_literal_token(raw):
@@ -473,9 +506,12 @@ def compose(raw):
     capitalized = raw[0].isupper()
     all_caps = all(not ch.isalpha() or ch.isupper() for ch in raw)
     text = raw.lower()
-    if _is_english_word(text):
-        return raw
     st = _replay(raw)
+    if text not in VIETNAMESE_WINS_DERIVED \
+            and not (_is_modified_open_syllable(st)
+                     and text not in ENGLISH_WORDS) \
+            and _is_english_word(text):
+        return raw
     if _is_impossible_vietnamese(text, st):
         return raw
     if st.literal is not None:
@@ -671,7 +707,7 @@ COMPOSE_CASES = [
     ("mowis", "mới"), ("mosiw", "mới"), ("tusw", "tứ"), ("casw", "cắ"),
     ("cosw", "cớ"), ("cawn", "căn"), ("canw", "căn"), ("caswn", "cắn"),
     ("cansw", "cắn"), ("caan", "cân"), ("cana", "cana"),
-    ("caas", "caas"),  # r6: caa (CAA record) Anh thang, ca hiem ("casa", "casa"), ("ceen", "cên"), ("tees", "tế"),
+    ("caas", "cấ"),  # audit cuối v2.9: cấ thắng phái sinh caa+s ("casa", "casa"), ("ceen", "cên"), ("tees", "tế"),
     ("tese", "tese"), ("coon", "côn"), ("coos", "cố"), ("coso", "coso"),
     ("giups", "giúp"), ("gias", "giá"), ("giuwx", "giữ"), ("quys", "quý"),
     ("gif", "gì"), ("gis", "gí"), ("chuyeenj", "chuyện"),

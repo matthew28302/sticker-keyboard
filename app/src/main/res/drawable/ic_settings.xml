@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icon vector bộ Meowlish (lưới 24) — cùng hình học KeyboardIcons.kt;
+     bánh răng silhouette răng dày liền vòng + lỗ trục (evenOdd),
+     màu đen gốc được tint theo theme khi dùng. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M9.32,5.53 L10.66,5.13 L10.23,2.87 L13.77,2.87 L13.34,5.13 L14.68,5.53 L15.91,6.20 L17.20,4.29 L19.71,6.80 L17.80,8.09 L18.47,9.32 L18.87,10.66 L21.13,10.23 L21.13,13.77 L18.87,13.34 L18.47,14.68 L17.80,15.91 L19.71,17.20 L17.20,19.71 L15.91,17.80 L14.68,18.47 L13.34,18.87 L13.77,21.13 L10.23,21.13 L10.66,18.87 L9.32,18.47 L8.09,17.80 L6.80,19.71 L4.29,17.20 L6.20,15.91 L5.53,14.68 L5.13,13.34 L2.87,13.77 L2.87,10.23 L5.13,10.66 L5.53,9.32 L6.20,8.09 L4.29,6.80 L6.80,4.29 L8.09,6.20 Z M12,9.3a2.7,2.7 0 1,0 0.01,0 Z" android:fillColor="#FF000000" android:fillType="evenOdd"/>
+</vector>

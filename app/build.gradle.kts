@@ -14,8 +14,8 @@ android {
         applicationId = "com.meowlish.stickerkeyboard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 14
-        versionName = "2.8"
+        versionCode = 15
+        versionName = "2.9"
     }
 
     buildTypes {
@@ -67,6 +67,9 @@ dependencies {
     // Subject segmentation chỉ có bản unbundled qua Play Services, KHÔNG có
     // artifact com.google.mlkit:subject-segmentation (bản đó không tồn tại).
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
+    // Dịch trên máy (ML Kit Translate, không API key): gói ngôn
+    // ngữ tải lần đầu khi user bấm Dịch, sau đó dịch offline.
+    implementation("com.google.mlkit:translate:17.0.3")
 }
 
 // Sticker có sẵn được lưu dạng base64 trong repo vì snapshot push GitHub

@@ -8,7 +8,7 @@
     <string name="setup_subtitle">Bàn phím tiếng Việt • Gõ Telex • Gửi sticker</string>
     <string name="setup_open_settings">Mở cài đặt hệ thống</string>
     <string name="setup_choose_keyboard">Chọn bàn phím</string>
-    <string name="setup_tip">Mẹo: bấm 🐱 để mở sticker, bấm 📋 để mở bảng tạm. App nào không nhận sticker thì bấm giữ sticker để chia sẻ dưới dạng ảnh nhé.</string>
+    <string name="setup_tip">Mẹo: bấm icon sticker để mở sticker, icon bảng tạm để dán lại chữ/ảnh đã copy; icon bánh răng mở cài đặt ngay tại bàn phím, icon quả cầu để dịch. App nào không nhận sticker thì bấm giữ sticker để chia sẻ dưới dạng ảnh nhé.</string>
     <string name="klipy_desc">Tìm sticker và GIF trên KLIPY. Không có key vẫn dùng được sticker có sẵn và sticker tự tạo.</string>
     <string name="setup_step1">1. Bật bàn phím</string>
     <string name="setup_step1_desc">Mở Cài đặt hệ thống → bật Meowlish Keyboard.</string>
@@ -34,8 +34,10 @@
     <string name="maker_pick_first">Chọn ảnh trước đã nhé</string>
 
     <string name="pack_bundled">Sticker</string>
+    <string name="pack_emoji">Biểu cảm</string>
     <string name="pack_mine">Của tôi</string>
     <string name="pack_klipy">KLIPY</string>
+    <string name="emoji_suggest_close">Đóng gợi ý sticker</string>
     <string name="klipy_search_hint">Tìm sticker, GIF…</string>
     <string name="klipy_search">Tìm</string>
     <string name="klipy_error">Lỗi mạng, thử lại sau.</string>
@@ -51,6 +53,7 @@
     <string name="sticker_share">Chia sẻ ảnh này qua…</string>
     <string name="sticker_downloading">Đang tải sticker…</string>
     <string name="klipy_get_key">Lấy key miễn phí tại partner.klipy.com</string>
+    <string name="klipy_get_key_short">Lấy key miễn phí</string>
     <string name="klipy_open_app">Mở app để dán key</string>
     <string name="klipy_open_failed">Không mở được trình duyệt, hãy vào partner.klipy.com</string>
     <string name="klipy_steps">Cách lấy key KLIPY (miễn phí, 1 phút):\n1. Bấm nút bên dưới, trang partner.klipy.com sẽ mở\n2. Đăng ký hoặc đăng nhập, tạo app mới\n3. Copy API key của app vừa tạo\n4. Quay lại đây, dán key vào ô trên rồi bấm Lưu key</string>
@@ -112,7 +115,7 @@
     <string name="settings_space_swipe_desc">Trượt ngang trên phím cách để dời con trỏ. Tắt thì vuốt xong vẫn là khoảng trắng.</string>
     <string name="settings_delete_swipe">Vuốt nút xóa để xóa cả từ</string>
     <string name="settings_delete_swipe_desc">Vuốt trái từ nút xóa để xóa đúng một từ. Tắt thì chạm và giữ nút xóa vẫn hoạt động như thường.</string>
-    <string name="settings_sticker_key">Hiện phím sticker 🐱</string>
+    <string name="settings_sticker_key">Hiện phím sticker</string>
     <string name="settings_sticker_key_desc">Phím mở panel sticker ở hàng dưới. Tắt thì quay lại đây bật lại khi cần.</string>
 
     <string name="settings_group_sticker">Sticker và KLIPY</string>
@@ -144,12 +147,13 @@
     <string name="clipboard_empty">Chưa có đoạn nào đã copy.\nCopy chữ ở app bất kỳ khi bàn phím đang mở, hoặc copy rồi mở Bảng tạm, đoạn copy sẽ hiện ở đây. Đoạn chưa ghim tự xóa sau 1 giờ; ghim để giữ lâu hơn.</string>
     <string name="clipboard_disabled">Lịch sử bảng tạm đang tắt.\nBật lại trong app Meowlish Keyboard, mục Gợi ý và học từ.</string>
     <string name="settings_clipboard">Lịch sử bảng tạm</string>
-    <string name="settings_clipboard_desc">Lưu đoạn chữ đã copy gần đây trên máy này để dán nhanh bằng phím 📋, ghim đoạn quan trọng. Đoạn chưa ghim tự xóa sau 1 giờ. Copy từ ô mật khẩu/ô riêng tư, hoặc nội dung app đánh dấu nhạy cảm (Android 13+), sẽ không được lưu; app không đánh dấu thì bàn phím không phân biệt được mật khẩu copy từ nơi khác. Tắt thì lịch sử bị xóa luôn.</string>
+    <string name="settings_clipboard_desc">Lưu đoạn chữ và ảnh đã copy gần đây trên máy này để dán nhanh từ bảng tạm, ghim mục quan trọng. Mục chưa ghim tự xóa sau 1 giờ; ảnh tối đa 10 MB mỗi ảnh. Copy từ ô mật khẩu/ô riêng tư, hoặc nội dung app đánh dấu nhạy cảm (Android 13+), sẽ không được lưu; app không đánh dấu thì bàn phím không phân biệt được mật khẩu copy từ nơi khác. Tắt thì lịch sử bị xóa luôn.</string>
     <string name="settings_clipboard_count">Đang lưu %1$d đoạn trong bảng tạm trên máy này.</string>
     <string name="settings_clipboard_none">Bảng tạm đang trống.</string>
     <string name="settings_clear_clipboard">Xóa lịch sử bảng tạm</string>
     <string name="settings_clipboard_cleared">Đã xóa lịch sử bảng tạm</string>
     <string name="sticker_animated_static_fallback">App này không nhận sticker động từ bàn phím nên đã gửi bản tĩnh nhỏ, nền trong suốt.</string>
+    <string name="sticker_animated_oversize_static">Sticker động quá lớn nên đã gửi bản tĩnh nhỏ, nền trong suốt.</string>
     <string name="sticker_animated_clipboard_fallback">App này không nhận sticker động, đã copy sticker động — dán vào khung chat nhé.</string>
     <string name="sticker_clipboard_fallback">App này không nhận sticker, đã copy ảnh — dán vào khung chat nhé.</string>
     <string name="clipboard_pin_full">Đã đủ 50 đoạn ghim. Bỏ ghim đoạn cũ trước rồi ghim đoạn này nhé.</string>
@@ -164,4 +168,29 @@
     <string name="maker_read_failed">Không đọc được ảnh</string>
     <string name="maker_segment_first">Chưa tách nền xong — bấm “Tách nền” trước đã nhé</string>
     <string name="maker_save_failed">Lưu lỗi, thử lại sau.</string>
+    <!-- Hoàn thiện v2.9: clipboard ảnh + cài đặt/dịch tại bàn phím -->
+    <string name="clipboard_image_label">Ảnh đã copy</string>
+    <string name="clipboard_image_pin_full">Đã đủ 20 ảnh ghim. Bỏ ghim ảnh cũ trước rồi ghim ảnh này nhé.</string>
+    <string name="clipboard_image_unsupported">App này không nhận ảnh từ bàn phím, đã copy ảnh — dán vào khung chat nhé.</string>
+    <string name="clipboard_image_expired">Ảnh này đã hết hạn, hãy copy lại nhé.</string>
+    <string name="toolbar_sticker">Sticker</string>
+    <string name="toolbar_emoji">Biểu cảm</string>
+    <string name="toolbar_clipboard">Bảng tạm</string>
+    <string name="toolbar_translate">Dịch</string>
+    <string name="toolbar_settings">Cài đặt</string>
+    <string name="ime_settings_title">Cài đặt bàn phím</string>
+    <string name="ime_settings_open_app">Mở app</string>
+    <string name="ime_settings_hint">Chỉnh tại đây có hiệu lực ngay và đồng bộ với màn Cài đặt trong app.</string>
+    <string name="translate_title">Dịch</string>
+    <string name="translate_from_vi">Tiếng Việt</string>
+    <string name="translate_input_hint">Gõ tiếng Việt ở đây…</string>
+    <string name="translate_result_hint">Bản dịch sẽ hiện ở đây</string>
+    <string name="translate_action">Dịch</string>
+    <string name="translate_insert">Chèn vào ô nhập</string>
+    <string name="translate_clear">Xóa</string>
+    <string name="translate_downloading">Đang tải gói ngôn ngữ lần đầu (cần mạng, khoảng 30 MB)…</string>
+    <string name="translate_ready">Sẵn sàng dịch trên máy, không cần mạng.</string>
+    <string name="translate_failed">Chưa dịch được. Kiểm tra mạng rồi bấm Dịch để tải gói ngôn ngữ nhé.</string>
+    <string name="translate_empty">Gõ tiếng Việt trước đã nhé.</string>
+    <string name="translate_password_field">Không dùng dịch ở ô mật khẩu.</string>
 </resources>

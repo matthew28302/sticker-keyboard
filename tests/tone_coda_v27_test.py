@@ -101,10 +101,10 @@ ENGLISH_WINS_CODA = set((
 ENGLISH_WINS_OPEN = set((
     "air bays bias bose bury busy buys chair chaos choji chose core days dias "
     "doary does dose exo gary goary goes gore guys hair hero hose huary laary "
-    "lisa loaf lois lori lose maary mary mays more muji noary nose ora ore "
+    "lisa loaf lois lori lose maary mary more muji noary nose ora ore "
     "pair pays pore pose quora roar roary rosa rose ruary saary says seos "
-    "soar soary soas sofa sora sore taxi those toary toes tore trais trays "
-    "uaary vary vias vuary "
+    "soar soary soas sofa sora sore taxi those toary toes tore trays "
+    "uaary vary vuary "
 ).split())
 
 # --- Corpus sinh: dấu + phụ âm cuối, cả hai thứ tự ---
@@ -138,6 +138,70 @@ for onset, cluster, tone in itertools.product(
         else:
             check(f"{raw} -> {expected}",
                   compose(raw) == expected)
+
+# --- Corpus âm tiết mở mũ/móc + dấu (audit cuối v2.9) ---
+# Lỗi soos ra soos: lớp Anh suy gốc ngắn so + -es thắng âm tiết
+# mở oo + dấu. Corpus: mọi phụ âm đầu (kể cả f/j ngoại lai,
+# gi/qu/dd) x aa/ee/oo/aw/ow/uw (+ đệm uee/uoo) x 5 dấu, không
+# phụ âm cuối. Ngoại lệ Anh trực tiếp trong từ điển khóa tường
+# minh (beef/door/bees/fees/laws/rows/aws...); sees đã gỡ khỏi
+# từ điển nên sế là kỳ vọng Việt, không nằm trong ngoại lệ.
+ENGLISH_WINS_OPEN_MODIFIED = set((
+    "aws bees beef deer door fees laws peer poor reef roof "
+    "rows seer trees veer"
+).split())
+MODIFIED_ONSETS = ONSETS + ["f", "j"]
+for onset, cluster, tone in itertools.product(
+        MODIFIED_ONSETS,
+        ["aa", "ee", "oo", "aw", "ow", "uw", "uee", "uoo"],
+        "sfrxj"):
+    raw = onset + cluster + tone
+    expected = pure_render(raw)
+    if raw in ENGLISH_WINS_OPEN_MODIFIED:
+        check(f"Anh trực tiếp thắng {raw} giữ nguyên",
+              compose(raw) == raw)
+    else:
+        check(f"âm tiết mở {raw} -> {expected}",
+              compose(raw) == expected)
+for raw, expected in [
+        ("soos", "số"), ("saas", "sấ"), ("sees", "sế"),
+        ("saws", "sắ"), ("foos", "fố"), ("roos", "rố"),
+        ("jooj", "jộ"), ("caas", "cấ"), ("maas", "mấ"),
+        ("coos", "cố"), ("choos", "chố"), ("soof", "sồ"),
+        ("Soos", "Số"), ("SOOS", "SỐ")]:
+    check(f"audit {raw} -> {expected}", compose(raw) == expected)
+# Anh thật/cấu trúc/kéo dài không bị họ này ăn chữ.
+for word in ("beef", "door", "bees", "fees", "laws", "rows",
+             "aws", "java", "json", "just", "jira", "jason",
+             "casa", "sara", "test", "chest", "songs", "online"):
+    check(f"Anh giữ nguyên {word}", compose(word) == word)
+check("kéo dài casaa -> cáaa", compose("casaa") == "cáaa")
+check("kéo dài meooof -> mèooo", compose("meooof") == "mèooo")
+# Re-audit cuối v2.9: mays=máy (may+s), trais=trái
+# (trai->tray+s), vias=vía (via+s) — Việt cực thường thắng
+# phái sinh Anh; corpus cụm mở ở trên đã khóa cả 3 (gỡ khỏi
+# ENGLISH_WINS_OPEN). chaos=cháo/hair=hải/chair=chải/vary=vảy
+# giữ Anh vì từ Anh cũng thường; days/pays/says/bays/jays
+# cách đọc Việt vô nghĩa/hiếm nên giữ Anh.
+for raw, expected in [
+        ("mays", "máy"), ("Mays", "Máy"), ("MAYS", "MÁY"),
+        ("masy", "máy"), ("trais", "trái"), ("Trais", "Trái"),
+        ("vias", "vía"), ("Vias", "Vía"),
+        ("may", "may"), ("mary", "mary"), ("marys", "marys"),
+        ("via", "via"), ("trai", "trai"),
+        ("days", "days"), ("pays", "pays"), ("says", "says"),
+        ("bays", "bays"), ("jays", "jays"),
+        ("chaos", "chaos"), ("hair", "hair"),
+        ("chair", "chair"), ("vary", "vary")]:
+    check(f"re-audit {raw} -> {expected}",
+          compose(raw) == expected)
+check("remove_tone mays -> may", tt.remove_tone("mays") == "may")
+check("backspace mays -> mas (má)",
+      tt.backspace("mays") == "mas"
+      and compose(tt.backspace("mays")) == "má")
+check("backspace soos xóa ký tự ố -> s",
+      compose(tt.backspace("soos")) == "s")
+check("remove_tone soos -> soo", tt.remove_tone("soos") == "soo")
 
 # --- Từ cứng bắt buộc (kỳ vọng viết tay, cả hai thứ tự) ---
 HARD_WORDS = [

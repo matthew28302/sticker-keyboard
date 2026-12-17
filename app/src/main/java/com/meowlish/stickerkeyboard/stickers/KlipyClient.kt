@@ -99,6 +99,11 @@ object KlipyClient {
         /** true khi có bản động nhưng app đích không nhận MIME động
          *  nào nên phải gửi tĩnh — Service báo user, không im lặng. */
         val staticFallback: Boolean = false,
+        /** Dung lượng file thật đã chọn. */
+        val sizeBytes: Long = 0,
+        /** true khi bản động chọn được vượt trần 512/không rõ cỡ:
+         *  Service re-encode/hạ tĩnh, không gửi nguyên. */
+        val needsResize: Boolean = false,
     )
 
     private const val ENDPOINT = "https://api.klipy.com/v2/search"
@@ -245,28 +250,19 @@ object KlipyClient {
                     animated = AnimatedImage.isAnimated(bytes),
                     width = dims?.first ?: 0,
                     height = dims?.second ?: 0,
+                    sizeBytes = file.length(),
                 )
                 downloaded.add(candidate to file)
-                // Đủ tốt rồi thì không tải thêm format thừa: bản lý
-                // tưởng (động WebP <=512 app nhận), hoặc đã có bản
-                // động <=512 app nhận và format còn lại chỉ là GIF
-                // (MIME kém hơn/không nét hơn trong cùng nhóm cỡ).
-                val remaining = MediaMime.klipyFormatKeysOrder(targetPackage)
-                    .dropWhile { it != key }.drop(1)
-                val animatedSmallSupported = candidate.animated &&
-                    MediaMime.animatedMimeRank(
-                        candidate.mimeType, targetPackage,
-                    ) == 0 &&
-                    candidate.maxDim in 1..StickerSendPlanner.STICKER_MAX_PX &&
-                    StickerSendPlanner.isSupported(
-                        supportedMimes, candidate, targetPackage,
-                    )
+                // Đủ tốt rồi thì không tải thêm format thừa: chỉ
+                // dừng ở bản lý tưởng theo app đích (Zalo động
+                // WebP <=384 trong trần byte; app khác <=512).
+                // Bản 512 ở Zalo / 800 ở Messenger chưa lý tưởng
+                // nên vẫn tải tiếp tiny để planner chọn bản nhỏ
+                // (audit cuối v2.9: dừng sớm ở 512 bỏ tiny 220).
                 if (StickerSendPlanner.isIdeal(candidate, targetPackage) &&
                     StickerSendPlanner.isSupported(
                         supportedMimes, candidate, targetPackage,
-                    ) ||
-                    animatedSmallSupported &&
-                    remaining.all { it.contains("gif") }
+                    )
                 ) {
                     break
                 }
@@ -283,7 +279,9 @@ object KlipyClient {
         // động tốt nhất (hoặc tĩnh tốt nhất) để Service fallback
         // clipboard bằng chính file đó + toast, không gửi tĩnh lặng lẽ.
         val chosen = decision?.candidate
-            ?: StickerSendPlanner.bestAnimatedForClipboard(candidates)
+            ?: StickerSendPlanner.bestAnimatedForClipboard(
+                candidates, targetPackage,
+            )
             ?: candidates.first()
         val file = downloaded.first { it.first == chosen }.second
         return PreparedSticker(
@@ -293,6 +291,11 @@ object KlipyClient {
             width = chosen.width,
             height = chosen.height,
             staticFallback = decision?.staticFallback ?: false,
+            sizeBytes = chosen.sizeBytes,
+            needsResize = decision?.needsResize
+                ?: (chosen.animated &&
+                    chosen.maxDim !in
+                    1..StickerSendPlanner.STICKER_MAX_PX),
         )
     }
 

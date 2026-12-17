@@ -2,6 +2,7 @@
 <paths>
     <!-- Sticker của tôi (files/stickers/mine) + cache KLIPY (cache/klipy) + cache đổi định dạng -->
     <files-path name="stickers" path="stickers/" />
+    <files-path name="clipboard_images" path="clipboard-images/" />
     <cache-path name="klipy" path="klipy/" />
     <cache-path name="webp" path="webp/" />
     <cache-path name="square" path="square/" />

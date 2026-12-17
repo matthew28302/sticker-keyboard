@@ -200,9 +200,9 @@ check("VNI hoãn nói rõ, không lựa chọn giả",
       and "addInfoRow" in MAIN)
 check("layout có ô gõ thử", "@+id/try_input" in LAYOUT)
 check("allowBackup=false giữ nguyên", 'android:allowBackup="false"' in MANIFEST)
-check("setup_tip nút mèo", "bấm 🐱" in STRINGS)
-check("version 14/2.8", "versionCode = 14" in GRADLE
-      and 'versionName = "2.8"' in GRADLE)
+check("setup_tip icon sticker vector", "icon sticker" in STRINGS and "🐱" not in STRINGS)
+check("version 15/2.9", "versionCode = 15" in GRADLE
+      and 'versionName = "2.9"' in GRADLE)
 
 # XML parse mọi file res
 for f in (ROOT / "app/src/main/res").rglob("*.xml"):

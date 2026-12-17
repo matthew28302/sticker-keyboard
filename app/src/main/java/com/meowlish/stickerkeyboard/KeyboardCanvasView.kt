@@ -38,7 +38,7 @@ import android.view.accessibility.AccessibilityNodeProvider
  */
 class KeyboardCanvasView(context: Context) : View(context) {
 
-    enum class StripMode { SUGGESTIONS, TOOLBAR, RESERVED, GONE }
+    enum class StripMode { SUGGESTIONS, TOOLBAR, TOOLBAR_PASTE, RESERVED, GONE }
 
     interface Listener {
         // pointerId để Service nhận diện ngón sở hữu cử chỉ
@@ -88,6 +88,9 @@ class KeyboardCanvasView(context: Context) : View(context) {
     private var snapshot: KeyboardSettings.Snapshot =
         KeyboardSettings.Snapshot()
     private var symbolMode = false
+    // Trang ký tự 2 kiểu Gboard (=\<): ~ ` | • √ π ÷ × ¶ ∆ £ ¥ € ¢
+    // ^ ° = { } \ [ ] … — trang 1 không đủ chỗ cho các ký tự này.
+    private var symbolPage2 = false
     private var shiftOn = false
     private var shiftLocked = false
     private var enterLabel = "⏎"
@@ -112,8 +115,14 @@ class KeyboardCanvasView(context: Context) : View(context) {
     private val invalidateScratch = RectF()
     private val stripScratch = RectF()
     private val pressedScratch = arrayOfNulls<KeyCell>(8)
+    // Toolbar icon vector (KeyboardIcons, không emoji): sticker,
+    // biểu cảm, bảng tạm, dịch, cài đặt tại bàn phím — như Gboard.
     private val toolbarIcons = listOf(
-        "🐱" to "STICKER", "📋" to "CLIP", "⚙️" to "SETTINGS",
+        KeyboardIcons.Icon.STICKER to "STICKER",
+        KeyboardIcons.Icon.EMOJI to "EMOJI",
+        KeyboardIcons.Icon.CLIPBOARD to "CLIP",
+        KeyboardIcons.Icon.TRANSLATE to "TRANSLATE",
+        KeyboardIcons.Icon.SETTINGS to "SETTINGS",
     )
 
     // Paint dùng lại mãi, không cấp phát trên đường vẽ/gõ.
@@ -145,9 +154,10 @@ class KeyboardCanvasView(context: Context) : View(context) {
         }
     }
 
-    fun setSymbolMode(on: Boolean) {
-        if (symbolMode == on) return
+    fun setSymbolMode(on: Boolean, page2: Boolean = false) {
+        if (symbolMode == on && symbolPage2 == page2) return
         symbolMode = on
+        symbolPage2 = on && page2
         clearPressed()
         layoutKeys()
         requestLayout()
@@ -252,13 +262,13 @@ class KeyboardCanvasView(context: Context) : View(context) {
 
     private fun kindFor(key: String): Kind = when (key) {
         "ENTER" -> Kind.ENTER
-        "SHIFT", "DEL", "?123", "ABC", "STICKER" -> Kind.FUNC
+        "SHIFT", "DEL", "?123", "ABC", "STICKER", "=\\<" -> Kind.FUNC
         else -> Kind.NORMAL
     }
 
     private fun weightFor(key: String): Float = when (key) {
         "SPACE" -> 3.2f
-        "SHIFT", "DEL", "?123", "ABC", "ENTER" -> 1.5f
+        "SHIFT", "DEL", "?123", "ABC", "ENTER", "=\\<" -> 1.5f
         "STICKER" -> 1.1f
         else -> 1f
     }
@@ -268,9 +278,21 @@ class KeyboardCanvasView(context: Context) : View(context) {
         val bottom = mutableListOf(
             if (symbolMode) "ABC" else "?123", ",",
         )
+        // Trang ký tự có phím chuyển trang 2 (=\<) / về trang 1
+        // (?123) như Gboard, đặt cạnh ABC.
+        if (symbolMode) bottom.add(if (symbolPage2) "?123" else "=\\<")
         if (snapshot.showStickerKey) bottom.add("STICKER")
         bottom.addAll(listOf("SPACE", ".", "ENTER"))
-        return if (symbolMode) {
+        return if (symbolMode && symbolPage2) {
+            listOf(
+                listOf("~", "`", "|", "•", "√", "π", "÷", "×", "¶", "∆") to 0f,
+                listOf("£", "¥", "€", "¢", "^", "°", "=", "{", "}", "\\") to 0f,
+                listOf(
+                    "SHIFT", "[", "]", "<", ">", "_", "…", "¡", "¿", "DEL",
+                ) to 0f,
+                bottom to 0f,
+            )
+        } else if (symbolMode) {
             listOf(
                 listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0") to 0f,
                 listOf("@", "#", "$", "%", "&", "*", "-", "+", "(", ")") to 0f,
@@ -332,10 +354,10 @@ class KeyboardCanvasView(context: Context) : View(context) {
     // ================= Vẽ =================
 
     private fun labelFor(cell: KeyCell): String = when (cell.key) {
-        "SHIFT" -> if (shiftLocked) "⇪" else "⇧"
-        "DEL" -> "⌫"
+        "SHIFT" -> "Shift"
+        "DEL" -> "Xóa"
         "SPACE" -> "Tiếng Việt"
-        "STICKER" -> "🐱"
+        "STICKER" -> "Sticker"
         "ENTER" -> enterLabel
         else -> if (shiftOn && cell.key.length == 1 &&
             cell.key[0].isLetter()
@@ -396,11 +418,48 @@ class KeyboardCanvasView(context: Context) : View(context) {
         drawPreview(canvas, pal)
     }
 
+    /** Icon vector cho phím chức năng; null = vẽ chữ như thường.
+     *  Nhãn Enter tùy chỉnh của app (chữ) vẫn vẽ chữ. */
+    private fun iconFor(cell: KeyCell): KeyboardIcons.Icon? =
+        when (cell.key) {
+            "SHIFT" -> if (shiftLocked) {
+                KeyboardIcons.Icon.CAPS
+            } else {
+                KeyboardIcons.Icon.SHIFT
+            }
+            "DEL" -> KeyboardIcons.Icon.DELETE
+            "STICKER" -> KeyboardIcons.Icon.STICKER
+            "ENTER" -> when (enterLabel) {
+                "⏎" -> KeyboardIcons.Icon.ENTER
+                "🔍" -> KeyboardIcons.Icon.SEARCH
+                "➤" -> KeyboardIcons.Icon.SEND
+                "✓" -> KeyboardIcons.Icon.DONE
+                "⇥" -> KeyboardIcons.Icon.NEXT
+                "⇤" -> KeyboardIcons.Icon.PREVIOUS
+                "→" -> KeyboardIcons.Icon.NEXT
+                else -> null
+            }
+            else -> null
+        }
+
     private fun drawKeyLabel(
         canvas: Canvas, cell: KeyCell, r: RectF,
         pal: KeyboardSettings.Palette,
     ) {
         val label = labelFor(cell)
+        val icon = iconFor(cell)
+        if (icon != null) {
+            val color = when {
+                cell.key == "SHIFT" && shiftOn -> pal.onAccent
+                cell.kind == Kind.ENTER -> pal.onAccent
+                else -> pal.funcText
+            }
+            KeyboardIcons.draw(
+                canvas, icon, r.centerX(), r.centerY(),
+                dp(24f), color,
+            )
+            return
+        }
         val font = snapshot.keyFontSize
         textPaint.color = when {
             cell.key == "SHIFT" && shiftOn -> pal.onAccent
@@ -412,14 +471,17 @@ class KeyboardCanvasView(context: Context) : View(context) {
         textPaint.textSize = dp(
             when {
                 cell.key == "SPACE" -> 13f
-                cell.key == "?123" || cell.key == "ABC" -> 14f
+                cell.key == "?123" || cell.key == "ABC" ||
+                    cell.key == "=\\<" -> 14f
                 cell.key == "ENTER" && label.length > 2 ->
                     font.enterLabelSp
                 cell.kind == Kind.FUNC -> font.keySp - 2f
                 else -> font.keySp
             },
         )
-        textPaint.typeface = if (cell.key == "?123" || cell.key == "ABC") {
+        textPaint.typeface = if (
+            cell.key == "?123" || cell.key == "ABC" || cell.key == "=\\<"
+        ) {
             Typeface.DEFAULT_BOLD
         } else {
             Typeface.DEFAULT
@@ -459,21 +521,50 @@ class KeyboardCanvasView(context: Context) : View(context) {
             return
         }
         val stripH = stripHeightPx().toFloat()
-        if (stripMode == StripMode.TOOLBAR) {
+        if (stripMode == StripMode.TOOLBAR ||
+            stripMode == StripMode.TOOLBAR_PASTE
+        ) {
+            // Toolbar 5 mục kiểu Gboard (audit cuối v2.9): rảnh là
+            // luôn tới được. Không Dán: 5 icon chia đều toàn bề
+            // ngang (trước dồn trái 52dp/icon, phải trống 60-152dp
+            // nhìn chưa xong). Có chữ copy: icon thu cell 44dp,
+            // chip Dán chiếm phần còn lại bên phải — Dán không
+            // còn che mất đường mở Bảng tạm/Cài đặt/Dịch/Biểu cảm.
             val icons = toolbarIcons
-            val cellW = dp(52f)
-            textPaint.textSize = dp(20f)
-            textPaint.typeface = Typeface.DEFAULT
+            val paste = stripMode == StripMode.TOOLBAR_PASTE
+            val cellW = if (paste) dp(44f) else width / icons.size.toFloat()
             for ((i, icon) in icons.withIndex()) {
                 val cx = cellW * i + cellW / 2f
                 if (pressedStripIndex == i) {
                     fillPaint.color = pal.funcPressed
                     canvas.drawCircle(cx, stripH / 2f, dp(20f), fillPaint)
                 }
-                textPaint.color = pal.mutedText
+                KeyboardIcons.draw(
+                    canvas, icon.first, cx, stripH / 2f,
+                    dp(24f), pal.mutedText,
+                )
+            }
+            if (paste) {
+                val left = cellW * icons.size + dp(4f)
+                val right = width - dp(8f)
+                fillPaint.color = if (pressedStripIndex == icons.size) {
+                    pal.funcPressed
+                } else {
+                    pal.funcBg
+                }
+                stripScratch.set(left, dp(6f), right, stripH - dp(6f))
+                canvas.drawRoundRect(
+                    stripScratch, dp(16f), dp(16f), fillPaint,
+                )
+                textPaint.textSize = dp(snapshot.keyFontSize.suggestionSp)
+                textPaint.color = pal.funcText
+                textPaint.typeface = Typeface.DEFAULT_BOLD
                 val baseline = stripH / 2f -
                     (textPaint.ascent() + textPaint.descent()) / 2f
-                canvas.drawText(icon.first, cx, baseline, textPaint)
+                canvas.drawText(
+                    "Dán", (left + right) / 2f, baseline, textPaint,
+                )
+                textPaint.typeface = Typeface.DEFAULT
             }
             return
         }
@@ -643,8 +734,16 @@ class KeyboardCanvasView(context: Context) : View(context) {
             return -1
         }
         return if (stripMode == StripMode.TOOLBAR) {
-            val idx = (x / dp(52f)).toInt()
-            if (idx in 0..2) idx else -1
+            val idx = (x / (width / toolbarIcons.size.toFloat())).toInt()
+            if (idx in toolbarIcons.indices) idx else -1
+        } else if (stripMode == StripMode.TOOLBAR_PASTE) {
+            // 5 icon cell 44dp + chip Dán (index 5) phần còn lại.
+            val iconsW = dp(44f) * toolbarIcons.size
+            if (x < iconsW) {
+                (x / dp(44f)).toInt()
+            } else {
+                toolbarIcons.size
+            }
         } else {
             (x / (width / 3f)).toInt().coerceIn(0, 2)
         }
@@ -735,11 +834,17 @@ class KeyboardCanvasView(context: Context) : View(context) {
                     pressedStripIndex = -1
                     invalidate(0, 0, width, stripHeightPx())
                     if (stripIndexAt(x, y) == state.stripIndex) {
-                        if (stripMode == StripMode.TOOLBAR) {
-                            val action = listOf(
-                                "STICKER", "CLIP", "SETTINGS",
-                            )[state.stripIndex]
+                        if ((stripMode == StripMode.TOOLBAR ||
+                                stripMode == StripMode.TOOLBAR_PASTE) &&
+                            state.stripIndex in toolbarIcons.indices
+                        ) {
+                            val action =
+                                toolbarIcons[state.stripIndex].second
                             l.onToolbar(action)
+                        } else if (stripMode ==
+                            StripMode.TOOLBAR_PASTE
+                        ) {
+                            l.onSuggestion("Dán")
                         } else {
                             suggestions.getOrNull(state.stripIndex)
                                 ?.let { l.onSuggestion(it) }
@@ -830,7 +935,8 @@ class KeyboardCanvasView(context: Context) : View(context) {
                     "DEL" -> "Xóa"
                     "SPACE" -> "Khoảng trắng"
                     "ENTER" -> "Enter"
-                    "STICKER" -> "Sticker mèo"
+                    "STICKER" -> "Sticker"
+                    "=\\<" -> "Thêm ký tự"
                     "?123" -> "Số và ký tự"
                     "ABC" -> "Chữ cái"
                     else -> cell.key

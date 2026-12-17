@@ -106,7 +106,7 @@ for token in ["setupEmojiPanel", "buildEmojiCategories",
               "showEmojiCategory", "onEmojiClicked",
               "showEmojiSuggestions", "EmojiCatalog.matchesSticker",
               "EmojiCatalog.klipyQuery", "ic.commitText(emoji, 1)",
-              "GridLayoutManager(this@StickerKeyboardService, 8)",
+              "PanelGeometry.EMOJI_COLUMNS",
               'showPack("emoji")']:
     check(f"service có {token}", token in SVC)
 check("không key KLIPY thì báo rõ, có key thì tìm GIF",
@@ -143,12 +143,12 @@ for m in manifest:
     elif im.split()[3].getextrema()[0] >= 250:
         bad += 1  # phải có pixel trong suốt
 check("b64/hash/512/RGBA/alpha khớp hết", bad == 0)
-check("allowlist pack28_ build+store, bundled-v28, version 14/2.8",
+check("allowlist pack28_ build+store, bundled-v28, version 15/2.9",
       'startsWith("pack28_")' in GRADLE
       and 'startsWith("pack28_")' in STORE
       and "bundled-v28" in STORE
-      and "versionCode = 14" in GRADLE
-      and 'versionName = "2.8"' in GRADLE)
+      and "versionCode = 15" in GRADLE
+      and 'versionName = "2.9"' in GRADLE)
 check("contact sheet v28 tồn tại",
       (ROOT / "sticker-pack-v28/contact-sheet-v28.png").exists())
 
