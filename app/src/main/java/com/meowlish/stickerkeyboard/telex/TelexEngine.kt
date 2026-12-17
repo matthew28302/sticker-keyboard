@@ -110,7 +110,7 @@ object TelexEngine {
 
     /**
      * Nhận diện từ Anh: khớp từ điển đóng gói [EnglishWordlist]
-     * (5.816 từ chức năng/thường gặp + IT/support/hosting, tra
+     * (5.822 từ chức năng/thường gặp + IT/support/hosting, tra
      * HashSet O(1)), hoặc gốc trong từ điển + hậu tố Anh thông
      * dụng (songs, working, teachers, quickly, darkness,
      * wireless...). Hậu tố Anh không xuất hiện trong âm tiết
@@ -438,7 +438,7 @@ object TelexEngine {
 
     /**
      * Hâm nóng từ điển Anh ngoài main thread (Service onCreate,
-     * luồng riêng): dựng HashSet 5.816 từ 1 lần trên luồng gọi.
+     * luồng riêng): dựng HashSet 5.822 từ 1 lần trên luồng gọi.
      * Phím gõ trước khi dựng xong không chờ: contains() trả
      * false ngay khi chưa sẵn (xem EnglishWordlist), token đang
      * gõ tự đúng lại ở phím sau vì compose chạy trên buffer thô.
@@ -579,8 +579,42 @@ object TelexEngine {
                     val elongation = (effClusterNow.length >= 2 && next in effClusterNow) ||
                         (idx + 2 < text.length && text[idx + 2] == next &&
                             next in effClusterNow)
-                    if (!elongation && (eff in CANCEL_PAIRS ||
-                        (eff !in VOWEL_CLUSTERS && eff !in CLUSTER_PREFIXES))
+                    // Phím dấu chen giữa nguyên âm và chữ gấp đôi
+                    // của nó (lỗi user v3.0 gõ nhanh trên Telegram:
+                    // gafan giữ nguyên thay vì gần; lafm đúng ở
+                    // engine nhưng cùng họ đua phím): gõ gaafn mà
+                    // ngón f xuống trước ngón a thứ hai thì buffer
+                    // thành gafan. Guard casa/sara cũ literal hóa
+                    // mọi ca eff là cặp gấp đôi, kể cả khi phần sau
+                    // đóng âm tiết bằng phụ âm cuối (gafan/casan/
+                    // tefen/tofon/gafach/gafanh/gafang...) hoặc đuôi
+                    // lướt của cụm âu/ây/êu/ôi (cafau/cafay/tefeu/
+                    // tofoi) — các dạng đó chỉ đọc được thành âm
+                    // tiết Việt hoàn chỉnh nên phím dấu vẫn là dấu,
+                    // chữ gấp đôi vẫn ghép mũ. Âm tiết mở không
+                    // đóng (casa/sara/gafa/jojo) giữ literal như cũ;
+                    // từ Anh/brand trùng mẫu đóng (asap/exec/param/
+                    // masan/saran/reset) nằm trong từ điển nên lớp
+                    // tiếng Anh vẫn thắng ở compose/isLiteralToken.
+                    val afterDouble = if (idx + 2 < text.length) {
+                        text[idx + 2]
+                    } else {
+                        '\u0000'
+                    }
+                    // Đệm gi/qu (giese=giế, giafa=giầ, quoso=quố):
+                    // cand dài hơn eff nghĩa là đã có đệm i/u của
+                    // phụ âm đầu, dấu chen trước gấp đôi không mơ
+                    // hồ với âm tiết sau nên mở cũng qua.
+                    val closedSyllable = eff in CANCEL_PAIRS &&
+                        (cand.length > eff.length ||
+                            (afterDouble != '\u0000' &&
+                                (afterDouble in "cmnpt" ||
+                                    (eff + afterDouble) in
+                                    setOf("aau", "aay", "eeu", "ooi"))))
+                    if (!elongation && !closedSyllable &&
+                        (eff in CANCEL_PAIRS ||
+                            (eff !in VOWEL_CLUSTERS &&
+                                eff !in CLUSTER_PREFIXES))
                     ) {
                         st.literal = text.substring(0, idx + 1)
                         continue
@@ -640,6 +674,21 @@ object TelexEngine {
                 // cặp: aa+a, ee+e, oo+o, aw/ow/uw+w). Phím nguyên âm
                 // thật theo sau không phải hủy: uw+u là cụm ưu
                 // (lưu/hữu/cứu), không được nuốt thành uw (vòng sửa 2).
+                // Chữ gấp đôi đến muộn sau phím dấu + đuôi lướt
+                // (caafau/teefeu/toofoi, đua phím của caauf/ceeuf/
+                // cooif): chữ lặp thứ ba là phím gấp đôi đua với
+                // dấu/đuôi lướt, không phải bấm hủy mũ — nuốt nó
+                // để đuôi lướt ghép cụm âu/ây/êu/ôi, dấu giữ nguyên.
+                // Không có dấu hoặc không có đuôi lướt thì aaa vẫn
+                // hủy mũ như cũ.
+                val effNow = effectiveCluster(st)
+                if (st.tone != 0 && effNow in setOf("aa", "ee", "oo") &&
+                    ch == effNow[1] && idx + 1 < text.length &&
+                    (effNow + text[idx + 1]) in
+                    setOf("aau", "aay", "eeu", "ooi")
+                ) {
+                    continue
+                }
                 if (st.vowel == "w" && ch == 'w') {
                     st.clusterCancelled = true
                     continue
@@ -656,10 +705,19 @@ object TelexEngine {
                     st.onset == "q" && cand.startsWith("u") && cand.length >= 2 -> cand.drop(1)
                     else -> cand
                 }
-                if (st.tone != 0 && eff in setOf("aa", "ee", "oo")) {
+                if (st.tone != 0 && eff in setOf("aa", "ee", "oo") &&
+                    cand.length == eff.length &&
+                    !(idx + 1 < text.length &&
+                        (text[idx + 1] in "cmnpt" ||
+                            (eff + text[idx + 1]) in
+                            setOf("aau", "aay", "eeu", "ooi")))
+                ) {
                     // Đã có dấu mà gấp đôi nguyên âm (casaa=cáaa,
                     // tosoo=tóoo): chữ lặp là kéo dài ở đuôi, không
                     // đổi chất nguyên âm thành â/ê/ô rồi hủy mất dấu.
+                    // Trừ khi phần sau đóng âm tiết (gafan=gần,
+                    // cafau=cầu, v3.1): chữ gấp đôi đến sau phím dấu
+                    // do đua phím vẫn ghép mũ như gaafn/caauf.
                     st.suffix += ch
                 } else if (eff in VOWEL_CLUSTERS || eff in CLUSTER_PREFIXES) {
                     st.vowel = cand
@@ -822,6 +880,20 @@ object TelexEngine {
         for (removeCount in 1..minOf(3, raw.length)) {
             val found = findRemoval(raw, target, removeCount)
             if (found != null) return found
+        }
+        // Âm tiết đóng gõ đua phím (gafan=gần, cafau=cầu, v3.1):
+        // bỏ phụ âm cuối/đuôi lướt để lại dạng mở mơ hồ với
+        // literal (gafa/cafa) nên không tổ hợp bỏ phím nào ra
+        // gầ/cầ. Dời phím dấu xuống cuối buffer sau khi bỏ ký tự
+        // cuối cho dạng chuẩn (gaaf/caaf) compose đúng mục tiêu.
+        val trimmed = raw.dropLast(1)
+        val toneAt = trimmed.indexOfFirst {
+            it.lowercaseChar() in TONE_KEYS
+        }
+        if (toneAt >= 0) {
+            val moved = trimmed.removeRange(toneAt, toneAt + 1) +
+                trimmed[toneAt]
+            if (compose(moved) == target) return moved
         }
         return raw.dropLast(1)
     }

@@ -47,7 +47,7 @@ for _c in VOWEL_CLUSTERS:
     for _i in range(1, len(_c)):
         CLUSTER_PREFIXES.add(_c[:_i])
 CANCEL_PAIRS = {"aa", "ee", "oo", "aw", "ow", "uw"}
-# Từ điển Anh đóng gói: đọc thẳng từ EnglishWordlist.kt (5.816 từ)
+# Từ điển Anh đóng gói: đọc thẳng từ EnglishWordlist.kt (5.822 từ)
 # để mirror không lệch danh sách với code thật.
 import pathlib as _pathlib
 import re as _re
@@ -164,7 +164,18 @@ def _replay(raw):
                 _elong = (len(_eff_now) >= 2 and nxt in _eff_now) or (
                     idx + 2 < len(text) and text[idx + 2] == nxt
                     and nxt in _eff_now)
-                if not _elong and (eff in CANCEL_PAIRS or (
+                # Phím dấu chen giữa nguyên âm và chữ gấp đôi mà
+                # phần sau đóng âm tiết (gafan=gần, cafau=cầu,
+                # mirror v3.1): vẫn là dấu; casa/sara mở giữ
+                # literal, asap/exec/param/masan/saran/reset từ
+                # điển Anh thắng.
+                _after = text[idx + 2] if idx + 2 < len(text) else ''
+                _closed = eff in CANCEL_PAIRS and (
+                    len(st.vowel) + 1 > len(eff) or
+                    (bool(_after) and (
+                        _after in "cmnpt" or
+                        eff + _after in ("aau", "aay", "eeu", "ooi"))))
+                if not _elong and not _closed and (eff in CANCEL_PAIRS or (
                         eff not in VOWEL_CLUSTERS and eff not in CLUSTER_PREFIXES)):
                     st.literal = text[:idx + 1]
                     continue
@@ -196,6 +207,14 @@ def _replay(raw):
                 continue
             if ch == 'w' and 'w' in st.vowel and len(_eff_cluster(st)) >= 3:
                 continue
+            # Chữ gấp đôi đến muộn sau dấu + đuôi lướt
+            # (caafau=cầu, mirror v3.1): nuốt, không hủy mũ.
+            _eff_now = _eff_cluster(st)
+            if st.tone and _eff_now in ("aa", "ee", "oo") \
+                    and ch == _eff_now[1] and idx + 1 < len(text) \
+                    and _eff_now + text[idx + 1] in \
+                    ("aau", "aay", "eeu", "ooi"):
+                continue
             if st.vowel == 'w' and ch == 'w':
                 st.cluster_cancelled = True
                 continue
@@ -206,8 +225,14 @@ def _replay(raw):
                 continue
             cand = st.vowel + ch
             eff = _eff_of(st.onset, cand)
-            if st.tone and eff in ("aa", "ee", "oo"):
-                # casaa=cáaa: gấp đôi sau dấu là kéo dài ở đuôi.
+            if st.tone and eff in ("aa", "ee", "oo") \
+                    and len(cand) == len(eff) and not (
+                    idx + 1 < len(text) and (
+                        text[idx + 1] in "cmnpt" or
+                        eff + text[idx + 1] in
+                        ("aau", "aay", "eeu", "ooi"))):
+                # casaa=cáaa: gấp đôi sau dấu là kéo dài ở đuôi,
+                # trừ đóng âm tiết gafan=gần/cafau=cầu (v3.1).
                 st.suffix += ch
             elif eff in VOWEL_CLUSTERS or eff in CLUSTER_PREFIXES:
                 st.vowel = cand
@@ -550,6 +575,15 @@ def backspace(raw):
         found = search(window_from, k, set())
         if found is not None:
             return found
+    # gafan=gần/cafau=cầu (v3.1): bỏ ký tự cuối + dời phím dấu
+    # xuống cuối (gaaf/caaf) mới compose đúng gầ/cầ.
+    trimmed = raw[:-1]
+    for i, ch in enumerate(trimmed):
+        if ch.lower() in TONE_KEYS:
+            moved = trimmed[:i] + trimmed[i + 1:] + ch
+            if compose(moved) == target:
+                return moved
+            break
     return raw[:-1]
 
 MAX_COMPOSING_RAW = 48  # mirror StickerKeyboardService (vòng sửa 4)

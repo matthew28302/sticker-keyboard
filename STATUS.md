@@ -1,3 +1,94 @@
+# Meowlish Keyboard v3.1 — dấu chen trước phụ âm cuối/chữ gấp đôi + bộ sticker import (17/12/2026, CHƯA push/build/gửi)
+
+User test v3.0 trên Telegram: gõ "lafm" giữ nguyên thay vì
+"làm", gõ tiếp ra "làm gafan" thay vì "gần"; gõ nhanh lúc bị
+lúc không. Vòng v3.1 (versionCode 17 / versionName 3.1, không
+push, không build APK, không gửi user, không đụng workflow,
+không ghi cứng key nào):
+
+- **Nguyên nhân gốc 1 — engine**: guard casa/sara literal hóa
+  mọi ca phím dấu đứng trước nguyên âm gấp đôi (aa/ee/oo), kể
+  cả khi phần sau đóng âm tiết bằng phụ âm cuối
+  (gafan/casan/tefen/tofon/gafach/gafanh/gafang) hoặc đuôi lướt
+  âu/ây/êu/ôi (cafau/cafay/tefeu/tofoi). Gõ gaafn mà ngón f
+  xuống trước ngón a thứ hai (rollover/đua phím) là buffer
+  thành gafan và vỡ literal; lafm ở engine vốn đúng làm nên
+  lỗi trên máy còn lớp echo dưới. Sửa TelexEngine (mirror
+  tests/telex_test.py): âm tiết đóng (phụ âm cuối
+  c/ch/m/n/nh/ng/p/t sau chữ gấp đôi, đuôi lướt aau/aay/eeu/
+  ooi, đệm gi/qu giese=giế/quoso=quố) thì phím dấu vẫn là dấu,
+  chữ gấp đôi vẫn ghép mũ; chữ gấp đôi đến muộn sau dấu + đuôi
+  lướt (caafau=cầu) không hủy mũ; backspace gafan->gầ/
+  cafau->cầ qua dời phím dấu xuống cuối. Âm tiết mở
+  casa/sara/gafa/jojo giữ literal; từ Anh/brand trùng mẫu đóng
+  asana/asap/exec/param/masan/saran (+ reset sẵn có) thêm vào
+  EnglishWordlist (5.816 -> 5.822 từ) nên lớp Anh vẫn thắng;
+  guard casa/sara/info/tourism/artist/chest/list/beef/door/
+  java, kéo dài mèooo/casaa, phism->phím, soos->số, mays->máy
+  giữ nguyên.
+- **Nguyên nhân gốc 2 — echo onUpdateSelection**: bản cũ so con
+  trỏ với candidatesEnd của echo app báo trễ; echo vùng "la"
+  0..2 đến khi con trỏ đã ở cuối "làm" (3) thì 3 > 2 nên chốt
+  buffer giữa âm tiết, phím còn lại thành token mới (la|fm,
+  ga|fan nguyên văn — đúng dạng user thấy, lúc bị lúc không
+  theo tốc độ echo). Sửa: ComposingEchoGuard.kt (logic thuần)
+  tính đầu vùng kỳ vọng = điểm bắt đầu vùng đã học từ
+  candidates + độ dài chữ đang compose, con trỏ trong khoảng
+  đó là echo không chốt; nhảy con trỏ thật/chọn vùng vượt ra
+  ngoài vẫn chốt giữ chữ; chưa biết vùng + app không báo
+  candidates thì không tách oan. Service học/xóa điểm bắt đầu
+  vùng ở mọi biên token (space/dấu câu/Enter/gợi ý/đổi field/
+  ẩn bàn phím qua commitComposing/finishComposingKeepText/
+  deleteComposingFromEditor/acceptSuggestion).
+- **Kiểm chứng gõ**: corpus mới tests/tone_before_coda_v31_test.py
+  126.793 pass/0 fail — mọi phụ âm đầu (kể cả gi/qu/dd) x cụm
+  nguyên âm (a/ă/â/e/ê/i/o/ô/ơ/u/ư/y/ia/iê/ua/uô/ươ/ưa/yê/uê/
+  uy/âu/ây/êu/ôi/iêu/yêu/uôi/oai...) x 5 dấu x phụ âm cuối
+  c/ch/m/n/nh/ng/p/t + mở x mọi vị trí chèn phím dấu (126.674
+  biến thể; ngoại lệ Anh thắng 230, âm tiết mở literal chủ đích
+  366), ca cứng lỗi user/guard/kéo dài, backspace/z, gõ nhanh
+  jitter+rollover hai thứ tự chốt space/dấu câu/Enter, mirror
+  echo guard. Harness Kotlin thật tests/kotlin/V31Harness.kt
+  (TelexEngine+EnglishWordlist+ComposingEchoGuard, kotlinc
+  embeddable 1.9.22 + JDK 17): corpus 126.674 biến thể khớp
+  Python, checks=126.740 failures=0. Toàn bộ 23 test Python
+  205.528 pass/0 fail (assert version cũ cập nhật 17/3.1).
+  Biên dịch toàn bộ source với android.jar còn lỗi thiếu
+  androidx/Glide/ML Kit/R có từ trước, vùng code mới
+  (Service onUpdateSelection/ComposingEchoGuard) không lỗi.
+  Chưa Gradle/APK/CI, chưa máy thật (gõ nhanh Telegram lafm/
+  gafan cảm giác thật, echo từng app).
+- **Bộ sticker import "Động vật biểu cảm" 64 sticker** để import
+  trực tiếp vào app v3.0: zip PNG nền trong suốt 512x512
+  (palette 256 màu, ~45 KB/sticker) ở
+  ~/workspace/your_files/meowlish-sticker-import-dong-vat-bieu-cam-v31.zip
+  (2.859.609 byte) + contact sheet cùng thư mục
+  (...-contact-sheet.png, nhãn biểu cảm, nền sáng/tối xen kẽ).
+  Nhân vật mới AI-gen 4 sheet 4x4 (gấu nâu/cáo cam, cú mèo
+  xanh/rái cá, lợn hồng/koala, sóc đỏ/axolotl hồng; sheet ở
+  sticker-pack-v31/sheets/, binary không vào manifest), chữ
+  Việt vẽ code đúng dấu 17 sticker (OK luôn!/Ngủ đây.../Chào
+  bạn!/Chúc mừng!/Deadline dí!/Cố lên nhé!/Hê lô!/Cố lên!/
+  Chốt đơn!/Hê lô bạn!/Đỉnh của chóp!/Tan làm chưa?/Xin vía
+  may mắn/Đúng nhận sai cãi/Làm việc thôi!...), logo táo trên
+  2 laptop AI-gen đã phủ gradient sạch. Biểu cảm đủ 14 chip:
+  Cười 6, Chào 6, Yêu 6, Ngủ 5, Chúc mừng 5, Sốc/Giận/Buồn/
+  Suy nghĩ/Ngầu/Ăn uống/Đi làm/Kèm chữ/Dễ thương mỗi loại 4.
+  Khử trùng 0 trùng hash + MAE thumbnail 32x32 min 24,42 vs
+  1.631 sticker hiện có (852 đóng gói + 779 tải thêm gồm
+  Cinnamoroll 60), min 16,69 trong bộ (ngưỡng trùng <4,0);
+  decode 64/64 đúng 512x512 alpha 0-255, hash khớp manifest.
+  Nguồn từng sticker: sticker-pack-v31/import-manifest.json;
+  script tái tạo sticker-pack-v31/make_import_pack_v31.py.
+  Import: mở app -> Import sticker -> chọn zip, đặt tên nhóm
+  "Động vật biểu cảm". Chưa test import/gửi trên máy thật.
+- **Manifest push delta v3.1** (nền v3.0 đã push/build):
+  sticker-pack-v31/make_manifest_v31.py sinh
+  ~/workspace/sticker-keyboard-manifest-v31-lot*.txt
+  NUL-delimited ngoài source, chỉ text UTF-8, mỗi lô
+  <=1,95 MB, không workflow/binary (chi tiết lô/file/byte ở
+  báo cáo coder). Chờ tester audit + user duyệt mới push/build.
+
 # Meowlish Keyboard v3.0 — vá lỗi chặn audit Cinnamoroll (17/12/2026, CHƯA push/build/gửi)
 
 Audit độc lập bộ Cinnamoroll (`sticker-keyboard-review/
@@ -2403,3 +2494,19 @@ không đổi trần buffer/homograph/hot path phím thường.
   ~/workspace/your_files/meowlish-keyboard-v2.9.apk aapt2
   versionCode 15/2.9, 255 sticker pack28_. Đã gửi thẳng .apk,
   dặn gỡ bản cũ. Chờ user test máy thật.
+
+## v3.0 ĐÃ PUSH 24 LÔ + CINNAMOROLL 2 LÔ + BUILD + GỬI (17/12/2026)
+- User test v2.9 gõ ok; yêu cầu sticker nhiều gấp 10-100 lần,
+  mọi biểu cảm có sticker riêng, list bộ tải thêm, theme/màu/
+  kiểu phím tùy biến, import sticker PNG/WebP/GIF/JPG trực tiếp,
+  GIF KLIPY gửi thẳng tĩnh cũng được, thêm bộ Cinnamoroll rồi
+  mới build.
+- Đóng gói 852 theo 14 biểu cảm + 15 bộ tải thêm 779 (gồm
+  Cinnamoroll 60 đứng đầu) = 1.631. 16 theme, 4 kiểu phím,
+  10 màu nhấn. Import nhiều file/zip, quản lý nhóm.
+- Push v3.0 24 lô (lô 15 từng bị từ chối, user lệnh đẩy hết
+  1 lần, đẩy đủ) + Cinnamoroll 2 lô commit cuối 7d19a6c0,
+  CI run 50041081559 SUCCESS. APK
+  ~/workspace/your_files/meowlish-keyboard-v3.0.apk aapt2
+  versionCode 16/3.0. Đã gửi thẳng .apk, dặn gỡ bản cũ.
+  Chờ user test máy thật.

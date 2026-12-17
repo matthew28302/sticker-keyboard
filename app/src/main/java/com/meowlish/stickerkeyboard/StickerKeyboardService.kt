@@ -112,6 +112,12 @@ class StickerKeyboardService : InputMethodService() {
     // gợi ý/đổi field/ẩn bàn phím (commitComposing/
     // finishComposingKeepText/acceptSuggestion).
     private var composingLiteralTail = false
+    // Điểm bắt đầu vùng composing trong editor, học từ candidates
+    // của onUpdateSelection (-1 = chưa biết). ComposingEchoGuard
+    // dùng để phân biệt echo app báo trễ lúc gõ nhanh với nhảy
+    // con trỏ thật (v3.1: echo trễ từng chốt tách la|fm, ga|fan).
+    // Xóa ở mọi biên token cùng composingLiteralTail.
+    private var composingRegionStart = -1
     // Shift 3 trạng thái như Gboard: tắt / hoa 1 chữ / khóa hoa (double-tap).
     private enum class ShiftState { OFF, ONCE, LOCKED }
     private var shiftState = ShiftState.OFF
@@ -619,6 +625,7 @@ class StickerKeyboardService : InputMethodService() {
         }
         composing.clear()
         composingLiteralTail = false
+        composingRegionStart = -1
     }
 
     /**
@@ -628,6 +635,7 @@ class StickerKeyboardService : InputMethodService() {
      */
     private fun deleteComposingFromEditor(ic: android.view.inputmethod.InputConnection) {
         composing.clear()
+        composingRegionStart = -1
         ic.setComposingText("", 1)
         ic.finishComposingText()
     }
@@ -734,13 +742,28 @@ class StickerKeyboardService : InputMethodService() {
         ) {
             clearAutoSpace()
         }
-        // Chỉ chốt khi con trỏ ra NGOÀI vùng composing. Echo chọn
-        // vùng nằm trong vùng composing (app báo chậm lúc gõ nhanh/
-        // rollover, candidates cũ) không được chốt buffer giữa
-        // chừng — chốt sớm thì chữ kéo dài sau đó thành âm tiết mới
-        // và dấu/chữ gốc hiện lại kiểu "lúc được lúc không" (v2.8).
-        if (composing.isNotEmpty() && candidatesEnd >= 0 &&
-            (newSelStart < candidatesStart || newSelStart > candidatesEnd)
+        // Chỉ chốt khi con trỏ ra NGOÀI vùng composing kỳ vọng.
+        // Echo chọn vùng app báo trễ lúc gõ nhanh/rollover mang
+        // candidates cũ (vùng "la" 0..2) trong khi con trỏ đã ở
+        // cuối "làm" (3): so thẳng với candidatesEnd như bản cũ
+        // chốt buffer giữa âm tiết, phím còn lại thành token mới
+        // (la|fm, ga|fan nguyên văn, lúc bị lúc không — lỗi user
+        // v3.0 trên Telegram). ComposingEchoGuard tính đầu vùng
+        // kỳ vọng từ điểm bắt đầu đã học + độ dài chữ đang
+        // compose; nhảy con trỏ thật ra ngoài khoảng đó vẫn chốt.
+        composingRegionStart = ComposingEchoGuard.regionStartAfter(
+            composingRegionStart, candidatesStart,
+        )
+        if (composing.isNotEmpty() &&
+            ComposingEchoGuard.shouldFinishComposing(
+                composingRawLength = composing.length,
+                composedLength = composedText().length,
+                knownRegionStart = composingRegionStart,
+                newSelStart = newSelStart,
+                newSelEnd = newSelEnd,
+                candidatesStart = candidatesStart,
+                candidatesEnd = candidatesEnd,
+            )
         ) {
             // Nhảy con trỏ: chốt giữ chữ (ý định 1), không xóa.
             finishComposingKeepText()
@@ -1908,6 +1931,7 @@ class StickerKeyboardService : InputMethodService() {
             // Biên token (space/dấu câu/Enter...) kể cả khi đuôi
             // literal đã bị xóa hết buffer: tắt cờ đuôi.
             composingLiteralTail = false
+            composingRegionStart = -1
             return
         }
         val word = composedText()
@@ -1917,6 +1941,7 @@ class StickerKeyboardService : InputMethodService() {
         ic.commitText(word, 1)
         composing.clear()
         composingLiteralTail = false
+        composingRegionStart = -1
         // Đuôi token dài là mảnh token, không học thành từ.
         if (learn && !wasLiteralTail && word.length >= 2) {
             learnWord(word)
@@ -2952,6 +2977,7 @@ class StickerKeyboardService : InputMethodService() {
         consumeShiftOnce()
         composing.clear()
         composingLiteralTail = false
+        composingRegionStart = -1
         ic.commitText(cased + " ", 1)
         learnWord(word)
         maybeAutoCapitalize()

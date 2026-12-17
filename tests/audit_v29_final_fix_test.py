@@ -263,9 +263,9 @@ check("accent Hồng #C2255C trên panel #F7E8EE tương phản >=4.5",
       "#C2255C" in SETTINGS
       and contrast("#C2255C", "#F7E8EE") >= 4.5
       and contrast("#FFFFFF", "#C2255C") >= 4.5)
-check("version 16/3.0",
-      "versionCode = 16" in (ROOT / "app/build.gradle.kts").read_text()
-      and 'versionName = "3.0"' in (ROOT / "app/build.gradle.kts").read_text())
+check("version 17/3.1",
+      "versionCode = 17" in (ROOT / "app/build.gradle.kts").read_text()
+      and 'versionName = "3.1"' in (ROOT / "app/build.gradle.kts").read_text())
 
 print(f"\naudit_v29_final_fix: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)
