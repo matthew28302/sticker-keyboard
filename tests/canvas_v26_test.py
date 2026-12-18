@@ -169,8 +169,8 @@ check("đóng gói v3.0: pack30_ theo biểu cảm, khớp manifest, không pack
               for e in ["cuoi", "dethuong", "yeu", "buon", "gian",
                         "soc", "ngu", "nghi", "ngau", "chao",
                         "anuong", "dilam", "chucmung", "chu"]))
-check("version 17/3.1", "versionCode = 17" in GRADLE
-      and 'versionName = "3.1"' in GRADLE)
+check("version 18/3.2", "versionCode = 18" in GRADLE
+      and 'versionName = "3.2"' in GRADLE)
 
 print(f"\ncanvas_v26_test: {passed} pass, {failed} fail")
 raise SystemExit(1 if failed else 0)

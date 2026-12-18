@@ -33,10 +33,11 @@
    "source": "AI-gen sheet 4x4 gấu nâu + cáo cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-gau-cao.webp ô 1 (hàng 1, cột 2); chữ Việt vẽ code NotoSans-Black",
    "sheet": "sheet-a-gau-cao.webp",
    "cell": 1,
-   "sha256": "179ee021019f02cbd99243ee4473373c6af643f0dc4845a76567f20644a60ee8",
-   "bytes": 36963,
+   "sha256": "6c207541ccbe737ee6fe1def36b88b2dbe492a689103952726cee9883c5f2e00",
+   "bytes": 36325,
    "mae_vs_existing_1631": 39.12,
-   "mae_vs_inpack": 49.48
+   "mae_vs_inpack": 49.48,
+   "edge_fix_v32": "xóa mảnh + refit"
   },
   {
    "file": "yeu_gau-mat-tim-om-tim.png",
@@ -46,10 +47,11 @@
    "source": "AI-gen sheet 4x4 gấu nâu + cáo cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-gau-cao.webp ô 2 (hàng 1, cột 3)",
    "sheet": "sheet-a-gau-cao.webp",
    "cell": 2,
-   "sha256": "399927204aab6fd5df72b765f1c9c8aba326c17348c3da0528fe1113ee5023f7",
-   "bytes": 38825,
+   "sha256": "027b253adc22c5ef3f03ab827584b230c6aa35a9f5b77cf072d220ca9ba54a76",
+   "bytes": 36697,
    "mae_vs_existing_1631": 35.6,
-   "mae_vs_inpack": 43.85
+   "mae_vs_inpack": 43.85,
+   "edge_fix_v32": "xóa mảnh + refit"
   },
   {
    "file": "ngu_cao-ngu-ngap.png",
@@ -59,10 +61,11 @@
    "source": "AI-gen sheet 4x4 gấu nâu + cáo cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-gau-cao.webp ô 3 (hàng 1, cột 4); chữ Việt vẽ code NotoSans-Black",
    "sheet": "sheet-a-gau-cao.webp",
    "cell": 3,
-   "sha256": "b30e66b17f9c136211ff0b32e7bb8ae544c2f9bb608402ee69d9db8c2400a6ee",
-   "bytes": 44916,
+   "sha256": "f6dea74cc5a8d61e0849f3736564694606e109939ce77ce3267887a217d8ec20",
+   "bytes": 42858,
    "mae_vs_existing_1631": 42.71,
-   "mae_vs_inpack": 49.28
+   "mae_vs_inpack": 49.28,
+   "edge_fix_v32": "cắt lại sheet cửa sổ rộng"
   },
   {
    "file": "soc_gau-soc.png",
@@ -72,10 +75,11 @@
    "source": "AI-gen sheet 4x4 gấu nâu + cáo cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-gau-cao.webp ô 4 (hàng 2, cột 1)",
    "sheet": "sheet-a-gau-cao.webp",
    "cell": 4,
-   "sha256": "21372bb4fb3229deb93acfdc32d00838c97d37b16950e101c1bacb969f651c40",
-   "bytes": 36768,
+   "sha256": "6225b44226b064d4bcaad9e392dbf4f37de5a5837edac280b7aadc3c16a2f248",
+   "bytes": 36631,
    "mae_vs_existing_1631": 33.03,
-   "mae_vs_inpack": 35.58
+   "mae_vs_inpack": 35.58,
+   "edge_fix_v32": "xóa mảnh + refit"
   },
   {
    "file": "gian_cao-gian-boc-khoi.png",
@@ -85,10 +89,11 @@
    "source": "AI-gen sheet 4x4 gấu nâu + cáo cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-gau-cao.webp ô 5 (hàng 2, cột 2)",
    "sheet": "sheet-a-gau-cao.webp",
    "cell": 5,
-   "sha256": "ca1952713ad6cd12420efc768109385ef173b3e5d98a324fe66df6cf664ab971",
-   "bytes": 40821,
+   "sha256": "d563c2c5126c47ab47703b759731a83484e2fd4f9b16d3c2829270a41c2f4e6f",
+   "bytes": 42182,
    "mae_vs_existing_1631": 34.71,
-   "mae_vs_inpack": 36.31
+   "mae_vs_inpack": 36.31,
+   "edge_fix_v32": "xóa mảnh + refit"
   },
   {
    "file": "buon_gau-khoc-mua.png",
@@ -98,10 +103,11 @@
    "source": "AI-gen sheet 4x4 gấu nâu + cáo cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-gau-cao.webp ô 6 (hàng 2, cột 3)",
    "sheet": "sheet-a-gau-cao.webp",
    "cell": 6,
-   "sha256": "606b8646b775d244c1f6113df5bf95d25c29c02503fddeac7375f1aed7aaa4a1",
-   "bytes": 37057,
+   "sha256": "02da580bdcb90537d866ce9e0cc82c48cd6ff46bad852ac289c19f47d9729a95",
+   "bytes": 38020,
    "mae_vs_existing_1631": 29.78,
-   "mae_vs_inpack": 28.98
+   "mae_vs_inpack": 28.98,
+   "edge_fix_v32": "xóa mảnh + refit"
   },
   {
    "file": "nghi_cao-nay-y-tuong.png",
@@ -150,10 +156,11 @@
    "source": "AI-gen sheet 4x4 gấu nâu + cáo cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-gau-cao.webp ô 10 (hàng 3, cột 3)",
    "sheet": "sheet-a-gau-cao.webp",
    "cell": 10,
-   "sha256": "8a3a81f1cdc62750454339d8ed89a1c57af0ff95feee496a296884e0ffaaf3bc",
-   "bytes": 51876,
+   "sha256": "8cc9591b94df9ed94ea025bf3ab48911c2229039cb20ddfea4bf9d3d333b2229",
+   "bytes": 51212,
    "mae_vs_existing_1631": 35.93,
-   "mae_vs_inpack": 26.12
+   "mae_vs_inpack": 26.12,
+   "edge_fix_v32": "xóa mảnh + refit"
   },
   {
    "file": "chucmung_cao-banh-sinh-nhat.png",
@@ -202,10 +209,11 @@
    "source": "AI-gen sheet 4x4 gấu nâu + cáo cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-gau-cao.webp ô 14 (hàng 4, cột 3)",
    "sheet": "sheet-a-gau-cao.webp",
    "cell": 14,
-   "sha256": "395cda270558ba00ea65269f9148ccdb4807b5ff0e1b163ee3e69d3778c83a00",
-   "bytes": 35169,
+   "sha256": "a6dab821752bb4e33caf6bc862fdbfe0b08321fd6f6367a0afbce4068975efd7",
+   "bytes": 34524,
    "mae_vs_existing_1631": 33.52,
-   "mae_vs_inpack": 28.31
+   "mae_vs_inpack": 28.31,
+   "edge_fix_v32": "xóa mảnh + refit"
   },
   {
    "file": "chucmung_cao-nhay-mung.png",
@@ -449,10 +457,11 @@
    "source": "AI-gen sheet 4x4 lợn hồng + koala, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-lon-koala.webp ô 1 (hàng 1, cột 2)",
    "sheet": "sheet-c-lon-koala.webp",
    "cell": 1,
-   "sha256": "97ca24086824a48be463f0b0b4b50e1a78623e24d94900e15e7b1a90a46bcbd6",
-   "bytes": 44633,
+   "sha256": "4029c5b74101162e68a25d38224b3ef15402b25635200ead0e7942f7b121645b",
+   "bytes": 43766,
    "mae_vs_existing_1631": 27.47,
-   "mae_vs_inpack": 35.65
+   "mae_vs_inpack": 35.65,
+   "edge_fix_v32": "xóa mảnh + refit"
   },
   {
    "file": "yeu_lon-hon-gio.png",
@@ -501,10 +510,11 @@
    "source": "AI-gen sheet 4x4 lợn hồng + koala, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-lon-koala.webp ô 5 (hàng 2, cột 2)",
    "sheet": "sheet-c-lon-koala.webp",
    "cell": 5,
-   "sha256": "6470214f13d166f7f3e024f55d85bab4370ee0f3748e8f5ba97e25e87b596f92",
-   "bytes": 39496,
+   "sha256": "6acd30bb4848a760a44fcac2338e7a25225d13f78f04054de8a859de70232da6",
+   "bytes": 40130,
    "mae_vs_existing_1631": 27.91,
-   "mae_vs_inpack": 27.14
+   "mae_vs_inpack": 27.14,
+   "edge_fix_v32": "xóa mảnh + refit"
   },
   {
    "file": "nghi_lon-boi-roi.png",
@@ -514,10 +524,11 @@
    "source": "AI-gen sheet 4x4 lợn hồng + koala, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-lon-koala.webp ô 6 (hàng 2, cột 3)",
    "sheet": "sheet-c-lon-koala.webp",
    "cell": 6,
-   "sha256": "d7a0025d5653887b497bc642da01cb8a07e907ecffa109eb443c8ef6e970ed8e",
-   "bytes": 35077,
+   "sha256": "57f7d1545e87cd4a4788fbd0d5eda8592e5a00b9fc422b027f5152412269bcad",
+   "bytes": 35803,
    "mae_vs_existing_1631": 24.42,
-   "mae_vs_inpack": 31.27
+   "mae_vs_inpack": 31.27,
+   "edge_fix_v32": "xóa mảnh + refit"
   },
   {
    "file": "ngau_koala-kinh-ram.png",
@@ -527,10 +538,11 @@
    "source": "AI-gen sheet 4x4 lợn hồng + koala, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-lon-koala.webp ô 7 (hàng 2, cột 4)",
    "sheet": "sheet-c-lon-koala.webp",
    "cell": 7,
-   "sha256": "353ab1fdea5c5755b85f59c1eb2d01268cd12cb42c3def85b2fd19f924750866",
-   "bytes": 40322,
+   "sha256": "afcf7a5b76586a8df98095b0aa1de88a807aeaecd35f3218251169e96bc41246",
+   "bytes": 40808,
    "mae_vs_existing_1631": 31.29,
-   "mae_vs_inpack": 34.5
+   "mae_vs_inpack": 34.5,
+   "edge_fix_v32": "xóa mảnh + refit"
   },
   {
    "file": "chao_lon-vay-chao.png",
@@ -566,10 +578,11 @@
    "source": "AI-gen sheet 4x4 lợn hồng + koala, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-lon-koala.webp ô 10 (hàng 3, cột 3); chữ Việt vẽ code NotoSans-Black",
    "sheet": "sheet-c-lon-koala.webp",
    "cell": 10,
-   "sha256": "c72e1042b4a22953e27f927c79725e1a5f886cb317d11a5e226ce49fd45bf415",
-   "bytes": 47082,
+   "sha256": "80fc3b7d2d59b18e7ebcc388b61d1f0b00a55cc333f986fa417267c7def1b87c",
+   "bytes": 46329,
    "mae_vs_existing_1631": 34.13,
-   "mae_vs_inpack": 33.81
+   "mae_vs_inpack": 33.81,
+   "edge_fix_v32": "xóa mảnh + refit"
   },
   {
    "file": "dilam_koala-laptop-cafe.png",
@@ -618,10 +631,11 @@
    "source": "AI-gen sheet 4x4 lợn hồng + koala, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-lon-koala.webp ô 14 (hàng 4, cột 3)",
    "sheet": "sheet-c-lon-koala.webp",
    "cell": 14,
-   "sha256": "f0de4d487d6f91fe40e0710b73e53493e7655a5a0940a650ed4a5a6fff3ea68a",
-   "bytes": 37860,
+   "sha256": "4554ca0c089edc3413529e70e4c56d36a7fb79a5a7acb87e7b48820ce61de099",
+   "bytes": 37637,
    "mae_vs_existing_1631": 25.49,
-   "mae_vs_inpack": 31.89
+   "mae_vs_inpack": 31.89,
+   "edge_fix_v32": "xóa mảnh + refit"
   },
   {
    "file": "chao_koala-gio-ngon-cai.png",
@@ -657,10 +671,11 @@
    "source": "AI-gen sheet 4x4 sóc đỏ + axolotl hồng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-d-soc-axolotl.webp ô 1 (hàng 1, cột 2)",
    "sheet": "sheet-d-soc-axolotl.webp",
    "cell": 1,
-   "sha256": "5093feb5d16d4a8dc2d9728d526e9e4f855cf333ee5b748564a24b7385ec25f8",
-   "bytes": 41192,
+   "sha256": "3b44c1660e5c36f0ec42844232ead153875137e62416aa4a8581d3d6f5e649d6",
+   "bytes": 41971,
    "mae_vs_existing_1631": 24.72,
-   "mae_vs_inpack": 29.06
+   "mae_vs_inpack": 29.06,
+   "edge_fix_v32": "xóa mảnh + refit"
   },
   {
    "file": "ngu_soc-ngu-to.png",
@@ -709,10 +724,11 @@
    "source": "AI-gen sheet 4x4 sóc đỏ + axolotl hồng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-d-soc-axolotl.webp ô 5 (hàng 2, cột 2)",
    "sheet": "sheet-d-soc-axolotl.webp",
    "cell": 5,
-   "sha256": "fa9f51a3f0edfde5f45cfeafc4f4d5d43187a2946fabab7ab96456f111780a3b",
-   "bytes": 41033,
+   "sha256": "b18e13cfd5164c2722501e105ee4852ba193f90b92b7b19d7a4e3992b0bc43cd",
+   "bytes": 41896,
    "mae_vs_existing_1631": 24.45,
-   "mae_vs_inpack": 24.24
+   "mae_vs_inpack": 24.24,
+   "edge_fix_v32": "xóa mảnh + refit"
   },
   {
    "file": "nghi_soc-kinh-lup.png",
@@ -735,10 +751,11 @@
    "source": "AI-gen sheet 4x4 sóc đỏ + axolotl hồng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-d-soc-axolotl.webp ô 7 (hàng 2, cột 4)",
    "sheet": "sheet-d-soc-axolotl.webp",
    "cell": 7,
-   "sha256": "5119ecf486aa798454fc7f13bd9989fed9af5bbf2472956c1d89f10859118060",
-   "bytes": 41623,
+   "sha256": "0dd679495b685f6c95d7f9333a091803ac57467c5814e8b081ebf562350b5b51",
+   "bytes": 42118,
    "mae_vs_existing_1631": 26.41,
-   "mae_vs_inpack": 23.41
+   "mae_vs_inpack": 23.41,
+   "edge_fix_v32": "xóa mảnh + refit"
   },
   {
    "file": "chao_soc-vay-chao.png",
@@ -761,10 +778,11 @@
    "source": "AI-gen sheet 4x4 sóc đỏ + axolotl hồng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-d-soc-axolotl.webp ô 9 (hàng 3, cột 2)",
    "sheet": "sheet-d-soc-axolotl.webp",
    "cell": 9,
-   "sha256": "8cea2ec31841dbeeefc3ca9544d08d4dc284dfd0ece22728bdc61456e77c3ce8",
-   "bytes": 52101,
+   "sha256": "9b38bc2d17a36559b2fa2fd04de0ec20f06662f8603a0e89ebf3230fec917806",
+   "bytes": 50859,
    "mae_vs_existing_1631": 28.57,
-   "mae_vs_inpack": 16.69
+   "mae_vs_inpack": 16.69,
+   "edge_fix_v32": "xóa mảnh + refit"
   },
   {
    "file": "chucmung_soc-phao-giay.png",

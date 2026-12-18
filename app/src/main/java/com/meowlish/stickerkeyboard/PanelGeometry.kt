@@ -59,6 +59,43 @@ object PanelGeometry {
     const val CLIPBOARD_HEADER_DP = 44
     const val CLIPBOARD_ROW_DP = 54
 
+    /** Strip gợi ý/toolbar trên cùng bàn phím (khi hiện/giữ chỗ). */
+    const val STRIP_DP = 44
+
+    /** Đệm đáy dưới hàng phím cuối. */
+    const val BOTTOM_PAD_DP = 4
+
+    /** Số hàng phím gốc mọi trang: 3 hàng nội dung + hàng đáy. */
+    const val BASE_ROW_COUNT = 4
+
+    /**
+     * Số hàng phím CHUNG cho trang chữ và cả hai trang ký tự
+     * (?123 / =\<) — v3.2, user chốt "chiều cao phím chữ và ký
+     * tự không đổi". Trước đây trang chữ bật hàng số có 5 hàng
+     * còn trang ký tự luôn 4 hàng nên chuyển trang bàn phím co
+     * lại đúng một hàng (48–72dp tùy cài đặt). Nay bật hàng số
+     * thì trang ký tự cũng đủ 5 hàng (trang 1 thêm hàng ký tự
+     * phụ dưới hàng số, trang 2 thêm hàng số trên cùng), tắt
+     * hàng số thì mọi trang 4 hàng như cũ. Số hàng KHÔNG phụ
+     * thuộc trang đang mở.
+     */
+    fun keyboardRowCount(numberRow: Boolean): Int =
+        BASE_ROW_COUNT + if (numberRow) 1 else 0
+
+    /**
+     * Tổng chiều cao bàn phím (strip + các hàng + đệm đáy), bằng
+     * nhau tuyệt đối giữa trang chữ và trang ký tự ở mọi chiều
+     * cao phím / hàng số / strip hiện hay ẩn: mọi hàng cao đúng
+     * keyHeightDp, strip 44dp khi hiện/giữ chỗ và 0 khi ẩn hẳn,
+     * đệm đáy 4dp — không thành phần nào đổi theo trang.
+     */
+    fun keyboardHeightDp(
+        keyHeightDp: Int,
+        numberRow: Boolean,
+        stripVisible: Boolean,
+    ): Int = (if (stripVisible) STRIP_DP else 0) +
+        keyboardRowCount(numberRow) * keyHeightDp + BOTTOM_PAD_DP
+
     /**
      * Chiều cao panel khớp tổng chiều cao bàn phím chữ hiện tại
      * (strip gợi ý 44dp + các hàng phím + đệm đáy 4dp) để mở/đóng
@@ -67,7 +104,7 @@ object PanelGeometry {
      * Mặc định (phím 56dp, không hàng số): 44 + 4*56 + 4 = 272dp.
      */
     fun panelHeightDp(keyHeightDp: Int, numberRow: Boolean): Int =
-        TAB_BAR_DP + (4 + if (numberRow) 1 else 0) * keyHeightDp + 4
+        keyboardHeightDp(keyHeightDp, numberRow, stripVisible = true)
 
     /** Chiều cao lưới emoji thật: panel - tab - divider - danh mục
      *  (mặc định 272 - 44 - 1 - 40 = 187dp). */

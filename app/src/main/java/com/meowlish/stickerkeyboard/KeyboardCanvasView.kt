@@ -230,10 +230,19 @@ class KeyboardCanvasView(context: Context) : View(context) {
     // ================= Đo / bố cục phím =================
 
     private fun stripHeightPx(): Int =
-        if (stripMode == StripMode.GONE) 0 else dp(44f).toInt()
+        if (stripMode == StripMode.GONE) {
+            0
+        } else {
+            dp(PanelGeometry.STRIP_DP.toFloat()).toInt()
+        }
 
+    // v3.2: số hàng KHÔNG phụ thuộc trang chữ/ký tự (trước đây
+    // bật hàng số trang chữ 5 hàng, trang ký tự 4 hàng nên bàn
+    // phím co lại một hàng khi bấm ?123). Trang ký tự bù đủ hàng
+    // trong rows() để tổng chiều cao + từng hàng bằng nhau tuyệt
+    // đối ở mọi chiều cao phím/hàng số/strip.
     private fun rowCount(): Int =
-        4 + if (snapshot.numberRow && !symbolMode) 1 else 0
+        PanelGeometry.keyboardRowCount(snapshot.numberRow)
 
     private fun rowHeightPx(): Float =
         dp(snapshot.keyboardHeight.keyHeightDp.toFloat())
@@ -241,7 +250,8 @@ class KeyboardCanvasView(context: Context) : View(context) {
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val w = MeasureSpec.getSize(widthSpec)
         val h = stripHeightPx() +
-            (rowCount() * rowHeightPx()).toInt() + dp(4f).toInt()
+            (rowCount() * rowHeightPx()).toInt() +
+            dp(PanelGeometry.BOTTOM_PAD_DP.toFloat()).toInt()
         setMeasuredDimension(w, h)
     }
 
@@ -283,24 +293,51 @@ class KeyboardCanvasView(context: Context) : View(context) {
         if (symbolMode) bottom.add(if (symbolPage2) "?123" else "=\\<")
         if (snapshot.showStickerKey) bottom.add("STICKER")
         bottom.addAll(listOf("SPACE", ".", "ENTER"))
+        // v3.2: bật hàng số thì trang ký tự cũng đủ 5 hàng như
+        // trang chữ, chuyển ?123/ABC không nhảy chiều cao. Trang
+        // 1: hàng số giữ nguyên vị trí trên cùng như trang chữ,
+        // bù một hàng ký tự phụ chưa có ở trang nào (đồng, pháp
+        // lý, toán, phân số, sao) ngay dưới hàng số. Trang 2: bù
+        // hàng số trên cùng. Tắt hàng số: cả hai trang giữ nguyên
+        // 4 hàng như cũ.
         return if (symbolMode && symbolPage2) {
-            listOf(
-                listOf("~", "`", "|", "•", "√", "π", "÷", "×", "¶", "∆") to 0f,
-                listOf("£", "¥", "€", "¢", "^", "°", "=", "{", "}", "\\") to 0f,
+            val rows = mutableListOf<Pair<List<String>, Float>>()
+            if (snapshot.numberRow) {
+                rows.add(
+                    listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0") to 0f,
+                )
+            }
+            rows.addAll(
                 listOf(
-                    "SHIFT", "[", "]", "<", ">", "_", "…", "¡", "¿", "DEL",
-                ) to 0f,
-                bottom to 0f,
+                    listOf("~", "`", "|", "•", "√", "π", "÷", "×", "¶", "∆") to 0f,
+                    listOf("£", "¥", "€", "¢", "^", "°", "=", "{", "}", "\\") to 0f,
+                    listOf(
+                        "SHIFT", "[", "]", "<", ">", "_", "…", "¡", "¿", "DEL",
+                    ) to 0f,
+                    bottom to 0f,
+                ),
             )
+            rows
         } else if (symbolMode) {
-            listOf(
+            val rows = mutableListOf<Pair<List<String>, Float>>()
+            rows.add(
                 listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0") to 0f,
-                listOf("@", "#", "$", "%", "&", "*", "-", "+", "(", ")") to 0f,
-                listOf(
-                    "SHIFT", "!", "\"", "'", ":", ";", "/", "?", "DEL",
-                ) to 0f,
-                bottom to 0f,
             )
+            if (snapshot.numberRow) {
+                rows.add(
+                    listOf("₫", "§", "©", "®", "™", "±", "²", "³", "½", "★") to 0f,
+                )
+            }
+            rows.addAll(
+                listOf(
+                    listOf("@", "#", "$", "%", "&", "*", "-", "+", "(", ")") to 0f,
+                    listOf(
+                        "SHIFT", "!", "\"", "'", ":", ";", "/", "?", "DEL",
+                    ) to 0f,
+                    bottom to 0f,
+                ),
+            )
+            rows
         } else {
             val rows = mutableListOf<Pair<List<String>, Float>>()
             if (snapshot.numberRow) {

@@ -1,11 +1,11 @@
 {
  "id": "cinnamoroll",
  "name": "Cinnamoroll",
- "version": 1,
+ "version": 2,
  "count": 60,
  "size": "512x512",
- "zip_b64_bytes": 1945077,
- "zip_b64_sha256": "becf5bd7fab756b747f73219cb1ed0cee78d885e8ab0ba07b10b346e6b9f92cb",
+ "zip_b64_bytes": 1929843,
+ "zip_b64_sha256": "0116194965608210f492682e97d43d6da602e768e95bb218cb4b7f41db905b55",
  "emotions": {
   "cuoi": 5,
   "dethuong": 6,
@@ -89,8 +89,8 @@
    "name": "cinnamoroll-ai-mu-dau-tay",
    "source": "AI-gen Meowlish sheet sheet-c ô 9",
    "text": null,
-   "bytes": 26512,
-   "sha256": "c92411baff2831a9e94c46a2b6bd633aaf1d9eeec9f8755105ef9dfdb66f65ae",
+   "bytes": 25138,
+   "sha256": "9d323013d3d660aae57afc132d94725d20448f93e26792d5ff9b4f894e1a6103",
    "min_mae_vs_existing": 14.47
   },
   {
@@ -149,8 +149,8 @@
    "name": "cinnamoroll-ai-mat-tim-om-tim",
    "source": "AI-gen Meowlish sheet sheet-a ô 1",
    "text": null,
-   "bytes": 18996,
-   "sha256": "49a8779546a8fc35c6caf1b5d4e51ce58699c8ba803583777250bc2efcf103a6",
+   "bytes": 17726,
+   "sha256": "d6f753de5e167896cab111b1fe8b96f1eebee45781ac4dcc31809c70faab9fec",
    "min_mae_vs_existing": 10.03
   },
   {
@@ -199,8 +199,8 @@
    "name": "cinnamoroll-ai-khoc-duoi-mua",
    "source": "AI-gen Meowlish sheet sheet-a ô 2",
    "text": null,
-   "bytes": 22812,
-   "sha256": "1209b4e77bb9477938e189ddf87744208dd9e9a8bef14baef570be4cefeac47b",
+   "bytes": 21734,
+   "sha256": "8ac83ad89c529473acdbcb7100cbdcc3281dbb6e7c4781eebe3c545e162ead53",
    "min_mae_vs_existing": 11.66
   },
   {
@@ -319,8 +319,8 @@
    "name": "cinnamoroll-ai-ngap-ngu",
    "source": "AI-gen Meowlish sheet sheet-b ô 5",
    "text": null,
-   "bytes": 23372,
-   "sha256": "ea4258157bfaf61614724b99d9c067114307589d57736846c6eb739d5a07abb7",
+   "bytes": 22030,
+   "sha256": "fbf181edbfc475574987bdf58893a1e4788b68aca951b3c482f2b37bb4f06c64",
    "min_mae_vs_existing": 9.29
   },
   {
@@ -329,8 +329,8 @@
    "name": "cinnamoroll-ai-ngu-tren-may",
    "source": "AI-gen Meowlish sheet sheet-a ô 5",
    "text": null,
-   "bytes": 20618,
-   "sha256": "d92eac9c6141053fff5ec58559c6f471975b829937466005e648f1b1e6a6a839",
+   "bytes": 19938,
+   "sha256": "6c1b961a93484148ae2cc4ba22aaac701eac0c2d15672bff13ba7f77fc48d4b1",
    "min_mae_vs_existing": 10.14
   },
   {
@@ -339,8 +339,8 @@
    "name": "cinnamoroll-ai-ngu-tren-trang",
    "source": "AI-gen Meowlish sheet sheet-c ô 5",
    "text": null,
-   "bytes": 28874,
-   "sha256": "08c9a4c72d91e8f102219b0efc8abc27d81086fa2fd92e840036a7506f18e360",
+   "bytes": 27942,
+   "sha256": "5d3263c507e82ffca9ce121bc5978662c659101925850573e65f609c5a2d192b",
    "min_mae_vs_existing": 14.9
   },
   {
@@ -399,8 +399,8 @@
    "name": "cinnamoroll-ai-sieu-nhan",
    "source": "AI-gen Meowlish sheet sheet-b ô 10",
    "text": null,
-   "bytes": 24554,
-   "sha256": "c2f3b27b536bf642f86d6d6ae4b7606325e75dfa154ce37700195f6dabf656fa",
+   "bytes": 23316,
+   "sha256": "bd122c20c7b8f8ded846a97d7b33fed9c0972004b0f8a536c968d1ed8bc70d03",
    "min_mae_vs_existing": 14.66
   },
   {
@@ -409,8 +409,8 @@
    "name": "cinnamoroll-ai-truot-van",
    "source": "AI-gen Meowlish sheet sheet-c ô 10",
    "text": null,
-   "bytes": 32412,
-   "sha256": "297c9d9f0f3599d0e827d21ade22fcda28c614142c82db020b2bdc6463f6e80c",
+   "bytes": 31480,
+   "sha256": "ead44cc9181e00453016ac1a653b2d35fdc319634aaf8dd3ccc68a07b465126e",
    "min_mae_vs_existing": 16.79
   },
   {
@@ -499,8 +499,8 @@
    "name": "cinnamoroll-ai-an-pizza",
    "source": "AI-gen Meowlish sheet sheet-c ô 13",
    "text": null,
-   "bytes": 20940,
-   "sha256": "2985c3be8f8e971da60b634bad184fd2ee930ded1edeb75a5614f73b7138b7ac",
+   "bytes": 19794,
+   "sha256": "fcf2ec7e27f21021abddc828d691c17663e154c6e77bd5be8b753f2e9e64ad72",
    "min_mae_vs_existing": 7.9
   },
   {
@@ -509,8 +509,8 @@
    "name": "cinnamoroll-ai-uong-tra-sua",
    "source": "AI-gen Meowlish sheet sheet-a ô 14",
    "text": null,
-   "bytes": 20826,
-   "sha256": "8246073d6aebefb1769d752f6b3406d79b90d2193a8e7df169b921354ea999ff",
+   "bytes": 20104,
+   "sha256": "2e9a28595b48faa7fae55deeb62f2dad6bf673b57519f137928154902c94269a",
    "min_mae_vs_existing": 10.95
   },
   {
@@ -519,8 +519,8 @@
    "name": "cinnamoroll-ai-deadline-di",
    "source": "AI-gen Meowlish sheet sheet-b ô 14",
    "text": null,
-   "bytes": 29386,
-   "sha256": "e8a20e64d86c9fcaafef5c0d062a43f89ae27c4f553ad60cb9f953a093c023e0",
+   "bytes": 27488,
+   "sha256": "73d96634abe8556db7d9987e385f7a3266893a42e8cdfd257baf7ad323d5e788",
    "min_mae_vs_existing": 10.14
   },
   {
@@ -529,8 +529,8 @@
    "name": "cinnamoroll-ai-go-laptop",
    "source": "AI-gen Meowlish sheet sheet-b ô 13",
    "text": null,
-   "bytes": 19842,
-   "sha256": "422beb143fa6148798d80267f3fce917b83c7d85189529096c099719a0cbb09e",
+   "bytes": 18996,
+   "sha256": "58d65bff9343043e92608b695d1c7d5dfada8525dc70a48cb50b6ba75ad76a01",
    "min_mae_vs_existing": 12.97
   },
   {
@@ -549,8 +549,8 @@
    "name": "cinnamoroll-ai-co-vu-pompom",
    "source": "AI-gen Meowlish sheet sheet-a ô 9; chữ Việt vẽ code",
    "text": "Cố lên!",
-   "bytes": 23234,
-   "sha256": "db31fb6bd3b41a79934b0318c28e7c2e2df4489e013f8ba34f53f646a158f873",
+   "bytes": 26808,
+   "sha256": "d6d3802590d77f9ff61687e81a68e5b4fa657139c65429c39738195b10e234fe",
    "min_mae_vs_existing": 13.26
   },
   {
@@ -559,8 +559,8 @@
    "name": "cinnamoroll-ai-tiec-bong-bay",
    "source": "AI-gen Meowlish sheet sheet-c ô 14",
    "text": null,
-   "bytes": 28380,
-   "sha256": "7a5fb3fd17b22ccf79a1b267a6fa3ded5cadaa1ab545aa6611c064badb865a44",
+   "bytes": 27058,
+   "sha256": "ab01a4cf0f8dee9094ec8cd7647385394b7e47828089afd6b6da48c7b19590a7",
    "min_mae_vs_existing": 13.96
   },
   {

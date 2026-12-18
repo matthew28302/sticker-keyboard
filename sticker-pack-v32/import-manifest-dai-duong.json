@@ -1,0 +1,1630 @@
+{
+ "pack": "Đại dương biểu cảm (import trực tiếp)",
+ "group_name_suggested": "Đại dương biểu cảm",
+ "zip": "meowlish-sticker-import-dai-duong-bieu-cam-v32.zip",
+ "contact_sheet": "meowlish-sticker-import-dai-duong-bieu-cam-v32-contact-sheet.png",
+ "count": 64,
+ "dropped": [],
+ "existing_checked": {
+  "bundled": 852,
+  "downloadable": 779,
+  "old_import_dong_vat": 64,
+  "total": 1695,
+  "mae_threshold": 4.0
+ },
+ "stickers": [
+  {
+   "file": "cuoi_ca-map-cuoi-ra-nuoc-mat.png",
+   "emotion": "cuoi",
+   "name": "ca-map-cuoi-ra-nuoc-mat",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá mập con + bạch tuộc cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-ca-map-bach-tuoc.webp ô 0 (hàng 1, cột 1)",
+   "sheet": "sheet-a-ca-map-bach-tuoc.webp",
+   "cell": 0,
+   "cell_margins_px": {
+    "left": 88,
+    "top": 80,
+    "right": 0,
+    "bottom": 0
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "c910ec30f922f480fb1a3ed59ad6ffaf3d85bf892c1caa75dc6d0bf002633837",
+   "bytes": 39770,
+   "mae_vs_existing": 31.92,
+   "mae_vs_inpack": null
+  },
+  {
+   "file": "chao_bach-tuoc-gio-ngon-cai.png",
+   "emotion": "chao",
+   "name": "bach-tuoc-gio-ngon-cai",
+   "text": "OK luôn!",
+   "source": "AI-gen sheet 4x4 cá mập con + bạch tuộc cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-ca-map-bach-tuoc.webp ô 1 (hàng 1, cột 2); chữ Việt vẽ code NotoSans-Black",
+   "sheet": "sheet-a-ca-map-bach-tuoc.webp",
+   "cell": 1,
+   "cell_margins_px": {
+    "left": 53,
+    "top": 97,
+    "right": 26,
+    "bottom": 20
+   },
+   "removed_edge_fragments": [
+    {
+     "area": 24,
+     "bbox_cell": [
+      0,
+      216,
+      1,
+      231
+     ]
+    }
+   ],
+   "edge_audit_suspects": [],
+   "sha256": "bbb427d37b863fddfd430524549b3e14610318e62883d86aa7c31a05b49e13f7",
+   "bytes": 33881,
+   "mae_vs_existing": 36.19,
+   "mae_vs_inpack": 58.26
+  },
+  {
+   "file": "yeu_ca-map-mat-tim-om-tim.png",
+   "emotion": "yeu",
+   "name": "ca-map-mat-tim-om-tim",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá mập con + bạch tuộc cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-ca-map-bach-tuoc.webp ô 2 (hàng 1, cột 3)",
+   "sheet": "sheet-a-ca-map-bach-tuoc.webp",
+   "cell": 2,
+   "cell_margins_px": {
+    "left": 52,
+    "top": 73,
+    "right": 80,
+    "bottom": 0
+   },
+   "removed_edge_fragments": [
+    {
+     "area": 1843,
+     "bbox_cell": [
+      485,
+      304,
+      511,
+      416
+     ]
+    }
+   ],
+   "edge_audit_suspects": [],
+   "sha256": "5ac826cceff615ae20ddb72ef61ca7defcfd71144aa7842fc239e0ec857c87e3",
+   "bytes": 39845,
+   "mae_vs_existing": 32.22,
+   "mae_vs_inpack": 46.4
+  },
+  {
+   "file": "ngu_bach-tuoc-ngu-trang.png",
+   "emotion": "ngu",
+   "name": "bach-tuoc-ngu-trang",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá mập con + bạch tuộc cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-ca-map-bach-tuoc.webp ô 3 (hàng 1, cột 4)",
+   "sheet": "sheet-a-ca-map-bach-tuoc.webp",
+   "cell": 3,
+   "cell_margins_px": {
+    "left": 0,
+    "top": 100,
+    "right": 82,
+    "bottom": 16
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "07d6db23d968dccc449ab2087de4f0e1f5ad15287439d51cf1c3a82c5b560066",
+   "bytes": 39558,
+   "mae_vs_existing": 36.05,
+   "mae_vs_inpack": 40.44
+  },
+  {
+   "file": "soc_ca-map-soc.png",
+   "emotion": "soc",
+   "name": "ca-map-soc",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá mập con + bạch tuộc cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-ca-map-bach-tuoc.webp ô 4 (hàng 2, cột 1)",
+   "sheet": "sheet-a-ca-map-bach-tuoc.webp",
+   "cell": 4,
+   "cell_margins_px": {
+    "left": 85,
+    "top": 46,
+    "right": 24,
+    "bottom": 24
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "d873703b2aed4472e1b7b9923171d3b5de5a9f982875bb33075160c838535ef5",
+   "bytes": 38762,
+   "mae_vs_existing": 30.56,
+   "mae_vs_inpack": 29.92
+  },
+  {
+   "file": "gian_bach-tuoc-gian-boc-khoi.png",
+   "emotion": "gian",
+   "name": "bach-tuoc-gian-boc-khoi",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá mập con + bạch tuộc cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-ca-map-bach-tuoc.webp ô 5 (hàng 2, cột 2)",
+   "sheet": "sheet-a-ca-map-bach-tuoc.webp",
+   "cell": 5,
+   "cell_margins_px": {
+    "left": 45,
+    "top": 79,
+    "right": 28,
+    "bottom": 36
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "b6ec6032d1f86cfb8c0d3da28eb4d3e959a32c61f2c0a44b2d9a55d57de10794",
+   "bytes": 43401,
+   "mae_vs_existing": 31.48,
+   "mae_vs_inpack": 30.81
+  },
+  {
+   "file": "buon_ca-map-khoc-mua.png",
+   "emotion": "buon",
+   "name": "ca-map-khoc-mua",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá mập con + bạch tuộc cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-ca-map-bach-tuoc.webp ô 6 (hàng 2, cột 3)",
+   "sheet": "sheet-a-ca-map-bach-tuoc.webp",
+   "cell": 6,
+   "cell_margins_px": {
+    "left": 42,
+    "top": 45,
+    "right": 74,
+    "bottom": 22
+   },
+   "removed_edge_fragments": [
+    {
+     "area": 70,
+     "bbox_cell": [
+      250,
+      0,
+      279,
+      2
+     ]
+    },
+    {
+     "area": 356,
+     "bbox_cell": [
+      501,
+      310,
+      511,
+      356
+     ]
+    }
+   ],
+   "edge_audit_suspects": [],
+   "sha256": "a8bfa129c240d94799090d2ed2621d62b2d8f1d3c0dd64d88f7ecc698b9b100b",
+   "bytes": 42730,
+   "mae_vs_existing": 32.27,
+   "mae_vs_inpack": 31.28
+  },
+  {
+   "file": "nghi_bach-tuoc-nay-y-tuong.png",
+   "emotion": "nghi",
+   "name": "bach-tuoc-nay-y-tuong",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá mập con + bạch tuộc cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-ca-map-bach-tuoc.webp ô 7 (hàng 2, cột 4)",
+   "sheet": "sheet-a-ca-map-bach-tuoc.webp",
+   "cell": 7,
+   "cell_margins_px": {
+    "left": 0,
+    "top": 54,
+    "right": 70,
+    "bottom": 28
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "cd64d73b8bf3430d67048efd6ff000ea04e2084671e39bff13a7c5415c504380",
+   "bytes": 38940,
+   "mae_vs_existing": 34.36,
+   "mae_vs_inpack": 31.22
+  },
+  {
+   "file": "ngau_ca-map-kinh-ram.png",
+   "emotion": "ngau",
+   "name": "ca-map-kinh-ram",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá mập con + bạch tuộc cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-ca-map-bach-tuoc.webp ô 8 (hàng 3, cột 1)",
+   "sheet": "sheet-a-ca-map-bach-tuoc.webp",
+   "cell": 8,
+   "cell_margins_px": {
+    "left": 110,
+    "top": 35,
+    "right": 37,
+    "bottom": 55
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "6cc0f71a5e873678921cbe509877e66fdcf8f29df9370de6e072d01394a90466",
+   "bytes": 37771,
+   "mae_vs_existing": 35.8,
+   "mae_vs_inpack": 34.65
+  },
+  {
+   "file": "chao_bach-tuoc-vay-chao.png",
+   "emotion": "chao",
+   "name": "bach-tuoc-vay-chao",
+   "text": "Chào bạn!",
+   "source": "AI-gen sheet 4x4 cá mập con + bạch tuộc cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-ca-map-bach-tuoc.webp ô 9 (hàng 3, cột 2); chữ Việt vẽ code NotoSans-Black",
+   "sheet": "sheet-a-ca-map-bach-tuoc.webp",
+   "cell": 9,
+   "cell_margins_px": {
+    "left": 4,
+    "top": 56,
+    "right": 27,
+    "bottom": 61
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "aa815fe153385e9f0853f240261030b03e17ebc768c0aa9eeb5972498eb2d236",
+   "bytes": 31771,
+   "mae_vs_existing": 33.56,
+   "mae_vs_inpack": 27.04
+  },
+  {
+   "file": "anuong_ca-map-an-mi.png",
+   "emotion": "anuong",
+   "name": "ca-map-an-mi",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá mập con + bạch tuộc cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-ca-map-bach-tuoc.webp ô 10 (hàng 3, cột 3)",
+   "sheet": "sheet-a-ca-map-bach-tuoc.webp",
+   "cell": 10,
+   "cell_margins_px": {
+    "left": 21,
+    "top": 38,
+    "right": 56,
+    "bottom": 44
+   },
+   "removed_edge_fragments": [
+    {
+     "area": 124,
+     "bbox_cell": [
+      507,
+      399,
+      511,
+      432
+     ]
+    }
+   ],
+   "edge_audit_suspects": [],
+   "sha256": "867e6c9263b3681e9b1679189aea2ce97f9979b661e996d3e3c831f574c9e9b9",
+   "bytes": 58046,
+   "mae_vs_existing": 36.14,
+   "mae_vs_inpack": 34.41
+  },
+  {
+   "file": "chucmung_bach-tuoc-banh-sinh-nhat.png",
+   "emotion": "chucmung",
+   "name": "bach-tuoc-banh-sinh-nhat",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá mập con + bạch tuộc cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-ca-map-bach-tuoc.webp ô 11 (hàng 3, cột 4)",
+   "sheet": "sheet-a-ca-map-bach-tuoc.webp",
+   "cell": 11,
+   "cell_margins_px": {
+    "left": 0,
+    "top": 8,
+    "right": 83,
+    "bottom": 42
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "31a9b29659da4a748da3ef14b0657fb1cccb3fe9d73b5a6cd1f1b88988adf06e",
+   "bytes": 43769,
+   "mae_vs_existing": 31.97,
+   "mae_vs_inpack": 30.4
+  },
+  {
+   "file": "dilam_ca-map-laptop-met.png",
+   "emotion": "dilam",
+   "name": "ca-map-laptop-met",
+   "text": "Deadline dí!",
+   "source": "AI-gen sheet 4x4 cá mập con + bạch tuộc cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-ca-map-bach-tuoc.webp ô 12 (hàng 4, cột 1); chữ Việt vẽ code NotoSans-Black",
+   "sheet": "sheet-a-ca-map-bach-tuoc.webp",
+   "cell": 12,
+   "cell_margins_px": {
+    "left": 72,
+    "top": 28,
+    "right": 8,
+    "bottom": 75
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "c476ebad69a334c2b16e044927a80553d3668ae67336b499e9f23d1d8aba7a13",
+   "bytes": 34373,
+   "mae_vs_existing": 36.8,
+   "mae_vs_inpack": 39.73
+  },
+  {
+   "file": "chu_bach-tuoc-bang-co-len.png",
+   "emotion": "chu",
+   "name": "bach-tuoc-bang-co-len",
+   "text": "Cố lên\nnhé!",
+   "source": "AI-gen sheet 4x4 cá mập con + bạch tuộc cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-ca-map-bach-tuoc.webp ô 13 (hàng 4, cột 2); chữ Việt vẽ code NotoSans-Black",
+   "sheet": "sheet-a-ca-map-bach-tuoc.webp",
+   "cell": 13,
+   "cell_margins_px": {
+    "left": 24,
+    "top": 2,
+    "right": 1,
+    "bottom": 76
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "2b5eeffeb3c4a7499dbfd1661eb152fae64f3c17fb4aea6d3cb262b1c8582aed",
+   "bytes": 33207,
+   "mae_vs_existing": 31.74,
+   "mae_vs_inpack": 27.18
+  },
+  {
+   "file": "dethuong_ca-map-ngai-che-mat.png",
+   "emotion": "dethuong",
+   "name": "ca-map-ngai-che-mat",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá mập con + bạch tuộc cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-ca-map-bach-tuoc.webp ô 14 (hàng 4, cột 3)",
+   "sheet": "sheet-a-ca-map-bach-tuoc.webp",
+   "cell": 14,
+   "cell_margins_px": {
+    "left": 64,
+    "top": 15,
+    "right": 84,
+    "bottom": 69
+   },
+   "removed_edge_fragments": [
+    {
+     "area": 26,
+     "bbox_cell": [
+      510,
+      114,
+      511,
+      128
+     ]
+    },
+    {
+     "area": 256,
+     "bbox_cell": [
+      504,
+      138,
+      511,
+      180
+     ]
+    },
+    {
+     "area": 383,
+     "bbox_cell": [
+      499,
+      239,
+      511,
+      280
+     ]
+    }
+   ],
+   "edge_audit_suspects": [],
+   "sha256": "5ad61c3b09827840c84fd43ab8118bbb682a296e6b5bf5b816c482ba4d33c0d4",
+   "bytes": 41008,
+   "mae_vs_existing": 33.95,
+   "mae_vs_inpack": 26.89
+  },
+  {
+   "file": "chucmung_bach-tuoc-nhay-mung.png",
+   "emotion": "chucmung",
+   "name": "bach-tuoc-nhay-mung",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá mập con + bạch tuộc cam, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-a-ca-map-bach-tuoc.webp ô 15 (hàng 4, cột 4)",
+   "sheet": "sheet-a-ca-map-bach-tuoc.webp",
+   "cell": 15,
+   "cell_margins_px": {
+    "left": 0,
+    "top": 7,
+    "right": 82,
+    "bottom": 75
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "3248ea5f4e218a1494a0210d08014c0310c7749db45e311eadb15ac3a69ac7ef",
+   "bytes": 45806,
+   "mae_vs_existing": 33.76,
+   "mae_vs_inpack": 25.26
+  },
+  {
+   "file": "cuoi_sua-cuoi.png",
+   "emotion": "cuoi",
+   "name": "sua-cuoi",
+   "text": null,
+   "source": "AI-gen sheet 4x4 sứa hồng + rùa biển, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-b-sua-rua-bien.webp ô 0 (hàng 1, cột 1)",
+   "sheet": "sheet-b-sua-rua-bien.webp",
+   "cell": 0,
+   "cell_margins_px": {
+    "left": 68,
+    "top": 82,
+    "right": 0,
+    "bottom": 11
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "966647ff4776c5a1fca01c1fc698e1d1707086444fe02a4b11c6771b613f9cbb",
+   "bytes": 41452,
+   "mae_vs_existing": 23.98,
+   "mae_vs_inpack": 32.89
+  },
+  {
+   "file": "yeu_rua-bien-om-tim.png",
+   "emotion": "yeu",
+   "name": "rua-bien-om-tim",
+   "text": null,
+   "source": "AI-gen sheet 4x4 sứa hồng + rùa biển, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-b-sua-rua-bien.webp ô 1 (hàng 1, cột 2)",
+   "sheet": "sheet-b-sua-rua-bien.webp",
+   "cell": 1,
+   "cell_margins_px": {
+    "left": 60,
+    "top": 83,
+    "right": 49,
+    "bottom": 0
+   },
+   "removed_edge_fragments": [
+    {
+     "area": 175,
+     "bbox_cell": [
+      0,
+      232,
+      7,
+      262
+     ]
+    },
+    {
+     "area": 487,
+     "bbox_cell": [
+      0,
+      268,
+      11,
+      337
+     ]
+    }
+   ],
+   "edge_audit_suspects": [],
+   "sha256": "40448f7e17477b6f87b1bf5fabd48181b256b36e2461f3dc925330938558e1a0",
+   "bytes": 45456,
+   "mae_vs_existing": 37.0,
+   "mae_vs_inpack": 41.23
+  },
+  {
+   "file": "ngu_sua-ngu-trang.png",
+   "emotion": "ngu",
+   "name": "sua-ngu-trang",
+   "text": null,
+   "source": "AI-gen sheet 4x4 sứa hồng + rùa biển, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-b-sua-rua-bien.webp ô 2 (hàng 1, cột 3)",
+   "sheet": "sheet-b-sua-rua-bien.webp",
+   "cell": 2,
+   "cell_margins_px": {
+    "left": 21,
+    "top": 85,
+    "right": 56,
+    "bottom": 3
+   },
+   "removed_edge_fragments": [
+    {
+     "area": 101,
+     "bbox_cell": [
+      507,
+      223,
+      511,
+      252
+     ]
+    },
+    {
+     "area": 32,
+     "bbox_cell": [
+      510,
+      312,
+      511,
+      331
+     ]
+    }
+   ],
+   "edge_audit_suspects": [],
+   "sha256": "45295d15f11f08a3ee26bc81867ac25b804249f675824c2cc90652cb90c480d9",
+   "bytes": 46453,
+   "mae_vs_existing": 26.89,
+   "mae_vs_inpack": 26.62
+  },
+  {
+   "file": "soc_rua-bien-soc-nuoc.png",
+   "emotion": "soc",
+   "name": "rua-bien-soc-nuoc",
+   "text": null,
+   "source": "AI-gen sheet 4x4 sứa hồng + rùa biển, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-b-sua-rua-bien.webp ô 3 (hàng 1, cột 4)",
+   "sheet": "sheet-b-sua-rua-bien.webp",
+   "cell": 3,
+   "cell_margins_px": {
+    "left": 0,
+    "top": 114,
+    "right": 69,
+    "bottom": 10
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "94809132e4988c470c2c6c2bd624abc3a22dbf9fd4e730c6779bab0c3a235b1d",
+   "bytes": 46139,
+   "mae_vs_existing": 35.56,
+   "mae_vs_inpack": 35.53
+  },
+  {
+   "file": "gian_sua-gian.png",
+   "emotion": "gian",
+   "name": "sua-gian",
+   "text": null,
+   "source": "AI-gen sheet 4x4 sứa hồng + rùa biển, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-b-sua-rua-bien.webp ô 4 (hàng 2, cột 1)",
+   "sheet": "sheet-b-sua-rua-bien.webp",
+   "cell": 4,
+   "cell_margins_px": {
+    "left": 75,
+    "top": 59,
+    "right": 8,
+    "bottom": 28
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "476111d702a1aab946dd867e209b38ed4c8ac0958e2ebd1223daf82baedf71ff",
+   "bytes": 45413,
+   "mae_vs_existing": 25.38,
+   "mae_vs_inpack": 17.59
+  },
+  {
+   "file": "buon_rua-bien-khoc.png",
+   "emotion": "buon",
+   "name": "rua-bien-khoc",
+   "text": null,
+   "source": "AI-gen sheet 4x4 sứa hồng + rùa biển, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-b-sua-rua-bien.webp ô 5 (hàng 2, cột 2)",
+   "sheet": "sheet-b-sua-rua-bien.webp",
+   "cell": 5,
+   "cell_margins_px": {
+    "left": 48,
+    "top": 67,
+    "right": 50,
+    "bottom": 27
+   },
+   "removed_edge_fragments": [
+    {
+     "area": 150,
+     "bbox_cell": [
+      203,
+      0,
+      250,
+      3
+     ]
+    }
+   ],
+   "edge_audit_suspects": [],
+   "sha256": "93d8d882baf114db6c748c95d846984d37291ed7c6c3fb4bfeb3b670433ab547",
+   "bytes": 51878,
+   "mae_vs_existing": 38.61,
+   "mae_vs_inpack": 27.39
+  },
+  {
+   "file": "nghi_rua-bien-doc-sach.png",
+   "emotion": "nghi",
+   "name": "rua-bien-doc-sach",
+   "text": null,
+   "source": "AI-gen sheet 4x4 sứa hồng + rùa biển, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-b-sua-rua-bien.webp ô 6 (hàng 2, cột 3)",
+   "sheet": "sheet-b-sua-rua-bien.webp",
+   "cell": 6,
+   "cell_margins_px": {
+    "left": 25,
+    "top": 72,
+    "right": 56,
+    "bottom": 24
+   },
+   "removed_edge_fragments": [
+    {
+     "area": 139,
+     "bbox_cell": [
+      506,
+      305,
+      511,
+      335
+     ]
+    }
+   ],
+   "edge_audit_suspects": [],
+   "sha256": "165707941acd59a8787d3cfb2293e53ecc7ba7c82f7889ac4f32d2b0814b09f9",
+   "bytes": 54099,
+   "mae_vs_existing": 37.69,
+   "mae_vs_inpack": 34.36
+  },
+  {
+   "file": "ngau_sua-mu-kinh.png",
+   "emotion": "ngau",
+   "name": "sua-mu-kinh",
+   "text": null,
+   "source": "AI-gen sheet 4x4 sứa hồng + rùa biển, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-b-sua-rua-bien.webp ô 7 (hàng 2, cột 4)",
+   "sheet": "sheet-b-sua-rua-bien.webp",
+   "cell": 7,
+   "cell_margins_px": {
+    "left": 0,
+    "top": 64,
+    "right": 77,
+    "bottom": 23
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "6f56307c05f63561564e1961358280da68836b48e56fe871b65a2576c72e7317",
+   "bytes": 48960,
+   "mae_vs_existing": 33.94,
+   "mae_vs_inpack": 30.74
+  },
+  {
+   "file": "chao_rua-bien-vay-chao.png",
+   "emotion": "chao",
+   "name": "rua-bien-vay-chao",
+   "text": "Hê lô!",
+   "source": "AI-gen sheet 4x4 sứa hồng + rùa biển, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-b-sua-rua-bien.webp ô 8 (hàng 3, cột 1); chữ Việt vẽ code NotoSans-Black",
+   "sheet": "sheet-b-sua-rua-bien.webp",
+   "cell": 8,
+   "cell_margins_px": {
+    "left": 82,
+    "top": 35,
+    "right": 24,
+    "bottom": 44
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "6e9cf6b3f21d2cb626ca47d046cc78bb14c68b0cc7facadc964b295b4f7e5fec",
+   "bytes": 45214,
+   "mae_vs_existing": 36.49,
+   "mae_vs_inpack": 33.03
+  },
+  {
+   "file": "anuong_sua-dua-hau.png",
+   "emotion": "anuong",
+   "name": "sua-dua-hau",
+   "text": null,
+   "source": "AI-gen sheet 4x4 sứa hồng + rùa biển, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-b-sua-rua-bien.webp ô 9 (hàng 3, cột 2)",
+   "sheet": "sheet-b-sua-rua-bien.webp",
+   "cell": 9,
+   "cell_margins_px": {
+    "left": 48,
+    "top": 40,
+    "right": 57,
+    "bottom": 51
+   },
+   "removed_edge_fragments": [
+    {
+     "area": 116,
+     "bbox_cell": [
+      368,
+      509,
+      423,
+      511
+     ]
+    }
+   ],
+   "edge_audit_suspects": [],
+   "sha256": "21d49a19f5f591e0150bc87362316e3c00596d1e6111ff1718eae3646c2b318a",
+   "bytes": 45063,
+   "mae_vs_existing": 26.06,
+   "mae_vs_inpack": 20.49
+  },
+  {
+   "file": "chucmung_rua-bien-tiec-bong-bay.png",
+   "emotion": "chucmung",
+   "name": "rua-bien-tiec-bong-bay",
+   "text": null,
+   "source": "AI-gen sheet 4x4 sứa hồng + rùa biển, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-b-sua-rua-bien.webp ô 10 (hàng 3, cột 3)",
+   "sheet": "sheet-b-sua-rua-bien.webp",
+   "cell": 10,
+   "cell_margins_px": {
+    "left": 26,
+    "top": 29,
+    "right": 44,
+    "bottom": 32
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "9a836905c722a024f45b1df719e510aae69d3caf383ad49bdbdbdc23948b5856",
+   "bytes": 57132,
+   "mae_vs_existing": 36.98,
+   "mae_vs_inpack": 39.24
+  },
+  {
+   "file": "dilam_sua-be-thung.png",
+   "emotion": "dilam",
+   "name": "sua-be-thung",
+   "text": "Cố lên!",
+   "source": "AI-gen sheet 4x4 sứa hồng + rùa biển, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-b-sua-rua-bien.webp ô 11 (hàng 3, cột 4); chữ Việt vẽ code NotoSans-Black",
+   "sheet": "sheet-b-sua-rua-bien.webp",
+   "cell": 11,
+   "cell_margins_px": {
+    "left": 10,
+    "top": 56,
+    "right": 72,
+    "bottom": 47
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "bee5f27f55afa3d3e2b18b29acf8955a895676899652d69e7bf742d7dd31b3cf",
+   "bytes": 42080,
+   "mae_vs_existing": 32.31,
+   "mae_vs_inpack": 31.23
+  },
+  {
+   "file": "dethuong_rua-bien-ngai-che-mat.png",
+   "emotion": "dethuong",
+   "name": "rua-bien-ngai-che-mat",
+   "text": null,
+   "source": "AI-gen sheet 4x4 sứa hồng + rùa biển, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-b-sua-rua-bien.webp ô 12 (hàng 4, cột 1)",
+   "sheet": "sheet-b-sua-rua-bien.webp",
+   "cell": 12,
+   "cell_margins_px": {
+    "left": 89,
+    "top": 26,
+    "right": 26,
+    "bottom": 70
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "ba9f9b745f6c7bc180777f6fd40c89c1ace171af88dcc02a17bf64002c465e49",
+   "bytes": 47082,
+   "mae_vs_existing": 32.52,
+   "mae_vs_inpack": 32.45
+  },
+  {
+   "file": "chu_sua-bang-chot-don.png",
+   "emotion": "chu",
+   "name": "sua-bang-chot-don",
+   "text": "Chốt đơn!",
+   "source": "AI-gen sheet 4x4 sứa hồng + rùa biển, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-b-sua-rua-bien.webp ô 13 (hàng 4, cột 2); chữ Việt vẽ code NotoSans-Black",
+   "sheet": "sheet-b-sua-rua-bien.webp",
+   "cell": 13,
+   "cell_margins_px": {
+    "left": 50,
+    "top": 0,
+    "right": 65,
+    "bottom": 67
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "db48f66410c42c3317eb186827cd9844ce23cdc7bddb6268829e0b558f201119",
+   "bytes": 38647,
+   "mae_vs_existing": 32.7,
+   "mae_vs_inpack": 31.66
+  },
+  {
+   "file": "yeu_rua-bien-hoa-mat-tim.png",
+   "emotion": "yeu",
+   "name": "rua-bien-hoa-mat-tim",
+   "text": null,
+   "source": "AI-gen sheet 4x4 sứa hồng + rùa biển, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-b-sua-rua-bien.webp ô 14 (hàng 4, cột 3)",
+   "sheet": "sheet-b-sua-rua-bien.webp",
+   "cell": 14,
+   "cell_margins_px": {
+    "left": 12,
+    "top": 23,
+    "right": 58,
+    "bottom": 72
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "1564df4cda0aaa74f57a0978c9428fcd2551edbe0af75c9010bce4e5f16010d6",
+   "bytes": 56249,
+   "mae_vs_existing": 33.27,
+   "mae_vs_inpack": 29.51
+  },
+  {
+   "file": "cuoi_sua-nhay-nhac.png",
+   "emotion": "cuoi",
+   "name": "sua-nhay-nhac",
+   "text": null,
+   "source": "AI-gen sheet 4x4 sứa hồng + rùa biển, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-b-sua-rua-bien.webp ô 15 (hàng 4, cột 4)",
+   "sheet": "sheet-b-sua-rua-bien.webp",
+   "cell": 15,
+   "cell_margins_px": {
+    "left": 2,
+    "top": 19,
+    "right": 79,
+    "bottom": 61
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "924ea9bfdb4b32e747b30a82ee6c38bb74565f4c11610c5d75563c8e9215466e",
+   "bytes": 44579,
+   "mae_vs_existing": 24.17,
+   "mae_vs_inpack": 17.95
+  },
+  {
+   "file": "cuoi_ca-voi-cuoi-lan.png",
+   "emotion": "cuoi",
+   "name": "ca-voi-cuoi-lan",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá voi xanh + hải cẩu trắng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-ca-voi-hai-cau.webp ô 0 (hàng 1, cột 1)",
+   "sheet": "sheet-c-ca-voi-hai-cau.webp",
+   "cell": 0,
+   "cell_margins_px": {
+    "left": 77,
+    "top": 97,
+    "right": 21,
+    "bottom": 41
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "06af4bd88bc143c19983378d6c2649b8fe6bad59add64db16a5ae0d2d8674a01",
+   "bytes": 39518,
+   "mae_vs_existing": 35.05,
+   "mae_vs_inpack": 40.48
+  },
+  {
+   "file": "ngu_hai-cau-ngu-chan.png",
+   "emotion": "ngu",
+   "name": "hai-cau-ngu-chan",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá voi xanh + hải cẩu trắng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-ca-voi-hai-cau.webp ô 1 (hàng 1, cột 2)",
+   "sheet": "sheet-c-ca-voi-hai-cau.webp",
+   "cell": 1,
+   "cell_margins_px": {
+    "left": 44,
+    "top": 105,
+    "right": 0,
+    "bottom": 49
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "d0ef593e8741769e047d6e288a3ec001c4aa9832308d27be41303beba9494aa6",
+   "bytes": 34590,
+   "mae_vs_existing": 25.26,
+   "mae_vs_inpack": 37.99
+  },
+  {
+   "file": "yeu_ca-voi-mat-tim.png",
+   "emotion": "yeu",
+   "name": "ca-voi-mat-tim",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá voi xanh + hải cẩu trắng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-ca-voi-hai-cau.webp ô 2 (hàng 1, cột 3)",
+   "sheet": "sheet-c-ca-voi-hai-cau.webp",
+   "cell": 2,
+   "cell_margins_px": {
+    "left": 48,
+    "top": 70,
+    "right": 29,
+    "bottom": 10
+   },
+   "removed_edge_fragments": [
+    {
+     "area": 495,
+     "bbox_cell": [
+      0,
+      374,
+      11,
+      439
+     ]
+    }
+   ],
+   "edge_audit_suspects": [],
+   "sha256": "fc7c6bec2b8239f6a1b8e0086b75752224405318a1d31acfe30b1bebfb8d2862",
+   "bytes": 39862,
+   "mae_vs_existing": 36.0,
+   "mae_vs_inpack": 36.52
+  },
+  {
+   "file": "soc_hai-cau-soc.png",
+   "emotion": "soc",
+   "name": "hai-cau-soc",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá voi xanh + hải cẩu trắng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-ca-voi-hai-cau.webp ô 3 (hàng 1, cột 4)",
+   "sheet": "sheet-c-ca-voi-hai-cau.webp",
+   "cell": 3,
+   "cell_margins_px": {
+    "left": 19,
+    "top": 129,
+    "right": 69,
+    "bottom": 20
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "ed60f245614503b93392df216e9b106b2f986b1c968f65eacffc2ae8dd5389b2",
+   "bytes": 31086,
+   "mae_vs_existing": 20.02,
+   "mae_vs_inpack": 29.21
+  },
+  {
+   "file": "gian_ca-voi-gian-boc-khoi.png",
+   "emotion": "gian",
+   "name": "ca-voi-gian-boc-khoi",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá voi xanh + hải cẩu trắng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-ca-voi-hai-cau.webp ô 4 (hàng 2, cột 1)",
+   "sheet": "sheet-c-ca-voi-hai-cau.webp",
+   "cell": 4,
+   "cell_margins_px": {
+    "left": 74,
+    "top": 92,
+    "right": 0,
+    "bottom": 48
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "0a733c9cf25a11a75f3b0faacf4edfd0b0e9d57bea45924d6261c42202e2ec28",
+   "bytes": 39838,
+   "mae_vs_existing": 26.62,
+   "mae_vs_inpack": 32.81
+  },
+  {
+   "file": "buon_hai-cau-khoc.png",
+   "emotion": "buon",
+   "name": "hai-cau-khoc",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá voi xanh + hải cẩu trắng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-ca-voi-hai-cau.webp ô 5 (hàng 2, cột 2)",
+   "sheet": "sheet-c-ca-voi-hai-cau.webp",
+   "cell": 5,
+   "cell_margins_px": {
+    "left": 61,
+    "top": 88,
+    "right": 40,
+    "bottom": 34
+   },
+   "removed_edge_fragments": [
+    {
+     "area": 9,
+     "bbox_cell": [
+      0,
+      331,
+      0,
+      339
+     ]
+    }
+   ],
+   "edge_audit_suspects": [],
+   "sha256": "7703a83183815fd935fe6ff014b8f280ba18f9558a958b1529029182c4218d37",
+   "bytes": 40641,
+   "mae_vs_existing": 24.01,
+   "mae_vs_inpack": 25.92
+  },
+  {
+   "file": "nghi_ca-voi-boi-roi.png",
+   "emotion": "nghi",
+   "name": "ca-voi-boi-roi",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá voi xanh + hải cẩu trắng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-ca-voi-hai-cau.webp ô 6 (hàng 2, cột 3)",
+   "sheet": "sheet-c-ca-voi-hai-cau.webp",
+   "cell": 6,
+   "cell_margins_px": {
+    "left": 34,
+    "top": 69,
+    "right": 47,
+    "bottom": 40
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "11c463eb59b19077b789a19c389d94d7bb3718a4ed2fc2f85484c76dec89f5a8",
+   "bytes": 39148,
+   "mae_vs_existing": 32.82,
+   "mae_vs_inpack": 28.44
+  },
+  {
+   "file": "ngau_hai-cau-kinh-ram.png",
+   "emotion": "ngau",
+   "name": "hai-cau-kinh-ram",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá voi xanh + hải cẩu trắng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-ca-voi-hai-cau.webp ô 7 (hàng 2, cột 4)",
+   "sheet": "sheet-c-ca-voi-hai-cau.webp",
+   "cell": 7,
+   "cell_margins_px": {
+    "left": 21,
+    "top": 95,
+    "right": 77,
+    "bottom": 34
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "e6d9734320b8164f65f2fdf1e189b7d27b42ba2f293a49ae36aa4325ddf71530",
+   "bytes": 34952,
+   "mae_vs_existing": 28.31,
+   "mae_vs_inpack": 28.33
+  },
+  {
+   "file": "chao_ca-voi-vay-chao.png",
+   "emotion": "chao",
+   "name": "ca-voi-vay-chao",
+   "text": "Hê lô bạn!",
+   "source": "AI-gen sheet 4x4 cá voi xanh + hải cẩu trắng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-ca-voi-hai-cau.webp ô 8 (hàng 3, cột 1); chữ Việt vẽ code NotoSans-Black",
+   "sheet": "sheet-c-ca-voi-hai-cau.webp",
+   "cell": 8,
+   "cell_margins_px": {
+    "left": 52,
+    "top": 47,
+    "right": 25,
+    "bottom": 76
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "f0d96c2c2c83f71b4c5645a2d4f5f7ccdf45ebd87a6a926dc1a9fa94504af00f",
+   "bytes": 37728,
+   "mae_vs_existing": 33.37,
+   "mae_vs_inpack": 34.93
+  },
+  {
+   "file": "anuong_hai-cau-banh-pancake.png",
+   "emotion": "anuong",
+   "name": "hai-cau-banh-pancake",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá voi xanh + hải cẩu trắng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-ca-voi-hai-cau.webp ô 9 (hàng 3, cột 2)",
+   "sheet": "sheet-c-ca-voi-hai-cau.webp",
+   "cell": 9,
+   "cell_margins_px": {
+    "left": 59,
+    "top": 58,
+    "right": 23,
+    "bottom": 48
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "5f1e6907cef5b043ffd0cff68bc16e0c3225d54e8650a88169ea3f6aacded4b9",
+   "bytes": 50161,
+   "mae_vs_existing": 30.46,
+   "mae_vs_inpack": 31.32
+  },
+  {
+   "file": "chucmung_ca-voi-cup-vang.png",
+   "emotion": "chucmung",
+   "name": "ca-voi-cup-vang",
+   "text": "Đỉnh của chóp!",
+   "source": "AI-gen sheet 4x4 cá voi xanh + hải cẩu trắng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-ca-voi-hai-cau.webp ô 10 (hàng 3, cột 3); chữ Việt vẽ code NotoSans-Black",
+   "sheet": "sheet-c-ca-voi-hai-cau.webp",
+   "cell": 10,
+   "cell_margins_px": {
+    "left": 40,
+    "top": 52,
+    "right": 46,
+    "bottom": 46
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "eb4c82ef5c5803c498d75d89ef5e268dcf9725e74c7dc96559283bab86a97d1d",
+   "bytes": 45659,
+   "mae_vs_existing": 42.04,
+   "mae_vs_inpack": 38.76
+  },
+  {
+   "file": "dilam_hai-cau-laptop-cafe.png",
+   "emotion": "dilam",
+   "name": "hai-cau-laptop-cafe",
+   "text": "Tan làm chưa?",
+   "source": "AI-gen sheet 4x4 cá voi xanh + hải cẩu trắng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-ca-voi-hai-cau.webp ô 11 (hàng 3, cột 4); chữ Việt vẽ code NotoSans-Black",
+   "sheet": "sheet-c-ca-voi-hai-cau.webp",
+   "cell": 11,
+   "cell_margins_px": {
+    "left": 6,
+    "top": 77,
+    "right": 62,
+    "bottom": 59
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "a935cd96159d80dfa5e59c5d3fd088fad5491cf0d124b0e229263da1c910513b",
+   "bytes": 33118,
+   "mae_vs_existing": 32.14,
+   "mae_vs_inpack": 31.25
+  },
+  {
+   "file": "dethuong_ca-voi-ngai.png",
+   "emotion": "dethuong",
+   "name": "ca-voi-ngai",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá voi xanh + hải cẩu trắng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-ca-voi-hai-cau.webp ô 12 (hàng 4, cột 1)",
+   "sheet": "sheet-c-ca-voi-hai-cau.webp",
+   "cell": 12,
+   "cell_margins_px": {
+    "left": 72,
+    "top": 38,
+    "right": 17,
+    "bottom": 99
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "5de2421866cfdc5c8e91408f525dd51d9449fb3bc82c07aa27d0a6429f3c7b7d",
+   "bytes": 38110,
+   "mae_vs_existing": 28.82,
+   "mae_vs_inpack": 25.96
+  },
+  {
+   "file": "chu_hai-cau-bang-xin-via.png",
+   "emotion": "chu",
+   "name": "hai-cau-bang-xin-via",
+   "text": "Xin vía\nmay mắn",
+   "source": "AI-gen sheet 4x4 cá voi xanh + hải cẩu trắng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-ca-voi-hai-cau.webp ô 13 (hàng 4, cột 2); chữ Việt vẽ code NotoSans-Black",
+   "sheet": "sheet-c-ca-voi-hai-cau.webp",
+   "cell": 13,
+   "cell_margins_px": {
+    "left": 62,
+    "top": 29,
+    "right": 65,
+    "bottom": 74
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "bd0307afae2b6b786dcd76ea60056634f6b7b5e08e64020988e29001f63452fd",
+   "bytes": 35822,
+   "mae_vs_existing": 31.52,
+   "mae_vs_inpack": 37.45
+  },
+  {
+   "file": "ngu_ca-voi-ngu-chan.png",
+   "emotion": "ngu",
+   "name": "ca-voi-ngu-chan",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cá voi xanh + hải cẩu trắng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-ca-voi-hai-cau.webp ô 14 (hàng 4, cột 3)",
+   "sheet": "sheet-c-ca-voi-hai-cau.webp",
+   "cell": 14,
+   "cell_margins_px": {
+    "left": 25,
+    "top": 47,
+    "right": 47,
+    "bottom": 87
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "55715019d37b1f3cdbed0983c52e9a6c8d78f3c25d3d9d884180111c7ec19507",
+   "bytes": 37284,
+   "mae_vs_existing": 35.65,
+   "mae_vs_inpack": 30.57
+  },
+  {
+   "file": "chao_hai-cau-gio-ngon-cai.png",
+   "emotion": "chao",
+   "name": "hai-cau-gio-ngon-cai",
+   "text": "OK luôn!",
+   "source": "AI-gen sheet 4x4 cá voi xanh + hải cẩu trắng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-c-ca-voi-hai-cau.webp ô 15 (hàng 4, cột 4); chữ Việt vẽ code NotoSans-Black",
+   "sheet": "sheet-c-ca-voi-hai-cau.webp",
+   "cell": 15,
+   "cell_margins_px": {
+    "left": 18,
+    "top": 54,
+    "right": 84,
+    "bottom": 91
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "af977f909ac59491861c1906060979800649668e5baad5c436dd16fbe72d345b",
+   "bytes": 35700,
+   "mae_vs_existing": 29.15,
+   "mae_vs_inpack": 31.08
+  },
+  {
+   "file": "cuoi_cua-cuoi-ra-nuoc-mat.png",
+   "emotion": "cuoi",
+   "name": "cua-cuoi-ra-nuoc-mat",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cua đỏ + sao biển vàng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-d-cua-sao-bien.webp ô 0 (hàng 1, cột 1)",
+   "sheet": "sheet-d-cua-sao-bien.webp",
+   "cell": 0,
+   "cell_margins_px": {
+    "left": 65,
+    "top": 117,
+    "right": 0,
+    "bottom": 31
+   },
+   "removed_edge_fragments": [
+    {
+     "area": 401,
+     "bbox_cell": [
+      477,
+      276,
+      511,
+      294
+     ]
+    },
+    {
+     "area": 13,
+     "bbox_cell": [
+      505,
+      295,
+      511,
+      297
+     ]
+    },
+    {
+     "area": 145,
+     "bbox_cell": [
+      490,
+      320,
+      509,
+      335
+     ]
+    }
+   ],
+   "edge_audit_suspects": [],
+   "sha256": "f18809989d95fa63384f9f06144a2878773438efd83155e869da3f809c045880",
+   "bytes": 41168,
+   "mae_vs_existing": 38.27,
+   "mae_vs_inpack": 43.55
+  },
+  {
+   "file": "yeu_sao-bien-mat-tim.png",
+   "emotion": "yeu",
+   "name": "sao-bien-mat-tim",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cua đỏ + sao biển vàng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-d-cua-sao-bien.webp ô 1 (hàng 1, cột 2)",
+   "sheet": "sheet-d-cua-sao-bien.webp",
+   "cell": 1,
+   "cell_margins_px": {
+    "left": 74,
+    "top": 100,
+    "right": 30,
+    "bottom": 6
+   },
+   "removed_edge_fragments": [
+    {
+     "area": 3072,
+     "bbox_cell": [
+      0,
+      147,
+      29,
+      352
+     ]
+    },
+    {
+     "area": 158,
+     "bbox_cell": [
+      0,
+      278,
+      10,
+      297
+     ]
+    },
+    {
+     "area": 115,
+     "bbox_cell": [
+      0,
+      373,
+      4,
+      404
+     ]
+    }
+   ],
+   "edge_audit_suspects": [],
+   "sha256": "1b420b4c158b763cd0ce2163125a4d014fce8551842cb17c5ef2e8cdab6f3428",
+   "bytes": 35075,
+   "mae_vs_existing": 29.57,
+   "mae_vs_inpack": 34.7
+  },
+  {
+   "file": "ngu_cua-ngu-vo-so.png",
+   "emotion": "ngu",
+   "name": "cua-ngu-vo-so",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cua đỏ + sao biển vàng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-d-cua-sao-bien.webp ô 2 (hàng 1, cột 3)",
+   "sheet": "sheet-d-cua-sao-bien.webp",
+   "cell": 2,
+   "cell_margins_px": {
+    "left": 34,
+    "top": 100,
+    "right": 40,
+    "bottom": 8
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "3c5fe51c02deaefb6afdf272127075aa8fc9af564735af5311d13a620f09da1b",
+   "bytes": 52398,
+   "mae_vs_existing": 32.7,
+   "mae_vs_inpack": 30.31
+  },
+  {
+   "file": "soc_sao-bien-soc.png",
+   "emotion": "soc",
+   "name": "sao-bien-soc",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cua đỏ + sao biển vàng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-d-cua-sao-bien.webp ô 3 (hàng 1, cột 4)",
+   "sheet": "sheet-d-cua-sao-bien.webp",
+   "cell": 3,
+   "cell_margins_px": {
+    "left": 13,
+    "top": 116,
+    "right": 70,
+    "bottom": 6
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "e403ff7fbc11decc97119761a4a635a1bdf47e730a5a239ab54f158c2991b04c",
+   "bytes": 33773,
+   "mae_vs_existing": 30.74,
+   "mae_vs_inpack": 23.01
+  },
+  {
+   "file": "gian_cua-gian-boc-khoi.png",
+   "emotion": "gian",
+   "name": "cua-gian-boc-khoi",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cua đỏ + sao biển vàng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-d-cua-sao-bien.webp ô 4 (hàng 2, cột 1)",
+   "sheet": "sheet-d-cua-sao-bien.webp",
+   "cell": 4,
+   "cell_margins_px": {
+    "left": 76,
+    "top": 106,
+    "right": 0,
+    "bottom": 59
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "4ade4bda2678be575eedccc516f5dc9851cbdcf5ab6d3533dc8d18667e4db8ca",
+   "bytes": 38498,
+   "mae_vs_existing": 33.68,
+   "mae_vs_inpack": 30.74
+  },
+  {
+   "file": "buon_sao-bien-khoc.png",
+   "emotion": "buon",
+   "name": "sao-bien-khoc",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cua đỏ + sao biển vàng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-d-cua-sao-bien.webp ô 5 (hàng 2, cột 2)",
+   "sheet": "sheet-d-cua-sao-bien.webp",
+   "cell": 5,
+   "cell_margins_px": {
+    "left": 64,
+    "top": 76,
+    "right": 25,
+    "bottom": 39
+   },
+   "removed_edge_fragments": [
+    {
+     "area": 271,
+     "bbox_cell": [
+      0,
+      151,
+      7,
+      195
+     ]
+    },
+    {
+     "area": 328,
+     "bbox_cell": [
+      0,
+      352,
+      8,
+      402
+     ]
+    }
+   ],
+   "edge_audit_suspects": [],
+   "sha256": "b464069d6574bca8678a91308aa4b87b31f5f19d7729777641fe2003cf255307",
+   "bytes": 39311,
+   "mae_vs_existing": 30.8,
+   "mae_vs_inpack": 24.78
+  },
+  {
+   "file": "nghi_cua-kinh-lup.png",
+   "emotion": "nghi",
+   "name": "cua-kinh-lup",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cua đỏ + sao biển vàng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-d-cua-sao-bien.webp ô 6 (hàng 2, cột 3)",
+   "sheet": "sheet-d-cua-sao-bien.webp",
+   "cell": 6,
+   "cell_margins_px": {
+    "left": 30,
+    "top": 84,
+    "right": 45,
+    "bottom": 36
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "41f01fcd8ef45203fde27e7d776fee04b6a69283f7bfdd5426b61e164f796cf9",
+   "bytes": 44188,
+   "mae_vs_existing": 38.67,
+   "mae_vs_inpack": 33.74
+  },
+  {
+   "file": "ngau_sao-bien-kinh-ram.png",
+   "emotion": "ngau",
+   "name": "sao-bien-kinh-ram",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cua đỏ + sao biển vàng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-d-cua-sao-bien.webp ô 7 (hàng 2, cột 4)",
+   "sheet": "sheet-d-cua-sao-bien.webp",
+   "cell": 7,
+   "cell_margins_px": {
+    "left": 14,
+    "top": 77,
+    "right": 74,
+    "bottom": 33
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "3fb211b7ab4016737d850ecf3bd75eb35861de414aae411d1e189fc19fc7bcdb",
+   "bytes": 34852,
+   "mae_vs_existing": 31.36,
+   "mae_vs_inpack": 28.11
+  },
+  {
+   "file": "chao_cua-vay-chao.png",
+   "emotion": "chao",
+   "name": "cua-vay-chao",
+   "text": "Chào bạn!",
+   "source": "AI-gen sheet 4x4 cua đỏ + sao biển vàng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-d-cua-sao-bien.webp ô 8 (hàng 3, cột 1); chữ Việt vẽ code NotoSans-Black",
+   "sheet": "sheet-d-cua-sao-bien.webp",
+   "cell": 8,
+   "cell_margins_px": {
+    "left": 61,
+    "top": 68,
+    "right": 0,
+    "bottom": 93
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "87c0aeb5a87073c75c0619275fd55a0a323a9ad1f9d5db1bb0ba5d2ee70487b5",
+   "bytes": 34746,
+   "mae_vs_existing": 39.8,
+   "mae_vs_inpack": 23.62
+  },
+  {
+   "file": "anuong_sao-bien-an-mi.png",
+   "emotion": "anuong",
+   "name": "sao-bien-an-mi",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cua đỏ + sao biển vàng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-d-cua-sao-bien.webp ô 9 (hàng 3, cột 2)",
+   "sheet": "sheet-d-cua-sao-bien.webp",
+   "cell": 9,
+   "cell_margins_px": {
+    "left": 55,
+    "top": 52,
+    "right": 23,
+    "bottom": 70
+   },
+   "removed_edge_fragments": [
+    {
+     "area": 1527,
+     "bbox_cell": [
+      0,
+      92,
+      19,
+      199
+     ]
+    },
+    {
+     "area": 90,
+     "bbox_cell": [
+      259,
+      511,
+      348,
+      511
+     ]
+    }
+   ],
+   "edge_audit_suspects": [],
+   "sha256": "a30d9df572575a925ec5b7bf27d836ac0821d116a47535f4e07eb3d39c0e5734",
+   "bytes": 47288,
+   "mae_vs_existing": 32.19,
+   "mae_vs_inpack": 29.38
+  },
+  {
+   "file": "chucmung_cua-phao-giay.png",
+   "emotion": "chucmung",
+   "name": "cua-phao-giay",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cua đỏ + sao biển vàng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-d-cua-sao-bien.webp ô 10 (hàng 3, cột 3)",
+   "sheet": "sheet-d-cua-sao-bien.webp",
+   "cell": 10,
+   "cell_margins_px": {
+    "left": 21,
+    "top": 34,
+    "right": 33,
+    "bottom": 67
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "aa271d93c656b078ac55a88970171fafd1527c6ca615c3fe3262a346f507b1d3",
+   "bytes": 49151,
+   "mae_vs_existing": 36.33,
+   "mae_vs_inpack": 34.07
+  },
+  {
+   "file": "dilam_sao-bien-laptop.png",
+   "emotion": "dilam",
+   "name": "sao-bien-laptop",
+   "text": "Làm việc thôi!",
+   "source": "AI-gen sheet 4x4 cua đỏ + sao biển vàng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-d-cua-sao-bien.webp ô 11 (hàng 3, cột 4); chữ Việt vẽ code NotoSans-Black",
+   "sheet": "sheet-d-cua-sao-bien.webp",
+   "cell": 11,
+   "cell_margins_px": {
+    "left": 17,
+    "top": 63,
+    "right": 72,
+    "bottom": 68
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "a44dc55617c0ff920f7d54a23607fb3802556f53a76972d91a931896372e6a81",
+   "bytes": 29464,
+   "mae_vs_existing": 37.63,
+   "mae_vs_inpack": 31.97
+  },
+  {
+   "file": "dethuong_cua-ngai.png",
+   "emotion": "dethuong",
+   "name": "cua-ngai",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cua đỏ + sao biển vàng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-d-cua-sao-bien.webp ô 12 (hàng 4, cột 1)",
+   "sheet": "sheet-d-cua-sao-bien.webp",
+   "cell": 12,
+   "cell_margins_px": {
+    "left": 66,
+    "top": 42,
+    "right": 0,
+    "bottom": 127
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "8ef2de1fbc0d6ef1d0447d76fb0af2057f10383ba8f88603c87c42c2a5af67bd",
+   "bytes": 38339,
+   "mae_vs_existing": 34.69,
+   "mae_vs_inpack": 22.5
+  },
+  {
+   "file": "chu_sao-bien-bang-dung-nhan.png",
+   "emotion": "chu",
+   "name": "sao-bien-bang-dung-nhan",
+   "text": "Đúng nhận\nsai cãi",
+   "source": "AI-gen sheet 4x4 cua đỏ + sao biển vàng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-d-cua-sao-bien.webp ô 13 (hàng 4, cột 2); chữ Việt vẽ code NotoSans-Black",
+   "sheet": "sheet-d-cua-sao-bien.webp",
+   "cell": 13,
+   "cell_margins_px": {
+    "left": 70,
+    "top": 0,
+    "right": 42,
+    "bottom": 89
+   },
+   "removed_edge_fragments": [
+    {
+     "area": 99,
+     "bbox_cell": [
+      0,
+      206,
+      4,
+      233
+     ]
+    }
+   ],
+   "edge_audit_suspects": [],
+   "sha256": "5d776f63fbfd98c50ee339c9f1ede5bca0178d8fb6e43e8ce8fa2a131e936451",
+   "bytes": 31607,
+   "mae_vs_existing": 34.37,
+   "mae_vs_inpack": 37.46
+  },
+  {
+   "file": "yeu_cua-om-tim.png",
+   "emotion": "yeu",
+   "name": "cua-om-tim",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cua đỏ + sao biển vàng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-d-cua-sao-bien.webp ô 14 (hàng 4, cột 3)",
+   "sheet": "sheet-d-cua-sao-bien.webp",
+   "cell": 14,
+   "cell_margins_px": {
+    "left": 27,
+    "top": 45,
+    "right": 41,
+    "bottom": 99
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "e50969f6f29f245769a49bdd4dbd45663be6754d13d33729cb3549a68fdfba08",
+   "bytes": 38995,
+   "mae_vs_existing": 37.98,
+   "mae_vs_inpack": 22.45
+  },
+  {
+   "file": "cuoi_sao-bien-nhay-nhac.png",
+   "emotion": "cuoi",
+   "name": "sao-bien-nhay-nhac",
+   "text": null,
+   "source": "AI-gen sheet 4x4 cua đỏ + sao biển vàng, nền xanh chroma, viền trắng die-cut, không chữ; file sheet-d-cua-sao-bien.webp ô 15 (hàng 4, cột 4)",
+   "sheet": "sheet-d-cua-sao-bien.webp",
+   "cell": 15,
+   "cell_margins_px": {
+    "left": 4,
+    "top": 9,
+    "right": 67,
+    "bottom": 92
+   },
+   "removed_edge_fragments": [],
+   "edge_audit_suspects": [],
+   "sha256": "3e806250f868497b3e2a0cd5caa2a20c8fb0e413e5ea7ffda634a33bd5c43d65",
+   "bytes": 30895,
+   "mae_vs_existing": 31.09,
+   "mae_vs_inpack": 25.58
+  }
+ ]
+}

@@ -1,3 +1,140 @@
+# Meowlish Keyboard v3.2 — chiều cao phím chữ/ký tự không đổi (18/12/2026, CHƯA push/build/gửi)
+
+User bổ sung kèm 2 ảnh bàn phím chữ và ký tự: "làm chiều cao
+phím chữ và ký tự k đổi". Vòng này gộp với vòng sticker ngay
+dưới (52 sửa mảnh dư/cắt cụt + bộ import Đại dương biểu cảm),
+tăng versionCode 17 -> 18 / versionName 3.1 -> 3.2, không
+push, không build APK, không gửi user, không đụng workflow:
+
+- **Nguyên nhân lệch**: `KeyboardCanvasView.rowCount()` cũ là
+  `4 + if (numberRow && !symbolMode) 1` — bật hàng số thì
+  trang chữ 5 hàng, trang ký tự (?123 và =\<) luôn 4 hàng,
+  bấm ?123 bàn phím co lại đúng một hàng (48/56/64/72dp tùy
+  mức chiều cao phím). Strip gợi ý/toolbar 44dp và đệm đáy
+  4dp vốn đã chung hai trang, hàng phím cao đúng keyHeightDp
+  mọi trang; lệch chỉ do số hàng.
+- **Cách sửa**: số hàng chung không phụ thuộc trang —
+  `PanelGeometry.keyboardRowCount(numberRow)` (4, hoặc 5 khi
+  bật hàng số) + `keyboardHeightDp(keyHeight, numberRow,
+  stripVisible)` = strip 44/0 + hàng x cao phím + đệm 4;
+  `panelHeightDp` đi qua hàm này, giá trị panel không đổi.
+  Bật hàng số, trang ký tự bù đủ 5 hàng kiểu Gboard: trang 1
+  giữ hàng số trên cùng đúng vị trí trang chữ, thêm hàng ký
+  tự phụ chưa có ở trang nào (₫ § © ® ™ ± ² ³ ½ ★) ngay dưới
+  hàng số; trang 2 thêm hàng số trên cùng. Tắt hàng số cả ba
+  trang giữ nguyên 4 hàng như cũ. Không kéo giãn hàng, từng
+  hàng vẫn cao đúng mức cài đặt.
+- **Đo geometry** (tests/keyboard_height_v32_test.py, 66
+  pass/0 fail; mirror rows() khóa bằng source + đo mọi tổ hợp
+  cao phím 48/56/64/72dp x bề rộng 320/360/412dp x hàng số
+  bật/tắt x strip hiện/ẩn): tổng chiều cao trang chữ = ký tự
+  1 = ký tự 2 tuyệt đối, tọa độ/chiều cao từng hàng trùng
+  nhau. Strip hiện: tắt hàng số 240/272/304/336dp, bật hàng
+  số 288/328/368/408dp (theo cao phím 48/56/64/72); strip ẩn
+  trừ đúng 44dp mọi ca. Bề rộng không ảnh hưởng chiều cao,
+  hàng 10 phím phủ kín ngang cả 3 bề rộng.
+- **Hồi quy**: toàn bộ 24 test Python chạy lại — 23 file pass
+  hết (gồm tone_before_coda_v31 126.793, tone_coda_v27
+  63.207, english_corpus 8.713, telex 385, panel_geometry
+  137, canvas_v26 34, settings 178, v30_packs 354; assert
+  version 9 file cập nhật 18/3.2); riêng v30_audit_fix còn
+  2 fail B6: manifest v30 cũ (đã bị delta v3.1/v3.2 thay thế)
+  lot1/lot5 vượt trần 1,95MB khi đo lại bằng kích thước file
+  hiện tại đã lớn lên qua các vòng sau (lot5 sticker b64 sửa
+  ở vòng sticker; lot1 STATUS/code lớn thêm, gồm vòng này) —
+  manifest v3.2 hiện hành dưới đây đều dưới trần. Môi trường này không có kotlinc/java nên
+  chưa biên dịch Kotlin/Gradle/APK/CI, chưa máy thật (cảm
+  giác chuyển ?123/ABC khi bật hàng số, glyph ₫/★ trên font
+  máy user).
+- **Manifest push delta gộp v3.2**
+  (sticker-pack-v32/make_manifest_v32.py): phần sticker vòng
+  dưới + code chiều cao (KeyboardCanvasView/PanelGeometry) +
+  app/build.gradle.kts 18/3.2 + test geometry mới + 9 test
+  assert version; NUL-delimited ngoài source, text UTF-8, mỗi
+  lô <=1,95 MB, không workflow/binary, catalog.json entry
+  cuối lô cuối (chi tiết lô/file/byte ở báo cáo coder). Chờ
+  tester audit + user duyệt mới push/build.
+
+# Meowlish Keyboard — bộ sticker "Đại dương biểu cảm" + sửa 52 lỗi cắt mép (17/12/2026 tối, CHƯA push/build/gửi)
+
+User dặn: "sticker làm thêm đi. check thêm cái là khi bạn cắt
+bị quá tay. sticker nó dư mảnh của sticker khác." Coder rà
+toàn bộ 1.695 sticker (852 đóng gói pack30_ + 779 tải thêm
+15 bộ + 64 import Động vật biểu cảm) bằng phân tích alpha
+(connected components sát mép, mảnh mỏng cạnh phẳng) + xem
+crop; tester độc lập rà riêng xác nhận **52 lỗi: 49 dư mảnh
+sticker kề + 3 cắt cụt** (đóng gói 20, Cinnamoroll 14,
+import Động vật 18, 14 bộ tải thêm còn lại sạch;
+`sticker-keyboard-review/audit-sticker-edge-fragments.md`).
+Vòng này sửa hết 52 + làm thêm một bộ import mới, không push,
+không build APK, không gửi user, không đụng workflow, giữ
+versionCode 17/3.1:
+
+- **Bộ mới "Đại dương biểu cảm" 64 sticker** import trực tiếp:
+  zip PNG 512x512 nền trong suốt thật (palette 256 màu) ở
+  ~/workspace/your_files/meowlish-sticker-import-dai-duong-bieu-cam-v32.zip
+  (2.605.731 byte) + contact sheet cùng thư mục. Nhân vật mới
+  AI-gen 4 sheet 4x4 (cá mập con/bạch tuộc cam, sứa hồng/rùa
+  biển, cá voi xanh/hải cẩu trắng, cua đỏ/sao biển vàng; sheet
+  ở sticker-pack-v32/sheets/, binary không vào manifest),
+  không trùng chủ đề 1.631 hiện có + 64 Động vật. Đủ 14 biểu
+  cảm: Cười 6, Chào 6, Yêu 6, Ngủ 5, Chúc mừng 5, còn lại mỗi
+  loại 4. Chữ Việt vẽ code đúng dấu 17 sticker (OK luôn!/
+  Chào bạn!/Deadline dí!/Cố lên nhé!/Hê lô!/Cố lên!/Chốt đơn!/
+  Hê lô bạn!/Đỉnh của chóp!/Tan làm chưa?/Xin vía may mắn/
+  Đúng nhận sai cãi/Làm việc thôi!...). Tên file
+  <biểu cảm>_<tên>.png. Import: mở app -> Import sticker ->
+  chọn zip, đặt tên nhóm "Đại dương biểu cảm".
+- **Cắt an toàn bộ mới**: prompt sheet dặn nhân vật cách xa
+  mép ô; script đo margin nội dung tới biên ô từng ô, loại 28
+  thành phần rời chạm biên ô (mảnh kề lấn sang) trước khi
+  đóng gói, hậu kiểm mép canvas từng sticker (mảnh mỏng cạnh
+  phẳng sát mép = loại) — 0 sticker bị loại, 0 nghi dư mảnh
+  theo tiêu chí S1 của tester; đã nhìn contact sheet + crop
+  dải mép trên/dưới 64 sticker nền tối
+  (sticker-pack-v32/audit/dai-duong-edge-crops.png), không vệt
+  lạ, không cụt tai/chân/càng. Khử trùng 0 trùng hash, MAE
+  thumbnail 32x32 min 20,02 vs 1.695 sticker cũ (ngưỡng trùng
+  <4,0). Nguồn: sticker-pack-v32/import-manifest-dai-duong.json;
+  script sticker-pack-v32/make_import_pack_dai_duong.py.
+- **Sửa hết 52 lỗi cũ** (script
+  sticker-pack-v32/fix_edge_fragments_v32.py, danh sách + bbox
+  đúng audit tester): dư mảnh thì xóa đúng thành phần mảnh rời
+  + refit căn giữa lề như pipeline gốc; 4 ca cắt cụt vật của
+  mình còn sheet (ai-meo-dzo-dzo cốc bia, ai-meo-bang-dung-nhan
+  bảng chữ, ai-gau-truc-kinh-ram viền chân, ngu_cao-ngu-ngap
+  tai cáo) cắt lại từ sheet cửa sổ rộng +80px loại mảnh ô kề,
+  lấy lại phần bị cụt, vẽ lại chữ; dudu-dudu-14 refit thu nhỏ.
+  Đóng gói 20 file thay cả sticker-pack-v30/webp +
+  assets/stickers-b64/*.webp.b64 + manifest.json; Cinnamoroll
+  14 file đóng lại zip.b64 1.945.077 -> 1.929.843 byte, SHA-256
+  0116194965608210f492682e97d43d6da602e768e95bb218cb4b7f41db905b55,
+  **version bộ 1 -> 2** khớp catalog.json + StickerPackCatalog.kt
+  + cinnamoroll-manifest.json + pack.json trong zip, preview
+  prev_cinnamoroll_2 sinh lại ở cả 2 nơi; import Động vật 18
+  file đóng lại zip 2.859.609 -> 2.857.032 byte + contact sheet
+  + import-manifest.json cập nhật hash. Entry/sticker không
+  lỗi giữ nguyên byte.
+- **Hậu kiểm** (sticker-pack-v32/verify_edge_clean.py, tiêu chí
+  S1 tester: alpha>32, thành phần rời <=8% chính, cạnh trùng
+  biên bbox nội dung, phẳng tiếp xúc >=15px và >=30% cạnh):
+  852 + 779 + 64 + 64 bộ mới, **52 sticker đã sửa và 64 bộ mới
+  đều 0 nghi**; 28 nghi S1 còn lại toàn chữ đáy sticker/mưa/
+  lá rơi/bóng đất/chữ "Hì hì" — đúng nhóm dương tính giả tester
+  đã loại bằng mắt, cộng capybaraandco-02 tester ghi nghi nhẹ
+  chưa xác nhận. Đã nhìn contact sheet trước/sau 52 sticker nền
+  tối (sticker-pack-v32/audit/fixed-before-after.png): mảnh dư
+  hết, nhân vật nguyên vẹn. tests/v30_packs_test.py 354 pass/
+  0 fail. Chưa Gradle/APK/CI, chưa máy thật (import bộ Đại
+  dương, cập nhật bộ Cinnamoroll version 2 sau push).
+- **Manifest push delta vòng này**
+  (sticker-pack-v32/make_manifest_v32.py):
+  ~/workspace/sticker-keyboard-manifest-v32-lot*.txt
+  NUL-delimited ngoài source, chỉ text UTF-8, mỗi lô
+  <=1,95 MB, không workflow/binary, catalog.json cuối cùng
+  (chi tiết lô/file/byte ở báo cáo coder). Chờ tester re-audit
+  + user duyệt mới push/build.
+
 # Meowlish Keyboard v3.1 — dấu chen trước phụ âm cuối/chữ gấp đôi + bộ sticker import (17/12/2026, CHƯA push/build/gửi)
 
 User test v3.0 trên Telegram: gõ "lafm" giữ nguyên thay vì
@@ -2510,3 +2647,16 @@ không đổi trần buffer/homograph/hot path phím thường.
   ~/workspace/your_files/meowlish-keyboard-v3.0.apk aapt2
   versionCode 16/3.0. Đã gửi thẳng .apk, dặn gỡ bản cũ.
   Chờ user test máy thật.
+
+## v3.1 ĐÃ PUSH + BUILD + GỬI (17/12/2026)
+- User test v3.0: gõ nhanh lúc bị lúc không, lafm không ra làm,
+  gafan thay vì gần. Nguyên nhân: echo onUpdateSelection trễ
+  chốt buffer giữa âm tiết + guard casa literal hóa dấu đua phím.
+  Đã sửa TelexEngine + ComposingEchoGuard, tester gõ 12 vòng
+  1.590 từ ~80 từ/phút 0 lỗi.
+- Bộ sticker import Động vật biểu cảm 64 đã gửi zip riêng.
+- Push 1 lô commit 3283605e, CI run 50080075157 SUCCESS.
+  APK ~/workspace/your_files/meowlish-keyboard-v3.1.apk
+  versionCode 17/3.1, 852 sticker. Đã gửi thẳng .apk, dặn gỡ
+  bản cũ. User yêu cầu thêm sticker + rà soát mảnh dư cắt quá
+  tay, vòng riêng đang làm.
