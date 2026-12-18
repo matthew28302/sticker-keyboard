@@ -22,9 +22,13 @@ bị lag. Nguyên nhân đo/mô phỏng:
 
 Sửa: DiffUtil chỉ khi chồng lấp nhiều + đủ nhỏ, còn lại thay
 thẳng; stableKey/signature tính một lần ở luồng nền; cache
-thumbnail RESOURCE + dontTransition (KHÔNG dontAnimate: Glide
-4.16 dontAnimate tắt decoder động, preview GIF/WebP đứng hình
-khung đầu; Glide v4 không crossfade mặc định) + preload 20 mục
+thumbnail RESOURCE + transition(DrawableTransitionOptions()
+.dontTransition()) (KHÔNG dontAnimate: Glide 4.16 dontAnimate
+tắt decoder động, preview GIF/WebP đứng hình khung đầu; Glide
+v4 không crossfade mặc định; dontTransition là method của
+TransitionOptions, không phải RequestBuilder — gọi thẳng trên
+request làm CI run 50303416116 Unresolved reference) + preload
+20 mục
 từ vị trí cuộn đã nhớ của tab còn lại sau 350ms; cache hàng
 chip + tập nhóm riêng từng tab + lọc Của
 tôi; style chip/tab bỏ qua khi không đổi; nhớ cuộn từng tab;
@@ -164,9 +168,18 @@ check("chỉ cache thumbnail RESOURCE, bỏ sao chép file gốc ALL",
       "DiskCacheStrategy.RESOURCE" in ADAPTER
       and "DiskCacheStrategy.ALL" not in ADAPTER)
 check("cấm dontAnimate (tắt decoder động, preview GIF đứng hình),"
-      " dùng dontTransition giữ GIF/WebP động",
+      " dùng transition(DrawableTransitionOptions().dontTransition())"
+      " giữ GIF/WebP động, không gọi dontTransition thẳng trên"
+      " RequestBuilder (CI 50303416116 Unresolved reference)",
       ".dontAnimate()" not in ADAPTER
-      and ADAPTER.count(".dontTransition()") >= 2)
+      and "import com.bumptech.glide.load.resource.drawable." 
+          "DrawableTransitionOptions" in ADAPTER
+      and ADAPTER.count(
+          ".transition(DrawableTransitionOptions().dontTransition())")
+          >= 2
+      and not any(line.strip() == ".dontTransition()"
+                  for line in ADAPTER.splitlines())
+      and "withNoTransition" not in ADAPTER)
 check("preload thumbnail tab còn lại đúng cỡ + signature + offset cuộn",
       "fun preloadThumbs" in ADAPTER and ".preload()" in ADAPTER
       and "startIndex: Int = 0" in ADAPTER

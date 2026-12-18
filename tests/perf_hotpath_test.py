@@ -96,9 +96,16 @@ check("lưới sticker DiffUtil có điều kiện + thumbnail cache + hủy khi
       and "DiskCacheStrategy.RESOURCE" in ADAPTER_KT
       and "DiskCacheStrategy.ALL" not in ADAPTER_KT
       # dontAnimate tắt decoder động Glide 4.16 (preview GIF
-      # đứng hình); dontTransition giữ chuyển động.
+      # đứng hình); transition(DrawableTransitionOptions()
+      # .dontTransition()) giữ chuyển động. dontTransition là
+      # method của TransitionOptions, không phải RequestBuilder
+      # (CI v3.7 Unresolved reference khi gọi thẳng trên request).
       and ".dontAnimate()" not in ADAPTER_KT
-      and ".dontTransition()" in ADAPTER_KT
+      and ADAPTER_KT.count(
+          ".transition(DrawableTransitionOptions().dontTransition())")
+          >= 2
+      and not any(line.strip() == ".dontTransition()"
+                  for line in ADAPTER_KT.splitlines())
       and "fun shouldUseDiff" in ADAPTER_KT
       and "onViewRecycled" in ADAPTER_KT
       and ADAPTER_KT.count("notifyDataSetChanged()") == 2

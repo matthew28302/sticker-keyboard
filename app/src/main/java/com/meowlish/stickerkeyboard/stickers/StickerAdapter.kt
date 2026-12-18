@@ -14,6 +14,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.engine.DiskCacheStrategy
+import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions
 import com.bumptech.glide.signature.ObjectKey
 import com.meowlish.stickerkeyboard.KeyboardSettings
 import com.meowlish.stickerkeyboard.R
@@ -159,12 +160,16 @@ class StickerAdapter(
             request
                 .override(thumbPx, thumbPx)
                 .diskCacheStrategy(DiskCacheStrategy.RESOURCE)
-                // dontTransition, KHÔNG dontAnimate: Glide 4.16
-                // dontAnimate tắt decoder động làm preview
-                // GIF/WebP đứng hình khung đầu; Glide v4 vốn
-                // không crossfade mặc định nên chỉ cần chắc chắn
-                // không transition, giữ nguyên chuyển động.
-                .dontTransition()
+                // Không transition, KHÔNG dontAnimate: Glide
+                // 4.16 dontAnimate tắt decoder động làm preview
+                // GIF/WebP đứng hình khung đầu. dontTransition
+                // là method của TransitionOptions (không phải
+                // RequestBuilder, gọi thẳng trên request là
+                // Unresolved reference như CI v3.7) nên phải
+                // bọc trong transition(DrawableTransitionOptions
+                // ().dontTransition()); Glide v4 vốn không
+                // crossfade mặc định, preview giữ chuyển động.
+                .transition(DrawableTransitionOptions().dontTransition())
                 .preload()
         }
     }
@@ -248,10 +253,14 @@ class StickerAdapter(
         // sao chép tới ~44MB file nhập (GIF 512/384) vào đĩa cache
         // khi cuộn mà không giúp hiển thị nhanh hơn, vì ô lưới chỉ
         // cần thumbnail; file gốc vẫn nguyên trên đĩa để gửi nét.
-        // dontTransition (không dontAnimate): Glide 4.16
+        // Không transition (không dontAnimate): Glide 4.16
         // dontAnimate tắt decoder động, preview GIF/WebP trong
         // lưới đứng hình khung đầu; Glide v4 không crossfade mặc
-        // định nên dontTransition là đủ, preview vẫn động.
+        // định. dontTransition thuộc TransitionOptions, không
+        // thuộc RequestBuilder (CI v3.7 Unresolved reference khi
+        // gọi thẳng trên request) nên dùng transition(
+        // DrawableTransitionOptions().dontTransition()) ở dưới,
+        // preview vẫn động.
         val request = when (item) {
             is Item.FileItem -> Glide.with(holder.image)
                 .load(item.file)
@@ -263,7 +272,7 @@ class StickerAdapter(
             .override(thumbPx, thumbPx)
             .placeholder(placeholder(holder.itemView))
             .diskCacheStrategy(DiskCacheStrategy.RESOURCE)
-            .dontTransition()
+            .transition(DrawableTransitionOptions().dontTransition())
             .into(holder.image)
         holder.itemView.setOnClickListener { onClick(item) }
         holder.itemView.setOnLongClickListener { onLongClick(item) }

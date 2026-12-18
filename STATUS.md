@@ -1,4 +1,4 @@
-# Meowlish Keyboard v3.7 — sửa lag chuyển tab Sticker <-> Của tôi (18/12/2026, CHƯA push/build/release, chờ tester + user duyệt)
+# Meowlish Keyboard v3.7 — sửa lag chuyển tab Sticker <-> Của tôi (18/12/2026, đã push, CI run 50303416116 FAIL compile Glide, bản sửa CHƯA push/build lại, chờ tester + user duyệt)
 
 User báo 19:50 18/12/2026: "chuyển từ sticker qua sticker của
 tôi bii lag, do nặng quá hả". Vòng v3.7 (versionCode 23 /
@@ -34,10 +34,18 @@ KLIPY key):
   glideSignature (length+lastModified) tính một lần lúc tạo
   item ở luồng nền, không cấp phát/stat mỗi bind. Thumbnail
   cache bản đã resize (RESOURCE, không sao chép file gốc như
-  ALL), dontTransition ở cả bind + preload (tuyệt đối không
-  dontAnimate: Glide 4.16 dontAnimate tắt decoder động làm
-  preview GIF/WebP đứng hình khung đầu, Glide v4 vốn không
-  crossfade mặc định), preloadThumbs hâm nóng 20 mục từ vị trí
+  ALL), transition(DrawableTransitionOptions().dontTransition())
+  ở cả bind + preload (tuyệt đối không dontAnimate: Glide 4.16
+  dontAnimate tắt decoder động làm preview GIF/WebP đứng hình
+  khung đầu, Glide v4 vốn không crossfade mặc định;
+  dontTransition là method của TransitionOptions, không phải
+  RequestBuilder — bản đầu gọi thẳng .dontTransition() trên
+  request làm CI run 50303416116 Unresolved reference ở
+  StickerAdapter.kt:167 và 266, đã sửa đúng API Glide 4.16 +
+  import com.bumptech.glide.load.resource.drawable.
+  DrawableTransitionOptions, không dùng withNoTransition vì
+  method đó chỉ có ở GenericTransitionOptions), preloadThumbs
+  hâm nóng 20 mục từ vị trí
   cuộn đã nhớ của tab đích, đúng cỡ+signature. File gốc/thumbnail hiển thị tách hẳn:
   sticker gửi giữ nguyên nét, GIF động vẫn thu 240px trong
   suốt giữ frame/delay/loop như v3.4/v3.5, preview GIF trong
@@ -91,7 +99,8 @@ KLIPY key):
   store, hồi quy GIF 240 + alpha repair, version/update.json/
   manifest/STATUS) + cập nhật assert version 23/3.7 và
   update.json v3.6 đã điền SHA ở test cũ, perf_hotpath theo
-  RESOURCE/shouldUseDiff/dontTransition. Vòng sửa 2 theo tester
+  RESOURCE/shouldUseDiff/transition(DrawableTransitionOptions()
+  .dontTransition()). Vòng sửa 2 theo tester
   độc lập (CHƯA ĐẠT vòng 1): bỏ dontAnimate ở bind+preload
   (lỗi chặn preview GIF/WebP đứng hình), cache tập nhóm riêng
   từng tab, race signature refresh mine + @Volatile cờ nạp,
@@ -99,7 +108,9 @@ KLIPY key):
   sửa số đo stat/disk cache như trên. Biên dịch lẻ StickerAdapter+
   StickerStore với android.jar + stub Glide/RecyclerView/R
   exit 0 ở vòng 1 (vòng sửa 2 chưa biên dịch lại trong môi
-  trường này, chờ tester/CI); StickerKeyboardService biên dịch lẻ chỉ lỗi
+  trường này nên lỗi API Glide lọt tới CI run 50303416116;
+  bản sửa API chỉ kiểm test Python + đối chiếu javadoc Glide,
+  chưa biên dịch lại, chờ tester/CI); StickerKeyboardService biên dịch lẻ chỉ lỗi
   unresolved dependency ngoài (androidx/Glide/ML Kit/app
   classes), không lỗi cú pháp. Chưa Gradle/APK/CI, **chưa máy
   thật**: chuyển Sticker<->Của tôi qua lại nhiều lần (lần đầu
@@ -115,8 +126,13 @@ KLIPY key):
   (`make_manifest_v37.py`):
   `~/workspace/sticker-keyboard-manifest-v37-lot1.txt` 1 lô
   NUL-delimited ngoài source, text UTF-8, không workflow/
-  binary/key/token, **loại `update.json`**. Chờ tester audit +
-  user duyệt mới push/build/release theo `OTA_RELEASE.md`.
+  binary/key/token, **loại `update.json`**. Manifest delta sửa
+  lỗi compile Glide (`make_manifest_v37_fix.py`):
+  `~/workspace/sticker-keyboard-manifest-v37-fix-lot1.txt` 1 lô
+  NUL-delimited chỉ file sửa đổi (STATUS, StickerAdapter, 2 test,
+  script manifest), loại `update.json`/workflow/binary/secret.
+  Chờ tester audit + user duyệt mới push/build/release theo
+  `OTA_RELEASE.md`.
 
 # Meowlish Keyboard v3.6 — OTA chống cache update.json (18/12/2026, ĐÃ PUSH + BUILD + RELEASE + OTA)
 
