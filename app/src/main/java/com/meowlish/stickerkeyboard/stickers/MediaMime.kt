@@ -76,27 +76,29 @@ object MediaMime {
      * clipboard bằng chính file động gốc, không im lặng gửi bản tĩnh.
      */
     /**
-     * Hạng MIME động theo app đích (v2.8, lỗi user "gif gửi bị
-     * thành kiểu ảnh hay video"): Telegram/WhatsApp sticker động
-     * native là WebP động (GIF vào Telegram thành animation/video);
-     * Messenger động native là GIF (WebP động dễ bị hiện tĩnh như
-     * ảnh); Zalo không mở sticker native cho bàn phím bên thứ ba,
-     * WebP động trong suốt dáng sticker là gần nhất, GIF vào Zalo
-     * thành ảnh/video chữ nhật. Không bao giờ dùng video/….
+     * Hạng MIME động theo app đích (v3.4 sửa nhận định v2.8):
+     * chỉ WhatsApp phát WebP động dạng sticker thật (wasticker).
+     * Telegram/Messenger nhận file WebP động nhưng chỉ hiện một
+     * khung tĩnh, nên giữ chuyển động phải gửi GIF — và GIF phải
+     * thu cạnh dài <=240 (StickerSendPlanner.GIF_MAX_PX) để bong
+     * bóng animation nhỏ như sticker, alpha giữ trong file. Zalo
+     * không mở sticker native cho bàn phím bên thứ ba, GIF nhỏ
+     * trong suốt là đường giữ động chắc chắn nhất. Không bao giờ
+     * dùng video/….
      */
     fun animatedMimeRank(mimeType: String, targetPackage: String): Int =
         when {
             mimeType.startsWith("video/") -> 99
-            isMessenger(targetPackage) -> when (mimeType) {
-                "image/gif" -> 0
-                "image/webp" -> 1
+            isWhatsApp(targetPackage) -> when (mimeType) {
+                "image/webp" -> 0
+                "image/gif" -> 1
                 "image/png" -> 2
                 else -> 3
             }
             else -> when (mimeType) {
-                "image/webp" -> 0
-                "image/png" -> 1
-                "image/gif" -> 2
+                "image/gif" -> 0
+                "image/webp" -> 1
+                "image/png" -> 2
                 else -> 3
             }
         }
@@ -127,22 +129,26 @@ object MediaMime {
      * do StickerSendPlanner quyết, thứ tự này chỉ là thứ tự tải.
      */
     fun klipyFormatOrder(targetPackage: String): List<String> =
-        listOf("image/webp", "image/gif")
+        if (isWhatsApp(targetPackage)) {
+            listOf("image/webp", "image/gif")
+        } else {
+            listOf("image/gif", "image/webp")
+        }
 
     /**
-     * Thứ tự format key KLIPY cần tải (v3.0, user chốt "GIF gửi
-     * thẳng luôn, nhỏ như sticker, không chờ xử lý nặng"): bản
-     * TINY (~220px) TRƯỚC, tải đúng 1 file nhỏ rồi gửi ngay,
-     * không tải bản thường 800px rồi thu nhỏ/re-encode. MIME theo
-     * app đích: Messenger GIF động native nên tinygif trước;
-     * Zalo/Telegram/WhatsApp/app khác tinywebp trong suốt trước.
-     * Bản thường chỉ là dự phòng khi KLIPY không có bản tiny.
+     * Thứ tự format key KLIPY cần tải (v3.4): bản TINY (~220px,
+     * dưới trần GIF 240) TRƯỚC. WhatsApp tinywebp trước vì phát
+     * WebP động dạng sticker; mọi app khác tinygif trước vì WebP
+     * động vào Telegram/Messenger chỉ hiện một khung tĩnh, còn
+     * tinygif giữ chuyển động + alpha + bong bóng nhỏ. Bản thường
+     * chỉ dự phòng khi thiếu tiny (GIF thường sẽ được thu 240 ở
+     * đường gửi, WebP thường >512 hạ tĩnh kèm toast).
      */
     fun klipyFormatKeysOrder(targetPackage: String): List<String> {
-        return if (isMessenger(targetPackage)) {
-            listOf("tinygif", "tinywebp", "gif", "webp")
-        } else {
+        return if (isWhatsApp(targetPackage)) {
             listOf("tinywebp", "tinygif", "webp", "gif")
+        } else {
+            listOf("tinygif", "tinywebp", "gif", "webp")
         }
     }
 

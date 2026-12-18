@@ -14,15 +14,16 @@ package com.meowlish.stickerkeyboard.stickers
  * Thứ tự ưu tiên khi chọn trong các ứng viên đã tải:
  * 1. Động + app nhận được MIME đó (giữ animation, không gửi tĩnh
  *    trong im lặng khi còn đường động).
- * 2. TRẦN CỨNG kích thước trước MIME: cạnh dài <= [STICKER_MAX_PX]
- *    thắng bản >512 bất kể MIME/app đích; không rõ kích thước (0)
- *    xếp sau bản rõ <=512 nhưng trước bản rõ >512. Không bao giờ
- *    chọn bản động >512 khi còn bản động nhỏ khác MIME.
- * 3. Trần mềm dung lượng: bản <= [SOFT_MAX_BYTES] (hoặc chưa rõ
- *    byte) thắng bản nặng hơn trong cùng nhóm kích thước.
- * 4. MIME đúng dạng app đích (MediaMime.animatedMimeRank):
- *    Telegram/WhatsApp WebP động, Messenger GIF động, Zalo WebP
- *    động trong suốt.
+ * 2. Bản động DÙNG ĐƯỢC trước bản động phải hạ tĩnh: trong trần
+ *    theo MIME, hoặc GIF quá khổ (thu về 240 giữ động được).
+ *    WebP/APNG >512 không encode lại được nên xếp sau, kể cả
+ *    WhatsApp (GIF 220 thắng WebP 800).
+ * 3. MIME đúng dạng app đích (MediaMime.animatedMimeRank) trong
+ *    nhóm động dùng được: GIF hạng 0 mọi app trừ WhatsApp
+ *    (WebP động vào Telegram/Messenger chỉ một khung, R2: GIF
+ *    800 chờ thu 240 thắng WebP 512), WhatsApp WebP hạng 0.
+ * 4. Trần cứng kích thước + trần mềm dung lượng trong cùng
+ *    hạng MIME (bản tĩnh giữ nguyên thứ tự trần trước MIME).
  * 5. Độ nét trong cùng nhóm: Zalo ưu tiên bản <= [ZALO_PREFERRED_PX]
  *    (384, gần tiny ~220 của KLIPY) — trong nhóm <=384 lấy bản
  *    lớn hơn, bản 385-512 xếp sau mọi bản <=384 cùng MIME; app
@@ -34,11 +35,11 @@ package com.meowlish.stickerkeyboard.stickers
  *    tĩnh thì trả null, Service fallback clipboard bằng bản động
  *    tốt nhất ([bestAnimatedForClipboard], cũng theo trần trên).
  *
- * Chỉ còn bản động >512 (hoặc không rõ kích thước): Decision gắn
- * [Decision.needsResize] — Service re-encode GIF về cạnh
- * [targetSidePx] đệm vuông trong suốt giữ động (AnimatedGifResizer),
- * không encode được (WebP động/APNG) thì hạ tĩnh PNG <=512 kèm
- * toast, tuyệt đối không gửi nguyên bản 800/1024.
+ * GIF động >240 (hoặc không rõ kích thước): Decision gắn
+ * [Decision.needsResize] — Service re-encode GIF về cạnh dài
+ * <=[GIF_MAX_PX] giữ động + alpha (AnimatedGifResizer); WebP động/
+ * APNG >512 không encode được thì hạ tĩnh PNG <=512 kèm toast,
+ * tuyệt đối không gửi nguyên bản to.
  *
  * Giới hạn thật (không hứa quá): app đích quyết định hiển thị cuối
  * cùng. Zalo không mở sticker native cho bàn phím bên thứ ba nên
@@ -50,6 +51,16 @@ object StickerSendPlanner {
 
     /** Cạnh dài tối đa của dáng sticker (chuẩn 512 của app chat). */
     const val STICKER_MAX_PX = 512
+
+    /**
+     * Cạnh dài tối đa của GIF động gửi đi (v3.4): app chat xếp GIF
+     * vào animation/ảnh media, bong bóng phóng theo pixel nên GIF
+     * 512 chiếm gần hết màn hình + bệt alpha trắng/đen (lỗi user
+     * báo Telegram PC/điện thoại). 240px cho bong bóng tương đương
+     * sticker tĩnh/sticker Telegram gốc; WebP động vẫn trần 512 vì
+     * được xếp loại sticker nhỏ gọn trong suốt.
+     */
+    const val GIF_MAX_PX = 240
 
     /** Zalo hiện ảnh theo pixel: ưu tiên bản <=384/tiny ~220. */
     const val ZALO_PREFERRED_PX = 384
@@ -82,13 +93,22 @@ object StickerSendPlanner {
         val needsResize: Boolean = false,
     )
 
-    /** Cạnh vuông đích khi re-encode bản động quá khổ. */
+    /** Cạnh vuông đích khi hạ tĩnh bản động quá khổ. */
     fun targetSidePx(targetPackage: String): Int =
         if (MediaMime.isZalo(targetPackage)) {
             ZALO_PREFERRED_PX
         } else {
             STICKER_MAX_PX
         }
+
+    /** Trần cạnh dài của bản động theo MIME (GIF 240, còn lại 512). */
+    fun animatedMaxPx(mimeType: String): Int =
+        if (mimeType == "image/gif") GIF_MAX_PX else STICKER_MAX_PX
+
+    /** Bản động này có cần thu nhỏ trước khi gửi không. */
+    fun needsAnimatedResize(candidate: Candidate): Boolean =
+        candidate.animated &&
+            candidate.maxDim !in 1..animatedMaxPx(candidate.mimeType)
 
     /** MIME ứng viên có được app đích khai báo nhận không. */
     fun isSupported(
@@ -125,7 +145,7 @@ object StickerSendPlanner {
             return Decision(
                 chosen,
                 staticFallback = false,
-                needsResize = chosen.maxDim !in 1..STICKER_MAX_PX,
+                needsResize = needsAnimatedResize(chosen),
             )
         }
         val statics = supportedCandidates.filter { !it.animated }
@@ -153,7 +173,7 @@ object StickerSendPlanner {
     fun isIdeal(candidate: Candidate, targetPackage: String = ""): Boolean =
         candidate.animated &&
             MediaMime.animatedMimeRank(candidate.mimeType, targetPackage) == 0 &&
-            candidate.maxDim in 1..targetSidePx(targetPackage) &&
+            candidate.maxDim in 1..animatedMaxPx(candidate.mimeType) &&
             candidate.sizeBytes <= SOFT_MAX_BYTES
 
     private fun mimeRank(mimeType: String, targetPackage: String): Int =
@@ -193,14 +213,39 @@ object StickerSendPlanner {
         }
     }
 
+    /**
+     * Bản động phải hạ tĩnh mới gửi được (WebP/APNG quá trần,
+     * không encode lại được) xếp sau bản động dùng được; GIF
+     * quá khổ thu về 240 giữ động nên vẫn dùng được (R2).
+     */
+    private fun unusableAnimatedRank(candidate: Candidate): Int =
+        if (candidate.animated && needsAnimatedResize(candidate) &&
+            candidate.mimeType != "image/gif"
+        ) {
+            1
+        } else {
+            0
+        }
+
     private fun best(
         candidates: List<Candidate>,
         targetPackage: String = "",
     ): Candidate =
         candidates.sortedWith(
-            // Trần cứng 512 TRƯỚC MIME (audit cuối v2.9): bản động
-            // nhỏ khác MIME luôn thắng bản >512 đúng MIME.
-            compareBy<Candidate> { sizeRank(it) }
+            // Động dùng được: animatedMimeRank TRƯỚC trần kích
+            // thước (R2: GIF 800 chờ thu 240 thắng WebP 512 một
+            // khung ở Telegram/Messenger). Bản tĩnh không xét
+            // hạng MIME ở khóa này nên giữ trần 512 trước MIME
+            // như audit v2.9.
+            compareBy<Candidate> { unusableAnimatedRank(it) }
+                .thenBy {
+                    if (it.animated) {
+                        mimeRank(it.mimeType, targetPackage)
+                    } else {
+                        0
+                    }
+                }
+                .thenBy { sizeRank(it) }
                 .thenBy { byteRank(it) }
                 .thenBy { mimeRank(it.mimeType, targetPackage) }
                 .thenBy { sharpnessRank(it, targetPackage) }

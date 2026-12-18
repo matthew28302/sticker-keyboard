@@ -56,11 +56,12 @@ def mime_supported(supported, mime, pkg):
 
 
 def mime_rank(m, pkg=""):
+    # v3.4: chỉ WhatsApp phát WebP động; app khác GIF giữ động.
     if m.startswith("video/"):
         return 99
-    if pkg in ("com.facebook.orca", "com.facebook.mlite"):
-        return {"image/gif": 0, "image/webp": 1, "image/png": 2}.get(m, 3)
-    return {"image/webp": 0, "image/png": 1, "image/gif": 2}.get(m, 3)
+    if pkg in ("com.whatsapp", "com.whatsapp.w4b"):
+        return {"image/webp": 0, "image/gif": 1, "image/png": 2}.get(m, 3)
+    return {"image/gif": 0, "image/webp": 1, "image/png": 2}.get(m, 3)
 
 
 def size_rank(c):
@@ -68,9 +69,15 @@ def size_rank(c):
     return 0 if 1 <= d <= MAX_PX else (1 if d == 0 else 2)
 
 
+def _animated_max_px(mime):
+    return 240 if mime == "image/gif" else 512
+
+
 def best(cands, pkg=""):
-    # Audit cuối v2.9: trần cứng 512 TRƯỚC MIME, trần mềm byte,
-    # MIME theo app, Zalo ưu tiên <=384 cùng MIME.
+    # R2: động dùng được theo animatedMimeRank trước trần kích
+    # thước (GIF 800 chờ thu 240 thắng WebP 512 một khung);
+    # WebP/APNG quá trần phải hạ tĩnh xếp sau; tĩnh giữ trần
+    # 512 trước MIME như audit v2.9.
     def sharp(c):
         d = max(c["w"], c["h"])
         if size_rank(c) != 0:
@@ -78,8 +85,14 @@ def best(cands, pkg=""):
         if pkg == "com.zing.zalo":
             return -d if d <= 384 else d
         return -d
+    def unusable(c):
+        d = max(c["w"], c["h"])
+        return 1 if c["animated"] and c["mime"] != "image/gif" \
+            and not (1 <= d <= _animated_max_px(c["mime"])) else 0
     def key(c):
-        return (size_rank(c),
+        return (unusable(c),
+                mime_rank(c["mime"], pkg) if c["animated"] else 0,
+                size_rank(c),
                 0 if c.get("bytes", 0) <= 1_000_000 else 1,
                 mime_rank(c["mime"], pkg), sharp(c),
                 c.get("bytes", 0))
@@ -112,14 +125,14 @@ r = choose(ZALO, ["image/webp", "image/gif", "image/png"], [
     cand("gif", "image/gif", True, 480, 480),
     cand("webp", "image/webp", True, 320, 320),
 ])
-check("Zalo: WebP động nhỏ thắng GIF động to", r[0]["id"] == "webp"
-      and r[1] is False)
+check("Zalo: GIF động thắng WebP động (v3.4 giữ động, thu 240)",
+      r[0]["id"] == "gif" and r[1] is False)
 r = choose(ZALO, ["image/webp", "image/gif"], [
     cand("webp", "image/webp", True, 800, 800),
     cand("tinywebp", "image/webp", True, 220, 220),
     cand("gif", "image/gif", True, 480, 480),
 ])
-check("Zalo: tinywebp <=512 thắng webp 800 + gif", r[0]["id"] == "tinywebp")
+check("Zalo: GIF 480 thắng WebP (thu 240 khi gửi, v3.4)", r[0]["id"] == "gif")
 r = choose(ZALO, ["image/webp", "image/gif"], [
     cand("tinywebp", "image/webp", True, 110, 110),
     cand("webp", "image/webp", True, 320, 320),
@@ -143,7 +156,8 @@ r = choose("org.telegram.messenger", ["image/webp", "image/gif"], [
     cand("gif", "image/gif", True, 480, 480),
     cand("webp", "image/webp", True, 512, 512),
 ])
-check("Telegram WebP động sticker native", r[0]["id"] == "webp")
+check("Telegram GIF động thắng WebP một khung (v3.4)",
+      r[0]["id"] == "gif")
 r = choose("com.facebook.orca", ["image/webp", "image/gif"], [
     cand("gif", "image/gif", True, 480, 480),
     cand("webp", "image/webp", True, 320, 320),
@@ -196,10 +210,10 @@ check("dimensions parser trong AnimatedImage",
       and "VP8L" in ANIMATED_KT)
 check("KLIPY giữ tinywebp/tinygif",
       "tinyWebpUrl" in KLIPY_KT and "tinyGifUrl" in KLIPY_KT)
-check("KLIPY tiny-first gửi thẳng 1 file (v3.0)",
-      "if (!prepared.needsResize)" in KLIPY_KT
+check("KLIPY ưu tiên động nhỏ gửi thẳng (v3.4)",
+      "animated && !prepared.needsResize" in KLIPY_KT
       and "StickerSendPlanner.choose" not in KLIPY_KT)
-check("thứ tự format tiny trước (v3.0)",
+check("thứ tự format tiny theo app (v3.4)",
       'listOf("tinywebp", "tinygif", "webp", "gif")' in MEDIA_KT
       and 'listOf("tinygif", "tinywebp", "gif", "webp")' in MEDIA_KT)
 check("tĩnh >512 thu nhỏ trong suốt",
@@ -220,9 +234,34 @@ r = choose(ZALO, ["image/webp", "image/gif"], [
     cand("gif320", "image/gif", True, 320, 320),
 ])
 check("Zalo GIF 320 rõ cỡ thắng WebP không rõ cỡ", r[0]["id"] == "gif320")
-check("planner source sizeRank trước mimeRank (audit v2.9)",
-      PLANNER_KT.index("sizeRank(it)")
-      < PLANNER_KT.index("mimeRank(it.mimeType, targetPackage)"))
+check("planner source animatedMimeRank trước sizeRank (R2)",
+      "unusableAnimatedRank" in PLANNER_KT
+      and PLANNER_KT.index("unusableAnimatedRank(it)")
+      < PLANNER_KT.index("sizeRank(it)"))
+r = choose("org.telegram.messenger", ["image/webp", "image/gif"], [
+    cand("gif800", "image/gif", True, 800, 800),
+    cand("webp512", "image/webp", True, 512, 512),
+])
+check("R2 Telegram GIF 800 chờ thu thắng WebP 512 một khung",
+      r[0]["id"] == "gif800")
+r = choose("com.facebook.orca", ["image/webp", "image/gif"], [
+    cand("tinygif300", "image/gif", True, 300, 300),
+    cand("tinywebp", "image/webp", True, 220, 220),
+])
+check("R2 Messenger tinygif 300 chờ thu thắng tinywebp",
+      r[0]["id"] == "tinygif300")
+r = choose("com.whatsapp", [WHATSAPP_STICKER, "image/gif"], [
+    cand("webp800", "image/webp", True, 800, 800),
+    cand("gif220", "image/gif", True, 220, 220),
+])
+check("WhatsApp WebP 800 hạ tĩnh thua GIF 220 động",
+      r[0]["id"] == "gif220")
+r = choose("com.whatsapp", [WHATSAPP_STICKER, "image/gif"], [
+    cand("webp512", "image/webp", True, 512, 512),
+    cand("gif800", "image/gif", True, 800, 800),
+])
+check("WhatsApp WebP 512 động vẫn thắng GIF 800",
+      r[0]["id"] == "webp512")
 check("planner/MediaMime không gửi video/*",
       'startsWith("video/")' in PLANNER_KT
       and 'startsWith("video/")' in MEDIA_KT
@@ -244,9 +283,10 @@ check("fallback clipboard file động + toast",
       "sticker_animated_clipboard_fallback" in SVC)
 check("Messenger tĩnh vuông 512 giữ nguyên",
       "toSquareWebPFile" in SVC)
-check("động <=512 không transcode, >512 hạ tĩnh khung đầu (v3.0)",
+check("GIF động thu 240, WebP >512 hạ tĩnh khung đầu (v3.4)",
       "oversizeStaticFallback" in SVC
-      and "AnimatedGifResizer" not in SVC)
+      and "AnimatedGifResizer.resize(" in SVC
+      and "GIF_MAX_PX = 240" in PLANNER_KT)
 
 print(f"\nsticker_send_plan_test: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

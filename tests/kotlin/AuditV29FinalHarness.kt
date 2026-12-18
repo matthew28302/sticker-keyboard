@@ -19,11 +19,11 @@ import kotlin.random.Random
  *    đường chốt token như Service. Kỳ vọng 0 lỗi ký tự.
  * 2. Planner kích thước gửi ra từng app đích (Zalo/Messenger/
  *    Telegram/WhatsApp): trần cứng 512 trước MIME, Zalo <=384.
- * 3. GIF động 1024x768 một mình re-encode về vuông 384 (Zalo) /
- *    512 (app khác) đệm trong suốt, giữ >=2 frame, trong trần
- *    mềm byte; GIF nhỏ 220 không phóng to.
+ * 3. GIF động re-encode giữ tỉ lệ về cạnh đích (v3.4: gửi đi
+ *    240), giữ frame/loop/alpha, trong trần mềm byte; GIF nhỏ
+ *    220 trong suốt giữ nguyên byte, nền đục đồng nhất tách nền.
  *
- * Chạy: biên dịch cùng TelexEngine+EnglishWordlist+MediaMime+
+ * Chạy: biên dịch cùng TelexEngine+MediaMime+
  * StickerSendPlanner+AnimatedImage+AnimatedGifResizer rồi chạy main.
  */
 object AuditV29FinalHarness {
@@ -154,12 +154,12 @@ object AuditV29FinalHarness {
             ) == "gif480",
         )
         check(
-            "Telegram webp512 thắng gif480",
+            "Telegram gif480 thắng webp512 một khung (v3.4)",
             chosenId(
                 telegram,
                 candidate("gif480", "image/gif", 480, 480),
                 candidate("webp512", "image/webp", 512, 512),
-            ) == "webp512",
+            ) == "gif480",
         )
         check(
             "WhatsApp webp512 wasticker",
@@ -177,14 +177,17 @@ object AuditV29FinalHarness {
                 candidate("webp220", "image/webp", 220, 220, 200_000),
             ) == "webp220",
         )
-        // isIdeal theo app: 512 chưa lý tưởng ở Zalo, lý tưởng Telegram.
+        // isIdeal v3.4: GIF <=240 lý tưởng app thường, GIF 480
+        // chưa; WebP 512 chỉ lý tưởng WhatsApp.
         check(
-            "isIdeal Zalo 512=false 384=true, Telegram 512=true",
-            !StickerSendPlanner.isIdeal(
-                candidate("w512", "image/webp", 512, 512), zalo,
+            "isIdeal GIF240=true GIF480=false WebP512 WhatsApp=true",
+            StickerSendPlanner.isIdeal(
+                candidate("g240", "image/gif", 240, 240), telegram,
+            ) && !StickerSendPlanner.isIdeal(
+                candidate("g480", "image/gif", 480, 480), telegram,
             ) && StickerSendPlanner.isIdeal(
-                candidate("w384", "image/webp", 384, 384), zalo,
-            ) && StickerSendPlanner.isIdeal(
+                candidate("w512", "image/webp", 512, 512), whatsapp,
+            ) && !StickerSendPlanner.isIdeal(
                 candidate("w512", "image/webp", 512, 512), telegram,
             ),
         )
@@ -272,25 +275,30 @@ object AuditV29FinalHarness {
         )
         val zalo = AnimatedGifResizer.resize(big, 384)
         check(
-            "GIF Zalo re-encode 384x384 động byte=${zalo?.bytes?.size}",
-            zalo != null && zalo.width == 384 && zalo.height == 384 &&
-                AnimatedImage.dimensions(zalo.bytes) == (384 to 384) &&
+            "GIF re-encode 384x288 giữ tỉ lệ động byte=${zalo?.bytes?.size}",
+            zalo != null && zalo.width == 384 && zalo.height == 288 &&
+                AnimatedImage.dimensions(zalo.bytes) == (384 to 288) &&
                 AnimatedImage.isAnimated(zalo.bytes) &&
+                zalo.frameCount == 6 &&
                 zalo.bytes.size <= StickerSendPlanner.SOFT_MAX_BYTES,
         )
-        val other = AnimatedGifResizer.resize(big, 512)
+        val compact = AnimatedGifResizer.resize(big)
         check(
-            "GIF app khác re-encode 512x512 động byte=${other?.bytes?.size}",
-            other != null && other.width == 512 &&
-                AnimatedImage.isAnimated(other.bytes) &&
-                other.bytes.size <= StickerSendPlanner.SOFT_MAX_BYTES,
+            "GIF gửi đi mặc định 240x180 trong suốt byte=${compact?.bytes?.size}",
+            compact != null && compact.width == 240 &&
+                compact.height == 180 &&
+                AnimatedImage.isAnimated(compact.bytes) &&
+                compact.transparentFraction >= 0.10 &&
+                compact.bytes.size <= AnimatedGifResizer.MAX_OUTPUT_BYTES,
         )
-        // Không phóng to file nhỏ: 220 -> canvas 220 khi đích 384.
+        // Không phóng to file nhỏ: 220 trong suốt giữ nguyên byte.
         val small = syntheticGif(220, 165, 4)
-        val smallResized = AnimatedGifResizer.resize(small, 384)
+        val smallResized = AnimatedGifResizer.resize(small)
         check(
-            "GIF nhỏ 220 không phóng to (canvas ${smallResized?.width})",
-            smallResized != null && smallResized.width == 220,
+            "GIF nhỏ 220 giữ nguyên (canvas ${smallResized?.width})",
+            smallResized != null && smallResized.width == 220 &&
+                smallResized.unchanged &&
+                smallResized.bytes.contentEquals(small),
         )
         check(
             "bytes hỏng resize null",
@@ -319,7 +327,6 @@ object AuditV29FinalHarness {
 
     @JvmStatic
     fun main(args: Array<String>) {
-        TelexEngine.warmUp()
         // Họ lỗi audit + Anh thật giữ nguyên.
         val family = mapOf(
             "soos" to "số", "saas" to "sấ", "sees" to "sế",

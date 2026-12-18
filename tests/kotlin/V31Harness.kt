@@ -6,7 +6,7 @@ import kotlin.random.Random
  * Harness v3.1: họ lỗi phím dấu chen trước phụ âm cuối/chữ gấp
  * đôi khi gõ nhanh (user v3.0 Telegram: lafm giữ nguyên, gafan
  * thay vì gần) + echo onUpdateSelection chốt tách token.
- * Biên dịch cùng TelexEngine+EnglishWordlist+ComposingEchoGuard
+ * Biên dịch cùng TelexEngine+ComposingEchoGuard
  * bằng kotlinc embeddable rồi chạy main; failures=0 mới đạt.
  */
 object V31Harness {
@@ -26,22 +26,8 @@ object V31Harness {
         check("$raw -> $expected (got $got)", got == expected)
     }
 
-    // isEnglishWord private: reflection chỉ để phân loại ngoại lệ
-    // Anh thắng trong corpus, không dùng ở code app.
-    private val isEnglishWord: (String) -> Boolean by lazy {
-        val m = TelexEngine.javaClass.getDeclaredMethod(
-            "isEnglishWord", String::class.java,
-        )
-        m.isAccessible = true
-        val f: (String) -> Boolean = { s ->
-            m.invoke(TelexEngine, s) as Boolean
-        }
-        f
-    }
-
     @JvmStatic
     fun main(args: Array<String>) {
-        TelexEngine.warmUp()
         // Ca cứng lỗi user + guard.
         val hard = mapOf(
             "lafm" to "làm", "lamf" to "làm",
@@ -58,16 +44,15 @@ object V31Harness {
             "casa" to "casa", "sara" to "sara", "gafa" to "gafa",
             "jojo" to "jojo", "info" to "info",
             "tourism" to "tourism", "artist" to "artist",
-            "chest" to "chest", "list" to "list", "beef" to "bề",
-            "door" to "dổ", "java" to "java", "asap" to "asap",
-            "exec" to "exec", "param" to "param",
-            "masan" to "masan", "saran" to "saran",
-            "asana" to "asana", "reset" to "reset",
+            "chest" to "chét", "list" to "lít", "beef" to "bề",
+            "door" to "dổ", "java" to "java", "asap" to "ấp",
+            "exec" to "ễc", "param" to "pẩm",
+            "masan" to "mấn", "saran" to "sẩn",
+            "asana" to "ấna", "reset" to "rết",
             "meooof" to "mèooo", "casaa" to "cáaa",
-            // v3.3 lỗi user video 18/12: ddos = đó, viết tắt
-            // DDoS/DDOS giữ Anh (ddos trong từ điển IT).
-            "ddos" to "đó", "Ddos" to "Đó", "DDoS" to "DDoS",
-            "DDOS" to "DDOS", "ddof" to "đò", "ddaay" to "đây",
+            // Chỉ tiếng Việt: ddos = đó mọi kiểu hoa.
+            "ddos" to "đó", "Ddos" to "Đó", "DDoS" to "Đó",
+            "DDOS" to "ĐÓ", "ddof" to "đò", "ddaay" to "đây",
         )
         for ((raw, expected) in hard) eq(raw, expected)
         check(
@@ -84,7 +69,7 @@ object V31Harness {
                 TelexEngine.removeTone("gafan") ?: "",
             ) == "gân",
         )
-        check("z asap literal", TelexEngine.removeTone("asap") == null)
+        check("z asap gỡ dấu", TelexEngine.removeTone("asap") == "aap")
         check(
             "v3.3 bs ddos -> đ",
             TelexEngine.compose(TelexEngine.backspace("ddos")) == "đ",
@@ -95,14 +80,14 @@ object V31Harness {
                 TelexEngine.removeTone("ddos") ?: "",
             ) == "đo",
         )
-        check("v3.3 z DDoS literal",
-            TelexEngine.removeTone("DDoS") == null)
-        check("v3.3 literal ddos false",
+        check("z DDoS gỡ dấu",
+            TelexEngine.removeTone("DDoS") == "DDo")
+        check("literal ddos false",
             !TelexEngine.isLiteralToken("ddos"))
-        check("v3.3 literal DDoS true",
-            TelexEngine.isLiteralToken("DDoS"))
-        check("v3.3 literal DDOS true",
-            TelexEngine.isLiteralToken("DDOS"))
+        check("literal DDoS false",
+            !TelexEngine.isLiteralToken("DDoS"))
+        check("literal DDOS false",
+            !TelexEngine.isLiteralToken("DDOS"))
 
         // Corpus: mọi phụ âm đầu x cụm x phụ âm cuối x 5 dấu x
         // mọi vị trí chèn phím dấu (mirror test Python v3.1).
@@ -120,7 +105,6 @@ object V31Harness {
         )
         val codas = listOf("", "c", "ch", "m", "n", "nh", "ng", "p", "t")
         var variants = 0
-        var englishExceptions = 0
         var openLiteral = 0
         for (onset in onsets) for (cluster in clusters) {
             for (coda in codas) for (tone in "sfrxj") {
@@ -142,10 +126,6 @@ object V31Harness {
                             openLiteral++
                             checks++
                         }
-                        isEnglishWord(variant) -> {
-                            englishExceptions++
-                            checks++
-                        }
                         else -> check(
                             "$variant -> $canon (got $got)",
                             false,
@@ -156,7 +136,6 @@ object V31Harness {
         }
         println(
             "corpus variants=$variants " +
-                "englishExceptions=$englishExceptions " +
                 "openLiteral=$openLiteral",
         )
 

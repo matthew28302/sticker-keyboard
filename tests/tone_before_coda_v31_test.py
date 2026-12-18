@@ -13,8 +13,9 @@ Nguyên nhân gốc (2 lớp):
    f xuống trước ngón a thứ hai (đua phím/rollover) là buffer
    thành gafan và vỡ literal. Sửa: âm tiết đóng thì phím dấu vẫn
    là dấu, chữ gấp đôi vẫn ghép mũ; âm tiết mở casa/sara/gafa/
-   jojo giữ literal; từ Anh/brand trùng mẫu đóng asap/exec/
-   param/masan/saran/reset nằm trong từ điển Anh nên vẫn thắng.
+   jojo giữ literal cấu trúc; mẫu đóng asap/exec/param/masan/
+   saran/reset ra tiếng Việt ấp/ễc/pẩm/mấn/sẩn/rết (chỉ tiếng
+   Việt, không từ điển Anh).
 2. Service: onUpdateSelection so con trỏ với candidatesEnd cũ
    của echo app báo trễ nên chốt buffer giữa âm tiết (la|fm,
    ga|fan nguyên văn). ComposingEchoGuard tính đầu vùng kỳ vọng
@@ -29,9 +30,8 @@ phím dấu trong cụm nguyên âm + phụ âm cuối (dấu trước/sau phụ
 âm cuối, dấu chen giữa nguyên âm và chữ gấp đôi/biến đổi,
 dấu giữa hai chữ của phụ âm cuối ch/nh/ng). Kỳ vọng là dạng
 chuẩn dấu-cuối compose(onset+cụm+cuối+dấu) khi dạng chuẩn ra
-tiếng Việt; biến thể trùng từ Anh trong từ điển/hậu tố phái
-sinh là ngoại lệ Anh thắng có chủ đích (đếm riêng, khóa danh
-sách ca cứng bên dưới).
+tiếng Việt; ngoại lệ duy nhất là âm tiết mở dấu chen trước chữ
+gấp đôi (casa/sara) literal cấu trúc, đếm riêng.
 
 Chạy: python3 tests/tone_before_coda_v31_test.py
 """
@@ -79,14 +79,15 @@ HARD = {
     "cufown": "cườn", "cuofwn": "cườn", "cuowfn": "cườn",
     "vieft": "viềt", "xiefn": "xiền", "phism": "phím",
     "soos": "số", "mays": "máy",
-    # Guard tiếng Anh / âm tiết mở không đóng: giữ nguyên.
+    # Âm tiết mở không đóng/cấu trúc lạ literal; mẫu đóng và
+    # homograph chỉ dấu thanh ra tiếng Việt theo quy tắc chung.
     "casa": "casa", "sara": "sara", "gafa": "gafa", "jojo": "jojo",
     "info": "info", "tourism": "tourism", "artist": "artist",
-    "chest": "chest", "list": "list", "beef": "bề",
-    "door": "dổ", "java": "java", "asap": "asap",
-    "exec": "exec", "param": "param", "masan": "masan",
-    "saran": "saran", "reset": "reset", "execs": "execs",
-    "params": "params",
+    "chest": "chét", "list": "lít", "beef": "bề",
+    "door": "dổ", "java": "java", "asap": "ấp",
+    "exec": "ễc", "param": "pẩm", "masan": "mấn",
+    "saran": "sẩn", "reset": "rết", "execs": "ếc",
+    "params": "pấm",
     # Kéo dài chữ không phá.
     "meooof": "mèooo", "meof": "mèo", "casaa": "cáaa",
     "tosoo": "tóoo", "chusuu": "chúuu",
@@ -102,7 +103,7 @@ check("bs cafau -> cầ", compose(backspace("cafau")) == "cầ",
       compose(backspace("cafau")))
 check("bs lafm -> là", compose(backspace("lafm")) == "là")
 check("z gafan -> gân", compose(remove_tone("gafan") or "") == "gân")
-check("z asap literal", remove_tone("asap") is None)
+check("z asap gỡ dấu", remove_tone("asap") == "aap")
 check("z casa literal", remove_tone("casa") is None)
 
 # --- Corpus toàn tổ hợp: mọi vị trí chèn phím dấu ---
@@ -117,7 +118,6 @@ CLUSTERS = ["a", "aw", "aa", "e", "ee", "i", "o", "oo", "ow",
 CODAS = ["", "c", "ch", "m", "n", "nh", "ng", "p", "t"]
 TONES = "sfrxj"
 
-english_exceptions = 0
 open_literal_exceptions = 0
 variants = 0
 for onset in ONSETS:
@@ -145,10 +145,6 @@ for onset in ONSETS:
                         # được với phụ âm đầu âm tiết sau.
                         open_literal_exceptions += 1
                         passed += 1
-                    elif tt._is_english_word(var):
-                        # Anh thắng có chủ đích (từ điển/hậu tố).
-                        english_exceptions += 1
-                        passed += 1
                     else:
                         failed += 1
                         if len(failures) < 40:
@@ -156,7 +152,6 @@ for onset in ONSETS:
                                 f"{var} got {got!r} want {canon!r} "
                                 f"(canon {canon_raw})")
 print(f"corpus variants={variants} "
-      f"english_exceptions={english_exceptions} "
       f"open_literal_exceptions={open_literal_exceptions}")
 
 # --- Gõ nhanh mô phỏng: jitter + rollover, chốt space/dấu câu ---
@@ -174,8 +169,7 @@ for label, keys in (("A", KEYS_A), ("B", KEYS_B)):
           f"got {out!r}")
 
 # Jitter/rollover: hoán đổi kề nhau chỉ quanh phím dấu (ngón dấu
-# xuống sớm/muộn một nhịp) trên từng token, kỳ vọng không đổi
-# trừ khi hoán đổi tạo từ Anh trong từ điển.
+# xuống sớm/muộn một nhịp) trên từng token, kỳ vọng không đổi.
 rng = random.Random(31017)
 swap_checked = 0
 for token in KEYS_A.split() + KEYS_B.split():
@@ -193,8 +187,6 @@ for token in KEYS_A.split() + KEYS_B.split():
         if token[i + 1] in TONES and i <= first_vowel:
             continue
         var = token[:i] + token[i + 1] + token[i] + token[i + 2:]
-        if tt._is_english_word(var):
-            continue
         if len(var) >= 4 and var[-1] in "aeo" and \
                 var[-2] in TONES and var[-3] == var[-1]:
             continue

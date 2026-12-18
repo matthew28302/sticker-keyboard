@@ -104,15 +104,20 @@ for raw, want in [
 ]:
     check(f"after-tone {raw}", compose(raw), want)
 
-# --- Guard tiếng Anh / tên riêng giữ nguyên ---
+# --- Cấu trúc lạ literal; homograph Telex hợp lệ ra Việt ---
 for word in [
-    "tourism", "artist", "chest", "list", "cost", "schism",
-    "casa", "sara", "info", "laura", "vertex", "hermes",
-    "cheesy", "theorize", "uefi", "class", "book", "test",
+    "tourism", "artist", "schism",
+    "casa", "sara", "info", "vertex", "hermes",
+    "cheesy", "theorize", "uefi", "class", "book",
     "access", "excellent", "wordpress", "error", "horror",
-    "bonus", "virus", "banana", "sarah", "jojo",
+    "bonus", "banana", "sarah", "jojo",
 ]:
-    check(f"english {word}", compose(word), word)
+    check(f"cấu trúc literal {word}", compose(word), word)
+for raw, want in [("chest", "chét"), ("list", "lít"),
+                  ("cost", "cót"), ("laura", "lảua"),
+                  ("test", "tét"), ("virus", "víu"),
+                  ("cheese", "chếe")]:
+    check(f"Việt {raw}", compose(raw), want)
 
 print(f"elongation_v28: {total - len(failures)}/{total} pass, "
       f"{len(failures)} fail")

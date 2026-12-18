@@ -51,23 +51,23 @@ for raw, expected in [
         ("saws", "sắ"), ("foos", "fố"), ("roos", "rố"),
         ("jooj", "jộ"), ("caas", "cấ"), ("maas", "mấ"),
         ("beef", "bề"), ("door", "dổ"), ("bees", "bế"),
-        ("aws", "ắ"), ("AWS", "AWS"), ("ddos", "đó"),
-        ("DDoS", "DDoS"), ("keep", "keep"), ("test", "test"),
+        ("aws", "ắ"), ("AWS", "Ắ"), ("ddos", "đó"),
+        ("DDoS", "Đó"), ("keep", "kêp"), ("test", "tét"),
         ("java", "java"), ("casa", "casa"), ("casaa", "cáaa"),
-        # Re-audit: mays/trais/vias Việt thắng phái sinh Anh,
-        # may/mary/marys/via + chaos/hair/chair/vary giữ Anh.
+        # Chỉ tiếng Việt: mays/trais/vias/chaos/hair/days cùng
+        # quy tắc chung; may/via không dấu nguyên văn.
         ("mays", "máy"), ("Mays", "Máy"), ("trais", "trái"),
-        ("vias", "vía"), ("may", "may"), ("mary", "mary"),
-        ("marys", "marys"), ("via", "via"), ("chaos", "chaos"),
-        ("hair", "hair"), ("chair", "chair"), ("vary", "vary"),
-        ("days", "days"), ("pays", "pays"), ("says", "says")]:
+        ("vias", "vía"), ("may", "may"), ("mary", "mảy"),
+        ("marys", "máy"), ("via", "via"), ("chaos", "cháo"),
+        ("hair", "hải"), ("chair", "chải"), ("vary", "vảy"),
+        ("days", "dáy"), ("pays", "páy"), ("says", "sáy")]:
     check(f"telex {raw}->{expected}", compose(raw) == expected)
-check("telex source isVietnameseLock + onset j hẹp",
-      "isVietnameseLock" in TELEX
+check("telex source không khóa từng từ + onset j hẹp",
+      "isVietnameseLock" not in TELEX
+      and "EnglishWordlist" not in TELEX
       and "MODIFIED_OPEN_CLUSTERS" in TELEX)
-check("telex VIETNAMESE_WINS_DERIVED mays/trais/vias",
-      'VIETNAMESE_WINS_DERIVED = setOf("mays", "trais", "vias")'
-      in TELEX)
+check("telex không VIETNAMESE_WINS",
+      "VIETNAMESE_WINS" not in TELEX)
 
 # --- 2. Toolbar mirror hình học ---
 def strip_index(mode, x_dp, width_dp):
@@ -160,8 +160,8 @@ check("planner sizeBytes + trần mềm + needsResize",
 check("KLIPY sizeBytes từ file thật + dừng tải chỉ khi ideal",
       "sizeBytes = file.length()" in KLIPY
       and "animatedSmallSupported" not in KLIPY)
-check("v3.0 bỏ re-encode GIF (gửi thẳng tiny, quá khổ hạ tĩnh)",
-      "AnimatedGifResizer" not in SVC
+check("v3.4 re-encode GIF 240 giữ động, WebP quá khổ hạ tĩnh",
+      "AnimatedGifResizer.resize(" in SVC
       and "hạ tĩnh khung đầu" in SVC)
 check("service quá khổ: hạ tĩnh PNG + toast riêng",
       "oversizeStaticFallback" in SVC
@@ -265,9 +265,9 @@ check("accent Hồng #C2255C trên panel #F7E8EE tương phản >=4.5",
       "#C2255C" in SETTINGS
       and contrast("#C2255C", "#F7E8EE") >= 4.5
       and contrast("#FFFFFF", "#C2255C") >= 4.5)
-check("version 19/3.3",
-      "versionCode = 19" in (ROOT / "app/build.gradle.kts").read_text()
-      and 'versionName = "3.3"' in (ROOT / "app/build.gradle.kts").read_text())
+check("version 20/3.4",
+      "versionCode = 20" in (ROOT / "app/build.gradle.kts").read_text()
+      and 'versionName = "3.4"' in (ROOT / "app/build.gradle.kts").read_text())
 
 print(f"\naudit_v29_final_fix: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

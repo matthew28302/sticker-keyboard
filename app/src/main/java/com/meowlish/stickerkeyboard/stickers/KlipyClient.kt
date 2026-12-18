@@ -101,8 +101,8 @@ object KlipyClient {
         val staticFallback: Boolean = false,
         /** Dung lượng file thật đã chọn. */
         val sizeBytes: Long = 0,
-        /** true khi bản động chọn được vượt trần 512/không rõ cỡ:
-         *  Service re-encode/hạ tĩnh, không gửi nguyên. */
+        /** true khi bản động vượt trần theo MIME (GIF >240,
+         *  WebP >512/không rõ cỡ): Service thu nhỏ/hạ tĩnh. */
         val needsResize: Boolean = false,
     )
 
@@ -210,17 +210,23 @@ object KlipyClient {
     }
 
     /**
-     * Tải + chọn file gửi cho app đích (v3.0, chạy ở background
-     * thread): tải ĐÚNG MỘT format tiny (~220px, thứ tự theo app
-     * đích ở MediaMime.klipyFormatKeysOrder) rồi gửi thẳng —
-     * động hay tĩnh đều gửi nguyên file nhỏ đó, không tải thêm
-     * format khác, không re-encode/thu nhỏ nặng (user chốt: GIF
-     * gửi thẳng, dạng tĩnh cũng được, nhỏ như sticker).
-     * Chỉ khi bản tải về vẫn >512px (KLIPY thiếu tiny, chỉ còn
-     * bản thường to) mới thử format kế; hết format mà vẫn to thì
-     * trả bản nhỏ nhất kèm needsResize để Service hạ tĩnh khung
-     * đầu <=384/512 (decode 1 khung, nhẹ) — không bao giờ gửi
-     * nguyên bản to đùng. Trả null khi tải thất bại mọi format.
+     * Tải + chọn file gửi cho app đích (v3.4, chạy ở background
+     * thread): ưu tiên bản ĐỘNG nhỏ gọn — tinygif ~220px cho mọi
+     * app trừ WhatsApp (tinywebp phát dạng sticker), vì WebP động
+     * vào Telegram/Messenger chỉ hiện một khung tĩnh. R2: bản
+     * WebP động non-WhatsApp KHÔNG được trả ngay khi còn GIF
+     * động chưa thử (tinygif thiếu/lỗi, gif thường chưa tải)
+     * hoặc GIF đang chờ thu 240 (tinygif >240, gif thường quá
+     * khổ) — GIF theo animatedMimeRank hạng 0 thắng WebP, Service
+     * thu GIF về 240 giữ chuyển động; WebP chỉ là dự phòng khi
+     * GIF đã thử và lỗi/tĩnh/không được nhận MIME. WhatsApp giữ
+     * nguyên tinywebp trước. Bản tiny tĩnh chỉ là dự phòng: còn
+     * format tiny kia chưa thử thì thử tiếp xem có bản động
+     * không, không tải bản thường to khi đã có tiny tĩnh. WebP
+     * thường >512 hạ tĩnh kèm toast. Format app đích không nhận
+     * MIME bị bỏ qua khi còn format được nhận; không format nào
+     * được nhận thì trả bản động hạng MIME tốt nhất cho fallback
+     * clipboard. Trả null khi tải thất bại mọi format.
      */
     fun prepareForSend(
         context: Context,
@@ -228,16 +234,58 @@ object KlipyClient {
         targetPackage: String,
         supportedMimes: Array<String>? = null,
     ): PreparedSticker? {
-        var oversize: PreparedSticker? = null
-        for (key in MediaMime.klipyFormatKeysOrder(targetPackage)) {
+        val keys = MediaMime.klipyFormatKeysOrder(targetPackage)
+        fun mimeSupported(mime: String): Boolean =
+            supportedMimes == null || StickerSendPlanner.isSupported(
+                supportedMimes,
+                StickerSendPlanner.Candidate("klipy", mime, animated = true),
+                targetPackage,
+            )
+        val anySupported = keys.any { key ->
+            result.urlForFormatKey(key) != null &&
+                mimeSupported(result.mimeForFormatKey(key))
+        }
+        var staticFallback: PreparedSticker? = null
+        var staticIsFallback = false
+        // Có format (có thể động) tải/đọc lỗi: nếu cuối cùng phải
+        // gửi tiny tĩnh thì đó là dự phòng, phải toast, không im
+        // lặng; mọi format thử hết đều tĩnh thật mới không báo.
+        var animatedUnavailable = false
+        var oversizeAnimated: PreparedSticker? = null
+        var unsupportedAnimated: PreparedSticker? = null
+        // WebP động non-WhatsApp bị hoãn (R2): còn GIF chưa thử
+        // hoặc đang chờ thu 240 thì giữ WebP làm dự phòng, thử
+        // GIF trước, không trả WebP mất chuyển động im lặng.
+        var deferredAnimated: PreparedSticker? = null
+        fun rank(mime: String): Int =
+            MediaMime.animatedMimeRank(mime, targetPackage)
+        fun maxDimOf(prepared: PreparedSticker): Int =
+            maxOf(prepared.width, prepared.height)
+        for ((index, key) in keys.withIndex()) {
             // Mọi lỗi tải/đọc của 1 format chỉ bỏ qua format đó.
+            var urlPresent = false
             try {
                 val url = result.urlForFormatKey(key) ?: continue
+                urlPresent = true
                 val mime = result.mimeForFormatKey(key)
+                val supported = mimeSupported(mime)
+                val existingUnsupported = unsupportedAnimated
+                if (!supported && anySupported &&
+                    existingUnsupported != null &&
+                    rank(existingUnsupported.mimeType) <= rank(mime)
+                ) {
+                    // Đã có bản clipboard hạng MIME tốt hơn/bằng;
+                    // hạng kém hơn (WebP non-WhatsApp) không được
+                    // chặn GIF hạng 0 ở vòng sau (R2).
+                    continue
+                }
                 val file = downloadFormatToCache(
                     context, result.id + "_" + key, url, mime,
-                ) ?: continue
-                if (file.length() > MAX_DOWNLOAD_BYTES) continue
+                )
+                if (file == null || file.length() > MAX_DOWNLOAD_BYTES) {
+                    animatedUnavailable = true
+                    continue
+                }
                 // Nhận diện MIME/động/cỡ: file tiny đọc cả file
                 // (nhỏ, đếm frame GIF chắc chắn), file to chỉ đọc
                 // 1MB đầu (chunk ANIM/frame 2 nằm sớm) cho nhẹ.
@@ -261,33 +309,157 @@ object KlipyClient {
                     }) ?: mime
                 val dims = AnimatedImage.dimensions(headBytes)
                 val maxDim = maxOf(dims?.first ?: 0, dims?.second ?: 0)
+                val animated = AnimatedImage.isAnimated(headBytes)
                 val prepared = PreparedSticker(
                     file = file,
                     mimeType = realMime,
-                    animated = AnimatedImage.isAnimated(headBytes),
+                    animated = animated,
                     width = dims?.first ?: 0,
                     height = dims?.second ?: 0,
                     sizeBytes = file.length(),
-                    needsResize = maxDim !in
-                        1..StickerSendPlanner.STICKER_MAX_PX,
+                    needsResize = animated && maxDim !in
+                        1..StickerSendPlanner.animatedMaxPx(realMime),
                 )
-                if (!prepared.needsResize) {
-                    // Bản tiny/small đủ dáng sticker: gửi thẳng.
-                    return prepared
+                if (!supported && anySupported) {
+                    // Chỉ giữ cho fallback clipboard, không chặn
+                    // format được nhận ở vòng sau; hạng MIME tốt
+                    // hơn (GIF non-WhatsApp) thay bản WebP đã giữ.
+                    val currentUnsupported = unsupportedAnimated
+                    if (animated && (currentUnsupported == null ||
+                            rank(realMime) <
+                            rank(currentUnsupported.mimeType))
+                    ) {
+                        unsupportedAnimated = prepared
+                    }
+                    continue
                 }
-                // Bản to: giữ bản nhỏ nhất làm dự phòng, thử tiếp
-                // format khác xem có bản nhỏ hơn không.
-                val current = oversize
-                if (current == null ||
-                    maxDim < maxOf(current.width, current.height)
+                if (animated && !prepared.needsResize) {
+                    if (rank(realMime) == 0) {
+                        // Bản động nhỏ gọn đúng hạng app đích:
+                        // GIF <=240 non-WhatsApp / WebP <=512
+                        // WhatsApp, gửi thẳng giữ chuyển động.
+                        return prepared
+                    }
+                    // R2: WebP động non-WhatsApp (hạng 1) vào
+                    // Telegram/Messenger chỉ hiện một khung.
+                    // Còn format hạng tốt hơn chưa thử (GIF
+                    // thường khi tinygif thiếu/lỗi) hoặc bản
+                    // quá khổ hạng tốt hơn đang chờ thu 240
+                    // (tinygif >240) thì hoãn WebP làm dự
+                    // phòng, thử GIF trước. GIF không được
+                    // nhận MIME (mà còn format khác được nhận)
+                    // thì không hoãn.
+                    val betterPending = keys.drop(index + 1).any {
+                        laterKey ->
+                        val laterMime = result.mimeForFormatKey(laterKey)
+                        result.urlForFormatKey(laterKey) != null &&
+                            rank(laterMime) < rank(realMime) &&
+                            (mimeSupported(laterMime) || !anySupported)
+                    }
+                    // Chỉ bản quá khổ thu nhỏ giữ động được
+                    // (GIF) mới đáng chờ; WebP >512 phải hạ tĩnh
+                    // nên không chặn bản động dùng được (kể cả
+                    // WhatsApp tinywebp quá khổ + tinygif).
+                    val betterWaiting = oversizeAnimated?.let {
+                        it.mimeType == "image/gif" &&
+                            rank(it.mimeType) < rank(realMime)
+                    } == true
+                    if (!betterPending && !betterWaiting) {
+                        val deferred = deferredAnimated
+                        return if (deferred != null &&
+                            maxDimOf(deferred) in 1..maxDim
+                        ) {
+                            deferred
+                        } else {
+                            prepared
+                        }
+                    }
+                    val deferred = deferredAnimated
+                    if (deferred == null ||
+                        maxDim < maxDimOf(deferred)
+                    ) {
+                        deferredAnimated = prepared
+                    }
+                    continue
+                }
+                if (animated) {
+                    val current = oversizeAnimated
+                    val currentDim = current?.let {
+                        maxDimOf(it).takeIf { dim -> dim > 0 }
+                            ?: Int.MAX_VALUE
+                    } ?: Int.MAX_VALUE
+                    if (current == null ||
+                        rank(realMime) < rank(current.mimeType) ||
+                        (rank(realMime) == rank(current.mimeType) &&
+                            maxDim in 1 until currentDim)
+                    ) {
+                        oversizeAnimated = prepared
+                    }
+                    // GIF động quá khổ non-WhatsApp là bản chốt:
+                    // Service thu về 240 giữ chuyển động, thắng
+                    // mọi WebP động (R2 ca gif thường quá khổ +
+                    // webp, tinygif >240 + tinywebp). Không tải
+                    // thêm format thường chỉ để tìm WebP dự
+                    // phòng. Cỡ không rõ (maxDim 0) thì chưa chốt,
+                    // còn thử format sau làm dự phòng.
+                    if (realMime == "image/gif" &&
+                        rank(realMime) == 0 && maxDim > 0
+                    ) {
+                        return oversizeAnimated
+                    }
+                    continue
+                }
+                if (maxDim in 1..StickerSendPlanner.STICKER_MAX_PX &&
+                    staticFallback == null
                 ) {
-                    oversize = prepared
+                    staticFallback = prepared
+                }
+                // Đã có tiny tĩnh mà format kế là bản thường:
+                // dừng, không tải file to chỉ để tìm bản động
+                // (bản động thường vẫn phải thu nhỏ/hạ tĩnh).
+                val nextKey = keys.getOrNull(index + 1)
+                if (staticFallback != null && key.startsWith("tiny") &&
+                    nextKey != null && !nextKey.startsWith("tiny") &&
+                    deferredAnimated == null && oversizeAnimated == null
+                ) {
+                    // Dừng trước bản thường: chưa biết bản động có
+                    // sẵn không nên bản tĩnh này là dự phòng, phải
+                    // báo user thay vì gửi tĩnh im lặng.
+                    staticIsFallback = true
+                    break
                 }
             } catch (e: Exception) {
+                if (urlPresent) animatedUnavailable = true
                 continue
             }
         }
-        return oversize
+        // Chọn cuối theo animatedMimeRank (R2): bản quá khổ
+        // hạng tốt hơn (GIF chờ thu 240) thắng WebP động bị
+        // hoãn; WebP bị hoãn chỉ được trả khi GIF đã thử và
+        // lỗi/tĩnh, và thắng bản quá khổ hạng kém hơn (WebP
+        // >512 phải hạ tĩnh) cùng tĩnh tiny. Tĩnh dự phòng
+        // (chưa thử hết bản động/bản động không được nhận/bản
+        // động tải lỗi) gắn cờ để Service toast rõ; tĩnh thật
+        // mọi format đã thử hết thì không báo oan.
+        val oversize = oversizeAnimated
+        val deferred = deferredAnimated
+        if (oversize != null && (deferred == null ||
+                (oversize.mimeType == "image/gif" &&
+                    rank(oversize.mimeType) < rank(deferred.mimeType)))
+        ) {
+            return oversize
+        }
+        if (deferred != null) return deferred
+        if (oversize != null) return oversize
+        val static = staticFallback
+        if (static != null) {
+            return static.copy(
+                staticFallback = staticIsFallback ||
+                    animatedUnavailable ||
+                    unsupportedAnimated != null,
+            )
+        }
+        return unsupportedAnimated
     }
 
     /**

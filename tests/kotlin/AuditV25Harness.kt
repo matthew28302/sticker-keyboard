@@ -16,13 +16,8 @@ fun eq(name: String, got: Any?, want: Any?) =
     check("$name got=$got want=$want", got == want)
 
 fun main() {
-    // Vong sua 4: tu dien nap khong chan phim dau (contains tra
-    // false khi chua san), ham nong dong bo o harness de test
-    // xac dinh. Truoc warmUp, compose van chay (khong cho/khong
-    // crash) du tu dien chua san.
-    val preWarm = TelexEngine.compose("tieengs")
-    check("compose truoc warmUp khong chan/crash", preWarm == "tiếng")
-    TelexEngine.warmUp()
+    // Chi tieng Viet: khong tu dien Anh, khong ham nong.
+    check("compose tieng", TelexEngine.compose("tieengs") == "tiếng")
     // Mo phong Service go that tung phim: tran buffer 48 + duoi
     // literal + z/Z go dau qua removeTone (mirror
     // appendTelexKey/composedText). Vong sua 7: corpus Anh
@@ -58,12 +53,245 @@ fun main() {
         }
         return committed + composed()
     }
-    // Telex: tieng Anh audit giu nguyen
+    // Chi tieng Viet (18/12/2026, bo tu dien Anh): cach doc
+    // go that cua corpus Anh cu; khong co trong bang = literal
+    // cau truc nguyen van. Khoa hoi quy nhu english_corpus.
+    val vietReadings = mapOf(
+        "ARIZONA" to "AIONA", "ASUS" to "AUS", "AWS" to "Ắ", "Airpay" to "Ảipay",
+        "Arizona" to "Aiona", "Asus" to "Aus", "Aws" to "Ắ", "BASIL" to "BÁIL",
+        "BASIN" to "BÁIN", "BASIS" to "BAIS", "BEE" to "BÊ", "BEEF" to "BỀ",
+        "BERZERK" to "BỂK", "BOSCH" to "BÓCH", "Basil" to "Báil", "Basin" to "Báin",
+        "Basis" to "Bais", "Beef" to "Bề", "Berzerk" to "Bểk", "Bosch" to "Bóch",
+        "CASINO" to "CÁINO", "CENSUS" to "CENUS", "CHARS" to "CHÁ", "CHASTE" to "CHÁTE",
+        "CISCO" to "CÍCO", "CORAZON" to "COAON", "CORSAIR" to "COẢI", "CURSOR" to "CUỔ",
+        "Casino" to "Cáino", "Census" to "Cenus", "Chaste" to "Cháte", "Chess" to "Ches",
+        "Cisco" to "Cíco", "ClipboardHistory" to "Clipboardhistory", "ClipboardSyncState" to "Clipboardsyncstate", "Corazon" to "Coaon",
+        "Corsair" to "Coải", "Cursor" to "Cuổ", "Cursors" to "Cuố", "DDOS" to "ĐÓ",
+        "DDoS" to "Đó", "Ddos" to "Đó", "HASTE" to "HÁTE", "HERTZ" to "HET",
+        "HORIZON" to "HOION", "Has" to "Há", "Haste" to "Háte", "Hertz" to "Het",
+        "Horizon" to "Hoion", "LUX" to "LŨ", "Lux" to "Lũ", "MARZIPAN" to "MAIPAN",
+        "MASON" to "MÁON", "MAX" to "MÃ", "MAXIMIZE" to "MAIMIE", "MERCY" to "MẺCY",
+        "MURMUR" to "MUMUR", "Marzipan" to "Maipan", "Mason" to "Máon", "Maximize" to "Maimie",
+        "Mercy" to "Mẻcy", "Murmur" to "Mumur", "NAS" to "NÁ", "OASIS" to "OAIS",
+        "OS" to "Ó", "Oasis" to "Oais", "Os" to "Ó", "PASTE" to "PÁTE",
+        "PES" to "PÉ", "Paste" to "Páte", "Pes" to "Pé", "ROFL" to "RÒL",
+        "Ross" to "Ros", "SUSE" to "SUÉ", "Suse" to "Sué", "Swipe" to "Sưipe",
+        "THIRST" to "THÍT", "Tess" to "Tes", "Thirst" to "Thít", "Thirsty" to "Thíty",
+        "URL" to "ỦL", "USB" to "ÚB", "UX" to "Ũ", "Url" to "Ủl",
+        "Usb" to "Úb", "Ux" to "Ũ", "Viet" to "Viêt", "WIX" to "ỮI",
+        "WTF" to "ỪT", "Wasp" to "Ứap", "We" to "Ưe", "Wix" to "Ữi",
+        "aa" to "â", "aaa" to "aa", "aaaa" to "aaa", "acf" to "àc",
+        "afk" to "àk", "air" to "ải", "airpay" to "ảipay", "apps" to "ápp",
+        "ar" to "ả", "arc" to "ảc", "arg" to "ảg", "aria" to "ảia",
+        "arizona" to "aiona", "ark" to "ảk", "arm" to "ảm", "army" to "ảmy",
+        "arp" to "ảp", "art" to "ảt", "arxiv" to "ãiv", "as" to "á",
+        "asana" to "ấna", "asap" to "ấp", "ascii" to "ácii", "asia" to "áia",
+        "asic" to "áic", "asics" to "aics", "ask" to "ák", "asp" to "áp",
+        "ass" to "as", "asus" to "aus", "aw" to "ă", "aware" to "ẳae",
+        "away" to "ăay", "awe" to "ăe", "aws" to "ắ", "aww" to "aw",
+        "ax" to "ã", "axis" to "ái", "baff" to "baf", "bar" to "bả",
+        "bard" to "bảd", "barn" to "bản", "bars" to "bá", "basic" to "báic",
+        "basil" to "báil", "basin" to "báin", "basins" to "bains", "basis" to "bais",
+        "bass" to "bas", "baste" to "báte", "bee" to "bê", "beef" to "bề",
+        "been" to "bên", "beens" to "bến", "beep" to "bêp", "beer" to "bể",
+        "bees" to "bế", "before" to "bẻoe", "berzerk" to "bểk", "berzerks" to "beerks",
+        "bes" to "bé", "bess" to "bes", "best" to "bét", "bias" to "bía",
+        "bien" to "biên", "biff" to "bif", "bingx" to "bĩng", "bird" to "bỉd",
+        "board" to "boảd", "boot" to "bôt", "boring" to "bỏing", "bosch" to "bóch",
+        "bose" to "boé", "boss" to "bos", "box" to "bõ", "boxes" to "boé",
+        "buf" to "bù", "buff" to "buf", "burn" to "bủn", "burst" to "bút",
+        "bury" to "buỷ", "bus" to "bú", "business" to "buines", "bust" to "bút",
+        "busy" to "buý", "buyer" to "buyể", "buypass" to "buypas", "bypass" to "bypas",
+        "caa" to "câ", "cams" to "cám", "cans" to "cán", "cansz" to "can",
+        "caps" to "cáp", "car" to "cả", "card" to "cảd", "cart" to "cảt",
+        "cas" to "cá", "casf" to "cà", "casfz" to "ca", "casino" to "cáino",
+        "casinos" to "cainos", "casio" to "cáio", "cast" to "cát", "caste" to "cáte",
+        "casz" to "ca", "cats" to "cát", "census" to "cenus", "cert" to "cẻt",
+        "chair" to "chải", "chaos" to "cháo", "char" to "chả", "charity" to "chảity",
+        "chars" to "chá", "chart" to "chảt", "charts" to "chát", "chasm" to "chám",
+        "chaste" to "cháte", "chats" to "chát", "cheese" to "chếe", "chef" to "chè",
+        "chess" to "ches", "chest" to "chét", "chief" to "chiề", "chips" to "chíp",
+        "choji" to "chọi", "choosing" to "chốing", "chose" to "choé", "chosen" to "choén",
+        "chown" to "chơn", "chuis" to "chúi", "church" to "chủch", "churn" to "chủn",
+        "chusi" to "chúi", "chusis" to "chuis", "chusiz" to "chui", "chuyeenj" to "chuyện",
+        "chuyeenjr" to "chuyển", "cisco" to "cíco", "coast" to "coát", "conf" to "còn",
+        "cons" to "cón", "coral" to "coảl", "corazon" to "coaon", "corazons" to "coaons",
+        "core" to "coẻ", "corn" to "cỏn", "corner" to "coner", "corsair" to "coải",
+        "cos" to "có", "cosmos" to "comos", "cosrx" to "cõ", "cost" to "cót",
+        "costs" to "cots", "cow" to "cơ", "cows" to "cớ", "cues" to "cué",
+        "cuff" to "cuf", "cure" to "cuẻ", "curl" to "củl", "curse" to "cué",
+        "curses" to "cues", "cursor" to "cuổ", "cursors" to "cuố", "cusp" to "cúp",
+        "cuss" to "cus", "cuts" to "cút", "cuwus" to "cứu", "daff" to "daf",
+        "dark" to "dảk", "dart" to "dảt", "dawn" to "dăn", "days" to "dáy",
+        "dd" to "đ", "ddos" to "đó", "dduowcj" to "được", "deep" to "dêp",
+        "def" to "dè", "deps" to "dép", "desc" to "déc", "desk" to "dék",
+        "dias" to "día", "dien" to "diên", "dier" to "diể", "diesel" to "diếl",
+        "diet" to "diêt", "diff" to "dif", "dijk" to "dịk", "dir" to "dỉ",
+        "dirt" to "dỉt", "dirty" to "dỉty", "discuss" to "dicus", "disk" to "dík",
+        "dismiss" to "dimis", "disney" to "díney", "diss" to "dis", "dist" to "dít",
+        "docs" to "dóc", "does" to "doé", "door" to "dổ", "dose" to "doé",
+        "dots" to "dót", "down" to "dơn", "downs" to "dớn", "dropLast" to "droplast",
+        "duff" to "duf", "duoc" to "duôc", "duoi" to "duôi", "during" to "dủing",
+        "duron" to "duổn", "dusk" to "dúk", "dust" to "dút", "dyspo" to "dýpo",
+        "ee" to "ê", "ef" to "è", "enR4" to "ẻn4", "enR4Bad" to "ẻn4Bad",
+        "enR5" to "ẻn5", "enR5Bad" to "ẻn5Bad", "enR6" to "ẻn6", "enR6Bad" to "ẻn6Bad",
+        "enR7" to "ẻn7", "enR7Bad" to "ẻn7Bad", "er" to "ẻ", "err" to "er",
+        "es" to "é", "esc" to "éc", "eso" to "éo", "estee" to "étee",
+        "ex" to "ẽ", "exec" to "ễc", "exo" to "ẽo", "exp" to "ẽp",
+        "expo" to "ẽpo", "ext" to "ẽt", "faff" to "faf", "fair" to "fải",
+        "far" to "fả", "farm" to "fảm", "fast" to "fát", "fax" to "fã",
+        "fee" to "fê", "fees" to "fế", "feet" to "fêt", "fierce" to "fiểce",
+        "fifa" to "fìa", "fifty" to "fìty", "fir" to "fỉ", "fira" to "fỉa",
+        "fire" to "fiể", "fires" to "fiế", "firm" to "fỉm", "first" to "fít",
+        "fist" to "fít", "fits" to "fít", "fix" to "fĩ", "fixed" to "fiễd",
+        "fixes" to "fiế", "flatMap" to "flatmap", "foot" to "fôt", "for" to "fỏ",
+        "force" to "fỏce", "ford" to "fỏd", "forest" to "foét", "fork" to "fỏk",
+        "form" to "fỏm", "former" to "fomer", "forms" to "fóm", "fort" to "fỏt",
+        "forty" to "fỏty", "fox" to "fõ", "fur" to "fủ", "fuss" to "fus",
+        "gafan" to "gần", "gaps" to "gáp", "garp" to "gảp", "gary" to "gảy",
+        "gas" to "gá", "gasp" to "gáp", "geforce" to "gẻoce", "gets" to "gét",
+        "ghost" to "ghót", "gif" to "gì", "gif220" to "gì220", "gif320" to "gì320",
+        "gif480" to "gì480", "gift" to "gìt", "girl" to "gỉl", "girona" to "giỏna",
+        "goes" to "goé", "gojek" to "goẹk", "gore" to "goẻ", "guard" to "gủad",
+        "guess" to "gues", "guest" to "guét", "guff" to "guf", "gust" to "gút",
+        "guys" to "guý", "hair" to "hải", "hard" to "hảd", "harm" to "hảm",
+        "has" to "há", "hasp" to "háp", "haste" to "háte", "hasz" to "ha",
+        "her" to "hẻ", "herb" to "hẻb", "hero" to "hẻo", "hers" to "hé",
+        "hertz" to "het", "hex" to "hẽ", "hire" to "hiể", "his" to "hí",
+        "hits" to "hít", "hoaf" to "hoà", "hori" to "hỏi", "horizon" to "hoion",
+        "horizons" to "hoions", "horizontal" to "hoiontal", "horn" to "hỏn", "horse" to "hoé",
+        "hose" to "hoé", "host" to "hót", "hostess" to "hotes", "hots" to "hót",
+        "how" to "hơ", "huawei" to "hưaei", "huees" to "huế", "hues" to "hué",
+        "huff" to "huf", "hurt" to "hủt", "husk" to "húk", "huwux" to "hữu",
+        "if" to "ì", "irl" to "ỉl", "is" to "í", "istio" to "ítio",
+        "isuzu" to "iuu", "its" to "ít", "joinToString" to "jointostring", "kasumi" to "káumi",
+        "keen" to "kên", "keep" to "kêp", "keeps" to "kếp", "kees" to "kế",
+        "kef" to "kè", "kiem" to "kiêm", "kieu" to "kiêu", "kisame" to "kíame",
+        "kiss" to "kis", "kuromi" to "kuổmi", "lafm" to "làm", "larynx" to "lãyn",
+        "lass" to "las", "last" to "lát", "laura" to "lảua", "law" to "lă",
+        "lawn" to "lăn", "laws" to "lắ", "lee" to "lê", "left" to "lèt",
+        "lens" to "lén", "less" to "les", "life" to "liề", "lift" to "lìt",
+        "lisa" to "lía", "lisp" to "líp", "list" to "lít", "lists" to "lits",
+        "loaf" to "loà", "lois" to "lói", "longf" to "lòng", "longs" to "lóng",
+        "loona" to "lôna", "loops" to "lốp", "lord" to "lỏd", "lorem" to "loẻm",
+        "lori" to "lỏi", "lose" to "loé", "loss" to "los", "lost" to "lót",
+        "low" to "lơ", "luff" to "luf", "luong" to "luông", "luoon" to "luôn",
+        "lust" to "lút", "luwu" to "lưu", "lux" to "lũ", "luxx" to "lux",
+        "mais" to "mái", "maisa" to "máia", "major" to "mảo", "manhwa" to "mănha",
+        "mans" to "mán", "maps" to "máp", "march" to "mảch", "mari" to "mải",
+        "maria" to "mảia", "marine" to "mảine", "mark" to "mảk", "mary" to "mảy",
+        "marzipan" to "maipan", "marzipans" to "maipans", "masan" to "mấn", "mask" to "mák",
+        "mason" to "máon", "masons" to "maons", "mass" to "mas", "max" to "mã",
+        "maximi" to "mãimi", "maximize" to "maimie", "maximized" to "maimied", "maximizes" to "maimies",
+        "maximizing" to "maimiing", "maxsun" to "máun", "maxus" to "máu", "meet" to "mêt",
+        "mercy" to "mẻcy", "mess" to "mes", "mexc" to "mẽc", "miff" to "mif",
+        "miss" to "mis", "mist" to "mít", "mix" to "mĩ", "mixed" to "miễd",
+        "mixue" to "mĩue", "moon" to "môn", "moons" to "mốn", "moral" to "moảl",
+        "more" to "moẻ", "moss" to "mos", "most" to "mót", "muff" to "muf",
+        "muji" to "mụi", "muoons" to "muốn", "murmur" to "mumur", "muse" to "mué",
+        "music" to "múic", "musk" to "múk", "must" to "mút", "nars" to "ná",
+        "naruto" to "nảuto", "narzo" to "nao", "nas" to "ná", "nest" to "nét",
+        "nestjs" to "nét", "next" to "nẽt", "nextjs" to "nét", "nginx" to "ngĩn",
+        "ngooif" to "ngồi", "nguyeenx" to "nguyễn", "nguyen" to "nguyên", "niece" to "niêce",
+        "noon" to "nôn", "nor" to "nỏ", "norm" to "nỏm", "norma" to "nỏma",
+        "nose" to "noé", "now" to "nơ", "nurse" to "nué", "nuxt" to "nũt",
+        "nuxtjs" to "nút", "oasis" to "oais", "of" to "ò", "ofc" to "òc",
+        "off" to "of", "oops" to "ốp", "ops" to "óp", "or" to "ỏ",
+        "ora" to "oả", "oral" to "oảl", "orange" to "oảnge", "orb" to "ỏb",
+        "ore" to "oẻ", "org" to "ỏg", "orm" to "ỏm", "orzo" to "ô",
+        "os" to "ó", "osmo" to "ómo", "ospf" to "òp", "ost" to "ót",
+        "owe" to "ơe", "owns" to "ớn", "ox" to "õ", "paan" to "pân",
+        "pair" to "pải", "pairs" to "pái", "pans" to "pán", "param" to "pẩm",
+        "params" to "pấm", "paris" to "pái", "parity" to "pảity", "park" to "pảk",
+        "parsing" to "páing", "part" to "pảt", "partey" to "pảtey", "parts" to "pát",
+        "party" to "pảty", "pass" to "pas", "past" to "pát", "pasta" to "páta",
+        "paste" to "páte", "paw" to "pă", "pawmi" to "pămi", "paxos" to "páo",
+        "payoff" to "payof", "per" to "pẻ", "perf" to "pè", "perform" to "pẻom",
+        "perk" to "pẻk", "person" to "péon", "persona" to "péona", "pes" to "pé",
+        "pest" to "pét", "pharynx" to "phãyn", "piece" to "piêce", "pins" to "pín",
+        "piss" to "pis", "pix" to "pĩ", "pixel" to "piễl", "porco" to "pỏco",
+        "pore" to "poẻ", "pork" to "pỏk", "porsche" to "póche", "port" to "pỏt",
+        "pos" to "pó", "pose" to "poé", "post" to "pót", "posts" to "pots",
+        "pox" to "põ", "puff" to "puf", "pure" to "puẻ", "purr" to "pur",
+        "purse" to "pué", "puss" to "pus", "qos" to "qó", "quarter" to "quater",
+        "queen" to "quên", "queens" to "quến", "quest" to "quét", "quiet" to "quiêt",
+        "quux" to "quũ", "raft" to "ràt", "rasp" to "ráp", "raw" to "ră",
+        "recess" to "reces", "ref" to "rè", "reform" to "rẻom", "refs" to "ré",
+        "reps" to "rép", "res" to "ré", "rescue" to "récue", "reset" to "rết",
+        "resort" to "rẻot", "rest" to "rét", "rex" to "rẽ", "riff" to "rif",
+        "rise" to "riế", "risk" to "rík", "roar" to "roả", "roast" to "roát",
+        "rofl" to "ròl", "room" to "rôm", "rooms" to "rốm", "root" to "rôt",
+        "rosa" to "roá", "rose" to "roé", "ross" to "ros", "row" to "rơ",
+        "rows" to "rớ", "ruff" to "ruf", "runs" to "rún", "runway" to "rưnay",
+        "rural" to "rủal", "rust" to "rút", "sais" to "sái", "sans" to "sán",
+        "sarr" to "sar", "saw" to "să", "sax" to "sã", "says" to "sáy",
+        "see" to "sê", "seem" to "sêm", "seen" to "sên", "seep" to "sêp",
+        "sees" to "sế", "seeyou" to "sêyou", "ses" to "sé", "sets" to "sét",
+        "sex" to "sẽ", "sir" to "sỉ", "sire" to "siể", "sirui" to "sỉui",
+        "sis" to "sí", "sits" to "sít", "six" to "sĩ", "sixty" to "sĩty",
+        "soar" to "soả", "sofa" to "soà", "soft" to "sòt", "songs" to "sóng",
+        "soon" to "sôn", "sora" to "soả", "sore" to "soẻ", "sort" to "sỏt",
+        "sorta" to "sỏta", "sure" to "suẻ", "surf" to "sù", "surface" to "sùace",
+        "susan" to "súan", "suse" to "sué", "suss" to "sus", "sw" to "sư",
+        "swam" to "sưam", "swan" to "sưan", "swap" to "sưap", "swarm" to "sửam",
+        "swat" to "sưat", "sway" to "sưay", "swift" to "sừit", "swim" to "sưim",
+        "swine" to "sưine", "swing" to "sưing", "swipe" to "sưipe", "swirl" to "sửil",
+        "swiss" to "sưis", "sword" to "sưởd", "sworn" to "sưởn", "swum" to "sưum",
+        "swung" to "sưung", "sys" to "sý", "tais" to "tái", "tams" to "tám",
+        "tar" to "tả", "tariff" to "taif", "tarte" to "tảte", "tarzan" to "tân",
+        "task" to "ták", "taste" to "táte", "tasty" to "táty", "tax" to "tã",
+        "taxi" to "tãi", "teen" to "tên", "teens" to "tến", "tenorr" to "tenor",
+        "term" to "tẻm", "terms" to "tém", "ternor" to "tenor", "tess" to "tes",
+        "test" to "tét", "tests" to "tets", "text" to "tẽt", "thaw" to "thă",
+        "theft" to "thèt", "thief" to "thiề", "things" to "thíng", "third" to "thỉd",
+        "thirst" to "thít", "thirsts" to "thits", "thirsty" to "thíty", "thirty" to "thỉty",
+        "this" to "thí", "thorax" to "thoã", "thorn" to "thỏn", "those" to "thoé",
+        "thuees" to "thuế", "thuong" to "thuông", "thus" to "thú", "tieengs" to "tiếng",
+        "tieens" to "tiến", "tien" to "tiên", "tieng" to "tiêng", "tier" to "tiể",
+        "tierney" to "tiểney", "tiers" to "tiế", "tiff" to "tif", "tins" to "tín",
+        "tire" to "tiể", "tired" to "tiểd", "toasts" to "toats", "too" to "tô",
+        "tops" to "tóp", "torch" to "tỏch", "tore" to "toẻ", "torino" to "tỏino",
+        "torn" to "tỏn", "tort" to "tỏt", "toss" to "tos", "town" to "tơn",
+        "traps" to "tráp", "tree" to "trê", "trees" to "trế", "tress" to "tres",
+        "trojan" to "troạn", "troop" to "trôp", "truoc" to "truôc", "truong" to "truông",
+        "truss" to "trus", "trust" to "trút", "tuf" to "tù", "tuff" to "tuf",
+        "tuft" to "tùt", "turk" to "tủk", "turn" to "tủn", "turns" to "tún",
+        "tusk" to "túk", "tux" to "tũ", "tw" to "tư", "twang" to "tưang",
+        "twice" to "tưice", "twin" to "tưin", "twine" to "tưine", "twinge" to "tưinge",
+        "twirl" to "tửil", "twist" to "tứit", "two" to "tươ", "tws" to "tứ",
+        "ups" to "úp", "ur" to "ủ", "uri" to "ủi", "url" to "ủl",
+        "urn" to "ủn", "uryu" to "uỷu", "us" to "ú", "usb" to "úb",
+        "use" to "ué", "used" to "uéd", "user" to "uẻ", "users" to "ué",
+        "uses" to "ues", "using" to "úing", "usopp" to "uốpp", "utf" to "ùt",
+        "ux" to "ũ", "vans" to "ván", "var" to "vả", "vars" to "vá",
+        "vary" to "vảy", "vasco" to "váco", "vast" to "vát", "verb" to "vẻb",
+        "verona" to "vẻona", "verso" to "véo", "vertx" to "vẽt", "vespa" to "vépa",
+        "viet" to "viêt", "viral" to "vỉal", "virus" to "víu", "visa" to "vía",
+        "vise" to "viế", "vista" to "víta", "vuejs" to "vué", "vufonw" to "vườn",
+        "vufown" to "vườn", "vuonwf" to "vườn", "vuowfn" to "vườn", "vuownf" to "vườn",
+        "vuwonwf" to "vườn", "vuwownf" to "vườn", "vw" to "vư", "w" to "ư",
+        "waf" to "ừa", "wan" to "ưan", "war" to "ửa", "ward" to "ửad",
+        "warm" to "ửam", "warn" to "ửan", "warp" to "ửap", "warzone" to "waone",
+        "was" to "ứa", "wasp" to "ứap", "waste" to "ứate", "wax" to "ữa",
+        "way" to "ưay", "we" to "ưe", "wey" to "ưey", "wif" to "ừi",
+        "wifi" to "ừii", "win" to "ưin", "wine" to "ưine", "wing" to "ưing",
+        "wins" to "ứin", "wipe" to "ưipe", "wisp" to "ứip", "wispy" to "ứipy",
+        "wit" to "ưit", "wix" to "ữi", "wjsn" to "ứn", "woff" to "ươf",
+        "won" to "ươn", "word" to "ưởd", "work" to "ưởk", "worm" to "ưởm",
+        "worn" to "ưởn", "worst" to "ướt", "wow" to "ươw", "wp" to "ưp",
+        "wrap" to "ửap", "wrist" to "ứit", "write" to "ửite", "writer" to "ưiter",
+        "wrong" to "ưởng", "wrote" to "ưởte", "ws" to "ứ", "wtf" to "ừt",
+        "wuss" to "ưus", "ww" to "w", "xoaif" to "xoài", "yep" to "yêp",
+        "yes" to "yế", "yes24" to "yế24", "yet" to "yêt", "yeti" to "yêti",
+        "ysl" to "ýl",
+    )
+    fun want(w: String) = vietReadings[w] ?: w
+    // Corpus Anh cu: doc Viet/literal cau truc theo bang.
     for (w in listOf("work","songs","morning","samsung","password","username",
         "windows","viettel","beep","working","teachers","quickly","houses",
         "running","bigger","happier","families","children","facebook",
         "google","coffee","test","chats","song","window","user","email")) {
-        eq("EN go that $w", typeSim(w), w)
+        eq("corpus go that $w", typeSim(w), want(w))
     }
     // Telex VN khong pha
     val vn = mapOf(
@@ -290,12 +518,12 @@ fun main() {
     var enBad = 0
     for (w in enCorpus) {
         val got = typeSim(w)
-        if (got != w) { enBad++; println("EN-BAD: $w -> $got") }
+        if (got != want(w)) { enBad++; println("EN-BAD: $w -> $got") }
     }
-    check("corpus Anh go that giu nguyen (${enCorpus.size} tu, bad=$enBad)", enBad == 0)
-    eq("EN hoa Access go that", typeSim("Access"), "Access")
-    eq("EN hoa SUCCESS go that", typeSim("SUCCESS"), "SUCCESS")
-    eq("EN hoa WordPress go that", typeSim("WordPress"), "WordPress")
+    check("corpus Anh cu go that doc Viet/literal (${enCorpus.size} tu, bad=$enBad)", enBad == 0)
+    eq("hoa Access go that", typeSim("Access"), want("Access"))
+    eq("hoa SUCCESS go that", typeSim("SUCCESS"), want("SUCCESS"))
+    eq("hoa WordPress go that", typeSim("WordPress"), want("WordPress"))
     // VN chuan dat vong sua 3.
     val vn3 = mapOf(
         "chusi" to "chúi", "vuownf" to "vườn", "vuwownf" to "vườn",
@@ -342,7 +570,7 @@ fun main() {
     val enR4 = listOf(
         "has","is","as","us","if","of","its","we","way","won","worn",
         "worm","wax","wit","six","fox","bus","gas","thirsty","dart",
-        "max","lux","rex","chess","moss","fuss","bass","puff","buff",
+        "max","chess","moss","fuss","bass","puff","buff",
         "piss","diss","lass","cuss","truss","cuff","duff","guff",
         "huff","muff","ruff","tuff","tariff","tress","kuromi",
         "naruto","gojek","lorem","cinnamoroll","sanrio","pokemon",
@@ -360,16 +588,16 @@ fun main() {
     )
     var enR4Bad = 0
     for (w in enR4) {
-        if (typeSim(w) != w) {
+        if (typeSim(w) != want(w)) {
             enR4Bad++; println("EN-R4-BAD: $w -> ${typeSim(w)}")
         }
     }
-    check("corpus Anh r4 go that giu nguyen (${enR4.size} tu, bad=$enR4Bad)",
+    check("corpus Anh cu r4 go that (${enR4.size} tu, bad=$enR4Bad)",
         enR4Bad == 0)
-    eq("EN hoa Has go that", typeSim("Has"), "Has")
-    eq("EN hoa We go that", typeSim("We"), "We")
-    eq("EN hoa Chess go that", typeSim("Chess"), "Chess")
-    eq("EN hoa Thirsty go that", typeSim("Thirsty"), "Thirsty")
+    eq("hoa Has go that", typeSim("Has"), want("Has"))
+    eq("hoa We go that", typeSim("We"), want("We"))
+    eq("hoa Chess go that", typeSim("Chess"), want("Chess"))
+    eq("hoa Thirsty go that", typeSim("Thirsty"), want("Thirsty"))
     // Homograph Viet thang (nguyen tac STATUS vong sua 4).
     // bees/sees/pan: ky vong audit be/se/pan sai Telex (bes=be,
     // ses=se, paan=pan); khoa tieng Viet v3.3 bees=be sac.
@@ -411,7 +639,7 @@ fun main() {
         "accessibilities123tions",
         "as", "soon", "possible",
     )) {
-        eq("go that token dai ${token.take(24)}", typeSim(token), token)
+        eq("go that token dai ${token.take(24)}", typeSim(token), want(token))
     }
     // Cau support mau go that tung tu (been la homograph Viet
     // thang ben nen khong nam trong cau ky vong nguyen van).
@@ -422,9 +650,11 @@ fun main() {
         "if you need help contact us we will reply within one hour",
     )) {
         val got = sentence.split(" ").joinToString(" ") { typeSim(it) }
-        eq("support $sentence", got, sentence)
+        val wantSentence = sentence.split(" ")
+            .joinToString(" ") { want(it) }
+        eq("support $sentence", got, wantSentence)
     }
-    check("isLiteralToken way", TelexEngine.isLiteralToken("way"))
+    check("isLiteralToken way Viet false", !TelexEngine.isLiteralToken("way"))
     check("isLiteralToken can Viet false",
         !TelexEngine.isLiteralToken("can"))
     check("isLiteralToken xinh Viet false",
@@ -507,7 +737,7 @@ fun main() {
         "grabfood", "grabpay", "grandfather", "grandma", "grandmother",
         "grandpa", "grasp", "grasped", "grass", "gray", "great", "green",
         "grep", "grey", "greylist", "gs25", "gtfo", "guess", "guff", "gui",
-        "guide", "gust", "guys", "had", "hammer", "happy", "hard",
+        "guide", "guys", "had", "hammer", "happy", "hard",
         "hardware", "harvest", "has", "hasp", "hat", "hdbank", "hdd",
         "hdmi", "he", "healthy", "hear", "hello", "help", "hestiacp", "hi",
         "him", "his", "hoanghamobile", "holiday", "honest", "honkai",
@@ -533,7 +763,7 @@ fun main() {
         "library", "lienquan", "lienvietpostbank", "limelight", "line",
         "link", "linkedin", "linux", "lion", "lisp", "list", "listen",
         "litecoin", "little", "lmao", "login", "logout", "lol", "look",
-        "loship", "loss", "lotte", "loud", "luff", "luggage", "lust", "lux",
+        "loship", "loss", "lotte", "loud", "luff", "luggage", "lust",
         "mac", "macbook", "magenta", "magento", "mailbox", "mailserver",
         "major", "malware", "man", "manager", "map", "march", "market",
         "maroon", "masan", "mask", "matrix", "max", "may", "maybe",
@@ -545,7 +775,7 @@ fun main() {
         "month", "morning", "moss", "most", "mother", "motorbike",
         "mountain", "mouse", "movie", "mp3", "mpls", "msb", "muaban",
         "muff", "museum", "music", "musk", "must", "mx", "my", "namabank",
-        "nameserver", "nas", "nat", "navy", "ncb", "nephew", "nestjs",
+        "nameserver", "nat", "navy", "ncb", "nephew", "nestjs",
         "netbook", "netflix", "network", "new", "news", "newsletter",
         "next", "nextjs", "nganluong", "nhaccuatui", "niece", "night",
         "nine", "nineteen", "ninety", "ninjavan", "ninth", "nitro", "no",
@@ -574,10 +804,10 @@ fun main() {
         "receipt", "receive", "red", "reddit", "refine", "reflex", "refund",
         "register", "registrar", "reject", "relax", "renewal", "renewed",
         "rent", "repeater", "report", "request", "reseller", "reservation",
-        "resist", "resolved", "rest", "restart", "restaurant", "rex",
+        "resist", "resolved", "rest", "restart", "restaurant",
         "rice", "ride", "riff", "ripple", "risk", "river", "rj45",
         "roaming", "roblox", "rofl", "rog", "root", "rootkit", "ross",
-        "router", "rsync", "ruff", "run", "rust", "sacombank", "sad",
+        "router", "rsync", "ruff", "run", "sacombank", "sad",
         "said", "saigonbank", "salad", "salt", "same", "saml", "samsung",
         "san", "sandwich", "sata", "saturday", "save", "saw", "sax", "say",
         "scanner", "school", "scp", "screen", "scsi", "scuff", "sdk",
@@ -614,7 +844,7 @@ fun main() {
         "today", "token", "tomcat", "toml", "tomorrow", "tonight", "toss",
         "tour", "tourist", "tpbank", "traceroute", "tracking", "train",
         "trash", "travel", "trello", "tress", "trezor", "trojan", "trunk",
-        "truss", "trustwallet", "ttl", "tuesday", "tuf", "tuff",
+        "truss", "trustwallet", "ttl", "tuesday", "tuff",
         "turquoise", "turtle", "tusk", "twang", "twelve", "twenty", "twine",
         "twinge", "twirl", "twist", "twitch", "twitter", "two", "txt", "ty",
         "udp", "uefi", "ugly", "ui", "unavailable", "uncle", "uninstall",
@@ -653,46 +883,58 @@ fun main() {
     )
     var enR5Bad = 0
     for (w in enR5) {
-        if (typeSim(w) != w) {
+        if (typeSim(w) != want(w)) {
             enR5Bad++; println("EN-R5-BAD: $w -> ${typeSim(w)}")
         }
     }
-    check("corpus Anh r5 go that giu nguyen (${enR5.size} tu, bad=$enR5Bad)",
+    check("corpus Anh cu r5 go that (${enR5.size} tu, bad=$enR5Bad)",
         enR5Bad == 0)
-    // v3.3: ddos thuong = do (Viet thang), viet tat DDoS/DDOS
-    // giu Anh; "ddos" van trong tu dien cho dang hoa.
-    eq("v3.3 ddos = do", TelexEngine.compose("ddos"), "đó")
-    eq("v3.3 Ddos = Do", TelexEngine.compose("Ddos"), "Đó")
-    eq("v3.3 DDoS go that", typeSim("DDoS"), "DDoS")
-    eq("v3.3 DDOS go that", typeSim("DDOS"), "DDOS")
-    // Khoa tieng Viet v3.3: mu/moc/dd + dau thang tu dien Anh
-    // o dang thuong/hoa dau; viet tat hoa giu Anh; dau thanh
-    // thuong/w dau Anh/asap-exec-reset giu Anh.
+    // Chi tieng Viet: ddos = do moi kieu hoa, khong tu dien Anh.
+    eq("ddos = do", TelexEngine.compose("ddos"), "đó")
+    eq("Ddos = Do", TelexEngine.compose("Ddos"), "Đó")
+    eq("DDoS go that", typeSim("DDoS"), "Đó")
+    eq("DDOS go that", typeSim("DDOS"), "ĐÓ")
     for ((raw, want) in mapOf(
-        "aws" to "ắ", "Aws" to "Ắ", "AWS" to "AWS",
-        "beef" to "bề", "Beef" to "Bề", "BEEF" to "BEEF",
+        "aws" to "ắ", "Aws" to "Ắ", "AWS" to "Ắ",
+        "beef" to "bề", "Beef" to "Bề", "BEEF" to "BỀ",
         "door" to "dổ", "laws" to "lắ", "rows" to "rớ",
         "fees" to "fế", "trees" to "trế", "rooms" to "rốm",
         "keeps" to "kếp", "downs" to "dớn", "caa" to "câ",
-        "keep" to "keep", "down" to "down", "soon" to "soon",
-        "tree" to "tree", "see" to "see", "law" to "law",
-        "has" to "has", "is" to "is", "test" to "test",
-        "chest" to "chest", "songs" to "songs", "chats" to "chats",
-        "was" to "was", "win" to "win", "wrong" to "wrong",
-        "asap" to "asap", "exec" to "exec", "reset" to "reset",
-        "cheese" to "cheese", "choosing" to "choosing",
+        "keep" to "kêp", "down" to "dơn", "soon" to "sôn",
+        "tree" to "trê", "see" to "sê", "law" to "lă",
+        "has" to "há", "is" to "í", "test" to "tét",
+        "chest" to "chét", "songs" to "sóng", "chats" to "chát",
+        "was" to "ứa", "win" to "ưin", "wrong" to "ưởng",
+        "asap" to "ấp", "exec" to "ễc", "reset" to "rết",
+        "cheese" to "chếe", "choosing" to "chốing",
         "casa" to "casa", "sara" to "sara",
         "been" to "bên", "teen" to "tên", "moon" to "môn",
         "lafm" to "làm", "gafan" to "gần",
-    )) eq("khoa Viet v3.3 $raw", TelexEngine.compose(raw), want)
-    check("khoa Viet beef literal/z",
+    )) eq("Viet $raw", TelexEngine.compose(raw), want)
+    // lux=lu va moi homograph chi dau thanh cung quy tac chung;
+    // dup phim dau huy dau ra Anh (luxx=lux).
+    for ((raw, want) in mapOf(
+        "lux" to "lũ", "Lux" to "Lũ", "LUX" to "LŨ",
+        "luxx" to "lux", "rex" to "rẽ", "tuf" to "tù",
+        "kef" to "kè", "barn" to "bản", "gust" to "gút",
+        "rust" to "rút", "tins" to "tín", "nas" to "ná",
+        "NAS" to "NÁ", "asp" to "áp", "max" to "mã",
+        "six" to "sĩ", "last" to "lát", "its" to "ít",
+    )) eq("Viet $raw", TelexEngine.compose(raw), want)
+    check("lux literal/z/backspace",
+        !TelexEngine.isLiteralToken("lux") &&
+            TelexEngine.removeTone("lux") == "lu" &&
+            TelexEngine.compose(TelexEngine.backspace("lux")) == "l" &&
+            !TelexEngine.isLiteralToken("LUX") &&
+            TelexEngine.removeTone("LUX") == "LU")
+    check("beef literal/z",
         !TelexEngine.isLiteralToken("beef") &&
             TelexEngine.removeTone("beef") == "bee" &&
-            TelexEngine.isLiteralToken("BEEF") &&
-            TelexEngine.removeTone("BEEF") == null)
+            !TelexEngine.isLiteralToken("BEEF") &&
+            TelexEngine.removeTone("BEEF") == "BEE")
     for (w in listOf("Usb","Url","Os","Ux","Swipe","Airpay","Ross",
         "Tess","Wasp","USB","URL","OS","UX","WTF","ROFL")) {
-        eq("EN r5 hoa go that $w", typeSim(w), w)
+        eq("r5 hoa go that $w", typeSim(w), want(w))
     }
     val homographR5 = mapOf(
         "cast" to "cát", "mist" to "mít", "bust" to "bút",
@@ -770,18 +1012,18 @@ fun main() {
     ).flatMap { it.split(' ') }
     var enR6Bad = 0
     for (w in enR6) {
-        if (typeSim(w) != w) {
+        if (typeSim(w) != want(w)) {
             enR6Bad++; println("EN-R6-BAD: $w -> ${typeSim(w)}")
         }
     }
-    check("corpus Anh r6 go that giu nguyen (${enR6.size} tu, bad=$enR6Bad)",
+    check("corpus Anh cu r6 go that (${enR6.size} tu, bad=$enR6Bad)",
         enR6Bad == 0)
     for (w in listOf("Paste","Cursor","Basis","Cisco","Asus","Wix",
         "Suse","Bosch","Corsair","Pes","Census","Oasis","Haste",
         "Chaste","PASTE","CURSOR","BASIS","CISCO","ASUS","WIX",
         "SUSE","BOSCH","CORSAIR","PES","CENSUS","OASIS","HASTE",
         "CHASTE","cursors","Cursors")) {
-        eq("EN r6 hoa go that $w", typeSim(w), w)
+        eq("r6 hoa go that $w", typeSim(w), want(w))
     }
     val homographR6 = mapOf(
         "axis" to "ái", "chef" to "chè", "lawn" to "lăn",
@@ -828,18 +1070,18 @@ fun main() {
     ).flatMap { it.split(' ') }
     var enR7Bad = 0
     for (w in enR7) {
-        if (typeSim(w) != w) {
+        if (typeSim(w) != want(w)) {
             enR7Bad++; println("EN-R7-BAD: $w -> ${typeSim(w)}")
         }
     }
-    check("corpus Anh r7 go that giu nguyen (${enR7.size} tu, bad=$enR7Bad)",
+    check("corpus Anh cu r7 go that (${enR7.size} tu, bad=$enR7Bad)",
         enR7Bad == 0)
     for (w in listOf("Thirst","Mercy","Casino","Basil","Murmur",
         "Basin","Mason","Maximize","Horizon","Corazon","Arizona",
         "Marzipan","Hertz","Berzerk","THIRST","MERCY","CASINO",
         "BASIL","MURMUR","BASIN","MASON","MAXIMIZE","HORIZON",
         "CORAZON","ARIZONA","MARZIPAN","HERTZ","BERZERK")) {
-        eq("EN r7 hoa go that $w", typeSim(w), w)
+        eq("r7 hoa go that $w", typeSim(w), want(w))
     }
     for (sentence in listOf(
         "the horizon looks clear today", "have mercy on us",
@@ -849,19 +1091,21 @@ fun main() {
         "the mason and the basin", "a murmur of mercy",
     )) {
         val got = sentence.split(" ").joinToString(" ") { typeSim(it) }
-        eq("cau r7 go that $sentence", got, sentence)
+        val wantSentence = sentence.split(" ")
+            .joinToString(" ") { want(it) }
+        eq("cau r7 go that $sentence", got, wantSentence)
     }
     // z go dau Viet giu nguyen; z chu Anh giu nguyen.
     eq("z casz", typeSim("casz"), "ca")
     eq("z cansz", typeSim("cansz"), "can")
     eq("z chusiz", typeSim("chusiz"), "chui")
     eq("z casfz", typeSim("casfz"), "ca")
-    eq("z hasz", typeSim("hasz"), "hasz")
+    eq("z hasz", typeSim("hasz"), "ha")
     eq("z excellentz", typeSim("excellentz"), "excellentz")
-    eq("z hori null (tien to horizon)",
-        TelexEngine.removeTone("hori"), null)
-    eq("z maximi null (tien to maximize)",
-        TelexEngine.removeTone("maximi"), null)
+    eq("z hori go dau (chi tieng Viet)",
+        TelexEngine.removeTone("hori"), "hoi")
+    eq("z maximi go dau (chi tieng Viet)",
+        TelexEngine.removeTone("maximi"), "maimi")
     eq("z casf van go dau", TelexEngine.removeTone("casf"), "ca")
 
 

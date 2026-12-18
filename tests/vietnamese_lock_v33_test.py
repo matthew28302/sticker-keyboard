@@ -1,48 +1,41 @@
 # -*- coding: utf-8 -*-
 """
-Khóa tiếng Việt v3.3 (user chốt 18/12/2026: "ưu tiên tiếng
-việt. gõ tiếng nào thì ưu tiên tiếng đó. k nhảy loạn" sau lỗi
-gõ ddos ra ddos nguyên văn thay vì đó).
+Chỉ tiếng Việt (user chốt 16:12 18/12/2026: "sao từ điển tiếng
+anh hoài vậy. gõ tiếng việt thì chỉ là tiếng việt thôi").
 
-Cơ chế chung (TelexEngine.isVietnameseLock, mirror
-telex_test._is_vietnamese_lock): âm tiết Việt sạch + marker
-Telex rõ thì tiếng Việt thắng lớp Anh (từ điển + phái sinh):
-phụ âm đầu dd; cặp aa/uw liền nhau; cặp ee/oo/aw/ow liền
-nhau + dấu thanh. Dạng thường/hoa đầu khóa Việt, viết tắt
-toàn hoa/hoa bất thường có trực tiếp trong từ điển giữ Anh
-(DDoS/DDOS/AWS/BEEF/DOOR), phái sinh toàn hoa SOOS/MAYS giữ
-Việt. Áp dụng nhất quán compose/is_literal_token/remove_tone/
-backspace + gõ thật từng phím qua KeyboardSim.
+Thay cơ chế khóa Việt từng từ v3.3/v3.4 (isVietnameseLock +
+VIETNAMESE_WINS_*) bằng quy tắc chung: KHÔNG từ điển tiếng Anh
+(EnglishWordlist đã xóa), không danh sách homograph, không kiểu
+hoa là tín hiệu Anh. Chuỗi Telex hợp lệ luôn ra tiếng Việt ổn
+định từ đầu tới cuối, phím cuối không lật ngược thành Anh, nhất
+quán compose/is_literal_token/remove_tone/backspace/gõ thật.
 
-Quét toàn bộ 5.822 từ EnglishWordlist (kết quả khóa ở test):
-- 34 từ trực tiếp khóa Việt (danh sách LOCK_DICT dưới).
-- 484 homograph sạch còn lại giữ Anh có chủ đích, phân loại:
-  394 chỉ dấu thanh không mũ/móc/dd (has/is/as/us/if/of/its/
-  test/chest/list/basic/best/cost/host/last/most/must/next/
-  part/past/port/rest/sort/term/text/trust/turn/church/
-  forest/gift/life/songs/chats/days/pays/says/chaos/hair/
-  chair/vary...), 30 mũ/móc không dấu thanh (bee/see/fee/
-  tree/foo/law/saw/raw/paw/thaw/row/keep/meet/soon/seen/
-  seem/deep/beep/seep/feet/keen/boot/foot/root/noon/troop/
-  down/town/dawn/chown), 53 w phụ âm đầu Anh (was/war/win/
-  wrong/swim/swing/twin/twist/two/kw/pw/vw/tws...), 6 dấu
-  chen trước gấp đôi (asap/exec/param/masan/saran/reset),
-  1 hủy mũ (cheese). Cộng mays/trais/vias là danh sách
-  homograph tần suất có chủ đích duy nhất ngoài cơ chế.
-- Phái sinh gốc+-s khóa Việt thêm: beeps/chowns/deeps/downs/
-  feets/foots/keens/poors/reefs/seens/seeps/seers/soons/
-  veers (gốc mũ không dấu keep/down/soon/tree giữ Anh, thêm
-  phím s dấu thì khóa Việt, không lật ngược lại Anh).
+Chỉ cấu trúc không thể là một âm tiết Việt mới literal (không
+phải từ điển): class/blog/java (phụ âm đầu lạ), book/google/need
+(mũ/móc + phụ âm cuối lạ), access/excellent/wordpress/server/
+coffee/different (đuôi thừa trộn/phụ âm đôi), bank/send/want (đã
+đóng âm tiết thừa phụ âm), fish/cash (sh), casa/sara/info (dấu
+chen trước nguyên âm không ghép cụm = âm tiết sau).
+
+Đánh đổi có chủ đích: từ Anh trùng chuỗi Telex hợp lệ ra tiếng
+Việt (test=tét, has=há, down=dơn, keep=kêp, was=ứa, DDOS=ĐÓ,
+AWS=Ắ); từ Anh có z sau âm tiết có dấu gõ thật không nguyên văn
+(horizon -> hoion vì z gỡ dấu). Đường thoát Anh chủ ý: đúp phím
+dấu hủy dấu (hass=has, tesst=test, luxx=lux, misss=miss), đúp
+phím mũ/móc hủy mũ (beeef=beef, dooor=door, dowwn=down,
+wwas=was), ddd hủy đ (dddos=ddos), z gỡ dấu (casz=ca). Không có
+công tắc cài đặt Anh/Việt trong KeyboardSettings.
+
+Tên file giữ nguyên từ vòng khóa v3.3 để không đứt lịch sử/
+manifest; nội dung là test quy tắc chung mới.
 Chạy: python3 tests/vietnamese_lock_v33_test.py
 """
 import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import telex_test as tt  # noqa: E402
 from telex_test import (  # noqa: E402
-    ENGLISH_WORDS, KeyboardSim, backspace, compose,
-    is_literal_token, remove_tone)
+    KeyboardSim, backspace, compose, is_literal_token, remove_tone)
 
 passed = failed = 0
 
@@ -56,182 +49,182 @@ def check(name, cond):
         print("FAIL:", name)
 
 
-LOCK_DICT = {
-    "aws": "ắ", "beef": "bề", "beefs": "bế", "beerus": "bếu",
-    "bees": "bế", "boost": "bốt", "boots": "bốt", "caa": "câ",
-    "dawns": "dắn", "ddos": "đó", "deer": "dể", "deers": "dế",
-    "door": "dổ", "doors": "dố", "fees": "fế", "keeps": "kếp",
-    "laws": "lắ", "meets": "mết", "noons": "nốn", "peer": "pể",
-    "peers": "pế", "poor": "pổ", "reef": "rề", "roof": "rồ",
-    "roofs": "rố", "rooms": "rốm", "roots": "rốt", "rows": "rớ",
-    "seems": "sếm", "seer": "sể", "towns": "tớn", "trees": "trế",
-    "troops": "trốp", "veer": "vể",
-}
-check("34 từ khóa trực tiếp trong từ điển",
-      set(LOCK_DICT) <= ENGLISH_WORDS and len(LOCK_DICT) == 34)
-for raw, want in LOCK_DICT.items():
-    check(f"khóa {raw}->{want}", compose(raw) == want)
-    check(f"khóa {raw} không literal", not is_literal_token(raw))
-    # Backspace xóa đúng 1 ký tự hiển thị cuối.
-    got = compose(backspace(raw)) if backspace(raw) else ""
-    check(f"khóa {raw} backspace", got == want[:-1])
-    # Hoa đầu khóa Việt, toàn hoa có trong từ điển giữ Anh.
-    check(f"khóa {raw.capitalize()} hoa đầu",
-          compose(raw.capitalize()) == want.capitalize())
-    check(f"khóa {raw.upper()} toàn hoa giữ Anh",
-          compose(raw.upper()) == raw.upper()
-          and is_literal_token(raw.upper())
-          and remove_tone(raw.upper()) is None)
-
-# Quét toàn từ điển: ngoài 34 từ khóa, mọi từ gõ thường giữ
-# nguyên (compose + gõ thật từng phím + space).
-bad = []
-for word in sorted(ENGLISH_WORDS - set(LOCK_DICT)):
+def typed(seq):
     kb = KeyboardSim()
-    if kb.type(word) != word or compose(word) != word:
-        bad.append(word)
-check(f"toàn từ điển ngoài khóa giữ Anh (bad={bad[:10]})", not bad)
-
-# Phân loại homograph sạch giữ Anh có chủ đích: đếm + mẫu.
-def viet_reading(raw):
-    st = tt._replay(raw)
-    if st.literal is not None:
-        return None, st
-    cluster = st.vowel if st.cluster_cancelled else tt._apply_tone(
-        tt._apply_vowel_marks(tt._eff_cluster(st),
-                              bool(st.tone or st.coda)), st.tone)
-    return tt._eff_onset(st) + cluster + st.coda + st.suffix, st
-
-
-cats = {}
-for word in sorted(ENGLISH_WORDS):
-    reading, st = viet_reading(word)
-    if (reading is None or reading == word or st.suffix
-            or compose(word) != word):
-        continue
-    eff = tt._eff_cluster(st)
-    pairs = [m for m in ("aa", "ee", "oo", "aw", "ow", "uw")
-             if m in eff]
-    if st.cluster_cancelled or st.onset_cancelled:
-        kind = "cancelled"
-    elif pairs and not any(m in word for m in pairs):
-        kind = "tone-before-double"
-    elif pairs and not st.tone:
-        kind = "modified-no-tone"
-    elif "w" in eff:
-        kind = "w-onset"
-    else:
-        kind = "tone-only"
-    cats.setdefault(kind, []).append(word)
-check("homograph sạch giữ Anh: dấu thanh thường 394",
-      len(cats.get("tone-only", [])) == 394)
-check("homograph sạch giữ Anh: mũ/móc không dấu 30",
-      len(cats.get("modified-no-tone", [])) == 30)
-check("homograph sạch giữ Anh: w đầu Anh 53",
-      len(cats.get("w-onset", [])) == 53)
-check("homograph sạch giữ Anh: dấu chen gấp đôi 6",
-      cats.get("tone-before-double")
-      == ["asap", "exec", "masan", "param", "reset", "saran"])
-check("homograph sạch giữ Anh: hủy mũ cheese",
-      cats.get("cancelled") == ["cheese"])
-
-# Mẫu giữ Anh từng họ + từ Anh mẫu/support/cấu trúc.
-KEEP_ENGLISH = (
-    # chỉ dấu thanh / từ chức năng / support
-    "has is as us if of its we way test tests chest list basic "
-    "best cost host last most must next part past port rest "
-    "sort term text trust turn church forest gift life songs "
-    "chats days pays says chaos hair chair vary six bus gas "
-    "fox max hello google check send file face stress blog "
-    "pizza coffee office class book web chat online choosing "
-    # mũ/móc không dấu (been/teen/moon/room/how không trong
-    # từ điển vẫn Việt, kiểm ở dưới)
-    "bee see fee tree foo law saw raw paw thaw row keep meet "
-    "soon seen seem deep beep seep feet keen boot foot root "
-    "noon troop down town dawn chown "
-    # w phụ âm đầu Anh
-    "was war win wrong swim swing twin twist two kw pw vw tws "
-    # dấu chen trước gấp đôi + hủy mũ/cấu trúc
-    "asap exec param masan saran reset execs params sarans "
-    "cheese casa sara java json just jira jason access "
-    "excellent wordpress info banana"
-).split()
-for word in KEEP_ENGLISH:
-    kb = KeyboardSim()
-    check(f"giữ Anh {word}",
-          compose(word) == word and kb.type(word) == word
-          and is_literal_token(word) and remove_tone(word) is None)
-for sentence in ("as soon as possible", "it is working",
-                 "we are checking", "your account has expired",
-                 "the server is down and we are checking",
-                 "please reset your password and try again"):
-    kb = KeyboardSim()
-    for ch in sentence:
+    for ch in seq:
         kb.space() if ch == " " else kb.press(ch)
-    kb.space()
-    check(f"support giữ Anh {sentence!r}",
-          kb.display() == sentence + " ")
+    return kb.display()
 
-# Ca đã chốt + khóa phái sinh + dạng hoa.
-VN_CASES = {
-    "casa": "casa", "sara": "sara", "been": "bên",
+
+# Ca user yêu cầu kiểm chính xác + họ homograph cũ mọi loại:
+# chỉ dấu thanh, mũ/móc không dấu, w đầu, dấu chen gấp đôi,
+# viết tắt/toàn hoa — tất cả cùng một quy tắc, không danh sách.
+VIET_READINGS = {
+    "ddos": "đó", "lux": "lũ", "beef": "bề", "door": "dổ",
+    "test": "tét", "has": "há", "down": "dơn",
+    "rex": "rẽ", "tuf": "tù", "kef": "kè", "barn": "bản",
+    "gust": "gút", "rust": "rút", "tins": "tín", "nas": "ná",
+    "aws": "ắ", "laws": "lắ", "rows": "rớ", "bees": "bế",
+    "rooms": "rốm", "keeps": "kếp", "downs": "dớn", "soos": "số",
+    "mays": "máy", "trais": "trái", "vias": "vía",
+    "is": "í", "as": "á", "us": "ú", "if": "ì", "of": "ò",
+    "its": "ít", "this": "thí", "thus": "thú", "for": "fỏ",
+    "songs": "sóng", "chats": "chát", "hair": "hải",
+    "vary": "vảy", "days": "dáy", "chaos": "cháo",
+    "chair": "chải", "last": "lát", "lost": "lót",
+    "sets": "sét", "rest": "rét", "hats": "hát", "cups": "cúp",
+    "nuts": "nút", "tax": "tã", "sir": "sỉ", "bus": "bú",
+    "max": "mã", "six": "sĩ", "asp": "áp", "list": "lít",
+    "host": "hót", "most": "mót", "must": "mút", "text": "tẽt",
+    "term": "tẻm", "port": "pỏt", "docs": "dóc", "nest": "nét",
+    "keep": "kêp", "soon": "sôn", "tree": "trê", "see": "sê",
+    "bee": "bê", "fee": "fê", "law": "lă", "saw": "să",
+    "row": "rơ", "meet": "mêt", "seen": "sên", "deep": "dêp",
+    "feet": "fêt", "boot": "bôt", "noon": "nôn", "town": "tơn",
+    "dawn": "dăn", "chown": "chơn", "been": "bên",
     "teen": "tên", "moon": "môn", "room": "rôm", "too": "tô",
     "how": "hơ", "now": "nơ", "cow": "cơ", "own": "ơn",
-    "lafm": "làm", "gafan": "gần", "ddos": "đó", "Ddos": "Đó",
-    "DDoS": "DDoS", "DDOS": "DDOS", "aws": "ắ", "Aws": "Ắ",
-    "AWS": "AWS", "mays": "máy", "MAYS": "MÁY",
-    "trais": "trái", "vias": "vía", "soos": "số", "SOOS": "SỐ",
+    "was": "ứa", "win": "ưin", "wrong": "ưởng", "swim": "sưim",
+    "twin": "tưin", "two": "tươ", "way": "ưay", "won": "ươn",
+    "asap": "ấp", "exec": "ễc", "param": "pẩm", "masan": "mấn",
+    "saran": "sẩn", "reset": "rết", "cheese": "chếe",
     "aaps": "ấp", "reets": "rết", "paarm": "pẩm",
-    "maans": "mấn", "saarn": "sẩn",
-    # phái sinh gốc+-s khóa Việt
-    "beeps": "bếp", "chowns": "chớn", "deeps": "dếp",
-    "downs": "dớn", "feets": "fết", "foots": "fốt",
-    "keens": "kến", "poors": "pố", "reefs": "rế",
-    "seens": "sến", "seeps": "sếp", "seers": "sế",
-    "soons": "sốn", "veers": "vế",
+    "lafm": "làm", "gafan": "gần", "choosing": "chốing",
 }
-for raw, want in VN_CASES.items():
-    check(f"VN {raw}->{want}", compose(raw) == want)
+for raw, want in VIET_READINGS.items():
+    check(f"Việt {raw}->{want}", compose(raw) == want)
+    check(f"Việt {raw} không literal", not is_literal_token(raw))
+    check(f"Việt {raw} gõ thật", typed(raw + " ") == want + " ")
+    # Backspace xóa đúng 1 ký tự hiển thị cuối, không lật Anh.
+    kb = KeyboardSim()
+    kb.type(raw)
+    kb.backspace_key()
+    check(f"Việt {raw} backspace", kb.display() == want[:-1])
+    # Hoa đầu/toàn hoa cùng quy tắc Việt, không tín hiệu Anh.
+    check(f"Việt {raw.capitalize()} hoa đầu",
+          compose(raw.capitalize()) == want.capitalize())
+    check(f"Việt {raw.upper()} toàn hoa",
+          compose(raw.upper()) == want.upper()
+          and not is_literal_token(raw.upper()))
 
-# Từng phím: khóa ổn định, phím cuối không lật ngược Anh.
+# Viết tắt hoa cũ giữ Anh nay ra Việt; thoát bằng hủy chủ ý.
+for raw, want in [("DDoS", "Đó"), ("DDOS", "ĐÓ"), ("AWS", "Ắ"),
+                  ("BEEF", "BỀ"), ("DOOR", "DỔ"), ("LUX", "LŨ"),
+                  ("NAS", "NÁ"), ("TEST", "TÉT"), ("Has", "Há")]:
+    check(f"hoa {raw}->{want}", compose(raw) == want
+          and typed(raw + " ") == want + " ")
+
+# Cấu trúc không thể là một âm tiết Việt: literal nguyên văn,
+# z là chữ z, backspace xóa dần nguyên văn (Service literalTail
+# dựa is_literal_token). Đây không phải từ điển: server/coffee/
+# access giữ nguyên vì đuôi thừa trộn, không vì có trong danh sách.
+STRUCTURAL_LITERAL = (
+    "server access excellent wordpress coffee different hassle "
+    "success class blog stress java json just jira jason book "
+    "google need feel tool school please free three week sleep "
+    "follow yellow bank send want camp fish cash wish casa sara "
+    "info banana congratulations username password windows "
+    "microsoft support account checking possible working "
+    "teachers quickly darkness wireless goose choose hello "
+    "check file pizza office online"
+).split()
+for word in STRUCTURAL_LITERAL:
+    check(f"cấu trúc literal {word}",
+          compose(word) == word and typed(word + " ") == word + " "
+          and is_literal_token(word) and remove_tone(word) is None)
+    kb = KeyboardSim()
+    kb.type(word)
+    ok = True
+    for i in range(len(word), 0, -1):
+        if kb.display() != word[:i]:
+            ok = False
+            break
+        kb.backspace_key()
+    check(f"cấu trúc literal {word} backspace",
+          ok and kb.display() == "")
+
+# Từng phím ổn định, phím cuối không lật Anh.
 STEP_CASES = {
     "ddos": ["d", "đ", "đo", "đó"],
+    "lux": ["l", "lu", "lũ"],
+    "beef": ["b", "be", "bê", "bề"],
     "door": ["d", "do", "dô", "dổ"],
-    "aws": ["a", "ă", "ắ"],
-    "rooms": ["r", "ro", "rô", "rôm", "rốm"],
-    "beef": ["b", "be", "bee", "bề"],
-    "laws": ["l", "la", "law", "lắ"],
-    "keeps": ["k", "ke", "kê", "keep", "kếp"],
-    "downs": ["d", "do", "dơ", "down", "dớn"],
-    "test": ["t", "te", "té", "test"],
-    "has": ["h", "ha", "has"],
-    "DDoS": ["D", "Đ", "Đo", "DDoS"],
-    "AWS": ["A", "Ă", "AWS"],
+    "test": ["t", "te", "té", "tét"],
+    "has": ["h", "ha", "há"],
+    "down": ["d", "do", "dơ", "dơn"],
+    "barn": ["b", "ba", "bả", "bản"],
+    "asp": ["a", "á", "áp"],
+    "keeps": ["k", "ke", "kê", "kêp", "kếp"],
 }
 for seq, steps in STEP_CASES.items():
     kb = KeyboardSim()
     got = [kb.press(ch) for ch in seq]
     check(f"từng phím {seq} {got}", got == steps)
-for seq, want in [("ddos ddos ddos ", "đó đó đó "),
-                  ("ddos laf ", "đó là "),
-                  ("beef door aws ", "bề dổ ắ "),
-                  ("DDoS AWS ", "DDoS AWS "),
-                  ("keep down soon ", "keep down soon "),
-                  ("keeps downs soons ", "kếp dớn sốn ")]:
-    kb = KeyboardSim()
-    for ch in seq:
-        kb.space() if ch == " " else kb.press(ch)
-    check(f"gõ thật {seq!r}", kb.display() == want)
 
-# z gỡ dấu khóa Việt, z token Anh/viết tắt là chữ z.
-for raw, want in [("ddos", "ddo"), ("beef", "bee"),
-                  ("door", "doo"), ("aws", "aw"),
-                  ("rooms", "room"), ("keeps", "keep"),
-                  ("mays", "may"), ("soos", "soo")]:
+# Câu gõ thật: Việt ổn định; câu Anh cũ nay đọc Việt ở token
+# Telex hợp lệ, token cấu trúc giữ nguyên (server).
+for seq, want in [
+        ("ddos ddos ddos ", "đó đó đó "),
+        ("ddos laf ", "đó là "),
+        ("beef door aws ", "bề dổ ắ "),
+        ("lux rex tuf ", "lũ rẽ tù "),
+        ("barn gust rust tins nas ", "bản gút rút tín ná "),
+        ("the server is down ", "the server í dơn "),
+        ("test has down ", "tét há dơn ")]:
+    check(f"gõ thật {seq!r}", typed(seq) == want)
+
+# z gỡ dấu mọi âm tiết Việt; token cấu trúc literal z là chữ z.
+for raw, want in [("lux", "lu"), ("test", "tet"), ("has", "ha"),
+                  ("ddos", "ddo"), ("beef", "bee"), ("door", "doo"),
+                  ("aws", "aw"), ("barn", "ban"), ("nas", "na"),
+                  ("asp", "ap"), ("max", "ma"), ("last", "lat")]:
     check(f"z gỡ dấu {raw}", remove_tone(raw) == want)
-for raw in ("DDoS", "DDOS", "AWS", "BEEF", "keep", "test",
-            "has", "asap", "casa", "sara", "cheese"):
-    check(f"z giữ Anh {raw}", remove_tone(raw) is None)
+for raw in ("server", "casa", "sara", "excellent", "wordpress",
+            "access", "coffee", "down", "keep"):
+    check(f"z không gỡ {raw}", remove_tone(raw) is None)
+for seq, want in [("casz", "ca"), ("testz", "tet"),
+                  ("hasz", "ha"), ("luxz", "lu"),
+                  ("serverz", "serverz"),
+                  ("horizon", "hoion"), ("maximize", "maimie")]:
+    check(f"z gõ thật {seq}->{want}", typed(seq) == want)
 
-print(f"\nvietnamese_lock_v33: {passed} pass, {failed} fail")
+# Đường thoát Anh/literal chủ ý gõ thật từng phím + space.
+ESCAPES = {
+    "hass": "has", "tesst": "test", "lisst": "list",
+    "hosst": "host", "texxt": "text", "sixx": "six",
+    "maxx": "max", "iss": "is", "uss": "us", "iff": "if",
+    "luxx": "lux", "misss": "miss", "offf": "off",
+    "beeef": "beef", "dooor": "door", "dowwn": "down",
+    "wwas": "was", "dddos": "ddos", "laww": "law",
+    "seee": "see", "treee": "tree", "keeep": "keep",
+}
+for seq, want in ESCAPES.items():
+    check(f"thoát Anh {seq}->{want}",
+          compose(seq) == want and typed(seq + " ") == want + " ")
+    kb = KeyboardSim()
+    kb.type(seq)
+    kb.backspace_key()
+    check(f"thoát Anh {seq} backspace",
+          kb.display() == want[:-1])
+
+# Nguồn: không còn từ điển Anh/khóa từng từ trong code thật.
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+TELEX_KT = (ROOT / "app/src/main/java/com/meowlish"
+            "/stickerkeyboard/telex/TelexEngine.kt").read_text()
+SERVICE_KT = (ROOT / "app/src/main/java/com/meowlish"
+              "/stickerkeyboard/StickerKeyboardService.kt").read_text()
+check("EnglishWordlist.kt đã xóa",
+      not (ROOT / "app/src/main/java/com/meowlish/stickerkeyboard"
+           "/telex/EnglishWordlist.kt").exists())
+check("TelexEngine không từ điển/khóa từng từ",
+      "EnglishWordlist" not in TELEX_KT
+      and "isEnglishWord" not in TELEX_KT
+      and "isVietnameseLock" not in TELEX_KT
+      and "VIETNAMESE_WINS" not in TELEX_KT
+      and "fun warmUp" not in TELEX_KT)
+check("Service không hâm nóng từ điển",
+      "TelexEngine.warmUp" not in SERVICE_KT)
+
+print(f"\nvietnamese_lock_v33 (chỉ tiếng Việt): "
+      f"{passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

@@ -153,6 +153,7 @@
     <string name="settings_clear_clipboard">Xóa lịch sử bảng tạm</string>
     <string name="settings_clipboard_cleared">Đã xóa lịch sử bảng tạm</string>
     <string name="sticker_animated_static_fallback">App này không nhận sticker động từ bàn phím nên đã gửi bản tĩnh nhỏ, nền trong suốt.</string>
+    <string name="klipy_static_fallback">Bản động không sẵn sàng nên đã gửi bản tĩnh nhỏ, nền trong suốt.</string>
     <string name="sticker_animated_oversize_static">Sticker động quá lớn nên đã gửi bản tĩnh nhỏ, nền trong suốt.</string>
     <string name="sticker_animated_clipboard_fallback">App này không nhận sticker động, đã copy sticker động — dán vào khung chat nhé.</string>
     <string name="sticker_clipboard_fallback">App này không nhận sticker, đã copy ảnh — dán vào khung chat nhé.</string>

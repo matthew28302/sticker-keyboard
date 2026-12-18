@@ -19,7 +19,7 @@ import kotlin.random.Random
  * Đường gõ mô phỏng đúng Service: chữ vào buffer token, space/dấu
  * câu/số chốt TelexEngine.compose(buffer).
  *
- * Chạy: biên dịch cùng TelexEngine+EnglishWordlist rồi chạy main;
+ * Chạy: biên dịch cùng TelexEngine rồi chạy main;
  * in đoạn đích, đoạn ra, số phím, thời gian mô phỏng, lỗi ký tự
  * (khoảng cách Levenshtein). Tester chạy lại độc lập được.
  */
@@ -65,7 +65,6 @@ object FastTypingV29Harness {
 
     @JvmStatic
     fun main(args: Array<String>) {
-        TelexEngine.warmUp()
         val words = TARGET.split(' ').size
         // 80 từ/phút -> tổng thời gian đoạn; khoảng phím trung bình.
         val totalMs = words / 80.0 * 60_000.0

@@ -27,24 +27,26 @@ def check(name, cond):
         print("FAIL:", name)
 
 # --- version ---
-check("versionCode 19", "versionCode = 19" in GRADLE)
-check("versionName 3.3", 'versionName = "3.3"' in GRADLE)
+check("versionCode 20", "versionCode = 20" in GRADLE)
+check("versionName 3.4", 'versionName = "3.4"' in GRADLE)
 check("allowlist pack30", 'startsWith("pack30_")' in GRADLE)
 check("store pack30", 'startsWith("pack30_")' in STORE)
 check("bundled dir v30", "bundled-v30" in STORE)
 
 # --- GIF tiny-first, gửi thẳng ---
-check("messenger tinygif first",
+check("app khác tinygif first (v3.4 giữ động)",
       'listOf("tinygif", "tinywebp", "gif", "webp")' in MEDIA)
-check("others tinywebp first",
+check("WhatsApp tinywebp first (v3.4)",
       'listOf("tinywebp", "tinygif", "webp", "gif")' in MEDIA)
-check("prepare returns first small", "if (!prepared.needsResize)" in KLIPY
+check("prepare returns first animated small (v3.4)",
+      "animated && !prepared.needsResize" in KLIPY
       and "return prepared" in KLIPY)
 check("no planner multi-download", "StickerSendPlanner.choose" not in KLIPY
       and "isIdeal" not in KLIPY)
-check("no gif re-encode in service", "AnimatedGifResizer" not in SERVICE)
-check("resizer file removed",
-      not (KT / "stickers/AnimatedGifResizer.kt").exists())
+check("gif re-encode 240 in service (v3.4)",
+      "AnimatedGifResizer.resize(" in SERVICE)
+check("resizer file exists (v3.4)",
+      (KT / "stickers/AnimatedGifResizer.kt").exists())
 check("oversize static first frame",
       "hạ tĩnh khung đầu" in SERVICE and "oversizeStaticFallback = true" in SERVICE)
 check("no heavy byte resize trigger",

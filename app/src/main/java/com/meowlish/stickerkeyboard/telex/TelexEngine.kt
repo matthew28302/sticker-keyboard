@@ -25,20 +25,35 @@ package com.meowlish.stickerkeyboard.telex
  * - Chữ thừa không thuộc âm tiết (nguyên âm/phụ âm lặp sau khi âm tiết
  *   đã đủ) hiện nguyên văn ở đuôi, KHÔNG làm vỡ âm tiết đã gõ:
  *   chusii→chúii, vuowfnnn→vườnnn (v2.3 ra "chusii"/"vuowfnnn" thô).
- * - Tự ngừng bỏ dấu khi không phải tiếng Việt: phụ âm đầu không đúng
- *   cấu trúc (class, blog, stress) giữ nguyên; cụm có mũ/móc gặp phụ âm
- *   cuối không thể có trong tiếng Việt thì khôi phục chữ gốc
- *   (book, google); blocklist từ tiếng Anh thường gặp (test, chat...);
- *   phím dấu đứng trước nguyên âm không ghép được thành nguyên âm đôi
- *   thì là chữ thường của âm tiết sau (sara, casa giữ nguyên).
+ * - CHỈ tiếng Việt (user chốt 16:12 18/12/2026: "gõ tiếng việt thì
+ *   chỉ là tiếng việt thôi"): KHÔNG từ điển tiếng Anh, không khóa
+ *   từng từ, không kiểu hoa nào là tín hiệu Anh. Chuỗi Telex hợp lệ
+ *   luôn ra tiếng Việt ổn định từ đầu tới cuối, phím cuối không lật
+ *   ngược thành Anh: ddos=đó, lux=lũ, beef=bề, door=dổ, test=tét,
+ *   has=há, down=dơn, keep=kêp, DDOS=ĐÓ, AWS=Ắ. Đánh đổi có chủ
+ *   đích: từ Anh trùng chuỗi Telex hợp lệ ra tiếng Việt.
+ * - Chỉ cấu trúc không thể là một âm tiết Việt mới giữ nguyên văn
+ *   (không phải từ điển): phụ âm đầu lạ (class, blog, stress, java),
+ *   cụm mũ/móc gặp phụ âm cuối lạ (book, google, need), đuôi thừa
+ *   trộn nguyên âm + phụ âm (access, excellent, wordpress, server,
+ *   coffee), phụ âm đôi không phải hủy dấu (success, different),
+ *   đã đóng âm tiết mà thừa phụ âm khác (bank, send), sh cuối
+ *   (fish, cash), dấu chen trước nguyên âm không ghép cụm được là
+ *   phụ âm đầu âm tiết sau (casa, sara, info).
+ * - Đường thoát gõ Anh/literal khi chủ ý: bấm đúp phím dấu hủy dấu
+ *   hiện chữ gốc (hass=has, tesst=test, luxx=lux, misss=miss), bấm
+ *   đúp phím mũ/móc hủy mũ (beeef=beef, dooor=door, dowwn=down,
+ *   wwas=was), ddd hủy đ (dddos=ddos), z gỡ toàn bộ dấu thanh
+ *   (casz=ca, test+z=tet). Không có công tắc cài đặt Anh/Việt.
  * - Backspace xóa đúng 1 ký tự hiển thị cuối: tiếng→tiến, cán→cá,
  *   hoà→ho, xoài→xoà, ngồi→ngồ, chúi→chú, vườn→vườ. Xem [backspace].
  *
  * Hạn chế biết trước: cụm "iu" đặt dấu lên "i" (chịu, dịu, líu đúng);
- * gấp đôi nguyên âm sau phụ âm cuối không ghép mũ (cana giữ nguyên để
- * không phá "banana"; cân gõ caan) — w sau phụ âm cuối thì ghép
- * (canw→căn, vuonwf→vườn). Từ vừa đúng cấu trúc Việt vừa là tiếng Anh
- * ngoài blocklist (vd "chat" đã có trong blocklist) vẫn có thể bị bỏ dấu.
+ * gấp đôi nguyên âm sau phụ âm cuối không ghép mũ (cana giữ nguyên;
+ * cân gõ caan) — w sau phụ âm cuối thì ghép (canw→căn,
+ * vuonwf→vườn). Từ Anh có z sau âm tiết có dấu (horizon, maximize)
+ * không gõ nguyên văn được vì z luôn gỡ dấu; casa/sara giữ nguyên
+ * theo cấu trúc hai âm tiết nên cas=cá rồi thêm a thành casa.
  */
 object TelexEngine {
 
@@ -109,154 +124,34 @@ object TelexEngine {
     )
 
     /**
-     * Nhận diện từ Anh: khớp từ điển đóng gói [EnglishWordlist]
-     * (5.822 từ chức năng/thường gặp + IT/support/hosting, tra
-     * HashSet O(1)), hoặc gốc trong từ điển + hậu tố Anh thông
-     * dụng (songs, working, teachers, quickly, darkness,
-     * wireless...). Hậu tố Anh không xuất hiện trong âm tiết
-     * Việt thô nên không phá tiếng Việt; homograph Việt thông
-     * dụng cố ý không có trong từ điển để been=bên, teen=tên,
-     * moon=môn, too=tô, queen=quên, cats=cát, longs=lóng,
-     * room=rôm, beer=bể vẫn đúng, trong khi từ chức năng Anh
-     * has/is/as/us/if/of/its/we giữ nguyên (nguyên tắc đầy đủ
-     * ở EnglishWordlist + STATUS vòng sửa 4).
-     *
-     * Hot path: không cấp phát list nào mỗi compose (bản cũ dựng
-     * 2 list bases/variants ở mọi lần gọi kể cả tiếng Việt — lỗi
-     * vặt audit r2). Chỉ khi hậu tố Anh thật sự khớp mới substring
-     * gốc để tra; tiếng Việt thường chỉ tốn vài endsWith rẻ.
+     * Đuôi sau khi bấm đúp phím dấu hủy dấu có sạch không: chỉ gồm
+     * chữ của phím dấu lặp lại (hass/misss/offf) và/hoặc một phụ âm
+     * cuối Việt đứng sau chữ dấu đầu tiên (tesst=test, lisst=list).
+     * Đây là đường thoát gõ Anh chủ ý; đuôi còn nguyên âm/phụ âm
+     * khác (coffee, hassle, horizon qua horrizon) không qua cổng
+     * này và vẫn literal theo cấu trúc ở [isImpossibleVietnamese].
      */
-    private fun isEnglishWord(text: String): Boolean {
-        if (EnglishWordlist.contains(text)) return true
-        val len = text.length
-        if (len < 4) return false
-        // Dispatch theo ký tự cuối: tiếng Việt thường kết thúc bằng
-        // phím dấu/phụ âm cuối/nguyên âm không thuộc hậu tố Anh nào
-        // thì thoát ngay, không quét 41 endsWith mỗi compose.
-        return when (text[len - 1]) {
-            's' ->
-                (len > 7 && text.endsWith("ness") &&
-                    isEnglishBase(text.substring(0, len - 4))) ||
-                (len > 7 && text.endsWith("less") &&
-                    isEnglishBase(text.substring(0, len - 4))) ||
-                (len > 7 && text.endsWith("ments") &&
-                    isEnglishBase(text.substring(0, len - 5))) ||
-                (len > 6 && text.endsWith("nesses") &&
-                    isEnglishBase(text.substring(0, len - 6))) ||
-                (len > 5 && text.endsWith("eous") &&
-                    isEnglishBase(text.substring(0, len - 4))) ||
-                (len > 5 && text.endsWith("ious") &&
-                    isEnglishBase(text.substring(0, len - 4))) ||
-                (len > 4 && text.endsWith("ous") &&
-                    isEnglishBase(text.substring(0, len - 3))) ||
-                (len > 4 && text.endsWith("ists") &&
-                    isEnglishBase(text.substring(0, len - 4))) ||
-                (len > 4 && text.endsWith("ies") &&
-                    isEnglishBase(text.substring(0, len - 3) + "y")) ||
-                (len > 5 && text.endsWith("ers") &&
-                    isEnglishBase(text.substring(0, len - 3))) ||
-                (len > 4 && text.endsWith("es") &&
-                    (isEnglishBase(text.substring(0, len - 2)) ||
-                        isEnglishBase(text.substring(0, len - 1)))) ||
-                isEnglishBase(text.substring(0, len - 1))
-            'g' -> len > 5 && text.endsWith("ing") &&
-                (isEnglishBase(text.substring(0, len - 3)) ||
-                    isEnglishBase(text.substring(0, len - 3) + "e"))
-            'd' ->
-                (len > 5 && text.endsWith("hood") &&
-                    isEnglishBase(text.substring(0, len - 4))) ||
-                (len > 4 && text.endsWith("ed") &&
-                    (isEnglishBase(text.substring(0, len - 2)) ||
-                        isEnglishBase(text.substring(0, len - 1))))
-            'r' -> len > 4 && text.endsWith("er") &&
-                (isEnglishBase(text.substring(0, len - 2)) ||
-                    isEnglishBase(text.substring(0, len - 1)))
-            'y' ->
-                (len > 6 && text.endsWith("fully") &&
-                    isEnglishBase(text.substring(0, len - 5))) ||
-                (len > 5 && text.endsWith("ally") &&
-                    (isEnglishBase(text.substring(0, len - 4)) ||
-                        isEnglishBase(text.substring(0, len - 2)))) ||
-                (len > 4 && text.endsWith("ity") &&
-                    (isEnglishBase(text.substring(0, len - 3)) ||
-                        isEnglishBase(text.substring(0, len - 3) + "e"))) ||
-                (len > 4 && (text.endsWith("ory") ||
-                    text.endsWith("ary") || text.endsWith("ery")) &&
-                    isEnglishBase(text.substring(0, len - 3))) ||
-                (len > 4 && text.endsWith("ly") &&
-                    isEnglishBase(text.substring(0, len - 2)))
-            't' ->
-                (len > 6 && text.endsWith("ment") &&
-                    isEnglishBase(text.substring(0, len - 4))) ||
-                (len > 5 && text.endsWith("est") &&
-                    isEnglishBase(text.substring(0, len - 3))) ||
-                (len > 4 && text.endsWith("ist") &&
-                    isEnglishBase(text.substring(0, len - 3)))
-            'l' -> len > 4 && text.endsWith("ful") &&
-                isEnglishBase(text.substring(0, len - 3))
-            'e' ->
-                (len > 5 && (text.endsWith("able") ||
-                    text.endsWith("ible") || text.endsWith("ence") ||
-                    text.endsWith("ance")) &&
-                    isEnglishBase(text.substring(0, len - 4))) ||
-                (len > 4 && (text.endsWith("ive") ||
-                    text.endsWith("ize") || text.endsWith("ise") ||
-                    text.endsWith("age") || text.endsWith("ure")) &&
-                    isEnglishBase(text.substring(0, len - 3)))
-            'n' -> len > 5 && (text.endsWith("tion") ||
-                text.endsWith("sion")) &&
-                isEnglishBase(text.substring(0, len - 4))
-            'p' -> len > 5 && text.endsWith("ship") &&
-                isEnglishBase(text.substring(0, len - 4))
-            'm' -> len > 4 && text.endsWith("ism") &&
-                isEnglishBase(text.substring(0, len - 3))
-            else -> false
-        }
-    }
-
-    /**
-     * Gốc ứng viên có trong từ điển không, kể cả biến thể gấp đôi
-     * phụ âm (running->run, bigger->big, happiness->happy qua
-     * happi->happy) và i->y. Chỉ gọi khi hậu tố Anh đã khớp.
-     */
-    private fun isEnglishBase(base: String): Boolean {
-        // Gốc phái sinh Anh luôn có nguyên âm. Phụ âm đầu Việt
-        // ch/gh/kh/ng/ph/th/tr nằm trong từ điển dạng viết tắt
-        // đứng riêng, nhưng không phải gốc của -ism/-ist: phím
-        // dấu s + phụ âm cuối m/t sau nguyên âm i tạo đúng đuôi
-        // "ism"/"ist" (phis+m = phím, thism = thím, phist =
-        // phít) nên gốc không nguyên âm phải bị loại, nếu không
-        // dấu mất và chữ s hiện lại khi thêm phụ âm cuối (lỗi
-        // user test v2.6). tourism/criticism/artist gốc
-        // tour/critic/art đều có nguyên âm nên giữ nguyên.
-        // Chỉ chạy khi hậu tố Anh đã khớp, quét gốc ngắn, không
-        // cấp phát — hot path phím thường không đổi.
-        if (base.none { it in "aeiouy" }) return false
-        if (EnglishWordlist.contains(base)) return true
-        val len = base.length
-        if (len > 2 && base[len - 1] == base[len - 2] &&
-            EnglishWordlist.contains(base.substring(0, len - 1))
+    private fun isToneCancelLiteralTail(st: State): Boolean {
+        val cancel = st.toneCancelledBy
+        if (cancel == '\u0000' || st.suffix.isEmpty() ||
+            st.suffix[0] != cancel
         ) {
-            return true
+            return false
         }
-        // i->y chỉ cho gốc >= 4 ký tự (happi->happy, easi->easy):
-        // gốc 3 ký tự mai/tai/sai là âm tiết Việt, mais=mái,
-        // tais=tái, sais=sái không được thành tiếng Anh qua
-        // may/tay/say trong từ điển (vòng sửa 4).
-        if (len > 3 && base[len - 1] == 'i' &&
-            EnglishWordlist.contains(base.substring(0, len - 1) + "y")
-        ) {
-            return true
-        }
-        return false
+        var i = 0
+        while (i < st.suffix.length && st.suffix[i] == cancel) i++
+        if (i == st.suffix.length) return true
+        // Chỉ một phụ âm cuối Việt sau đúng một chữ dấu hủy:
+        // tesst (s+t) qua, tessst (ss+t) không phải dạng thoát.
+        return i == 1 && st.suffix.substring(1) in VALID_CODAS
     }
 
     /**
      * Token không thể là âm tiết tiếng Việt thô thì giữ nguyên văn,
      * không bỏ dấu/không ăn phím đôi (lỗi chặn audit r2: access->
      * acces, excellent->ẽcellent, wordpress->ươdpres, info->ìno).
-     * Nhận diện cấu trúc, bổ sung cho từ điển để từ Anh ngoài
-     * từ điển vẫn không mất chữ:
+     * Nhận diện cấu trúc thuần túy (không từ điển Anh): token
+     * không phải một âm tiết Việt thì không mất chữ:
      * - chứa ký tự không phải chữ cái (số trong username/token).
      * - bắt đầu "www" (ww đơn độc vẫn là hủy móc = w).
      * - phụ âm đôi ss/ff/rr/ll/tt/pp/cc...: tiếng Việt thô chỉ có
@@ -283,6 +178,17 @@ object TelexEngine {
             if (c !in 'a'..'z') return true
         }
         if (text.startsWith("www")) return true
+        // Hủy chủ ý là đường thoát literal: ddd hủy đ (dddos=ddos),
+        // đúp phím mũ/móc hủy mũ (beeef=beef, dowwn=down, wwas=was)
+        // thì đuôi sau đó hiện nguyên văn, không bị guard cấu trúc
+        // lật lại thành buffer thô. Đánh đổi hẹp: powwow (ww thật
+        // trong từ Anh) thành powow theo đúng nghĩa hủy móc.
+        if (st.onsetCancelled || st.clusterCancelled) return false
+        // Đúp phím dấu hủy dấu + đuôi sạch (chữ dấu lặp lại và/hoặc
+        // một phụ âm cuối Việt): hass=has, tesst=test, misss=miss,
+        // offf=off. Đuôi trộn nguyên âm vẫn literal cấu trúc như cũ
+        // (coffee/different/hassle không thành cofee/diferent/hasle).
+        if (isToneCancelLiteralTail(st)) return false
         // Phụ âm đôi.
         for (i in 1 until text.length) {
             val c = text[i]
@@ -294,8 +200,7 @@ object TelexEngine {
                 continue
             }
             // Đúp phím dấu hủy dấu ở cuối, âm tiết trước đó sạch:
-            // ass->as, terr->ter, tieengss->tiengs (tess la ten
-            // trong tu dien tu vong sua 5, giu nguyen).
+            // ass->as, terr->ter, tieengss->tiengs, tess->tes.
             if (i == text.length - 1 && c in TONE_KEYS && st.tone == 0 &&
                 st.suffix.isNotEmpty() &&
                 st.suffix[st.suffix.length - 1] == c &&
@@ -368,171 +273,27 @@ object TelexEngine {
         "aa", "ee", "oo", "aw", "ow", "uw", "uee", "uoo",
     )
 
-    /** Cụm lướt cuối: không đi với phụ âm cuối trong tiếng Việt. */
-    private val GLIDE_FINAL_CLUSTERS = setOf(
-        "ai", "ao", "au", "ay", "eo", "iu", "oa", "oe", "oi",
-        "ui", "uy", "aau", "aay", "eeu", "ieu", "yeu", "uoi",
-        "oai", "oay", "uay", "uya", "oeo", "ooi", "ieeu", "yeeu",
-        "uooi", "uaay", "uau", "oau", "owi", "oiw", "uwi", "uiw",
-        "uoiw", "uwoi", "uowi", "uowu", "uwou",
-    )
-
-    private val STOP_CODAS = setOf("c", "ch", "p", "t")
-
     /**
-     * Re-audit cuối v2.9: từ Việt cực thường bị lớp Anh thắng oan
-     * qua phái sinh gốc + -s (không nằm trực tiếp trong từ điển):
-     * mays = máy (may + s), trais = trái (trai -> tray + s qua
-     * biến thể i->y), vias = vía (via + s). Đây là danh sách
-     * homograph có chủ đích duy nhất còn lại ngoài cơ chế khóa
-     * dưới: chaos=cháo/hair=hải/chair=chải/vary=vảy/days/pays/
-     * says giữ Anh vì từ Anh cũng thường hoặc cách đọc Việt
-     * hiếm/vô nghĩa. may/mary/marys/via/trai không đổi.
+     * Token giữ nguyên văn theo CẤU TRÚC (không từ điển Anh):
+     * replay đã vào chế độ chữ thường (class/blog/sara/casa/
+     * banana) hoặc token không thể là một âm tiết Việt
+     * (access/server/coffee). Chuỗi Telex hợp lệ không bao giờ
+     * literal: test/has/down/beef đều ra tiếng Việt.
      */
-    private val VIETNAMESE_WINS_DERIVED = setOf("mays", "trais", "vias")
+    private fun isLiteralToken(text: String, st: State): Boolean =
+        st.literal != null || isImpossibleVietnamese(text, st)
 
     /**
-     * Khóa tiếng Việt (v3.3, user chốt "ưu tiên tiếng Việt, gõ
-     * tiếng nào thì ưu tiên tiếng đó, không nhảy loạn" sau lỗi
-     * ddos: d -> đ -> đo rồi phím s cuối lật ngược thành ddos
-     * nguyên văn vì "ddos" nằm trong từ điển Anh/IT cho DDoS).
-     * Cơ chế chung thay vá từng từ (ddos/mays/soos trước đây):
-     * token là âm tiết Việt sạch (không literal/đuôi thừa/hủy
-     * mũ/hủy đ) và mang marker Telex rõ thì tiếng Việt thắng
-     * lớp Anh (từ điển trực tiếp + phái sinh hậu tố) ở mọi
-     * đường compose/isLiteralToken/removeTone/backspace, phím
-     * cuối không lật ngược thành Anh:
-     * - phụ âm đầu dd (ddos=đó, Ddos=Đó; dd* duy nhất trong
-     *   từ điển là ddos);
-     * - cặp aa/uw liền nhau trong cụm nguyên âm (caa=câ,
-     *   aas=ấ, tuw=tư): aa/uw gần như không phải chính tả Anh
-     *   thường nên không cần dấu thanh;
-     * - cặp ee/oo/aw/ow liền nhau + dấu thanh (beef=bề,
-     *   door=dổ, aws=ắ, laws=lắ, rows=rớ, bees=bế, fees=fế,
-     *   trees=trế, rooms=rốm, keeps=kếp, towns=tớn,
-     *   downs=dớn, soos=số, sees=sế). Quét toàn bộ 5.822 từ
-     *   từ điển: 34 từ trực tiếp thuộc họ này (danh sách +
-     *   phân loại ở tests/vietnamese_lock_v33_test.py).
-     * Kiểu hoa là tín hiệu tiếng Anh: token viết tắt/toàn hoa
-     * hoặc hoa bất thường mà có trực tiếp trong từ điển thì
-     * giữ Anh (DDoS/DDOS/AWS/BEEF/DOOR/KEEP); gõ thường hoặc
-     * hoa chữ đầu thì khóa Việt (ddos/Ddos, aws/Aws, beef/Beef).
-     * Phái sinh toàn hoa không có trực tiếp trong từ điển giữ
-     * Việt như đã chốt (SOOS=SỐ, MAYS=MÁY, BEEN=BÊN).
-     * Homograph Anh có chủ đích KHÔNG khóa, giữ Anh ổn định:
-     * - chỉ dấu thanh s/f/r/x/j, không mũ/móc/dd (has/is/as/
-     *   us/if/of/its/test/chest/list/basic/best/cost/host/
-     *   last/most/must/next/part/past/port/rest/sort/term/
-     *   text/trust/turn/church/forest/gift/life/songs/chats/
-     *   days/pays/says/chaos/hair/chair/vary): s/f/r/x/j là
-     *   chữ Anh thường, khóa họ này phá từ chức năng/support
-     *   Anh; đánh đổi là tes=té rồi test giữ Anh (lật một lần
-     *   ở phím cuối, không lật qua lại sau đó), trừ mays/trais/
-     *   vias ở trên;
-     * - ee/oo/aw/ow không dấu thanh mà có trong từ điển
-     *   (bee/see/fee/tree/foo/law/saw/raw/paw/thaw/row/keep/
-     *   meet/soon/seen/seem/deep/beep/seep/feet/keen/boot/
-     *   foot/root/noon/troop/down/town/dawn/chown): từ Anh
-     *   thường/support ("as soon as possible", "server is
-     *   down") giữ nguyên; been/teen/moon/room/too/how/now/
-     *   low/cow/own không có trong từ điển nên vẫn Việt như cũ.
-     *   Thêm phím dấu sau đó thì khóa Việt thắng (keep -> keeps
-     *   =kếp, down -> downs=dớn): phím cuối lật về Việt theo
-     *   ưu tiên user, không lật ngược lại Anh;
-     * - w là phụ âm đầu Anh, không phải móc sau nguyên âm
-     *   (was/war/win/wrong/swim/swing/twin/twist/two/kw/pw/
-     *   vw/tws): cụm wa/wi/wo/wu sau phụ âm đầu không phải
-     *   cách gõ Việt (ưa/ưi/ươ gõ uwa/uwi/uow), w đơn/tw/nguw
-     *   vẫn là ư/tư/ngư như cũ;
-     * - dấu chen trước chữ gấp đôi, cặp mũ không liền nhau
-     *   (asap/exec/param/masan/saran/reset + execs/params/
-     *   sarans): mẫu casa/sara + brand/IT v3.1, trạng thái
-     *   giữa chừng đã literal; gõ Việt chuẩn dấu sau cặp mũ
-     *   (aaps=ấp, reets=rết, paarm=pẩm, maans=mấn) vẫn khóa;
-     * - âm vị không thể là âm tiết Việt (choosing: cụm ôi +
-     *   phụ âm cuối ng; coda c/ch/p/t với dấu huyền/hỏi/ngã)
-     *   hoặc cấu trúc không phải âm tiết Việt sạch (casa/sara/
-     *   java/json/just/cheese/google/book/coffee/sleep/feel/
-     *   need/week/three/degree/free/yellow/follow/tool/
-     *   school/access/excellent/wordpress/info): literal/đuôi
-     *   thừa/hủy mũ nên không khóa, giữ Anh nguyên văn.
-     * Onset j chỉ nhận trước cụm mũ/móc (jooj=jộ, jaas=jấ):
-     * java/json/just/jira/jason giữ nguyên như cũ.
-     */
-    private fun isVietnameseLock(raw: String, text: String, st: State): Boolean {
-        if (text in VIETNAMESE_WINS_DERIVED) return true
-        if (st.literal != null || st.suffix.isNotEmpty() ||
-            st.clusterCancelled || st.onsetCancelled ||
-            st.vowel.isEmpty()
-        ) {
-            return false
-        }
-        // Viết tắt/toàn hoa/hoa bất thường có trực tiếp trong
-        // từ điển là tín hiệu Anh: DDoS/DDOS/AWS/BEEF/DOOR.
-        val plainOrTitle = raw == text ||
-            (raw[0].isUpperCase() && raw.substring(1) == text.substring(1))
-        if (!plainOrTitle && EnglishWordlist.contains(text)) return false
-        // Âm vị Việt: cụm lướt cuối (ôi/iêu/uôi/âu/ây/êu...)
-        // không đi với phụ âm cuối (choosing giữ Anh), coda
-        // c/ch/p/t chỉ nhận dấu sắc/nặng.
-        if (st.coda.isNotEmpty() &&
-            effectiveCluster(st) in GLIDE_FINAL_CLUSTERS
-        ) {
-            return false
-        }
-        if (st.coda in STOP_CODAS && st.tone != 0 &&
-            st.tone != TONE_SAC && st.tone != TONE_NANG
-        ) {
-            return false
-        }
-        if (st.onset == "dd") return true
-        val cluster = effectiveCluster(st)
-        // Cặp mũ/móc phải liền nhau trong buffer thô: dấu chen
-        // giữa cặp (asap/exec/reset) là họ Anh có chủ đích trên.
-        if (("aa" in cluster && "aa" in text) ||
-            ("uw" in cluster && "uw" in text)
-        ) {
-            return true
-        }
-        if (st.tone == 0) return false
-        return ("ee" in cluster && "ee" in text) ||
-            ("oo" in cluster && "oo" in text) ||
-            ("aw" in cluster && "aw" in text) ||
-            ("ow" in cluster && "ow" in text)
-    }
-
-    /** Token giữ nguyên văn (Anh/cấu trúc lạ): compose trả raw. */
-    private fun isLiteralToken(raw: String, text: String, st: State): Boolean =
-        !isVietnameseLock(raw, text, st) && (
-        // st.literal: replay đã vào chế độ chữ thường (class/
-        // blog/sara/casa/banana/characteristics) — compose
-        // nguyên văn dù không khớp từ điển/cấu trúc, z/backspace
-        // vẫn literal.
-        st.literal != null || isEnglishWord(text) ||
-            isImpossibleVietnamese(text, st))
-
-    /**
-     * Buffer thô có phải token Anh/cấu trúc lạ giữ nguyên văn
-     * không (Service dùng khi backspace: xóa lùi từ token Anh
-     * như congratulations/way/different thì tiền tố còn lại giữ
-     * literal, không nhấp nháy dấu congr->cỏng, wa->ưa, dif->dì).
-     * Âm tiết Việt không dấu (can/tam/xinh) trả false nên
+     * Buffer thô có phải token cấu trúc lạ giữ nguyên văn không
+     * (Service dùng khi backspace: xóa lùi từ token như
+     * congratulations/different/server thì tiền tố còn lại giữ
+     * literal, không nhấp nháy dấu congr->cỏng, dif->dì).
+     * Âm tiết Việt (can/tam/xinh/test/has/down) trả false nên
      * backspace + gõ tiếp dấu vẫn bình thường.
      */
     fun isLiteralToken(raw: String): Boolean {
         if (raw.isEmpty()) return false
-        return isLiteralToken(raw, raw.lowercase(), replay(raw))
-    }
-
-    /**
-     * Hâm nóng từ điển Anh ngoài main thread (Service onCreate,
-     * luồng riêng): dựng HashSet 5.822 từ 1 lần trên luồng gọi.
-     * Phím gõ trước khi dựng xong không chờ: contains() trả
-     * false ngay khi chưa sẵn (xem EnglishWordlist), token đang
-     * gõ tự đúng lại ở phím sau vì compose chạy trên buffer thô.
-     */
-    fun warmUp() {
-        EnglishWordlist.warmUp()
+        return isLiteralToken(raw.lowercase(), replay(raw))
     }
 
     private fun toneIndex(key: Char): Int = when (key) {
@@ -679,11 +440,11 @@ object TelexEngine {
                     // lướt của cụm âu/ây/êu/ôi (cafau/cafay/tefeu/
                     // tofoi) — các dạng đó chỉ đọc được thành âm
                     // tiết Việt hoàn chỉnh nên phím dấu vẫn là dấu,
-                    // chữ gấp đôi vẫn ghép mũ. Âm tiết mở không
-                    // đóng (casa/sara/gafa/jojo) giữ literal như cũ;
-                    // từ Anh/brand trùng mẫu đóng (asap/exec/param/
-                    // masan/saran/reset) nằm trong từ điển nên lớp
-                    // tiếng Anh vẫn thắng ở compose/isLiteralToken.
+                    // chữ gấp đôi vẫn ghép mũ (asap=ấp, exec=ễc,
+                    // param=pẩm, masan=mấn, saran=sẩn, reset=rết
+                    // theo quy tắc chỉ tiếng Việt). Âm tiết mở không
+                    // đóng (casa/sara/gafa) giữ literal cấu trúc hai
+                    // âm tiết như cũ.
                     val afterDouble = if (idx + 2 < text.length) {
                         text[idx + 2]
                     } else {
@@ -777,6 +538,22 @@ object TelexEngine {
                 ) {
                     continue
                 }
+                if (st.tone != 0 &&
+                    ((st.vowel == "w" && ch == 'w') ||
+                        (st.vowel.length == 2 &&
+                            st.vowel in CANCEL_PAIRS &&
+                            ch == st.vowel[1]))
+                ) {
+                    // Đã có dấu mà lặp phím biến đổi (cheese=chếe,
+                    // caasa=cấa, cawsw=cắw): chữ lặp là kéo dài ở
+                    // đuôi như casaa=cáaa, không hủy mũ làm mất
+                    // dấu + chữ (bản cũ cheese thành chee nhờ từ
+                    // điển Anh cứu; bỏ từ điển thì không được mất
+                    // chữ). Chưa có dấu thì hủy mũ như cũ là đường
+                    // thoát literal (beeef=beef, dowwn=down).
+                    st.suffix += ch
+                    continue
+                }
                 if (st.vowel == "w" && ch == 'w') {
                     st.clusterCancelled = true
                     continue
@@ -862,10 +639,10 @@ object TelexEngine {
      */
     fun findToneKeyIndex(raw: String): Int {
         val st = replay(raw)
-        // Token Anh/cấu trúc lạ hiển thị nguyên văn: không có dấu
+        // Token cấu trúc lạ hiển thị nguyên văn: không có dấu
         // hiển thị để gỡ (excellent + z phải ra excellentz, không
         // được xóa chữ x).
-        if (isLiteralToken(raw, raw.lowercase(), st)) return -1
+        if (isLiteralToken(raw.lowercase(), st)) return -1
         return st.toneIndices.lastOrNull() ?: -1
     }
 
@@ -877,20 +654,12 @@ object TelexEngine {
     fun removeTone(raw: String): String? {
         val st = replay(raw)
         if (st.tone == 0 || st.toneIndices.isEmpty()) return null
-        // Token Anh/cấu trúc lạ: z là chữ z, không gỡ chữ nào
-        // (excellent->excellentz, wordpress->wordpressz).
-        if (isLiteralToken(raw, raw.lowercase(), st)) return null
-        // Buffer dở + z là tiền tố của từ Anh trong từ điển thì
-        // z là chữ của từ Anh, không gỡ phím dấu của âm tiết
-        // dở (vòng sửa 7 audit r6: hori+z của horizon từng gỡ
-        // mất r thành hoion, maximi+z của maximize gỡ mất x
-        // thành maimie; tương tự coraz/ariz/marz/hertz/berz).
-        // Chỉ tra tập tiền tố khi bấm z, hot path phím thường
-        // không đổi. casz/cansz/chusiz/casfz không phải tiền tố
-        // từ Anh nào nên vẫn gỡ dấu Việt như cũ.
-        if (EnglishWordlist.hasWordWithPrefix(raw.lowercase() + "z")) {
-            return null
-        }
+        // Token cấu trúc lạ: z là chữ z, không gỡ chữ nào
+        // (excellent->excellentz, wordpress->wordpressz,
+        // server->serverz). Âm tiết Việt có dấu thì z luôn gỡ
+        // dấu, không tra từ điển Anh nữa (hori+z của horizon gỡ
+        // r thành hoi theo quy tắc chỉ tiếng Việt).
+        if (isLiteralToken(raw.lowercase(), st)) return null
         val drop = st.toneIndices.toSet()
         return raw.filterIndexed { i, _ -> i !in drop }
     }
@@ -901,13 +670,9 @@ object TelexEngine {
         val allCaps = raw.all { !it.isLetter() || it.isUpperCase() }
         val text = raw.lowercase()
         val st = replay(raw)
-        // Từ tiếng Anh (từ điển + hậu tố): giữ nguyên, trừ token
-        // khóa tiếng Việt (ddos=đó, beef=bề, aws=ắ, soos=số,
-        // xem isVietnameseLock) — họ đó Việt thắng ổn định.
-        if (!isVietnameseLock(raw, text, st) && isEnglishWord(text)) {
-            return raw
-        }
-        // Cụm không thể là âm tiết Việt: giữ nguyên, không mất chữ.
+        // Chỉ tiếng Việt: không lớp từ điển Anh nào thắng/lật
+        // token. Cụm không thể là một âm tiết Việt (cấu trúc)
+        // mới giữ nguyên văn, không mất chữ.
         if (isImpossibleVietnamese(text, st)) {
             return raw
         }
@@ -947,7 +712,7 @@ object TelexEngine {
      * hoaf (hoà) → ho, xoaif (xoài) → xoaf (xoà),
      * ngooif (ngồi) → ngoof (ngồ), chusi (chúi) → chus (chú),
      * vuowfn (vườn) → vuowf (vườ), cas (cá) → c, aa (â) → "",
-     * beefs (bế, khóa Việt v3.3) → b (bỏ 4 phím eefs).
+     * beefs (bế) → b (bỏ 4 phím eefs), test (tét) → tes (té).
      */
     fun backspace(raw: String): String {
         if (raw.isEmpty()) return raw
@@ -956,7 +721,7 @@ object TelexEngine {
         // thì xóa thẳng ký tự cuối, không thử tổ hợp O(n^3) như bản
         // cũ (buffer 34 ký tự ~168µs JVM, giữ Delete lặp là khựng).
         val composed = compose(raw)
-        // Token Anh/cấu trúc lạ (accessibilit, hashtagusern,
+        // Token cấu trúc lạ (accessibilit, hashtagusern,
         // password1234) compose nguyên văn nhờ isLiteralToken:
         // xóa thẳng, không thử tổ hợp (vòng sửa 3: token lạ 12 ký
         // tự từng 156-252µs JVM vì findRemoval thử hết tổ hợp).
@@ -966,16 +731,18 @@ object TelexEngine {
             val found = findRemoval(raw, target, removeCount)
             if (found != null) return found
         }
-        // Âm tiết đóng gõ đua phím (gafan=gần, cafau=cầu, v3.1):
-        // bỏ phụ âm cuối/đuôi lướt để lại dạng mở mơ hồ với
-        // literal (gafa/cafa) nên không tổ hợp bỏ phím nào ra
-        // gầ/cầ. Dời phím dấu xuống cuối buffer sau khi bỏ ký tự
-        // cuối cho dạng chuẩn (gaaf/caaf) compose đúng mục tiêu.
+        // Âm tiết đóng gõ đua phím (gafan=gần, cafau=cầu, v3.1;
+        // saran=sẩn, reset=rết theo quy tắc chỉ tiếng Việt): bỏ
+        // phụ âm cuối/đuôi lướt để lại dạng mở mơ hồ với literal
+        // (gafa/cafa/sara/rese) nên không tổ hợp bỏ phím nào ra
+        // gầ/cầ/sẩ/rế. Dời phím dấu xuống cuối buffer sau khi bỏ
+        // ký tự cuối cho dạng chuẩn (gaaf/caaf/saar/rees) compose
+        // đúng mục tiêu. Thử MỌI vị trí phím dấu: phụ âm đầu
+        // s/r/f/x/j cũng là phím dấu nên vị trí đầu tiên chưa
+        // chắc là phím đặt dấu (saran/reset).
         val trimmed = raw.dropLast(1)
-        val toneAt = trimmed.indexOfFirst {
-            it.lowercaseChar() in TONE_KEYS
-        }
-        if (toneAt >= 0) {
+        for (toneAt in trimmed.indices) {
+            if (trimmed[toneAt].lowercaseChar() !in TONE_KEYS) continue
             val moved = trimmed.removeRange(toneAt, toneAt + 1) +
                 trimmed[toneAt]
             if (compose(moved) == target) return moved

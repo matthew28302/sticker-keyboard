@@ -62,9 +62,9 @@ check("Canvas strip/đệm đáy dùng hằng PanelGeometry",
       "dp(PanelGeometry.STRIP_DP.toFloat())" in CANVAS
       and "dp(PanelGeometry.BOTTOM_PAD_DP.toFloat())" in CANVAS
       and "StripMode.GONE" in CANVAS)
-check("version 19/3.3",
-      "versionCode = 19" in GRADLE
-      and 'versionName = "3.3"' in GRADLE)
+check("version 20/3.4",
+      "versionCode = 20" in GRADLE
+      and 'versionName = "3.4"' in GRADLE)
 
 heights = [int(v) for v in re.findall(
     r'(?:LOW|MEDIUM|HIGH|EXTRA_HIGH)\("[a-z_]+", (\d+)\)', SETTINGS)]

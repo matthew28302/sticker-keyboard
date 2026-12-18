@@ -4,11 +4,10 @@ Corpus hồi quy v2.7: dấu thanh + phụ âm cuối, cả hai thứ tự gõ.
 
 Lỗi user test máy thật v2.6: gõ "phis" ra "phí", gõ thêm "m"
 thành "phism" thay vì "phím" — dấu mất, chữ s hiện lại. Nguyên
-nhân: lớp nhận diện tiếng Anh coi "phism" là gốc "ph" + hậu tố
-"-ism" (ph/th/ch/kh/tr/gh/ng nằm trong từ điển dạng viết tắt
-đứng riêng). Họ lỗi: mọi phụ âm đầu đôi + i + s + m/t
-(thism=thím, chism=chím, phist=phít...). Sửa gốc ở
-TelexEngine.isEnglishBase: gốc phái sinh Anh phải có nguyên âm.
+nhân: lớp nhận diện tiếng Anh cũ coi "phism" là gốc "ph" + hậu
+tố "-ism". Họ lỗi: mọi phụ âm đầu đôi + i + s + m/t
+(thism=thím, chism=chím, phist=phít...). Từ 18/12/2026 bỏ hẳn
+từ điển Anh (chỉ tiếng Việt) nên họ này đúng theo cấu trúc.
 
 Corpus sinh toàn bộ tổ hợp: mọi phụ âm đầu (kể cả gi/qu/dd) x
 cụm nguyên âm nhận phụ âm cuối (a ă â e ê i o ô ơ u ư y, ia/ie,
@@ -17,18 +16,10 @@ ua/ue/uô, yê, ươ/ưa, uê/uô đệm u, uyê) x 5 dấu s/f/r/x/j x phụ
 cuối), cộng cụm mở kết thúc âm lướt (ai/ao/au/ay/eo/oi/ui/iu/
 oa/oe/uy, âu/ây/êu/iêu/yêu, uôi/oai/oay/uay/uây, ươi/uôi/ưa/
 ia/ua/ưu/ơi/ưi/ươu) với dấu trước/sau chữ lướt cuối. Kỳ vọng
-render thuần replay (bỏ qua lớp tiếng Anh) — corpus này khóa
-đúng lớp ghi đè tiếng Anh từng gây lỗi, không tự chứng minh
-luật đặt dấu (luật đó khóa bằng danh sách từ cứng bên dưới +
-telex_test.py).
-
-Ngoại lệ Anh thắng (khóa tường minh): dạng thô trùng từ tiếng
-Anh thật trong từ điển/hậu tố phái sinh (chest/cost/list/chasm/
-bats/chats/kings...) giữ nguyên văn theo thiết kế từ điển Anh
-v2.5; thứ tự gõ còn lại của cùng âm tiết vẫn ra tiếng Việt
-(chets=chét, cots=cót, bast=bát) — test khẳng định cả hai.
-Thêm ngoại lệ mới vào danh sách dưới đây là quyết định có ý
-thức, không phải sửa test cho xanh.
+render thuần replay — corpus này khóa quy tắc chỉ tiếng Việt:
+mọi tổ hợp, kể cả dạng thô trùng từ Anh thật (chest/cost/list/
+chasm/bats/chats/kings, chaos/hair/days...), đều ra tiếng Việt
+cả hai thứ tự gõ, không ngoại lệ Anh thắng nào còn lại.
 
 Chạy: python3 tests/tone_coda_v27_test.py
 """
@@ -55,7 +46,7 @@ def check(name, cond):
 
 
 def pure_render(raw):
-    """Render replay thuần, bỏ qua lớp nhận diện tiếng Anh."""
+    """Render replay thuần (kỳ vọng quy tắc chỉ tiếng Việt)."""
     st = tt._replay(raw)
     if st.literal is not None:
         return st.literal
@@ -80,32 +71,11 @@ OPEN_CLUSTERS = ["ai", "ao", "au", "ay", "eo", "oi", "ui", "iu",
                  "uoiw", "uooi", "uwa", "ia", "ua", "uwu", "owi",
                  "uwi", "uowu"]
 
-# Dạng thô trùng tiếng Anh thật: Anh thắng ở thứ tự này.
-ENGLISH_WINS_CODA = set((
-    "acf arc arch arm arp art asp barn bats best bets bings bingx bits "
-    "born bosch burn buts buyest cart cert chart chasm chats "
-    "chest chips church churn coms cons corn cost cups dart "
-    "desc diets dirt dist docs docx dots dust erp esc exp "
-    "ext gaps garp gasp gets ghost gift gits gots guest guns gust guyest "
-    "hangs harm hasp hats hims horn host hurt ips isp its kings "
-    "kits laps last left lens lets lift lips lisp list lost lots lungs lust "
-    "maps march mens mexc moms most muchs must nats nest nets next "
-    "nginx norm nots nuts nuxt ofc ops orm ost part past pest pets "
-    "pings pins pops porch port post pots puts quart quiets quits raft rams "
-    "rans reps rest richs rings runs rust saps sats "
-    "sems sets sings sins socs soft songs sort suchs suns taps "
-    "term test text thans thats theft thems thens things thins thorn tins "
-    "tips torch torn tort traps trims trips trust tryest "
-    "tuft turn urn utf vast vats yeps yets "
-).split())
-ENGLISH_WINS_OPEN = set((
-    "air bays bias bose bury busy buys chair chaos choji chose core days dias "
-    "doary does dose exo gary goary goes gore guys hair hero hose huary "
-    "lisa loaf lois lori lose mary more muji noary nose ora ore "
-    "pair pays pore pose quora roar roary rosa rose ruary says seos "
-    "soar soary soas sofa sora sore taxi those toary toes tore trays "
-    "vary vuary "
-).split())
+# Không còn ngoại lệ Anh thắng: dạng thô trùng tiếng Anh thật
+# (chest/cost/chaos/hair/days...) cũng ra tiếng Việt cả hai thứ
+# tự. Hai tập rỗng giữ để cấu trúc corpus không đổi.
+ENGLISH_WINS_CODA = set()
+ENGLISH_WINS_OPEN = set()
 
 # --- Corpus sinh: dấu + phụ âm cuối, cả hai thứ tự ---
 for onset, cluster, tone, coda in itertools.product(
@@ -139,14 +109,10 @@ for onset, cluster, tone in itertools.product(
             check(f"{raw} -> {expected}",
                   compose(raw) == expected)
 
-# --- Corpus âm tiết mở mũ/móc + dấu (audit cuối v2.9, khóa
-# tiếng Việt v3.3) --- Lỗi soos ra soos: lớp Anh suy gốc ngắn
-# so + -es thắng âm tiết mở oo + dấu. Corpus: mọi phụ âm đầu
-# (kể cả f/j ngoại lai, gi/qu/dd) x aa/ee/oo/aw/ow/uw (+ đệm
-# uee/uoo) x 5 dấu, không phụ âm cuối. v3.3 user chốt ưu tiên
-# tiếng Việt: homograph Anh trực tiếp trong từ điển thuộc họ
-# này (beef=bề/door=dổ/bees=bế/fees=fế/laws=lắ/rows=rớ/aws=ắ)
-# cũng khóa Việt, không còn ngoại lệ Anh trực tiếp.
+# --- Corpus âm tiết mở mũ/móc + dấu --- Mọi phụ âm đầu (kể cả
+# f/j ngoại lai, gi/qu/dd) x aa/ee/oo/aw/ow/uw (+ đệm uee/uoo)
+# x 5 dấu, không phụ âm cuối: tất cả ra tiếng Việt (beef=bề,
+# door=dổ, aws=ắ), không ngoại lệ Anh.
 ENGLISH_WINS_OPEN_MODIFIED = set()
 MODIFIED_ONSETS = ONSETS + ["f", "j"]
 for onset, cluster, tone in itertools.product(
@@ -168,40 +134,47 @@ for raw, expected in [
         ("coos", "cố"), ("choos", "chố"), ("soof", "sồ"),
         ("Soos", "Số"), ("SOOS", "SỐ")]:
     check(f"audit {raw} -> {expected}", compose(raw) == expected)
-# Anh thật/cấu trúc/kéo dài không bị họ này ăn chữ; homograph
-# mũ/móc+dấu khóa Việt v3.3, viết tắt hoa giữ Anh.
+# Cấu trúc lạ literal; homograph Telex hợp lệ ra tiếng Việt
+# mọi kiểu hoa.
 for word in ("java", "json", "just", "jira", "jason",
-             "casa", "sara", "test", "chest", "songs", "online",
-             "has", "is", "asap", "exec", "reset", "cheese",
-             "was", "win", "keep", "down", "soon", "tree", "see",
-             "law", "DDoS", "DDOS", "AWS", "BEEF", "DOOR"):
-    check(f"Anh giữ nguyên {word}", compose(word) == word)
+             "casa", "sara", "online"):
+    check(f"cấu trúc literal {word}", compose(word) == word)
+for raw, expected in [("test", "tét"), ("chest", "chét"),
+                      ("songs", "sóng"), ("has", "há"),
+                      ("is", "í"), ("asap", "ấp"),
+                      ("exec", "ễc"), ("reset", "rết"),
+                      ("cheese", "chếe"), ("was", "ứa"),
+                      ("win", "ưin"), ("keep", "kêp"),
+                      ("down", "dơn"), ("soon", "sôn"),
+                      ("tree", "trê"), ("see", "sê"),
+                      ("law", "lă"), ("DDoS", "Đó"),
+                      ("DDOS", "ĐÓ"), ("AWS", "Ắ"),
+                      ("BEEF", "BỀ"), ("DOOR", "DỔ")]:
+    check(f"Việt {raw} -> {expected}", compose(raw) == expected)
 for raw, expected in [("beef", "bề"), ("door", "dổ"),
                       ("bees", "bế"), ("fees", "fế"),
                       ("laws", "lắ"), ("rows", "rớ"),
                       ("aws", "ắ"), ("Aws", "Ắ"),
                       ("rooms", "rốm"), ("keeps", "kếp"),
                       ("downs", "dớn"), ("ddos", "đó")]:
-    check(f"khóa Việt {raw} -> {expected}",
+    check(f"Việt {raw} -> {expected}",
           compose(raw) == expected)
 check("kéo dài casaa -> cáaa", compose("casaa") == "cáaa")
 check("kéo dài meooof -> mèooo", compose("meooof") == "mèooo")
-# Re-audit cuối v2.9: mays=máy (may+s), trais=trái
-# (trai->tray+s), vias=vía (via+s) — Việt cực thường thắng
-# phái sinh Anh; corpus cụm mở ở trên đã khóa cả 3 (gỡ khỏi
-# ENGLISH_WINS_OPEN). chaos=cháo/hair=hải/chair=chải/vary=vảy
-# giữ Anh vì từ Anh cũng thường; days/pays/says/bays/jays
-# cách đọc Việt vô nghĩa/hiếm nên giữ Anh.
+# mays=máy/trais=trái/vias=vía và chaos=cháo/hair=hải/
+# chair=chải/vary=vảy/days=dáy/pays=páy/says=sáy/bays=báy
+# cùng quy tắc chung; may/via/trai không dấu nguyên văn,
+# jays literal cấu trúc j.
 for raw, expected in [
         ("mays", "máy"), ("Mays", "Máy"), ("MAYS", "MÁY"),
         ("masy", "máy"), ("trais", "trái"), ("Trais", "Trái"),
         ("vias", "vía"), ("Vias", "Vía"),
-        ("may", "may"), ("mary", "mary"), ("marys", "marys"),
+        ("may", "may"), ("mary", "mảy"), ("marys", "máy"),
         ("via", "via"), ("trai", "trai"),
-        ("days", "days"), ("pays", "pays"), ("says", "says"),
-        ("bays", "bays"), ("jays", "jays"),
-        ("chaos", "chaos"), ("hair", "hair"),
-        ("chair", "chair"), ("vary", "vary")]:
+        ("days", "dáy"), ("pays", "páy"), ("says", "sáy"),
+        ("bays", "báy"), ("jays", "jays"),
+        ("chaos", "cháo"), ("hair", "hải"),
+        ("chair", "chải"), ("vary", "vảy")]:
     check(f"re-audit {raw} -> {expected}",
           compose(raw) == expected)
 check("remove_tone mays -> may", tt.remove_tone("mays") == "may")
@@ -251,14 +224,18 @@ for ch in "phismz":
     last = kb.press(ch)
 check("gõ thật phism+z -> phim", last == "phim")
 
-# Tiếng Anh thật không bị ăn chữ bởi sửa v2.7: hậu tố -ism/-ist
-# gốc có nguyên âm, từ điển trực tiếp, viết tắt đứng riêng.
+# Token cấu trúc lạ (-ism/-ist dài, viết tắt đứng riêng) literal
+# nguyên văn; homograph ngắn ra tiếng Việt cả hai thứ tự.
 for word in ("tourism", "criticism", "mechanism", "realism",
              "idealism", "artist", "dentist", "tourist",
-             "scientist", "schism", "chest", "cost", "list",
-             "chasm", "bats", "chats", "kings", "ph", "th", "ch"):
-    check(f"Anh giữ nguyên {word}", compose(word) == word)
-# Thứ tự còn lại của ngoại lệ Anh thắng vẫn ra tiếng Việt.
+             "scientist", "schism", "ph", "th", "ch"):
+    check(f"cấu trúc literal {word}", compose(word) == word)
+for raw, expected in [("chest", "chét"), ("cost", "cót"),
+                      ("list", "lít"), ("chasm", "chám"),
+                      ("bats", "bát"), ("chats", "chát"),
+                      ("kings", "kíng")]:
+    check(f"Việt {raw} -> {expected}", compose(raw) == expected)
+# Thứ tự gõ còn lại của cùng âm tiết cũng ra tiếng Việt.
 for raw, expected in [("chets", "chét"), ("cots", "cót"),
                       ("lits", "lít"),
                       ("bast", "bát"), ("chast", "chát"),

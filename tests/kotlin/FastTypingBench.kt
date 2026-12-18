@@ -10,7 +10,6 @@ import com.meowlish.stickerkeyboard.SuggestionEngine
 import com.meowlish.stickerkeyboard.telex.TelexEngine
 
 fun main() {
-    TelexEngine.warmUp()
     SuggestionEngine.warmUp()
     // Câu dài gõ Telex nhanh: mọi âm tiết đều có dấu/mũ/móc.
     val sentence = "tieengs vieejt dduowngf chuowng thuwowng " +

@@ -13,7 +13,6 @@ fun main() {
             println("FAIL $name: got=$got want=$want")
         }
     }
-    TelexEngine.warmUp()
     val composeCases = mapOf(
         "meof" to "mèo", "meofo" to "mèoo", "meofoo" to "mèooo",
         "meofooo" to "mèoooo", "meooof" to "mèooo", "mefooo" to "mèooo",

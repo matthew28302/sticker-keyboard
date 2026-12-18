@@ -48,6 +48,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.meowlish.stickerkeyboard.stickers.StickerAdapter
 import com.meowlish.stickerkeyboard.stickers.StickerStore
+import com.meowlish.stickerkeyboard.stickers.AnimatedGifResizer
 import com.meowlish.stickerkeyboard.stickers.AnimatedImage
 import com.meowlish.stickerkeyboard.stickers.KlipyClient
 import com.meowlish.stickerkeyboard.stickers.MediaMime
@@ -740,11 +741,8 @@ class StickerKeyboardService : InputMethodService() {
         audioManager =
             getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         registerClipboardListener()
-        // Từ điển Anh hâm nóng ở luồng RIÊNG ngay từ đầu, không
-        // xếp sau copy sticker: dựng HashSet 5.589 từ ngoài main
-        // thread, phím gõ trước khi xong không chờ (contains trả
-        // false ngay khi chưa sẵn, token tự đúng lại ở phím sau).
-        Thread { TelexEngine.warmUp() }.start()
+        // Telex chỉ tiếng Việt, không từ điển Anh nên không còn
+        // hâm nóng wordlist (bỏ hẳn 18/12/2026).
         // Hâm nóng ngoài main thread: sticker mèo có sẵn (mở panel
         // không chờ copy file), cache fold gợi ý, parse từ đã học,
         // nạp lịch sử clipboard (dọn đoạn hết hạn).
@@ -2277,9 +2275,9 @@ class StickerKeyboardService : InputMethodService() {
                 // đuôi literal xóa thẳng ký tự cuối (backspace
                 // Telex trên mảnh đuôi có thể bỏ hơn 1 phím).
                 val beforeLen = searchComposedText().length
-                // Xóa lùi từ token Anh/literal: tiền tố còn lại
-                // giữ literal (congratulations -> congr... không
-                // thành cỏng, way -> wa không thành ưa).
+                // Xóa lùi từ token cấu trúc lạ/literal: tiền tố
+                // còn lại giữ literal (congratulations -> congr...
+                // không thành cỏng).
                 if (!searchLiteralTail &&
                     TelexEngine.isLiteralToken(searchComposing.toString())
                 ) {
@@ -2315,10 +2313,10 @@ class StickerKeyboardService : InputMethodService() {
             // không xóa từng phím thô (giống Gboard/Laban). Buffer hết
             // thì updateComposing xóa vùng composing khỏi editor.
             val beforeLen = composedText().length
-            // Xóa lùi từ token Anh/literal: tiền tố còn lại giữ
-            // literal (congratulations xóa dần nguyên văn, way ->
-            // wa không thành ưa, different -> dif không thành dì).
-            // Âm tiết Việt không dấu không vào nhánh này.
+            // Xóa lùi từ token cấu trúc lạ/literal: tiền tố còn
+            // lại giữ literal (congratulations xóa dần nguyên
+            // văn, different -> dif không thành dì). Âm tiết
+            // Việt (kể cả test/has/down) không vào nhánh này.
             if (!composingLiteralTail &&
                 TelexEngine.isLiteralToken(composing.toString())
             ) {
@@ -5263,12 +5261,13 @@ class StickerKeyboardService : InputMethodService() {
                             Toast.makeText(this, R.string.klipy_error, Toast.LENGTH_SHORT).show()
                         } else if (generation == inputGeneration) {
                             if (prepared.staticFallback) {
-                                // Có bản động nhưng app không nhận
-                                // MIME động: báo rõ, không gửi tĩnh
+                                // Chỉ còn bản tiny tĩnh dự phòng
+                                // (bản động không sẵn sàng/app không
+                                // nhận): báo rõ, không gửi tĩnh
                                 // trong im lặng.
                                 Toast.makeText(
                                     this,
-                                    R.string.sticker_animated_static_fallback,
+                                    R.string.klipy_static_fallback,
                                     Toast.LENGTH_LONG,
                                 ).show()
                             }
@@ -5317,20 +5316,24 @@ class StickerKeyboardService : InputMethodService() {
 
     /**
      * Chuẩn bị gửi sticker (CHẠY Ở LUỒNG NỀN — đọc file, decode,
-     * transcode): nhận diện động/tĩnh bằng nội dung thật, trần
-     * cứng cạnh dài <=512 mọi app đích (audit cuối v2.9):
+     * transcode): nhận diện động/tĩnh bằng nội dung thật.
      * - Tĩnh: dáng <=512 trong suốt (Messenger vuông 512, GIF
      *   tĩnh sang PNG, bản >512 thu nhỏ); transcode thất bại mà
      *   bản gốc >512/không rõ cỡ thì trả null báo lỗi, không gửi
      *   nguyên bản to.
-     * - Động <=512: giữ file gốc động, không transcode/vuông hóa.
-     * - Động >512/không rõ cỡ: hạ tĩnh PNG vuông 384 (Zalo) /
-     *   512 (app khác) đệm trong suốt, decode đúng khung đầu
-     *   (v3.0 user chốt gửi thẳng nhỏ như sticker, tĩnh cũng
-     *   được — bỏ re-encode GIF toàn bộ frame nặng/chậm của
-     *   v2.9) kèm cờ oversizeStaticFallback để toast rõ. Không
-     *   đường nào gửi nguyên bản 800/1024, kể cả fallback
-     *   clipboard (plan.file là file đã hạ tĩnh).
+     * - GIF động (v3.4, lỗi user Telegram PC/điện thoại): thu
+     *   cạnh dài về <=240 giữ frame/delay/loop/alpha thật
+     *   (AnimatedGifResizer + cache), tách nền đục đồng nhất
+     *   thành trong suốt; đã <=240 + trong suốt thì giữ nguyên
+     *   byte gốc. App chat xếp GIF vào animation nên GIF 512
+     *   phóng hết chiều ngang + bệt alpha trắng/đen, còn 240 cho
+     *   bong bóng tương đương sticker tĩnh/sticker gốc. Resize
+     *   thất bại mà bản gốc >240: hạ tĩnh PNG + toast rõ, không
+     *   gửi bản to trong im lặng.
+     * - WebP động/APNG <=512: giữ file gốc (WhatsApp phát dạng
+     *   sticker; Telegram/Messenger chỉ hiện một khung — KLIPY
+     *   đã ưu tiên tinygif cho các app đó). >512/không rõ cỡ:
+     *   hạ tĩnh PNG vuông 384 (Zalo) / 512 (app khác) + toast.
      * Ứng viên MIME theo MediaMime, file từng ứng viên chuẩn bị sẵn.
      */
     private fun prepareSendPlan(
@@ -5352,13 +5355,38 @@ class StickerKeyboardService : InputMethodService() {
         var sendMime = contentMime
         var staticFallback = false
         var oversizeStaticFallback = false
-        if (animated) {
+        if (animated && isGif) {
+            // GIF động mọi nguồn (import/bộ tải thêm/KLIPY): thu
+            // về <=240 giữ động + alpha, cache theo nguồn nên
+            // gửi lại không re-encode, không khựng bàn phím.
+            val compact = toCompactGifFile(file)
+            if (compact != null) {
+                sendFile = compact
+                sendMime = "image/gif"
+            } else if (maxDim in 1..StickerSendPlanner.GIF_MAX_PX) {
+                // Đã nhỏ mà re-encode lỗi: gửi gốc nhỏ, không to.
+                sendFile = file
+                sendMime = "image/gif"
+            } else {
+                // Resize lỗi + bản gốc to: hạ tĩnh + toast rõ,
+                // tuyệt đối không gửi GIF to nguyên bản.
+                val png = toSquareWebPFile(
+                    file, "image/png", side, upscale = false,
+                ) ?: toResizedTransparentFile(file, "image/png")
+                if (png == null) return null
+                sendFile = png
+                sendMime = "image/png"
+                animated = false
+                staticFallback = true
+                oversizeStaticFallback = true
+            }
+        } else if (animated) {
             val needsResize = maxDim !in
                 1..StickerSendPlanner.STICKER_MAX_PX
             if (needsResize) {
-                // v3.0: bản động quá khổ hạ tĩnh khung đầu PNG
-                // vuông trong suốt 384/512 (decode 1 khung, gửi
-                // ngay) thay vì re-encode GIF mọi frame như v2.9.
+                // WebP động/APNG quá khổ không re-encode được:
+                // hạ tĩnh khung đầu PNG vuông trong suốt 384/512
+                // kèm toast, không gửi nguyên bản to.
                 val png = toSquareWebPFile(
                     file, "image/png", side, upscale = false,
                 ) ?: toResizedTransparentFile(file, "image/png")
@@ -5465,20 +5493,26 @@ class StickerKeyboardService : InputMethodService() {
         for (mime in candidateMimes) {
             if (!isMimeSupported(supported, mime)) continue
             val tryFile = fileForMime(sendFile, sendMime, mime) ?: continue
-            // Ứng viên transcode (webp->png) cũng phải trong trần.
+            // Ứng viên cũng phải trong trần theo MIME: GIF động
+            // <=240 (bong bóng nhỏ), còn lại <=512.
             val tryDims = AnimatedImage.dimensionsOfFile(tryFile)
             val tryMax = maxOf(tryDims?.first ?: 0, tryDims?.second ?: 0)
-            if (tryMax !in 1..StickerSendPlanner.STICKER_MAX_PX) {
+            val tryCap = if (animated) {
+                StickerSendPlanner.animatedMaxPx(mime)
+            } else {
+                StickerSendPlanner.STICKER_MAX_PX
+            }
+            if (tryMax !in 1..tryCap) {
                 continue
             }
             candidates.add(tryFile to mime)
         }
         // GIF tĩnh đã sang PNG mà app chỉ nhận GIF: thử file GIF gốc
         // cuối cùng thay vì rơi thẳng clipboard — chỉ khi gốc
-        // trong trần 512, không gửi GIF tĩnh to nguyên bản.
+        // <=240, không gửi GIF to nguyên bản thành bong bóng lớn.
         if (!animated && !oversizeStaticFallback && isGif &&
             sendMime != "image/gif" &&
-            maxDim in 1..StickerSendPlanner.STICKER_MAX_PX &&
+            maxDim in 1..StickerSendPlanner.GIF_MAX_PX &&
             isMimeSupported(supported, "image/gif")
         ) {
             candidates.add(file to "image/gif")
@@ -5757,6 +5791,52 @@ class StickerKeyboardService : InputMethodService() {
         }
     }
 
+    /**
+     * GIF động bản gửi nhỏ gọn <=240 (v3.4), cache theo hash đường
+     * dẫn + độ dài + mốc sửa của nguồn (transcodeCacheFile) nên
+     * mỗi sticker chỉ re-encode một lần ở luồng nền. Cache hỏng/
+     * sai cỡ bị loại và tạo lại; ghi file tạm rồi đổi tên để cache
+     * dở không bị dùng mãi. Trả null khi decode/encode lỗi hoặc
+     * đầu ra không đạt kiểm chứng động + <=240.
+     */
+    private fun toCompactGifFile(srcFile: File): File? {
+        return try {
+            val out = transcodeCacheFile(
+                "gif-compact", srcFile,
+                "_${StickerSendPlanner.GIF_MAX_PX}_v34", "gif",
+            )
+            fun usable(file: File): Boolean {
+                if (!file.isFile || file.length() <= 0) return false
+                val dims = AnimatedImage.dimensionsOfFile(file)
+                val maxDim = maxOf(dims?.first ?: 0, dims?.second ?: 0)
+                return maxDim in 1..StickerSendPlanner.GIF_MAX_PX &&
+                    AnimatedImage.isAnimatedFile(file)
+            }
+            if (usable(out)) return out
+            if (srcFile.length() > 16L * 1024 * 1024) return null
+            val result = AnimatedGifResizer.resize(
+                srcFile.readBytes(),
+                StickerSendPlanner.GIF_MAX_PX,
+            ) ?: return null
+            if (result.unchanged) return srcFile
+            val tmp = File(out.parentFile, out.name + ".tmp")
+            FileOutputStream(tmp).use { it.write(result.bytes) }
+            if (!usable(tmp)) {
+                tmp.delete()
+                return null
+            }
+            if (out.exists()) out.delete()
+            if (!tmp.renameTo(out)) {
+                tmp.copyTo(out, overwrite = true)
+                tmp.delete()
+            }
+            if (usable(out)) out else null
+        } catch (e: Exception) {
+            Log.w("MeowlishKeyboard", "compact gif failed", e)
+            null
+        }
+    }
+
     /** Copy sticker vào clipboard để dán vào app không nhận commitContent. */
     private fun copyStickerToClipboard(file: File, mimeType: String): Boolean {
         return try {
@@ -5776,25 +5856,71 @@ class StickerKeyboardService : InputMethodService() {
         }
     }
 
-    /** Bấm giữ sticker: chia sẻ qua share sheet (dự phòng khi app không nhận commitContent). */
+    /**
+     * Bấm giữ sticker: chia sẻ qua share sheet (dự phòng khi app
+     * không nhận commitContent). Đi qua cùng prepareSendPlan ở
+     * luồng nền nên GIF động chia sẻ cũng <=240 trong suốt, không
+     * lọt bản gốc to qua đường share.
+     */
     private fun shareStickerFile(item: StickerAdapter.Item.FileItem) {
-        try {
-            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", item.file)
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = item.mimeType
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        Thread {
+            val plan = try {
+                prepareSendPlan(
+                    item.file, item.mimeType, "",
+                    arrayOf("image/gif", "image/webp", "image/png"),
+                )
+            } catch (e: Exception) {
+                Log.w("MeowlishKeyboard", "prepare share failed", e)
+                null
             }
-            startActivity(
-                Intent.createChooser(intent, getString(R.string.sticker_share))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        } catch (e: Exception) {
-            Log.w("MeowlishKeyboard", "share sticker failed", e)
-            Toast.makeText(this, R.string.klipy_error, Toast.LENGTH_SHORT)
-                .show()
-        }
+            mainHandler.post {
+                try {
+                    // Chuẩn bị lỗi thì báo rõ, không chia sẻ lọt
+                    // bản gốc to/đục nền qua đường dự phòng.
+                    if (plan == null) {
+                        Toast.makeText(
+                            this, R.string.klipy_error,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                        return@post
+                    }
+                    if (plan.staticFallback) {
+                        // Hạ tĩnh qua share cũng báo rõ như gửi
+                        // thẳng, không im lặng mất chuyển động.
+                        Toast.makeText(
+                            this,
+                            if (plan.oversizeStaticFallback) {
+                                R.string.sticker_animated_oversize_static
+                            } else {
+                                R.string.sticker_animated_static_fallback
+                            },
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                    val shareFile = plan.file
+                    val shareMime = plan.mimeType
+                    val uri = FileProvider.getUriForFile(
+                        this, "${packageName}.fileprovider", shareFile,
+                    )
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = shareMime
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(
+                        Intent.createChooser(
+                            intent, getString(R.string.sticker_share),
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } catch (e: Exception) {
+                    Log.w("MeowlishKeyboard", "share sticker failed", e)
+                    Toast.makeText(
+                        this, R.string.klipy_error, Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        }.start()
     }
     // ================= Clipboard ảnh (v2.9 hoàn thiện) =================
 

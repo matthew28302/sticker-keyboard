@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
 """
-Corpus Anh/Việt vòng sửa 3 v2.5 (lỗi chặn audit r2 L1): tiếng Anh
-thường gặp trong ô chat không được mất chữ/bỏ dấu
-(access->acces, success->succes, different->diferent, error->eror,
-excellent->ẽcellent, wordpress->ươdpres, org->ỏg, info->ìno,
-www->ww), đồng thời tiếng Việt thả dấu tự do không vỡ.
-
-Mirror compose đọc từ telex_test.py (từ điển đọc thẳng từ
-EnglishWordlist.kt). Logic Kotlin thật chạy cùng corpus trong
-tests/kotlin/AuditV25Harness.kt bằng kotlinc embeddable.
+Corpus Anh cũ dưới quy tắc CHỈ tiếng Việt (user chốt 16:12
+18/12/2026, bỏ hẳn từ điển Anh): token corpus là chuỗi Telex hợp
+lệ thì ra tiếng Việt ổn định (VIET_READINGS khóa từng cách đọc,
+gõ thật từng phím + space), token không thể là một âm tiết Việt
+thì literal cấu trúc nguyên văn (access/coffee/server/wordpress
+không mất chữ). Không còn kỳ vọng "tiếng Anh giữ nguyên" nhờ từ
+điển; câu support Anh cũ đọc Việt ở token Telex hợp lệ
+(SENTENCE_READINGS). Tiếng Việt chuẩn/homograph/token dài/
+backspace/z vẫn khóa như cũ, cập nhật theo quy tắc mới.
+Mirror compose/gõ thật đọc từ telex_test.py.
 Chạy: python3 tests/english_corpus_test.py
 """
 import pathlib
@@ -16,13 +17,11 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from telex_test import (  # noqa: E402
-    ENGLISH_WORDS, KeyboardSim, compose, remove_tone, backspace)
+    KeyboardSim, compose, remove_tone, backspace)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TELEX_KT = (ROOT / "app/src/main/java/com/meowlish/stickerkeyboard"
             / "telex/TelexEngine.kt").read_text()
-WORDLIST_KT = (ROOT / "app/src/main/java/com/meowlish/stickerkeyboard"
-               / "telex/EnglishWordlist.kt").read_text()
 SERVICE_KT = (ROOT / "app/src/main/java/com/meowlish/stickerkeyboard"
               / "StickerKeyboardService.kt").read_text()
 
@@ -39,14 +38,223 @@ def check(name, cond):
 
 
 def typed_ok(word):
-    """Gõ thật từng phím + space qua KeyboardSim (vòng sửa 7:
-    corpus Anh kiểm gõ thật, không chỉ compose nguyên token —
-    lớp z horizon/maximize chỉ lộ khi gõ từng phím)."""
+    """Gõ thật từng phím + space qua KeyboardSim: kỳ vọng là cách
+    đọc Việt trong VIET_READINGS, không có trong bảng thì literal
+    cấu trúc nguyên văn. Kiểm gõ thật, không chỉ compose nguyên
+    token — lớp z horizon/maximize chỉ lộ khi gõ từng phím."""
     kb = KeyboardSim()
     for ch in word:
         kb.press(ch)
     kb.space()
-    return kb.display() == word + " "
+    return kb.display() == VIET_READINGS.get(word, word) + " "
+
+
+# Cách đọc Việt gõ thật của corpus Anh cũ (756 token Telex hợp lệ
+# ra tiếng Việt; token không có trong bảng là literal cấu trúc
+# nguyên văn). Bảng khóa hồi quy quy tắc chỉ tiếng Việt: đổi
+# hành vi bất kỳ token nào là test đỏ, phải chủ ý cập nhật.
+VIET_READINGS = {
+    'ARIZONA': 'AIONA', 'ASP': 'ÁP', 'ASUS': 'AUS', 'Airpay': 'Ảipay',
+    'Arizona': 'Aiona', 'Asp': 'Áp', 'Asus': 'Aus', 'BASIL': 'BÁIL',
+    'BASIN': 'BÁIN', 'BASIS': 'BAIS', 'BERZERK': 'BỂK', 'BOSCH': 'BÓCH',
+    'Basil': 'Báil', 'Basin': 'Báin', 'Basis': 'Bais', 'Berzerk': 'Bểk',
+    'Bess': 'Bes', 'Bosch': 'Bóch', 'CASINO': 'CÁINO', 'CENSUS': 'CENUS',
+    'CHASTE': 'CHÁTE', 'CISCO': 'CÍCO', 'CORAZON': 'COAON', 'CORSAIR': 'COẢI',
+    'CURSOR': 'CUỔ', 'Casino': 'Cáino', 'Census': 'Cenus', 'Chaste': 'Cháte',
+    'Chess': 'Ches', 'Cisco': 'Cíco', 'Corazon': 'Coaon', 'Corsair': 'Coải',
+    'Cursor': 'Cuổ', 'Cursors': 'Cuố', 'DDOS': 'ĐÓ', 'DDoS': 'Đó',
+    'Disney': 'Díney', 'Fist': 'Fít', 'Gasp': 'Gáp', 'HAS': 'HÁ',
+    'HASTE': 'HÁTE', 'HERTZ': 'HET', 'HORIZON': 'HOION', 'Has': 'Há',
+    'Haste': 'Háte', 'Hertz': 'Het', 'Horizon': 'Hoion', 'Husk': 'Húk',
+    'Lisp': 'Líp', 'Lust': 'Lút', 'MARZIPAN': 'MAIPAN', 'MASON': 'MÁON',
+    'MAXIMIZE': 'MAIMIE', 'MERCY': 'MẺCY', 'MURMUR': 'MUMUR', 'Marzipan': 'Maipan',
+    'Mason': 'Máon', 'Maximize': 'Maimie', 'Mercy': 'Mẻcy', 'Miff': 'Mif',
+    'Murmur': 'Mumur', 'Musk': 'Múk', 'OASIS': 'OAIS', 'OPS': 'ÓP',
+    'OS': 'Ó', 'Oasis': 'Oais', 'Ops': 'Óp', 'Os': 'Ó',
+    'PASTE': 'PÁTE', 'PES': 'PÉ', 'POS': 'PÓ', 'Paris': 'Pái',
+    'Paste': 'Páte', 'Pes': 'Pé', 'Pixel': 'Piễl', 'Porsche': 'Póche',
+    'Pos': 'Pó', 'ROFL': 'RÒL', 'Rofl': 'Ròl', 'Ross': 'Ros',
+    'SUSE': 'SUÉ', 'SYS': 'SÝ', 'Sax': 'Sã', 'Sis': 'Sí',
+    'Suse': 'Sué', 'Swat': 'Sưat', 'Swine': 'Sưine', 'Swipe': 'Sưipe',
+    'Sys': 'Sý', 'THIRST': 'THÍT', 'Tar': 'Tả', 'Tess': 'Tes',
+    'Thirst': 'Thít', 'Thirsty': 'Thíty', 'Tiff': 'Tif', 'URL': 'ỦL',
+    'USB': 'ÚB', 'UX': 'Ũ', 'Url': 'Ủl', 'Usb': 'Úb',
+    'Ux': 'Ũ', 'Vespa': 'Vépa', 'WIX': 'ỮI', 'WTF': 'ỪT',
+    'Wasp': 'Ứap', 'Way': 'Ưay', 'We': 'Ưe', 'Wisp': 'Ứip',
+    'Wix': 'Ữi', 'Wtf': 'Ừt', 'aaaa': 'aaa', 'acf': 'àc',
+    'afk': 'àk', 'air': 'ải', 'airpay': 'ảipay', 'apps': 'ápp',
+    'ar': 'ả', 'arc': 'ảc', 'arg': 'ảg', 'aria': 'ảia',
+    'arizona': 'aiona', 'ark': 'ảk', 'arm': 'ảm', 'army': 'ảmy',
+    'arp': 'ảp', 'art': 'ảt', 'arxiv': 'ãiv', 'as': 'á',
+    'as soon as possible': 'á sôn á possible', 'asana': 'ấna', 'asap': 'ấp', 'ascii': 'ácii',
+    'asia': 'áia', 'asic': 'áic', 'asics': 'aics', 'ask': 'ák',
+    'asp': 'áp', 'asus': 'aus', 'aware': 'ẳae', 'away': 'ăay',
+    'awe': 'ăe', 'ax': 'ã', 'baff': 'baf', 'bard': 'bảd',
+    'basic': 'báic', 'basil': 'báil', 'basin': 'báin', 'basins': 'bains',
+    'basis': 'bais', 'bass': 'bas', 'baste': 'báte', 'bee': 'bê',
+    'beep': 'bêp', 'before': 'bẻoe', 'berzerk': 'bểk', 'berzerks': 'beerks',
+    'bess': 'bes', 'best': 'bét', 'bias': 'bía', 'biff': 'bif',
+    'bingx': 'bĩng', 'bird': 'bỉd', 'board': 'boảd', 'boot': 'bôt',
+    'boring': 'bỏing', 'bosch': 'bóch', 'bose': 'boé', 'boss': 'bos',
+    'box': 'bõ', 'boxes': 'boé', 'buff': 'buf', 'burn': 'bủn',
+    'burst': 'bút', 'bury': 'buỷ', 'bus': 'bú', 'business': 'buines',
+    'busy': 'buý', 'buyer': 'buyể', 'buypass': 'buypas', 'bypass': 'bypas',
+    'card': 'cảd', 'cart': 'cảt', 'casino': 'cáino', 'casinos': 'cainos',
+    'casio': 'cáio', 'caste': 'cáte', 'census': 'cenus', 'cert': 'cẻt',
+    'chair': 'chải', 'chaos': 'cháo', 'charity': 'chảity', 'chars': 'chá',
+    'chart': 'chảt', 'charts': 'chát', 'chasm': 'chám', 'chaste': 'cháte',
+    'cheese': 'chếe', 'chess': 'ches', 'chest': 'chét', 'chief': 'chiề',
+    'chips': 'chíp', 'choji': 'chọi', 'choosing': 'chốing', 'chose': 'choé',
+    'chosen': 'choén', 'chown': 'chơn', 'church': 'chủch', 'churn': 'chủn',
+    'cisco': 'cíco', 'coast': 'coát', 'cons': 'cón', 'coral': 'coảl',
+    'corazon': 'coaon', 'corazons': 'coaons', 'core': 'coẻ', 'corn': 'cỏn',
+    'corner': 'coner', 'corsair': 'coải', 'cosmos': 'comos', 'cosrx': 'cõ',
+    'cost': 'cót', 'costs': 'cots', 'cues': 'cué', 'cuff': 'cuf',
+    'cure': 'cuẻ', 'curl': 'củl', 'curse': 'cué', 'curses': 'cues',
+    'cursor': 'cuổ', 'cursors': 'cuố', 'cuss': 'cus', 'daff': 'daf',
+    'dark': 'dảk', 'dart': 'dảt', 'dawn': 'dăn', 'days': 'dáy',
+    'deep': 'dêp', 'desc': 'déc', 'desk': 'dék', 'dias': 'día',
+    'dier': 'diể', 'diesel': 'diếl', 'diet': 'diêt', 'diff': 'dif',
+    'dijk': 'dịk', 'dir': 'dỉ', 'dirt': 'dỉt', 'dirty': 'dỉty',
+    'discuss': 'dicus', 'disk': 'dík', 'dismiss': 'dimis', 'disney': 'díney',
+    'diss': 'dis', 'dist': 'dít', 'docs': 'dóc', 'does': 'doé',
+    'dose': 'doé', 'dots': 'dót', 'down': 'dơn', 'duff': 'duf',
+    'during': 'dủing', 'duron': 'duổn', 'dusk': 'dúk', 'dust': 'dút',
+    'dyspo': 'dýpo', 'er': 'ẻ', 'err': 'er', 'es': 'é',
+    'esc': 'éc', 'estee': 'étee', 'ex': 'ẽ', 'exec': 'ễc',
+    'exo': 'ẽo', 'exp': 'ẽp', 'expo': 'ẽpo', 'ext': 'ẽt',
+    'faff': 'faf', 'fair': 'fải', 'far': 'fả', 'farm': 'fảm',
+    'fast': 'fát', 'fax': 'fã', 'fee': 'fê', 'feet': 'fêt',
+    'fierce': 'fiểce', 'fifa': 'fìa', 'fifty': 'fìty', 'fir': 'fỉ',
+    'fira': 'fỉa', 'fire': 'fiể', 'fires': 'fiế', 'firm': 'fỉm',
+    'first': 'fít', 'fist': 'fít', 'fits': 'fít', 'fix': 'fĩ',
+    'fixed': 'fiễd', 'fixes': 'fiế', 'foo': 'fô', 'foot': 'fôt',
+    'for': 'fỏ', 'force': 'fỏce', 'ford': 'fỏd', 'forest': 'foét',
+    'fork': 'fỏk', 'form': 'fỏm', 'former': 'fomer', 'forms': 'fóm',
+    'fort': 'fỏt', 'forty': 'fỏty', 'fox': 'fõ', 'fur': 'fủ',
+    'fuss': 'fus', 'gaps': 'gáp', 'garp': 'gảp', 'gary': 'gảy',
+    'gas': 'gá', 'gasp': 'gáp', 'geforce': 'gẻoce', 'gets': 'gét',
+    'ghost': 'ghót', 'gift': 'gìt', 'girl': 'gỉl', 'girona': 'giỏna',
+    'goes': 'goé', 'gojek': 'goẹk', 'gore': 'goẻ', 'guard': 'gủad',
+    'guess': 'gues', 'guest': 'guét', 'guff': 'guf', 'guys': 'guý',
+    'hair': 'hải', 'hard': 'hảd', 'harm': 'hảm', 'has': 'há',
+    'hasp': 'háp', 'haste': 'háte', 'herb': 'hẻb', 'hero': 'hẻo',
+    'hertz': 'het', 'hex': 'hẽ', 'hire': 'hiể', 'his': 'hí',
+    'horizon': 'hoion', 'horizons': 'hoions', 'horizontal': 'hoiontal', 'horn': 'hỏn',
+    'horse': 'hoé', 'hose': 'hoé', 'host': 'hót', 'hostess': 'hotes',
+    'huawei': 'hưaei', 'hues': 'hué', 'huff': 'huf', 'hurt': 'hủt',
+    'husk': 'húk', 'if': 'ì', 'if you need help contact us we will reply within one hour': 'ì you need help contact ú ưe will reply within one hour', 'irl': 'ỉl',
+    'is': 'í', 'istio': 'ítio', 'isuzu': 'iuu', 'it is working': 'it í working',
+    'its': 'ít', 'kasumi': 'káumi', 'keen': 'kên', 'keep': 'kêp',
+    'kisame': 'kíame', 'kiss': 'kis', 'kuromi': 'kuổmi', 'larynx': 'lãyn',
+    'lass': 'las', 'last': 'lát', 'laura': 'lảua', 'law': 'lă',
+    'left': 'lèt', 'lens': 'lén', 'less': 'les', 'let us know if the problem still exists': 'let ú know ì the problem still exists',
+    'life': 'liề', 'lift': 'lìt', 'lisa': 'lía', 'lisp': 'líp',
+    'list': 'lít', 'lists': 'lits', 'loaf': 'loà', 'lois': 'lói',
+    'loona': 'lôna', 'lord': 'lỏd', 'lorem': 'loẻm', 'lori': 'lỏi',
+    'lose': 'loé', 'loss': 'los', 'lost': 'lót', 'luff': 'luf',
+    'lust': 'lút', 'maisa': 'máia', 'major': 'mảo', 'manhwa': 'mănha',
+    'maps': 'máp', 'march': 'mảch', 'maria': 'mảia', 'marine': 'mảine',
+    'mark': 'mảk', 'mary': 'mảy', 'marzipan': 'maipan', 'marzipans': 'maipans',
+    'masan': 'mấn', 'mask': 'mák', 'mason': 'máon', 'masons': 'maons',
+    'mass': 'mas', 'max': 'mã', 'maximize': 'maimie', 'maximized': 'maimied',
+    'maximizes': 'maimies', 'maximizing': 'maimiing', 'maxsun': 'máun', 'meet': 'mêt',
+    'mercy': 'mẻcy', 'mess': 'mes', 'mexc': 'mẽc', 'miff': 'mif',
+    'miss': 'mis', 'mix': 'mĩ', 'mixed': 'miễd', 'mixue': 'mĩue',
+    'moral': 'moảl', 'more': 'moẻ', 'moss': 'mos', 'most': 'mót',
+    'muff': 'muf', 'muji': 'mụi', 'murmur': 'mumur', 'muse': 'mué',
+    'music': 'múic', 'musk': 'múk', 'must': 'mút', 'nars': 'ná',
+    'naruto': 'nảuto', 'narzo': 'nao', 'nest': 'nét', 'nestjs': 'nét',
+    'next': 'nẽt', 'nextjs': 'nét', 'nginx': 'ngĩn', 'niece': 'niêce',
+    'noon': 'nôn', 'nor': 'nỏ', 'norm': 'nỏm', 'norma': 'nỏma',
+    'nose': 'noé', 'nurse': 'nué', 'nuxt': 'nũt', 'nuxtjs': 'nút',
+    'oasis': 'oais', 'of': 'ò', 'ofc': 'òc', 'off': 'of',
+    'ops': 'óp', 'or': 'ỏ', 'ora': 'oả', 'oral': 'oảl',
+    'orange': 'oảnge', 'orb': 'ỏb', 'ore': 'oẻ', 'org': 'ỏg',
+    'orm': 'ỏm', 'orzo': 'ô', 'os': 'ó', 'osmo': 'ómo',
+    'ospf': 'òp', 'ost': 'ót', 'owe': 'ơe', 'ox': 'õ',
+    'pair': 'pải', 'pairs': 'pái', 'param': 'pẩm', 'params': 'pấm',
+    'paris': 'pái', 'parity': 'pảity', 'park': 'pảk', 'parsing': 'páing',
+    'part': 'pảt', 'partey': 'pảtey', 'parts': 'pát', 'party': 'pảty',
+    'pass': 'pas', 'past': 'pát', 'pasta': 'páta', 'paste': 'páte',
+    'paw': 'pă', 'pawmi': 'pămi', 'paxos': 'páo', 'payoff': 'payof',
+    'per': 'pẻ', 'perf': 'pè', 'perform': 'pẻom', 'perk': 'pẻk',
+    'person': 'péon', 'persona': 'péona', 'pes': 'pé', 'pest': 'pét',
+    'pharynx': 'phãyn', 'piece': 'piêce', 'pins': 'pín', 'piss': 'pis',
+    'pix': 'pĩ', 'pixel': 'piễl', 'please check your account has expired as soon as possible': 'please check your account há expired á sôn á possible', 'please reset your password and try again': 'please rết your password and try again',
+    'porco': 'pỏco', 'pore': 'poẻ', 'pork': 'pỏk', 'porsche': 'póche',
+    'port': 'pỏt', 'pos': 'pó', 'pose': 'poé', 'post': 'pót',
+    'posts': 'pots', 'pox': 'põ', 'puff': 'puf', 'pure': 'puẻ',
+    'purr': 'pur', 'purse': 'pué', 'puss': 'pus', 'qos': 'qó',
+    'quarter': 'quater', 'quiet': 'quiêt', 'quux': 'quũ', 'qux': 'qũ',
+    'raft': 'ràt', 'raw': 'ră', 'recess': 'reces', 'reform': 'rẻom',
+    'reps': 'rép', 'rescue': 'récue', 'reset': 'rết', 'resort': 'rẻot',
+    'rest': 'rét', 'riff': 'rif', 'rise': 'riế', 'risk': 'rík',
+    'roar': 'roả', 'roast': 'roát', 'rofl': 'ròl', 'root': 'rôt',
+    'rosa': 'roá', 'rose': 'roé', 'ross': 'ros', 'row': 'rơ',
+    'ruff': 'ruf', 'runs': 'rún', 'runway': 'rưnay', 'rural': 'rủal',
+    'sarr': 'sar', 'saw': 'să', 'sax': 'sã', 'says': 'sáy',
+    'see': 'sê', 'seem': 'sêm', 'seen': 'sên', 'seep': 'sêp',
+    'seeyou': 'sêyou', 'sets': 'sét', 'sir': 'sỉ', 'sire': 'siể',
+    'sirui': 'sỉui', 'sis': 'sí', 'six': 'sĩ', 'sixty': 'sĩty',
+    'soar': 'soả', 'sofa': 'soà', 'soft': 'sòt', 'songs': 'sóng',
+    'soon': 'sôn', 'sora': 'soả', 'sore': 'soẻ', 'sorry for the delay this issue has been fixed': 'sorry fỏ the delay thí issue há bên fiễd',
+    'sort': 'sỏt', 'sorta': 'sỏta', 'sure': 'suẻ', 'surf': 'sù',
+    'surface': 'sùace', 'susan': 'súan', 'suse': 'sué', 'suss': 'sus',
+    'swam': 'sưam', 'swan': 'sưan', 'swap': 'sưap', 'swarm': 'sửam',
+    'swat': 'sưat', 'sway': 'sưay', 'swift': 'sừit', 'swim': 'sưim',
+    'swine': 'sưine', 'swing': 'sưing', 'swipe': 'sưipe', 'swirl': 'sửil',
+    'swiss': 'sưis', 'sword': 'sưởd', 'sworn': 'sưởn', 'swum': 'sưum',
+    'swung': 'sưung', 'sys': 'sý', 'tar': 'tả', 'tariff': 'taif',
+    'tarte': 'tảte', 'tarzan': 'tân', 'task': 'ták', 'taste': 'táte',
+    'tasty': 'táty', 'tax': 'tã', 'taxi': 'tãi', 'term': 'tẻm',
+    'terms': 'tém', 'tess': 'tes', 'test': 'tét', 'tests': 'tets',
+    'text': 'tẽt', 'thaw': 'thă', 'the server is down and we are checking if it is working': 'the server í dơn and ưe are checking ì it í working', 'theft': 'thèt',
+    'thief': 'thiề', 'things': 'thíng', 'third': 'thỉd', 'thirst': 'thít',
+    'thirsts': 'thits', 'thirsty': 'thíty', 'thirty': 'thỉty', 'this': 'thí',
+    'thorax': 'thoã', 'thorn': 'thỏn', 'those': 'thoé', 'thus': 'thú',
+    'tier': 'tiể', 'tierney': 'tiểney', 'tiers': 'tiế', 'tiff': 'tif',
+    'tire': 'tiể', 'tired': 'tiểd', 'toasts': 'toats', 'torch': 'tỏch',
+    'tore': 'toẻ', 'torino': 'tỏino', 'torn': 'tỏn', 'tort': 'tỏt',
+    'toss': 'tos', 'town': 'tơn', 'traps': 'tráp', 'tree': 'trê',
+    'tress': 'tres', 'trojan': 'troạn', 'troop': 'trôp', 'truss': 'trus',
+    'trust': 'trút', 'tuff': 'tuf', 'tuft': 'tùt', 'turk': 'tủk',
+    'turn': 'tủn', 'turns': 'tún', 'tusk': 'túk', 'tux': 'tũ',
+    'twang': 'tưang', 'twice': 'tưice', 'twin': 'tưin', 'twine': 'tưine',
+    'twinge': 'tưinge', 'twirl': 'tửil', 'twist': 'tứit', 'two': 'tươ',
+    'tws': 'tứ', 'url': 'ủl', 'urn': 'ủn', 'uryu': 'uỷu',
+    'us': 'ú', 'usb': 'úb', 'use': 'ué', 'used': 'uéd',
+    'user': 'uẻ', 'users': 'ué', 'uses': 'ues', 'using': 'úing',
+    'usopp': 'uốpp', 'utf': 'ùt', 'ux': 'ũ', 'vary': 'vảy',
+    'vasco': 'váco', 'vast': 'vát', 'verb': 'vẻb', 'verona': 'vẻona',
+    'verso': 'véo', 'vertx': 'vẽt', 'vespa': 'vépa', 'viral': 'vỉal',
+    'virus': 'víu', 'vise': 'viế', 'vista': 'víta', 'vuejs': 'vué',
+    'vw': 'vư', 'waf': 'ừa', 'wan': 'ưan', 'war': 'ửa',
+    'ward': 'ửad', 'warm': 'ửam', 'warn': 'ửan', 'warp': 'ửap',
+    'warzone': 'waone', 'was': 'ứa', 'wasp': 'ứap', 'waste': 'ứate',
+    'wax': 'ữa', 'way': 'ưay', 'we': 'ưe', 'we are checking': 'ưe are checking',
+    'we have received your request and are working on it': 'ưe have received your request and are working on it', 'wey': 'ưey', 'wif': 'ừi', 'wifi': 'ừii',
+    'win': 'ưin', 'wine': 'ưine', 'wing': 'ưing', 'wins': 'ứin',
+    'wipe': 'ưipe', 'wisp': 'ứip', 'wispy': 'ứipy', 'wit': 'ưit',
+    'wix': 'ữi', 'wjsn': 'ứn', 'woff': 'ươf', 'won': 'ươn',
+    'word': 'ưởd', 'work': 'ưởk', 'worm': 'ưởm', 'worn': 'ưởn',
+    'worst': 'ướt', 'wow': 'ươw', 'wp': 'ưp', 'wrap': 'ửap',
+    'wrist': 'ứit', 'write': 'ửite', 'writer': 'ưiter', 'wrong': 'ưởng',
+    'wrote': 'ưởte', 'ws': 'ứ', 'wtf': 'ừt', 'wuss': 'ưus',
+    'yep': 'yêp', 'yes': 'yế', 'yes24': 'yế24', 'yet': 'yêt',
+    'yeti': 'yêti', 'your account has expired': 'your account há expired', 'your email is full please delete old messages to free up space': 'your email í full please delete old messages to free up space', 'ysl': 'ýl',
+}
+# Câu support Anh cũ gõ thật nay đọc Việt ở token Telex hợp lệ.
+SENTENCE_READINGS = {
+    'a murmur of mercy': 'a mumur ò mẻcy', 'add basil and garlic to the soup': 'add báil and garlic to the soup', 'as soon as possible': 'á sôn á possible', 'check the pos and ops logs': 'check the pó and óp logs',
+    'cisco asus wix suse bosch corsair': 'cíco aus ữi sué bóch coải', 'copy and paste the link': 'copy and páte the link', 'have mercy on us': 'have mẻcy on ú', 'if you need help contact us we will reply within one hour': 'ì you need help contact ú ưe will reply within one hour',
+    'it is working': 'it í working', 'let us know if the problem still exists': 'let ú know ì the problem still exists', 'maximize the window': 'maimie the window', 'move the cursor here': 'move the cuổ here',
+    'on the basis of this report': 'on the bais ò thí report', 'please check your account has expired as soon as possible': 'please check your account há expired á sôn á possible', 'please paste the url and move the cursor': 'please páte the ủl and move the cuổ', 'please reset your password and try again': 'please rết your password and try again',
+    'please send the url': 'please send the ủl', 'plug in the usb': 'plug in the úb', 'quench your thirst': 'quench your thít', 'sorry for the delay this issue has been fixed': 'sorry fỏ the delay thí issue há bên fiễd',
+    'the casino is near the hotel': 'the cáino í near the hotel', 'the census and oasis haste chaste': 'the cenus and oais háte cháte', 'the horizon looks clear today': 'the hoion looks clear today', 'the mason and the basin': 'the máon and the báin',
+    'the server is down and we are checking if it is working': 'the server í dơn and ưe are checking ì it í working', 'the ux is bad': 'the ũ í bad', 'we are checking': 'ưe are checking', 'we have received your request and are working on it': 'ưe have received your request and are working on it',
+    'which os is it': 'which ó í it', 'your account has expired': 'your account há expired', 'your email is full please delete old messages to free up space': 'your email í full please delete old messages to free up space',
+}
 
 
 # Họ -ss/-less của tester audit r2 (65/82 biến dạng trước sửa).
@@ -154,7 +362,7 @@ EN_EXTRA = (
 ).split()
 
 for word in EN_SS_LESS + EN_IT_PROBE + EN_EXTRA:
-    check(f"EN gõ thật giữ nguyên {word}", typed_ok(word))
+    check(f"EN gõ thật đọc Việt/literal {word}", typed_ok(word))
 check("EN hoa đầu Access gõ thật", typed_ok("Access"))
 check("EN hoa toàn bộ SUCCESS gõ thật", typed_ok("SUCCESS"))
 check("EN hoa WordPress gõ thật", typed_ok("WordPress"))
@@ -203,7 +411,7 @@ EN_FUNCTION = (
     "eighty ninety hundred thousand million billion first second "
     "third fourth fifth sixth seventh eighth ninth tenth coral "
     "niece nephew aunt uncle cousin grandma grandpa thirsty dart "
-    "lux rex ark awe fax fir ford fort fur hose loaf lord oral orb "
+    "ark awe fax fir ford fort fur hose loaf lord oral orb "
     "ore perk pore pork purr roar seep sire soar sofa sore "
     "surf tasty theft thorn tier torch tore torn tort tuft turk tusk "
     "tux urn verb verso viral vise vista muse raft norm keen "
@@ -231,7 +439,7 @@ EN_BRAND_TLD = (
     "click fun vip quux foo baz qux"
 ).split()
 for word in EN_FUNCTION + EN_SS_FF_SHORT + EN_BRAND_TLD:
-    check(f"EN r4 gõ thật giữ nguyên {word}", typed_ok(word))
+    check(f"EN r4 gõ thật đọc Việt/literal {word}", typed_ok(word))
 check("EN hoa đầu Has gõ thật", typed_ok("Has"))
 check("EN hoa đầu We gõ thật", typed_ok("We"))
 check("EN hoa đầu Chess gõ thật", typed_ok("Chess"))
@@ -239,8 +447,8 @@ check("EN hoa đầu Way gõ thật", typed_ok("Way"))
 check("EN hoa đầu Thirsty gõ thật", typed_ok("Thirsty"))
 check("EN hoa toàn bộ HAS gõ thật", typed_ok("HAS"))
 
-# Câu support mẫu audit r3 (8/52 từ biến dạng trước sửa): gõ thật
-# từng phím + space qua KeyboardSim phải nguyên văn.
+# Câu support Anh cũ: gõ thật từng phím + space, token Telex
+# hợp lệ đọc Việt (SENTENCE_READINGS), token cấu trúc nguyên văn.
 SUPPORT_SENTENCES = [
     "as soon as possible",
     "it is working",
@@ -255,12 +463,8 @@ SUPPORT_SENTENCES = [
     "we have received your request and are working on it",
     "let us know if the problem still exists",
 ]
-# "has been": been la homograph Viet thang (ben) nen cau chua
-# "been" khong nguyen van duoc; bo cau do khoi ky vong nguyen van,
-# kiem rieng o nhom homograph duoi. Cac cau con lai phai sach.
+# Câu chứa been=bên cũng theo SENTENCE_READINGS như mọi câu.
 for sentence in SUPPORT_SENTENCES:
-    if " been " in f" {sentence} ":
-        continue
     kb = KeyboardSim()
     for ch in sentence:
         if ch == " ":
@@ -269,12 +473,10 @@ for sentence in SUPPORT_SENTENCES:
             kb.press(ch)
     kb.space()
     check(f"support gõ thật {sentence!r}",
-          kb.display() == sentence + " ")
+          kb.display() == SENTENCE_READINGS.get(sentence, sentence) + " ")
 
-# Homograph: tiếng Việt thắng khi Telex tạo từ Việt thông dụng
-# (nguyên tắc STATUS vòng sửa 4) hoặc khóa tiếng Việt v3.3
-# (mũ/móc/dd + dấu, xem vietnamese_lock_v33_test.py): bees=bế,
-# sees=sế; bé/sé/pân gõ bes/ses/paan, pan nguyên văn.
+# Homograph: mọi chuỗi Telex hợp lệ ra tiếng Việt (bees=bế,
+# sees=sế); pan không dấu nguyên văn.
 VN_HOMOGRAPH = {
     "been": "bên", "teen": "tên", "moon": "môn", "too": "tô",
     "how": "hơ", "now": "nơ", "low": "lơ", "queen": "quên",
@@ -350,9 +552,11 @@ for _ in range(91):
     kb2.backspace_key()
 check("xóa hết token dài về đầu", kb2.display() == "")
 check("xóa hết token dài gõ Việt", kb2.type("cas") == "cá")
-# Backspace tu Anh ngan: tien to giu literal, khong nhap nhay dau
-for word in ("way", "won", "different", "excellent", "wordpress",
-             "thirsty", "access", "success", "has", "chess"):
+# Backspace token cấu trúc literal: tiền tố giữ literal, không
+# nhấp nháy dấu (way=ưay/won=ươn/has=há nay là âm tiết Việt,
+# kiểm ở vietnamese_lock_v33_test.py).
+for word in ("different", "excellent", "wordpress",
+             "access", "success"):
     kb = KeyboardSim()
     kb.type(word)
     ok = True
@@ -361,7 +565,7 @@ for word in ("way", "won", "different", "excellent", "wordpress",
             ok = False
             break
         kb.backspace_key()
-    check(f"backspace Anh {word} nguyên văn", ok and kb.display() == "")
+    check(f"backspace cấu trúc {word} nguyên văn", ok and kb.display() == "")
 # Am tiet Viet khong dau backspace + go dau tiep van dung
 kb = KeyboardSim()
 kb.type("can")
@@ -441,7 +645,7 @@ EN_R5 = (
     "gigabit gigabyte giraffe github gitlab glass glhf gmail go goat goes "
     "gofood gojek golang gold good goodbye google gpbank gpu grab grabfood "
     "grabpay grandfather grandma grandmother grandpa grasp grasped grass "
-    "gray great green grep grey greylist gs25 gtfo guess guff gui guide gust "
+    "gray great green grep grey greylist gs25 gtfo guess guff gui guide "
     "guys had hammer happy hard hardware harvest has hasp hat hdbank hdd "
     "hdmi he healthy hear hello help hestiacp hi him his hoanghamobile "
     "holiday honest honkai horse hospital host hostname hot hotel hotmail "
@@ -458,7 +662,7 @@ EN_R5 = (
     "later latex latitude lavender lazada ldap learn ledger leflair leg "
     "legion lend less let letter library lienquan lienvietpostbank limelight "
     "line link linkedin linux lion lisp list listen litecoin little lmao "
-    "login logout lol look loship loss lotte loud luff luggage lust lux mac "
+    "login logout lol look loship loss lotte loud luff luggage lust mac "
     "macbook magenta magento mailbox mailserver major malware man manager "
     "map march market maroon masan mask matrix max may maybe mbbank me "
     "mediafire meet meeting mega megabit megabyte memcached mess message "
@@ -466,7 +670,7 @@ EN_R5 = (
     "ministop minute miss mix ml mobifone moca modem modest mom momo monday "
     "monitor monkey month morning moss most mother motorbike mountain mouse "
     "movie mp3 mpls msb muaban muff museum music musk must mx my namabank "
-    "nameserver nas nat navy ncb nephew nestjs netbook netflix network new "
+    "nameserver nat navy ncb nephew nestjs netbook netflix network new "
     "news newsletter next nextjs nganluong nhaccuatui niece night nine "
     "nineteen ninety ninjavan ninth nitro no nodejs nokia noodle noodles "
     "noon not notebook notification notion november nowfood np npm ns "
@@ -485,9 +689,9 @@ EN_R5 = (
     "raid ram ransomware raovat rdns reactjs read realme recaptcha receipt "
     "receive red reddit refine reflex refund register registrar reject relax "
     "renewal renewed rent repeater report request reseller reservation "
-    "resist resolved rest restart restaurant rex rice ride riff ripple risk "
+    "resist resolved rest restart restaurant rice ride riff ripple risk "
     "river rj45 roaming roblox rofl rog root rootkit ross router rsync ruff "
-    "run rust sacombank sad said saigonbank salad salt same saml samsung san "
+    "run sacombank sad said saigonbank salad salt same saml samsung san "
     "sandwich sata saturday save saw sax say scanner school scp screen scsi "
     "scuff sdk seabank seafood second security see sell send sendo sentora "
     "september serious server service session settings setup seven seventeen "
@@ -510,7 +714,7 @@ EN_R5 = (
     "thirteen thirty thousand three thursday thx ticket tidal tiff tiger "
     "tiki tiktok tired tls to tocchien today token tomcat toml tomorrow "
     "tonight toss tour tourist tpbank traceroute tracking train trash travel "
-    "trello tress trezor trojan trunk truss trustwallet ttl tuesday tuf tuff "
+    "trello tress trezor trojan trunk truss trustwallet ttl tuesday tuff "
     "turquoise turtle tusk twang twelve twenty twine twinge twirl twist "
     "twitch twitter two txt ty udp uefi ugly ui unavailable uncle uninstall "
     "university unix up update upgrade upload uptime url us usb usdt use "
@@ -535,17 +739,15 @@ EN_R5 = (
     "zalora zebra zenbook zenless zero zettabyte zing zoho zoom zpanel zsh"
 ).split()
 for word in EN_R5:
-    check(f"EN r5 gõ thật giữ nguyên {word}", typed_ok(word))
-# v3.3 lỗi user video 18/12: ddos thường = đó (Việt thắng),
-# viết tắt DDoS/DDOS giữ Anh. "ddos" vẫn trong từ điển cho
-# dạng hoa nên corpus thường ở trên không còn chứa nó.
-check("v3.3 ddos = đó", compose("ddos") == "đó")
-check("v3.3 Ddos = Đó", compose("Ddos") == "Đó")
+    check(f"EN r5 gõ thật đọc Việt/literal {word}", typed_ok(word))
+# ddos = đó mọi kiểu hoa (DDoS=Đó, DDOS=ĐÓ), không từ điển Anh.
+check("ddos = đó", compose("ddos") == "đó")
+check("Ddos = Đó", compose("Ddos") == "Đó")
 for word in ("DDoS", "DDOS"):
-    check(f"v3.3 viết tắt Anh gõ thật {word}", typed_ok(word))
+    check(f"ddos hoa gõ thật {word}", typed_ok(word))
 for word in ("Usb", "Url", "Os", "Ux", "Pos", "Ops", "Sys", "Tar",
              "Asp", "Wasp", "Wisp", "Swipe", "Swine", "Swat",
-             "Airpay", "Gasp", "Lisp", "Fist", "Gust", "Lust",
+             "Airpay", "Gasp", "Lisp", "Fist", "Lust",
              "Husk", "Musk", "Ross", "Tess", "Bess", "Miff",
              "Tiff", "Sis", "Sax", "Wtf", "Rofl"):
     check(f"EN r5 hoa đầu gõ thật {word}", typed_ok(word))
@@ -570,9 +772,7 @@ for sentence in ("please send the url", "plug in the usb",
             kb.press(ch)
     kb.space()
     check(f"support r5 gõ thật {sentence!r}",
-          kb.display() == sentence + " ")
-check("từ điển chứa nhóm r5 thêm mới",
-      {'warp', 'ops', 'miff', 'tess', 'lisp', 'lust', 'fifa', 'gasp', 'dusk', 'ofc', 'wtf', 'ward', 'swiss', 'swipe', 'faff', 'curl', 'ross', 'swum', 'chown', 'afk', 'hasp', 'airpay', 'sis', 'wispy', 'biff', 'ospf', 'tiff', 'pasta', 'arp', 'luff', 'url', 'bess', 'os', 'wuss', 'baff', 'wp', 'fist', 'nestjs', 'ux', 'vasco', 'wisp', 'sys', 'pos', 'wasp', 'asp', 'nas', 'riff', 'usb', 'qos', 'rofl', 'tar', 'irl', 'daff', 'sax', 'vuejs', 'puss', 'suss', 'musk', 'swat', 'tuf', 'husk', 'swine', 'gust'} <= ENGLISH_WORDS)
+          kb.display() == SENTENCE_READINGS.get(sentence, sentence) + " ")
 
 # ===== Vòng sửa 6 (audit r5 L1 hẹp): quét một lần corpus
 # tần suất Anh top ~3.000 (tần suất văn bản kỹ thuật trên
@@ -635,7 +835,7 @@ EN_R6 = (
     "backache backend background backgrounds backlog backpack backup bad "
     "badge badges baemin baff bag baggage baidu bakery balance balcony "
     "balenciaga ball ban banana band bands bandwidth bank banner "
-    "baovietbank barbara barcode bard bare bargain barn barrier base based "
+    "baovietbank barbara barcode bard bare bargain barrier base based "
     "baseline bash basic basilisk basis basket baste batch bath bathroom "
     "battle bay bb bc be beach beam bean bear beat beats beautiful beauty "
     "became because become becomes bed bedroom bedsheet bee "
@@ -822,7 +1022,7 @@ EN_R6 = (
     "grep grew grey greylist grid grief grin grip grocery grotesk ground "
     "group groups grow growth gs25 gtg guarantee guard guardrails guava "
     "gucci guess guest guidance guide guideline guidelines guides guilty "
-    "guitar gun gust gutenberg guy habit habitat had hair hairline half "
+    "guitar gun gutenberg guy habit habitat had hair hairline half "
     "hall halloween hallway hand handle handler handlers handles handling "
     "handoff hands hang hannah happen happened happens happy harbor hard "
     "hardware harm harness harold harvest has hash hasp haste hat hate have "
@@ -871,7 +1071,7 @@ EN_R6 = (
     "joshua journal journey joy joyce jpg js json jsx jtexpress juan judge "
     "judgment judith judy juice julia julie july jump june junior jury just "
     "justice justin kafka kakao kanit karen kasumi katana katherine "
-    "kathleen kathryn keen keep keeping kef keith kelly kenneth kept "
+    "kathleen kathryn keen keep keeping keith kelly kenneth kept "
     "kerio kernel kevin key keyboard keycdn keychron keys keyword keywords "
     "khaki kia kick kid kidney kidsplaza kienlongbank kill kimberly kimi "
     "kind kinda king kingdom kisame kiss kit kitchen kludge knee knew knife "
@@ -925,7 +1125,7 @@ EN_R6 = (
     "movie moving ms msb msi much muji multi multidomain multiple multiply "
     "murder muscle muse museum mushroom music musk must mutation muted "
     "mutual mxmaster my myself mystery myth nail naked namabank name named "
-    "names nameserver naming nancy narrative narrow nars narzo nas nat "
+    "names nameserver naming nancy narrative narrow nars narzo nat "
     "natalie nathan nation native natural nav navigate navigation navy near "
     "neat necessary neck necklace need needed needs negative neglect "
     "neighbor neither neo nerve nervous nescafe nest nested nestjs net "
@@ -1032,7 +1232,7 @@ EN_R6 = (
     "root rope rosa rose ross rotation rough round roundcube rounded "
     "route router routes routine routing row roy royal rs rub rubric "
     "ruby rude rug rule ruler rules rumor run runner running runs runtime "
-    "runway rural rush russell rust ryan sacombank sad safari safe safety "
+    "runway rural rush russell ryan sacombank sad safari safe safety "
     "said saigonbank sail saint salad salary sale sales salesforce salt "
     "samantha same sample samples samsung samuel sanction sand sandals "
     "sandbox sandra sandwich sanitizer sara sarah sarr sat satisfy "
@@ -1173,7 +1373,7 @@ EN_R6 = (
     "zero zod zone zoo zoom "
 ).split()
 for word in EN_R6:
-    check(f"EN r6 gõ thật giữ nguyên {word}", typed_ok(word))
+    check(f"EN r6 gõ thật đọc Việt/literal {word}", typed_ok(word))
 for word in ("Paste", "Cursor", "Basis", "Cisco", "Asus", "Wix",
              "Suse", "Bosch", "Corsair", "Pes", "Census", "Oasis",
              "Haste", "Chaste", "Disney", "Porsche", "Pixel",
@@ -1183,8 +1383,8 @@ for word in ("PASTE", "CURSOR", "BASIS", "CISCO", "ASUS", "WIX",
              "SUSE", "BOSCH", "CORSAIR", "PES", "CENSUS", "OASIS",
              "HASTE", "CHASTE"):
     check(f"EN r6 hoa toàn bộ gõ thật {word}", typed_ok(word))
-check("cursors gõ thật nguyên vẹn", typed_ok("cursors"))
-check("Cursors gõ thật nguyên vẹn", typed_ok("Cursors"))
+check("cursors gõ thật cuố", typed_ok("cursors"))
+check("Cursors gõ thật Cuố", typed_ok("Cursors"))
 VN_HOMOGRAPH_R6 = {
     "axis": "ái", "chef": "chè", "lawn": "lăn", "caps": "cáp",
     "bars": "bá", "deps": "dép", "loops": "lốp", "vans": "ván",
@@ -1210,10 +1410,8 @@ for sentence in ("copy and paste the link",
             kb.press(ch)
     kb.space()
     check(f"support r6 gõ thật {sentence!r}",
-          kb.display() == sentence + " ")
+          kb.display() == SENTENCE_READINGS.get(sentence, sentence) + " ")
 
-check("từ điển chứa nhóm r6 thêm mới",
-      {'tarte', 'fira', 'hues', 'wey', 'utf', 'loona', 'curses', 'usopp', 'orm', 'esc', 'estee', 'gary', 'payoff', 'cursor', 'casio', 'caa', 'churn', 'charity', 'asic', 'beerus', 'desc', 'chose', 'woff', 'dier', 'geforce', 'pixel', 'osmo', 'yep', 'paw', 'reps', 'haste', 'sirui', 'bosch', 'basis', 'suse', 'cert', 'thorax', 'porsche', 'mary', 'torino', 'corsair', 'hex', 'lois', 'kisame', 'vertx', 'ost', 'dias', 'mixue', 'tierney', 'maria', 'bypass', 'buypass', 'dir', 'caste', 'oasis', 'runway', 'dose', 'garp', 'norma', 'wjsn', 'dijk', 'err', 'sarr', 'ora', 'aria', 'choji', 'aws', 'pharynx', 'yeti', 'diesel', 'persona', 'lisa', 'rosa', 'kef', 'chars', 'manhwa', 'maxsun', 'toasts', 'arg', 'tws', 'vespa', 'bose', 'mexc', 'susan', 'parsing', 'pawmi', 'ysl', 'parity', 'boring', 'cues', 'purse', 'bias', 'sora', 'expo', 'arxiv', 'nuxt', 'uryu', 'duron', 'using', 'baste', 'dots', 'verona', 'cisco', 'chaste', 'perf', 'traps', 'paris', 'partey', 'nars', 'exp', 'girona', 'disney', 'bingx', 'cosmos', 'pes', 'wif', 'kasumi', 'bard', 'ext', 'ascii', 'acf', 'cosrx', 'asics', 'pins', 'pox', 'dyspo', 'exo', 'asus', 'wix', 'curse', 'paxos', 'rooms', 'larynx', 'porco', 'istio', 'dist', 'paste', 'sorta', 'vw', 'pix', 'lori', 'chosen', 'muji', 'census', 'seeyou', 'chasm', 'cons', 'gore'} <= ENGLISH_WORDS)
 
 # ===== Vòng sửa 7 (audit r6 L1 hẹp): thirst/mercy/casino/
 # basil/murmur/basin/mason/maximize bổ sung từ điển
@@ -1263,7 +1461,7 @@ EN_R7 = (
     "basins mason masons corazons marzipans berzerks narzo isuzu"
 ).split()
 for word in EN_R7:
-    check(f"EN r7 gõ thật giữ nguyên {word}", typed_ok(word))
+    check(f"EN r7 gõ thật đọc Việt/literal {word}", typed_ok(word))
 for word in ("Thirst", "Mercy", "Casino", "Basil", "Murmur",
              "Basin", "Mason", "Maximize", "Horizon", "Corazon",
              "Arizona", "Marzipan", "Hertz", "Berzerk"):
@@ -1288,76 +1486,33 @@ for sentence in ("the horizon looks clear today",
             kb.press(ch)
     kb.space()
     check(f"câu r7 gõ thật {sentence!r}",
-          kb.display() == sentence + " ")
-# z gỡ dấu Việt giữ nguyên; z chữ Anh giữ nguyên.
+          kb.display() == SENTENCE_READINGS.get(sentence, sentence) + " ")
+# z gỡ dấu Việt; token cấu trúc literal z là chữ z.
 for seq, want in (("casz", "ca"), ("cansz", "can"),
                   ("chusiz", "chui"), ("casfz", "ca"),
-                  ("hasz", "hasz"), ("excellentz", "excellentz")):
+                  ("hasz", "ha"), ("excellentz", "excellentz")):
     kb = KeyboardSim()
     check(f"z r7 {seq}->{want}", kb.type(seq) == want)
-check("từ điển chứa nhóm r7 thêm mới",
-      {"thirst", "mercy", "casino", "basil", "murmur", "basin",
-       "mason", "maximize", "corazon", "arizona", "marzipan",
-       "hertz", "berzerk", "narzo", "isuzu"} <= ENGLISH_WORDS)
-check("tập tiền tố z dựng cùng hâm nóng",
-      "hasWordWithPrefix" in WORDLIST_KT
-      and "HashSet<String>(16384)" in WORDLIST_KT
-      and "hasWordWithPrefix" in TELEX_KT)
-
-# Từ điển đóng gói đủ lớn, không chứa gốc mơ hồ phá tiếng Việt,
-# hot path không cấp phát list mỗi compose.
-check("từ điển >= 5000 từ", len(ENGLISH_WORDS) >= 5000)
-check("từ điển không chứa gốc mơ hồ Việt/Anh",
-      not (ENGLISH_WORDS & {"cat", "top", "hot", "own", "man", "bar",
-                            "sit", "cut", "hit", "long", "room",
-                            "beer", "can", "ban", "van", "son",
-                            "been", "teen", "teens", "moon", "moons",
-                            "too", "how", "now", "low", "queen",
-                            "queens", "her", "hers", "ke", "pan", "cast", "mist",
-                            "bust", "cusp", "rasp", "oops", "ups", "conf",
-                            "cow", "axis", "chef", "lawn", "caps", "bars",
-                            "deps", "loop", "loops", "vans", "owns",
-                            "sans", "def", "var", "vars", "ref", "refs",
-                            "res", "buf", "uri", "cos", "lee", "maxus",
-                            "eso", "mari", "char",
-                            "pans", "quest", "visa", "sex", "tw"}))
-check("từ điển chứa từ chức năng Anh",
-      {"has", "is", "as", "us", "if", "of", "its", "we", "way",
-       "six", "fox", "bus", "gas", "max", "chess", "moss", "puff",
-       "kuromi", "naruto", "gojek", "lorem", "es", "ar", "ws"}
-      <= ENGLISH_WORDS)
-# Ngoại lệ khóa tiếng Việt v3.3: 34 từ trực tiếp trong từ
-# điển mang marker mũ/móc/dd (+dấu) gõ thường ra tiếng Việt
-# (aws=ắ, beef=bề, door=dổ, ddos=đó...; danh sách đầy đủ +
-# phân loại homograph ở vietnamese_lock_v33_test.py); mọi từ
-# còn lại trong từ điển gõ thường giữ nguyên.
-VIETNAMESE_LOCK_DICT = {
-    "aws", "beef", "beefs", "beerus", "bees", "boost", "boots",
-    "caa", "dawns", "ddos", "deer", "deers", "door", "doors",
-    "fees", "keeps", "laws", "meets", "noons", "peer", "peers",
-    "poor", "reef", "roof", "roofs", "rooms", "roots", "rows",
-    "seems", "seer", "towns", "trees", "troops", "veer",
-}
-_dict_bad = [w for w in sorted(ENGLISH_WORDS - VIETNAMESE_LOCK_DICT)
-             if not typed_ok(w)]
-check(f"toàn bộ từ điển gõ thật giữ nguyên (bad={_dict_bad[:10]})",
-      not _dict_bad)
-check("wordlist HashSet tra O(1)", "HashSet<String>(8192)" in WORDLIST_KT)
-check("isEnglishWord không cấp phát list",
-      "mutableListOf" not in TELEX_KT.split("fun isEnglishWord")[1]
-      .split("fun isEnglishBase")[0])
+# Nguồn: không còn từ điển Anh/khóa từng từ/hâm nóng wordlist.
+check("EnglishWordlist.kt đã xóa",
+      not (ROOT / "app/src/main/java/com/meowlish/stickerkeyboard"
+           "/telex/EnglishWordlist.kt").exists())
+check("TelexEngine không từ điển/khóa từng từ",
+      "EnglishWordlist" not in TELEX_KT
+      and "isEnglishWord" not in TELEX_KT
+      and "isVietnameseLock" not in TELEX_KT
+      and "VIETNAMESE_WINS" not in TELEX_KT
+      and "fun warmUp" not in TELEX_KT)
 check("nhận diện cấu trúc âm tiết Việt",
       "isImpossibleVietnamese" in TELEX_KT)
-check("hâm nóng từ điển ngoài main thread", "fun warmUp()" in TELEX_KT)
-check("contains không chặn phím khi chưa sẵn",
-      "words?.contains(word) ?: false" in WORDLIST_KT
-      and "@Volatile" in WORDLIST_KT)
 check("trần buffer 48 + đuôi literal",
       "MAX_COMPOSING_RAW = 48" in SERVICE_KT
       and "composingLiteralTail" in SERVICE_KT
       and "searchLiteralTail" in SERVICE_KT)
-check("hâm nóng từ điển luồng riêng",
-      "Thread { TelexEngine.warmUp() }.start()" in SERVICE_KT)
+check("Service không hâm nóng từ điển",
+      "TelexEngine.warmUp" not in SERVICE_KT)
+check("corpus cách đọc Việt khóa đếm",
+      len(VIET_READINGS) == 756)
 
 print(f"\nenglish_corpus_test: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

@@ -1,3 +1,231 @@
+# Meowlish Keyboard v3.4 — GIF sticker gửi nhỏ gọn + trong suốt + Telex chỉ tiếng Việt (18/12/2026, CHƯA push/build/gửi)
+
+User gửi ảnh Telegram PC + điện thoại: sticker tĩnh cá mập cỡ bình
+thường, GIF gấu nâu to đùng chiếm gần hết chiều ngang, nền đen
+(PC)/trắng đục (điện thoại), sticker Telegram gốc nhỏ gọn; chốt
+thêm sticker không nền/trong suốt để gửi không vướng nền. Vòng
+v3.4 (versionCode 20 / versionName 3.4, không push, không build
+APK, không gửi user, không đụng workflow, không ghi cứng key):
+
+- **Nguyên nhân gốc**: không phải DPI/metadata. GIF import/crawl
+  512x512 (Bubu) / 384 (Mochi, một phần Bubu) / 320 (Loopy, thỏ)
+  trong suốt thật (alpha góc = 0, trong suốt 35-85%) nhưng đường
+  gửi cũ giữ nguyên file vì trần chỉ là cạnh dài <=512
+  (`prepareSendPlan` cũ: động <=512 không transcode). Telegram/
+  Zalo xếp GIF vào animation/ảnh media chứ không phải sticker:
+  bong bóng phóng theo pixel (512px gần hết màn hình điện thoại)
+  và alpha bị bệt trắng/đen phía app đích. Sticker tĩnh WebP 384
+  đóng gói/tải thêm + sticker Telegram gốc 512 nhỏ gọn vì được
+  xếp loại sticker. KLIPY tiny ~220 vốn đã nhỏ đúng mốc này.
+- **Sửa đường gửi GIF động mọi nguồn** (import, bộ tải thêm,
+  KLIPY, share sheet, fallback clipboard): `AnimatedGifResizer`
+  thuần Kotlin thu cạnh dài về **<=240px** giữ nguyên số frame/
+  delay/loop (NETSCAPE hữu hạn/vô hạn/không extension), alpha
+  thật chỉ số trong suốt, scale area-average premultiplied không
+  quầng trắng/đen, quantize median-cut toàn cục, frame đầy canvas disposal 2,
+  giảm màu 255->160->96 khi vượt trần 800KB, cache theo nguồn ở
+  luồng nền (gửi lại không re-encode/khựng). Đã <=240 + không
+  tách được nền giữ nguyên byte gốc. Resize lỗi mà gốc >240: hạ tĩnh PNG
+  + toast rõ, không gửi bản to im lặng. Ứng viên commit GIF động
+  bị chặn cứng >240. GIF tĩnh/tĩnh WebP/Messenger vuông 512/
+  clipboard ảnh user giữ nguyên.
+- **GIF nguồn nền đục** (kiểu Pinterest): viền đồng nhất một màu
+  nền (>=85% biên đục gần màu trung vị) thì flood-fill từ biên
+  tách nền thành trong suốt + khử quầng anti-alias, chỉ xóa vùng
+  nối thông với biên nên không ăn nhân vật có viền; kể cả đã có
+  sẵn >=1% trong suốt vẫn tách khi flood xóa thêm >=3 điểm % và
+  tỉ lệ trong suốt sau tách trong 3-95%; đã trong suốt >=85%,
+  nền gradient/không đồng nhất hoặc vùng xóa bất thường giữ
+  nguyên, không đoán bừa.
+- **KLIPY**: thứ tự format theo app đích sửa lại — WhatsApp
+  tinywebp trước (phát WebP động dạng sticker wasticker), mọi
+  app khác **tinygif trước** vì WebP động vào Telegram/Messenger
+  chỉ hiện một khung tĩnh; `prepareForSend` ưu tiên bản động
+  nhỏ, tiny tĩnh chỉ dự phòng, GIF thường quá khổ trả về để
+  Service thu 240 giữ động, format app không nhận MIME bị bỏ
+  qua khi còn format được nhận. Planner: trần GIF động 240,
+  WebP động 512, `animatedMimeRank` GIF hạng 0 trừ WhatsApp.
+- **Rà GIF crawl + trong app**: Loopy 20 (320, trong suốt frame
+  đầu 48-85%), thỏ bảy màu 10 (320 + 1 file 384, 38-78%), Bubu
+  Dudu thêm 22 (512 + 5 file 384, 36-57%), Mochi Peach thêm 22
+  (384, 36-66%) — **74/74 trong suốt thật, góc alpha 0, 0 file
+  nền đục**, không sửa/thay/đóng gói lại zip; đã ghi
+  `alpha_audit_v34` vào 4 manifest nguồn ở `~/workspace/your_files/`.
+  Đóng gói 852 + tải thêm 779 toàn WebP tĩnh 384/512, không GIF.
+  Mirror pipeline đo đầu ra 74 GIF: đều 240x240, trong suốt tối
+  thiểu 35,5% mọi frame (số đo mirror trước sửa B1; số đo
+  Kotlin thật sau sửa B1 ở mục kiểm chứng dưới).
+- **Giới hạn nền tảng nói thẳng**: file GIF đầu ra trong suốt
+  thật + nhỏ gọn + động; riêng Telegram vẫn xếp GIF là
+  animation nên có thể bệt alpha thành trắng (điện thoại)/đen
+  (PC) trong bong bóng 240 nhỏ — sticker động native Telegram
+  là TGS/WebM VP9 alpha (không encode tin cậy bằng commitContent
+  từ bàn phím), WebP động vào Telegram/Messenger chỉ hiện một
+  khung nên không đổi format lấy trong suốt mà mất chuyển động.
+  App tôn trọng alpha GIF (Messenger/Zalo cần kiểm máy thật)
+  hiện không nền. WebP động import <=512 giữ nguyên (WhatsApp
+  phát động; Telegram/Messenger một khung nhỏ trong suốt).
+- **Sửa audit độc lập v3.4 B1 ghost/trail (18/12)**: tester kết
+  luận chưa đạt — delta-frame + disposal 1 khiến pixel
+  đục->trong suốt không bị xóa trên canvas, bóng ma tích lũy
+  (53/74 GIF crawl trong suốt frame cuối tụt >3 điểm %, tệ nhất
+  58,8% -> 32,2%). Đã bỏ delta: **frame đầy canvas + disposal 2**
+  khôi phục trong suốt. Sửa kèm: delay giữ nguyên timing kể cả
+  0/10ms (không nâng 20/100ms); GIF nền đục có sẵn >=1% trong
+  suốt vẫn tách nền khi biên đồng nhất + flood xóa thêm >=3
+  điểm % (<=240 không còn giữ byte đục im lặng); share sheet hạ
+  tĩnh có toast; KLIPY tiny tĩnh dự phòng gắn cờ
+  `staticFallback` + toast riêng `klipy_static_fallback` (tĩnh
+  thật mọi format đã thử hết không báo oan). GIF nhiều frame
+  vượt trần decode/hạ tĩnh vẫn báo rõ bằng toast, giữ giới hạn.
+- **Sửa re-audit v3.4 R1/R2 (18/12)**: tester re-audit xác
+  nhận B1 ghost hết thật (74 GIF lệch trong suốt frame cuối tối
+  đa 0,41 điểm %), còn 2 lỗi chặn đã sửa hết. R1 tách nền đục
+  không nhất quán: bản cũ chốt backgroundMode ở frame đầu
+  nhưng removeBackground mỗi frame tự tính màu nền đòi biên
+  đồng nhất >=85%, nhân vật chạm biên frame sau phủ ~15,7%
+  biên làm nền trắng quay lại (trong suốt [74,9%, 74,9%, 0%],
+  nháy nền). Nay decode giữ snapshot thô mọi frame, gom cụm
+  màu nền ứng viên (chặt >=85% biên đồng nhất, tạm >=72% khi
+  nhân vật chạm biên), chỉ chốt khi đa số frame đục ủng hộ
+  (biên gần màu cụm >=60% + flood thử xóa thêm >=3 điểm %,
+  sau tách <=95%; cụm tạm không frame chặt cần >=2 frame ủng
+  hộ), nhớ màu đã chốt flood-fill mọi frame qua vùng nối
+  thông biên (biên còn >=5% màu nền là đủ, nhân vật phủ tới
+  95% biên vẫn xóa góc nền), không đòi lại biên đồng nhất
+  từng frame. Frame đầu chạm biên/mọi frame chạm biên quyết
+  theo đa số; nền đổi màu trắng->đen mỗi cụm chốt riêng frame
+  dùng cụm khớp biên; frame đầu trong suốt frame sau đục mẫu
+  số chỉ tính frame đục; đa số frame gradient/split không
+  đồng nhất thì giữ đục nhất quán, không tách lẻ gây nháy.
+  Sửa kèm: GIF <=240 nền gradient không tách được giữ nguyên
+  byte gốc thay re-encode phình (đã nhỏ + không tách nền là
+  giữ byte); khử quầng anti-alias dày 6 vòng ngưỡng 60..140
+  thay 1 vòng <=56, hết viền xám mỏng. R2 KLIPY mất chuyển
+  động im lặng: bản cũ non-WhatsApp trả tinywebp động ngay
+  khi tinygif thiếu/lỗi, trả webp động khi gif thường quá
+  khổ, trả tinywebp khi tinygif >240 — WebP động vào
+  Telegram/Messenger chỉ một khung. Nay WebP động
+  non-WhatsApp bị hoãn (deferredAnimated) khi còn GIF chưa
+  thử hoặc GIF đang chờ thu 240, ưu tiên GIF theo
+  animatedMimeRank rồi mới WebP; GIF động quá khổ
+  non-WhatsApp chốt luôn kèm needsResize cho Service thu
+  240; GIF đã thử và lỗi/tĩnh/không được nhận MIME mới rơi
+  WebP; WhatsApp giữ nguyên tinywebp trước (WebP >512 phải
+  hạ tĩnh không chặn GIF dùng được); bản clipboard fallback
+  khi không MIME động nào được nhận cũng là GIF hạng 0.
+  Planner best() đồng bộ: động dùng được xếp
+  animatedMimeRank trước trần kích thước (GIF 800 chờ thu
+  thắng WebP 512), WebP/APNG quá trần phải hạ tĩnh xếp sau,
+  tĩnh giữ trần trước MIME như cũ.
+- **Kiểm chứng**: test `tests/gif_compact_v34_test.py` 157 pass
+  (mirror pipeline + LZW đúng logic Kotlin kiểm bằng PIL:
+  mọi nguồn -> 240, tinygif 220 giữ nguyên byte, nền trắng đục
+  kể cả có lỗ trong suốt tách nền, gradient không tách bừa,
+  loop/delay 10ms/frame/dung lượng, **composited từng frame so
+  tỉ lệ trong suốt với nguồn** bắt ghost, hồi quy tĩnh/clipboard
+  ảnh qua assert source). **Biên dịch + chạy Kotlin thật**
+  (JDK 17 + kotlin-compiler-embeddable 1.9.22 ở
+  `~/workspace/.android-build/`): subset resizer/AnimatedImage/
+  planner/MediaMime/KLIPY/Telex + `AuditV29FinalHarness` biên
+  dịch exit 0, harness GIF/planner PASS hết (còn 1 fail gõ
+  other87 charErrors=2 đã ghi từ trước, không liên quan v3.4).
+  Harness Kotlin thật `tests/kotlin/GifCompactV34Harness.kt`
+  (tự giải mã composited từng frame disposal 0/1/2/3, ca tổng
+  hợp đĩa co dần/delay 0-10ms/nền đục có lỗ/gradient + ca R1
+  chạm biên frame sau/đầu/mọi frame/phủ 90% biên/nền đổi màu/
+  frame đầu trong suốt/đa số không đồng nhất/gradient 220 giữ
+  byte/quầng xám dày: trong suốt mọi frame ~75,2-75,5% không
+  nháy, quầng xám còn 0,08%) checks=181 failures=0; harness
+  Kotlin thật mới `tests/kotlin/KlipyAnimatedR2Harness.kt`
+  gọi thẳng prepareForSend với file GIF/WebP động thật trong
+  cache KLIPY (+ stub Context/org.json ở tests/kotlin/stubs,
+  loopback JVM bị chặn trong môi trường kiểm chứng nên không
+  dùng server HTTP local): 3 ca R2 tester đều trả GIF chờ thu
+  240 (tinygif thiếu/lỗi -> gif 800, không tiny -> gif 800
+  thắng webp 512, tinygif 300 thắng tinywebp), WhatsApp giữ
+  tinywebp, GIF lỗi hẳn mới rơi tinywebp, GIF không được nhận
+  MIME trả tinywebp, clipboard fallback là GIF, tinygif tĩnh
+  + tinywebp động vẫn trả gif; checks=10 failures=0; resize **74/74 GIF crawl**: đầu ra đều <=240, tổng
+  23.452.481 -> **10.527.243 byte**, trung vị 146.933, nặng nhất
+  363.670 byte; PIL giải mã composited độc lập khớp từng số: số
+  frame/delay/loop khớp nguồn từng file, **lệch tỉ lệ trong suốt
+  mọi frame tối đa 0,47 điểm %, frame cuối tối đa 0,41 điểm %,
+  0 file frame cuối tụt >3 điểm %** (tệ nhất cũ
+  cuoi_ha-mieng-loopy.gif 58,8% -> 58,9% frame cuối; Loopy
+  7.530.648->3.885.737, thỏ 3.632.661->1.309.385, Bubu
+  7.984.993->2.949.792, Mochi 4.304.179->2.382.329 byte). Toàn
+  bộ test Python 27 file: 26 file pass hết (gif_compact 157,
+  sticker_send_plan 35, audit_v25 48), trừ `v30_audit_fix`
+  còn 2 fail B6 manifest v30 cũ vượt trần đã ghi từ v3.2. Chưa
+  Gradle/APK/CI, **chưa máy thật**: GIF 240 hiển thị Telegram
+  PC + điện thoại (cỡ bong bóng so sticker gốc, alpha bệt hay
+  trong suốt), Zalo/Messenger/WhatsApp, tách nền trên máy, tốc
+  độ re-encode lần đầu + cache, KLIPY key thật tinygif.
+- **Telex CHỈ tiếng Việt, bỏ hẳn từ điển Anh (user chốt
+  16:12 18/12 "sao từ điển tiếng anh hoài vậy. gõ tiếng việt
+  thì chỉ là tiếng việt thôi", gộp v3.4, giữ 20/3.4)**: thay
+  cơ chế khóa Việt từng từ v3.3/v3.4 (`isVietnameseLock`,
+  `VIETNAMESE_WINS_DERIVED/TONE_ONLY` gồm 9 từ lux=lũ/rex=rẽ/
+  tuf=tù/kef=kè/barn=bản/gust=gút/rust=rút/tins=tín/nas=ná
+  nới khóa cùng ngày 15:58) bằng quy tắc chung: **xóa hẳn
+  `EnglishWordlist.kt` (5.822 từ) + `isEnglishWord/Base` +
+  hâm nóng wordlist ở Service**; không danh sách homograph,
+  không kiểu hoa là tín hiệu Anh. Chuỗi Telex hợp lệ luôn ra
+  tiếng Việt ổn định từ đầu tới cuối, phím cuối không lật,
+  nhất quán compose/isLiteralToken/removeTone-z/backspace/
+  replay/gõ thật: `ddos=đó, lux=lũ, beef=bề, door=dổ,
+  test=tét, has=há, down=dơn, keep=kêp, was=ứa, asap=ấp,
+  exec=ễc, DDOS=ĐÓ, AWS=Ắ, LUX=LŨ`. Đánh đổi có chủ đích:
+  từ Anh trùng chuỗi Telex hợp lệ ra tiếng Việt (kể cả chức
+  năng/support has/is/test/list/host, viết tắt hoa DDoS/AWS/
+  NAS); từ Anh có z sau âm tiết có dấu gõ thật không nguyên
+  văn (horizon -> hoion, maximize -> maimie vì z luôn gỡ
+  dấu, bỏ tra tiền tố từ điển). Chỉ cấu trúc không thể là một
+  âm tiết Việt mới literal nguyên văn (không phải từ điển):
+  class/blog/java/json, book/google/need, access/excellent/
+  wordpress/server/coffee/different/success, bank/send/want,
+  fish/cash, casa/sara/info (dấu chen trước nguyên âm không
+  ghép cụm = âm tiết sau; cas=cá thêm a thành casa là hệ quả
+  cấu trúc hai âm tiết, ghi rõ). Gợi ý vốn chỉ tiếng Việt +
+  từ đã học, echo guard không dính từ điển — không đổi.
+  Đường thoát Anh/literal chủ ý: đúp phím dấu hủy dấu
+  (hass=has, tesst=test, lisst=list, luxx=lux, misss=miss,
+  offf=off; đuôi sau hủy phải sạch nên coffee/different/
+  hassle vẫn literal cấu trúc), đúp phím mũ/móc hủy mũ
+  (beeef=beef, dooor=door, dowwn=down, wwas=was, laww=law),
+  ddd hủy đ (dddos=ddos), z gỡ dấu (casz=ca, test+z=tet);
+  **không có công tắc cài đặt Anh/Việt** trong
+  KeyboardSettings (không tự thêm UI vòng này). Sửa kèm:
+  đã có dấu mà lặp phím biến đổi là kéo dài đuôi
+  (cheese=chếe, caasa=cấa) không hủy mũ mất chữ như bản cũ
+  nhờ từ điển cứu; backspace dạng dấu chen (saran=sẩn,
+  reset=rết) thử mọi vị trí phím dấu khi dời dấu (onset s/r
+  cũng là phím dấu). Kiểm chứng: telex 673, vietnamese_lock
+  (viết lại quy tắc chung, giữ tên file) 897, english_corpus
+  8.680 (756 cách đọc Việt của corpus Anh cũ khóa tường minh,
+  token cấu trúc literal), tone_coda 63.231 (không còn ngoại
+  lệ Anh thắng), tone_before_coda 127.010, elongation 142,
+  audit_v25_fix 48, audit_v29_final_fix 76; toàn bộ 27 test
+  Python chỉ còn v30_audit_fix 3 fail B6 manifest v30 cũ
+  (2 lô vượt trần đã ghi từ v3.2 + exists EnglishWordlist.kt
+  vừa xóa — manifest v3.4 sinh lại phải bỏ entry này và xử lý
+  xóa file trên repo). Kotlin thật (kotlinc embeddable
+  1.9.22 + JDK 17): TelexEngine+EchoGuard+V31Harness biên
+  dịch sạch, V31 checks=126.968 failures=0, harness tạm
+  VietOnly 44/0, AuditV25Harness 509 pass/2 fail planner GIF
+  (vòng GIF song song, không liên quan Telex). Chưa Gradle/
+  APK/CI, chưa máy thật (gõ đó/lũ/tét/há/dơn + thoát
+  hass/tesst/dowwn + server/casa trong app chat của user;
+  cảm giác từ Anh/support nay ra tiếng Việt).
+- **Manifest push delta v3.4** (`make_manifest_v34.py`):
+  `~/workspace/sticker-keyboard-manifest-v34-lot1.txt` 1 lô
+  NUL-delimited ngoài source, text UTF-8, không workflow/binary/
+  key/token, `update.json` 20/3.4 chưa điền SHA/size là entry
+  cuối (phát hành thật điền SHA/size asset theo OTA_RELEASE.md).
+  Chờ tester audit (kiểm alpha từng GIF + đầu ra đường gửi, hai
+  bối cảnh PC/điện thoại) + user duyệt mới push/build.
+
 # Meowlish Keyboard v3.3 — clipboard nhận copy + OTA GitHub + chữ ký cố định (18/12/2026, CHƯA push/build/gửi)
 
 User báo clipboard "lúc bật bàn phím lên, chọn làm chính, copy
@@ -3163,3 +3391,20 @@ không đổi trần buffer/homograph/hot path phím thường.
   versionCode 18/3.2, 852 sticker. Đã gửi thẳng .apk, dặn gỡ
   bản cũ, cập nhật bộ Cinnamoroll trong list tải thêm.
   Chờ user test máy thật.
+
+## v3.3 ĐÃ PUSH + BUILD + RELEASE + GỬI (18/12/2026)
+- Clipboard sửa cổng bàn phím-đang-hiện; mục Kiểm tra cập nhật
+  OTA; khóa tiếng Việt ưu tiên (ddos=đó, DDoS giữ Anh).
+- Khóa ký cố định RSA 4096 tạo 18/12, sao lưu ngoài repo
+  ~/workspace/.secrets/meowlish-signing/ (700/600), gói gửi
+  user tự nhập 4 GitHub Secrets, đã kiểm chứng đủ tên.
+  Workflow sửa qua web commit a77c415, build kiểm chứng
+  run 50249516732 SUCCESS.
+- Push v3.3 1 lô commit c07b195, CI run 50250492175 SUCCESS,
+  log không cảnh báo thiếu secret. APK
+  ~/workspace/your_files/meowlish-keyboard-v3.3.apk
+  versionCode 19/3.3, 852 sticker, sha256 3a48a2c8...
+- GitHub Release v3.3 + asset APK, update.json điền
+  sha256/sizeBytes đẩy sau cùng. Lần lên v3.3 từ v3.2 gỡ bản
+  cũ một lần khác chữ ký; từ v3.3 OTA cài đè giữ dữ liệu.
+  Chờ user test máy thật: clipboard, check update, gõ đó.

@@ -199,9 +199,12 @@ check("B5 preview theo pointer, rollover không tắt preview ngón kia",
 check("L2 preview có chỗ giữ RESERVED khi tắt gợi ý",
       "StripMode.RESERVED" in SVC and "settings.keyPreview" in SVC)
 
-# ===== B6: planner size trước mime (source; mirror ở sticker test) =====
-check("B6 audit v2.9 sizeRank trần cứng trước mimeRank",
-      PLANNER.index("sizeRank(it)") < PLANNER.index("mimeRank(it.mimeType, targetPackage)"))
+# ===== B6: planner animatedMimeRank trước size (R2 v3.4 thay
+# thứ tự audit v2.9 cho bản động dùng được; mirror ở sticker test)
+check("B6 R2 unusableAnimatedRank + mimeRank trước sizeRank",
+      "unusableAnimatedRank" in PLANNER
+      and PLANNER.index("unusableAnimatedRank(it)")
+      < PLANNER.index("sizeRank(it)"))
 
 # ===== B7: hoàn tác nhấn giữ chen ngón + Shift mọi nhánh =====
 def pick_alt(seq_snapshot, seq_now, generation_ok=True):
@@ -220,15 +223,16 @@ check("B7 source seq+generation+shift mọi nhánh",
       and "st.shiftBefore" in SVC)
 
 # ===== Lỗi vặt đáng kể =====
-WORDLIST = (BASE / "telex/EnglishWordlist.kt").read_text()
-check("Telex từ điển Anh đóng gói audit words",
-      all(w in WORDLIST for w in
-          ["work", "morning", "samsung", "password", "username",
-           "viettel", "beep", "access", "success", "excellent",
-           "wordpress", "hosting", "domain"])
-      and "EnglishWordlist.contains" in TELEX
+# Chỉ tiếng Việt (18/12/2026): không từ điển Anh đóng gói,
+# không hậu tố Anh; literal chỉ theo cấu trúc âm tiết.
+check("Telex không từ điển Anh, literal cấu trúc",
+      not (BASE / "telex/EnglishWordlist.kt").exists()
+      and "EnglishWordlist" not in TELEX
       and "isImpossibleVietnamese" in TELEX)
-check("Telex hậu tố Anh", "isEnglishWord" in TELEX)
+check("Telex không hậu tố Anh/khóa từng từ",
+      "isEnglishWord" not in TELEX
+      and "isVietnameseLock" not in TELEX
+      and "VIETNAMESE_WINS" not in TELEX)
 check("structured tắt Telex + username hint",
       "isStructuredField()" in SVC.split("fun onTextKey")[1]
       .split("fun appendTelexKey")[0]
@@ -283,9 +287,9 @@ check("MainActivity cache quét nền + reset suppress",
       "refreshingBindings" in MAIN
       and "Thread {" in MAIN.split("fun refreshCacheSize")[1]
       .split("fun clearStickerCache")[0])
-check("version 19/3.3",
-      "versionCode = 19" in (ROOT / "app/build.gradle.kts").read_text()
-      and 'versionName = "3.3"' in (ROOT / "app/build.gradle.kts").read_text())
+check("version 20/3.4",
+      "versionCode = 20" in (ROOT / "app/build.gradle.kts").read_text()
+      and 'versionName = "3.4"' in (ROOT / "app/build.gradle.kts").read_text())
 
 print(f"\naudit_v25_fix_test: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

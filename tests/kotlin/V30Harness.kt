@@ -9,7 +9,7 @@ import kotlin.random.Random
 /**
  * Harness v3.0: gõ nhanh 3 đoạn ~80 từ/phút 0 lỗi (giữ chuẩn
  * v2.9), thứ tự KLIPY tiny-first, magic bytes import sticker,
- * kích thước JPEG. Biên dịch cùng TelexEngine+EnglishWordlist+
+ * kích thước JPEG. Biên dịch cùng TelexEngine+
  * MediaMime+StickerSendPlanner+AnimatedImage+StickerImporter
  * (+ stub FileProvider) rồi chạy main.
  */
@@ -156,8 +156,7 @@ object V30Harness {
 
     @JvmStatic
     fun main(args: Array<String>) {
-        TelexEngine.warmUp()
-        // Họ lỗi audit + Anh thật giữ nguyên.
+        // Họ lỗi audit + chỉ tiếng Việt.
         val family = mapOf(
             "soos" to "số", "saas" to "sấ", "sees" to "sế",
             "saws" to "sắ", "foos" to "fố", "roos" to "rố",
@@ -165,13 +164,13 @@ object V30Harness {
             "beef" to "bề", "door" to "dổ", "bees" to "bế",
             "java" to "java",
             "casa" to "casa", "casaa" to "cáaa",
-            // Re-audit: Việt cực thường thắng phái sinh Anh.
+            // Chỉ tiếng Việt: homograph cùng quy tắc chung.
             "mays" to "máy", "Mays" to "Máy", "MAYS" to "MÁY",
             "trais" to "trái", "vias" to "vía",
-            "may" to "may", "mary" to "mary", "marys" to "marys",
-            "via" to "via", "chaos" to "chaos", "hair" to "hair",
-            "chair" to "chair", "vary" to "vary",
-            "days" to "days", "pays" to "pays", "says" to "says",
+            "may" to "may", "mary" to "mảy", "marys" to "máy",
+            "via" to "via", "chaos" to "cháo", "hair" to "hải",
+            "chair" to "chải", "vary" to "vảy",
+            "days" to "dáy", "pays" to "páy", "says" to "sáy",
             "meooof" to "mèooo", "online" to "online",
         )
         for ((raw, expected) in family) {

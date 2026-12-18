@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Port Python trung thực của TelexEngine.kt v2.4 (máy trạng thái replay
+Port Python trung thực của TelexEngine.kt (máy trạng thái replay
 từng phím thô: dấu thanh là trạng thái riêng của âm tiết, thả dấu tự do
 mọi vị trí như Gboard/Laban/UniKey) + mô phỏng phím của
 StickerKeyboardService.kt (append buffer, z gỡ dấu qua remove_tone).
@@ -14,6 +14,16 @@ Hồi quy lỗi user báo trên máy thật v2.3 (Zalo):
 - Gõ "vườn": v2.3 hiện "vuờn" rồi "vuowfnnn" thô. Kỳ vọng v2.4: mọi
   thứ tự hợp lệ vuownf/vuwownf/vuonwf/vuwonwf/vuowfn/vufown đều vườn;
   phím n thừa hiện ở đuôi: vuowfnnn=vườnnn.
+
+Quy tắc từ 18/12/2026 (user chốt 16:12 "gõ tiếng việt thì chỉ là
+tiếng việt thôi"): KHÔNG từ điển tiếng Anh, không khóa từng từ,
+không kiểu hoa là tín hiệu Anh. Chuỗi Telex hợp lệ luôn ra tiếng
+Việt ổn định (ddos=đó, lux=lũ, beef=bề, door=dổ, test=tét, has=há,
+down=dơn, DDOS=ĐÓ); chỉ cấu trúc không thể là một âm tiết Việt mới
+literal (access/server/coffee/casa/sara/class/book). Đường thoát
+Anh chủ ý: đúp phím dấu hủy dấu (hass=has, tesst=test, luxx=lux),
+đúp phím mũ/móc hủy mũ (beeef=beef, dowwn=down, wwas=was), ddd hủy
+đ (dddos=ddos), z gỡ dấu (casz=ca). Không công tắc cài đặt Anh/Việt.
 """
 import sys
 
@@ -47,24 +57,6 @@ for _c in VOWEL_CLUSTERS:
     for _i in range(1, len(_c)):
         CLUSTER_PREFIXES.add(_c[:_i])
 CANCEL_PAIRS = {"aa", "ee", "oo", "aw", "ow", "uw"}
-# Từ điển Anh đóng gói: đọc thẳng từ EnglishWordlist.kt (5.822 từ)
-# để mirror không lệch danh sách với code thật.
-import pathlib as _pathlib
-import re as _re
-_wordlist_kt = (_pathlib.Path(__file__).resolve().parent.parent
-                / "app/src/main/java/com/meowlish/stickerkeyboard"
-                / "telex/EnglishWordlist.kt").read_text()
-ENGLISH_WORDS = set()
-for _chunk in _re.findall(r'"([a-z ]+)"', _wordlist_kt):
-    ENGLISH_WORDS.update(_chunk.split())
-# Tập tiền tố từ điển (vòng sửa 7): phím z tra buffer + z có
-# phải tiền tố từ Anh không, mirror EnglishWordlist.prefixes.
-ENGLISH_PREFIXES = set()
-for _w in ENGLISH_WORDS:
-    for _i in range(1, len(_w) + 1):
-        ENGLISH_PREFIXES.add(_w[:_i])
-
-
 def _tone_index(k):
     return {'s': 1, 'f': 2, 'r': 3, 'x': 4, 'j': 5}.get(k, 0)
 
@@ -166,9 +158,9 @@ def _replay(raw):
                     and nxt in _eff_now)
                 # Phím dấu chen giữa nguyên âm và chữ gấp đôi mà
                 # phần sau đóng âm tiết (gafan=gần, cafau=cầu,
-                # mirror v3.1): vẫn là dấu; casa/sara mở giữ
-                # literal, asap/exec/param/masan/saran/reset từ
-                # điển Anh thắng.
+                # mirror v3.1): vẫn là dấu (asap=ấp, exec=ễc,
+                # param=pẩm, reset=rết); casa/sara mở giữ literal
+                # cấu trúc hai âm tiết.
                 _after = text[idx + 2] if idx + 2 < len(text) else ''
                 _closed = eff in CANCEL_PAIRS and (
                     len(st.vowel) + 1 > len(eff) or
@@ -215,10 +207,19 @@ def _replay(raw):
                     and _eff_now + text[idx + 1] in \
                     ("aau", "aay", "eeu", "ooi"):
                 continue
+            if st.tone and ((st.vowel == 'w' and ch == 'w') or (
+                    len(st.vowel) == 2 and st.vowel in CANCEL_PAIRS
+                    and ch == st.vowel[1])):
+                # Đã có dấu mà lặp phím biến đổi (cheese=chếe,
+                # caasa=cấa): kéo dài ở đuôi như casaa=cáaa, không
+                # hủy mũ mất dấu/chữ (bỏ từ điển Anh cứu cheese).
+                st.suffix += ch
+                continue
             if st.vowel == 'w' and ch == 'w':
                 st.cluster_cancelled = True
                 continue
             # Chỉ hủy khi lặp phím biến đổi (vowel[1]); uw+u là cụm ưu.
+            # Chưa có dấu mới hủy: đường thoát beeef=beef/dowwn=down.
             if len(st.vowel) == 2 and st.vowel in CANCEL_PAIRS and \
                     ch == st.vowel[1]:
                 st.cluster_cancelled = True
@@ -245,7 +246,8 @@ def _replay(raw):
                          {"aa", "ee", "oo", "aw", "ow", "uw"}
                          or text[idx + 1:idx + 4] in
                          {"uee", "uoo"})):
-                # j chỉ là phụ âm đầu trước cụm mũ/móc (jooj=jộ)
+                # j chỉ là phụ âm đầu trước cụm mũ/móc (jooj=jộ);
+                # java/json literal cấu trúc
                 st.onset += ch
             elif st.onset == 'dd' and ch == 'd':
                 st.onset_cancelled = True
@@ -267,81 +269,33 @@ def _replay(raw):
 
 
 
-def _is_english_base(base):
-    # Mirror v2.7: gốc phái sinh Anh luôn có nguyên âm; phụ âm
-    # đầu Việt ch/gh/kh/ng/ph/th/tr (viết tắt trong từ điển)
-    # không phải gốc -ism/-ist (phis+m=phím, không phải phism).
-    if not any(c in "aeiouy" for c in base):
+def _is_tone_cancel_literal_tail(st):
+    """Đuôi sau đúp phím dấu hủy dấu sạch: chữ dấu lặp (hass/misss/
+    offf) và/hoặc một phụ âm cuối Việt sau một chữ dấu (tesst=test).
+    Đuôi trộn nguyên âm (coffee/hassle) không qua cổng này."""
+    cancel = st.tone_cancelled_by
+    if not cancel or not st.suffix or st.suffix[0] != cancel:
         return False
-    if base in ENGLISH_WORDS:
+    i = 0
+    while i < len(st.suffix) and st.suffix[i] == cancel:
+        i += 1
+    if i == len(st.suffix):
         return True
-    if len(base) > 2 and base[-1] == base[-2] and base[:-1] in ENGLISH_WORDS:
-        return True
-    # i->y chi goc >=4 (happi->happy); mai/tai/sai la am tiet Viet
-    if len(base) > 3 and base[-1] == "i" and base[:-1] + "y" in ENGLISH_WORDS:
-        return True
-    return False
-
-
-def _is_english_word(text):
-    """Mirror TelexEngine.isEnglishWord (từ điển + hậu tố Anh)."""
-    if text in ENGLISH_WORDS:
-        return True
-    n = len(text)
-    suffixes = [
-        (7, "ness", 4), (7, "less", 4), (7, "ments", 5), (6, "ment", 4),
-        (6, "fully", 5), (6, "nesses", 6), (5, "ally", 4), (5, "able", 4),
-        (5, "ible", 4), (5, "ence", 4), (5, "ance", 4), (5, "ship", 4),
-        (5, "hood", 4), (5, "eous", 4), (5, "ious", 4), (5, "tion", 4),
-        (5, "sion", 4), (4, "ful", 3), (4, "ous", 3), (4, "ive", 3),
-        (4, "ity", 3), (4, "ism", 3), (4, "ist", 3), (4, "ists", 4),
-        (4, "ize", 3), (4, "ise", 3), (4, "age", 3), (4, "ure", 3),
-        (4, "ory", 3), (4, "ary", 3), (4, "ery", 3),
-    ]
-    for min_len, suf, cut in suffixes:
-        if n > min_len and text.endswith(suf):
-            if _is_english_base(text[:n - cut]):
-                return True
-            if suf == "ally" and _is_english_base(text[:n - 2]):
-                return True
-            if suf == "ity" and _is_english_base(text[:n - 3] + "e"):
-                return True
-    if n > 4 and text.endswith("ies"):
-        if _is_english_base(text[:n - 3] + "y"):
-            return True
-    if n > 5 and text.endswith("ing"):
-        if _is_english_base(text[:n - 3]) or _is_english_base(text[:n - 3] + "e"):
-            return True
-    if n > 5 and text.endswith("ers"):
-        if _is_english_base(text[:n - 3]):
-            return True
-    if n > 5 and text.endswith("est"):
-        if _is_english_base(text[:n - 3]):
-            return True
-    if n > 4 and text.endswith("ed"):
-        if _is_english_base(text[:n - 2]) or _is_english_base(text[:n - 1]):
-            return True
-    if n > 4 and text.endswith("er"):
-        if _is_english_base(text[:n - 2]) or _is_english_base(text[:n - 1]):
-            return True
-    if n > 4 and text.endswith("ly"):
-        if _is_english_base(text[:n - 2]):
-            return True
-    if n > 4 and text.endswith("es"):
-        if _is_english_base(text[:n - 2]) or _is_english_base(text[:n - 1]):
-            return True
-    if n > 3 and text.endswith("s"):
-        if _is_english_base(text[:n - 1]):
-            return True
-    return False
+    return i == 1 and st.suffix[1:] in VALID_CODAS
 
 
 def _is_impossible_vietnamese(text, st):
-    """Mirror TelexEngine.isImpossibleVietnamese (vòng sửa 3)."""
+    """Mirror isImpossibleVietnamese: cấu trúc thuần, không từ
+    điển Anh. Hủy chủ ý (ddd/đúp mũ-móc/đúp dấu đuôi sạch) là
+    đường thoát literal, không bị guard lật lại buffer thô."""
     if any(not ("a" <= c <= "z") for c in text):
         return True
     if text.startswith("www"):
         return True
+    if st.onset_cancelled or st.cluster_cancelled:
+        return False  # dddos=ddos, beeef=beef, dowwn=down, wwas=was
+    if _is_tone_cancel_literal_tail(st):
+        return False  # hass=has, tesst=test, misss=miss, offf=off
     for i in range(1, len(text)):
         c = text[i]
         if c != text[i - 1] or _is_vowel(c):
@@ -390,74 +344,14 @@ def _is_impossible_vietnamese(text, st):
 
 MODIFIED_OPEN_CLUSTERS = {"aa", "ee", "oo", "aw", "ow", "uw",
                           "uee", "uoo"}
-GLIDE_FINAL_CLUSTERS = {
-    "ai", "ao", "au", "ay", "eo", "iu", "oa", "oe", "oi", "ui",
-    "uy", "aau", "aay", "eeu", "ieu", "yeu", "uoi", "oai", "oay",
-    "uay", "uya", "oeo", "ooi", "ieeu", "yeeu", "uooi", "uaay",
-    "uau", "oau", "owi", "oiw", "uwi", "uiw", "uoiw", "uwoi",
-    "uowi", "uowu", "uwou",
-}
-STOP_CODAS = {"c", "ch", "p", "t"}
-
-# Re-audit cuối v2.9: Việt cực thường thắng phái sinh Anh gốc+-s
-# (mays=máy, trais=trái, vias=vía); chaos/hair/chair/vary/days/
-# pays/says giữ Anh. Danh sách homograph có chủ đích duy nhất
-# ngoài cơ chế khóa dưới. may/mary/marys/via không đổi.
-VIETNAMESE_WINS_DERIVED = {"mays", "trais", "vias"}
-
-
-def _is_vietnamese_lock(raw, text, st):
-    """Mirror TelexEngine.isVietnameseLock (v3.3, user chốt ưu
-    tiên tiếng Việt/không nhảy loạn sau lỗi ddos=đó): âm tiết
-    Việt sạch + marker Telex rõ thì Việt thắng lớp Anh ở mọi
-    đường compose/is_literal_token/remove_tone/backspace.
-    Marker: phụ âm đầu dd; cặp aa/uw liền nhau (caa=câ); cặp
-    ee/oo/aw/ow liền nhau + dấu thanh (beef=bề, door=dổ,
-    aws=ắ, laws=lắ, rooms=rốm, keeps=kếp, downs=dớn, soos=số).
-    Viết tắt/toàn hoa/hoa bất thường có trực tiếp trong từ
-    điển giữ Anh (DDoS/DDOS/AWS/BEEF/DOOR); thường/hoa đầu
-    khóa Việt; phái sinh toàn hoa SOOS/MAYS giữ Việt.
-    Không khóa (Anh có chủ đích): chỉ dấu thanh không mũ/móc/
-    dd (has/is/test/chest/list/songs/chats/days/chaos/hair),
-    ee/oo/aw/ow không dấu trong từ điển (bee/see/tree/law/
-    keep/meet/soon/down/town/chown; been/teen/moon/room/how
-    không trong từ điển vẫn Việt), w phụ âm đầu Anh (was/win/
-    wrong/swim/twin/two/kw/tws), dấu chen trước gấp đôi cặp
-    không liền (asap/exec/param/masan/saran/reset; aaps/reets/
-    paarm vẫn khóa), cấu trúc literal/đuôi thừa/hủy mũ
-    (casa/sara/java/cheese/google/book/coffee/access/info),
-    âm vị không thể Việt (choosing cụm ôi+ng, coda c/ch/p/t
-    dấu huyền/hỏi/ngã).
-    """
-    if text in VIETNAMESE_WINS_DERIVED:
-        return True
-    if (st.literal is not None or st.suffix or st.cluster_cancelled
-            or st.onset_cancelled or not st.vowel):
-        return False
-    plain_or_title = raw == text or (
-        raw[:1].isupper() and raw[1:] == text[1:])
-    if not plain_or_title and text in ENGLISH_WORDS:
-        return False
-    if st.coda and _eff_cluster(st) in GLIDE_FINAL_CLUSTERS:
-        return False
-    if st.coda in STOP_CODAS and st.tone not in (0, 1, 5):
-        return False
-    if st.onset == "dd":
-        return True
-    cluster = _eff_cluster(st)
-    if ("aa" in cluster and "aa" in text) or \
-            ("uw" in cluster and "uw" in text):
-        return True
-    if not st.tone:
-        return False
-    return any(pair in cluster and pair in text
-               for pair in ("ee", "oo", "aw", "ow"))
 
 
 def _is_literal_token(raw, text, st):
-    return (not _is_vietnamese_lock(raw, text, st)
-            and (st.literal is not None or _is_english_word(text)
-                 or _is_impossible_vietnamese(text, st)))
+    # Chỉ cấu trúc: replay literal (class/casa) hoặc không thể là
+    # một âm tiết Việt (access/server/coffee). Telex hợp lệ
+    # (test/has/down/beef) không bao giờ literal.
+    return (st.literal is not None
+            or _is_impossible_vietnamese(text, st))
 
 
 def is_literal_token(raw):
@@ -480,10 +374,9 @@ def remove_tone(raw):
         return None
     if _is_literal_token(raw, raw.lower(), st):
         return None
-    # Buffer dở + z là tiền tố từ Anh (horiz/maximiz/coraz/
-    # ariz/marz/hertz/berz): z là chữ Anh, không gỡ dấu.
-    if raw.lower() + "z" in ENGLISH_PREFIXES:
-        return None
+    # z luôn gỡ dấu âm tiết Việt, không tra từ điển Anh nữa
+    # (hori+z của horizon gỡ r thành hoi; server/excellent cấu
+    # trúc literal thì z là chữ z).
     drop = set(st.tone_indices)
     return "".join(c for i, c in enumerate(raw) if i not in drop)
 
@@ -573,9 +466,8 @@ def compose(raw):
     all_caps = all(not ch.isalpha() or ch.isupper() for ch in raw)
     text = raw.lower()
     st = _replay(raw)
-    if not _is_vietnamese_lock(raw, text, st) \
-            and _is_english_word(text):
-        return raw
+    # Chỉ tiếng Việt: không lớp từ điển Anh thắng/lật token;
+    # cấu trúc không thể là một âm tiết Việt mới nguyên văn.
     if _is_impossible_vietnamese(text, st):
         return raw
     if st.literal is not None:
@@ -610,19 +502,20 @@ def backspace(raw):
                 return found
         return None
 
-    for k in range(1, min(4, len(raw)) + 1):  # beefs=bế -> b bỏ 4 phím
+    for k in range(1, min(4, len(raw)) + 1):  # beefs=bế -> b, test=tét -> tes
         found = search(window_from, k, set())
         if found is not None:
             return found
-    # gafan=gần/cafau=cầu (v3.1): bỏ ký tự cuối + dời phím dấu
-    # xuống cuối (gaaf/caaf) mới compose đúng gầ/cầ.
+    # gafan=gần/cafau=cầu (v3.1), saran=sẩn/reset=rết: bỏ ký tự
+    # cuối + dời phím dấu xuống cuối (gaaf/caaf/saar/rees) mới
+    # compose đúng mục tiêu. Thử mọi vị trí phím dấu: phụ âm đầu
+    # s/r/f/x/j cũng là phím dấu (saran/reset).
     trimmed = raw[:-1]
     for i, ch in enumerate(trimmed):
         if ch.lower() in TONE_KEYS:
             moved = trimmed[:i] + trimmed[i + 1:] + ch
             if compose(moved) == target:
                 return moved
-            break
     return raw[:-1]
 
 MAX_COMPOSING_RAW = 48  # mirror StickerKeyboardService (vòng sửa 4)
@@ -687,7 +580,7 @@ class KeyboardSim:
 
     def backspace_key(self):
         if self.composing:
-            # Xoa lui tu token Anh/literal: tien to giu literal
+            # Xoa lui tu token cau truc la/literal: tien to giu literal
             if not self.literal_tail and is_literal_token(self.composing):
                 self.literal_tail = True
             self.composing = (self.composing[:-1] if self.literal_tail
@@ -722,23 +615,25 @@ def run_seq(seq):
 
 
 COMPOSE_CASES = [
-    ("ter", "tẻ"), ("tenor", "tenor"), ("ass", "as"), ("tess", "tess"),  # r5: ten Tess vao tu dien
-    ("usb", "usb"), ("url", "url"), ("os", "os"), ("ux", "ux"),
-    ("swipe", "swipe"), ("airpay", "airpay"), ("ross", "ross"),
-    ("paste", "paste"), ("cursor", "cursor"), ("basis", "basis"),
-    ("cursors", "cursors"), ("cisco", "cisco"), ("asus", "asus"),
-    ("wix", "wix"), ("suse", "suse"), ("bosch", "bosch"),
-    ("corsair", "corsair"), ("pes", "pes"), ("census", "census"),
-    ("oasis", "oasis"), ("haste", "haste"), ("chaste", "chaste"),
-    # vòng sửa 7 (audit r6): nhóm thirst/... + họ z
-    ("thirst", "thirst"), ("mercy", "mercy"), ("casino", "casino"),
-    ("basil", "basil"), ("murmur", "murmur"), ("basin", "basin"),
-    ("mason", "mason"), ("maximize", "maximize"),
+    ("ter", "tẻ"), ("tenor", "tenor"), ("ass", "as"), ("tess", "tes"),  # đúp s hủy dấu
+    ("usb", "úb"), ("url", "ủl"), ("os", "ó"), ("ux", "ũ"),
+    ("swipe", "sưipe"), ("airpay", "ảipay"), ("ross", "ros"),
+    ("paste", "páte"), ("cursor", "cuổ"), ("basis", "bais"),
+    ("cursors", "cuố"), ("cisco", "cíco"), ("asus", "aus"),
+    ("wix", "ữi"), ("suse", "sué"), ("bosch", "bóch"),
+    ("corsair", "coải"), ("pes", "pé"), ("census", "cenus"),
+    ("oasis", "oais"), ("haste", "háte"), ("chaste", "cháte"),
+    # Chỉ tiếng Việt: thirst/mercy/... là chuỗi Telex hợp lệ nên
+    # ra tiếng Việt; họ z compose nguyên token literal cấu trúc
+    # (gõ thật từng phím z gỡ dấu, xem KEYSEQ).
+    ("thirst", "thít"), ("mercy", "mẻcy"), ("casino", "cáino"),
+    ("basil", "báil"), ("murmur", "mumur"), ("basin", "báin"),
+    ("mason", "máon"), ("maximize", "maximize"),
     ("horizon", "horizon"), ("corazon", "corazon"),
     ("arizona", "arizona"), ("marzipan", "marzipan"),
     ("hertz", "hertz"), ("berzerk", "berzerk"), ("narzo", "narzo"),
     ("isuzu", "isuzu"),
-    ("Thirst", "Thirst"), ("MAXIMIZE", "MAXIMIZE"),
+    ("Thirst", "Thít"), ("MAXIMIZE", "MAXIMIZE"),
     ("terr", "ter"), ("tenorr", "tenor"), ("aass", "âs"),
     ("aaa", "aa"), ("eee", "ee"), ("ooo", "oo"), ("ww", "w"),
     ("aww", "aw"), ("uww", "uw"), ("oww", "ow"),
@@ -749,43 +644,57 @@ COMPOSE_CASES = [
     ("hieu", "hiêu"), ("yeu", "yêu"), ("tie", "tie"),
     ("w", "ư"), ("tw", "tư"),
     ("class", "class"), ("book", "book"), ("web", "web"),
-    ("hello", "hello"), ("test", "test"), ("tests", "tests"),
-    ("chats", "chats"), ("sara", "sara"),
+    ("hello", "hello"), ("test", "tét"), ("tests", "tets"),
+    ("chats", "chát"), ("sara", "sara"),
     ("ddd", "dd"), ("dd", "đ"), ("ddi", "đi"),
-    # v3.3 lỗi user video 18/12: ddos = đó (từ điển Anh/IT có
-    # "ddos" cho DDoS từng lật đo -> ddos ở phím s cuối, mọi
-    # tốc độ). Dạng thường Việt thắng, viết tắt hoa giữ Anh.
-    ("ddos", "đó"), ("Ddos", "Đó"), ("DDoS", "DDoS"),
-    ("DDOS", "DDOS"), ("ddof", "đò"), ("ddor", "đỏ"),
+    # ddos = đó mọi kiểu hoa (DDoS=Đó, DDOS=ĐÓ): không từ điển
+    # Anh, hoa không còn là tín hiệu Anh. Thoát: dddos=ddos.
+    ("ddos", "đó"), ("Ddos", "Đó"), ("DDoS", "Đó"),
+    ("DDOS", "ĐÓ"), ("ddof", "đò"), ("ddor", "đỏ"),
     ("ddox", "đõ"), ("ddoj", "đọ"), ("ddaay", "đây"),
     ("ddays", "đáy"), ("ddoos", "đố"),
-    # Khóa tiếng Việt v3.3 (user: ưu tiên tiếng Việt, không
-    # nhảy loạn): mũ/móc/dd + dấu thắng từ điển Anh dạng
-    # thường/hoa đầu, viết tắt hoa giữ Anh, dấu thanh thường/
-    # w đầu Anh/mũ không dấu/dấu chen trước gấp đôi giữ Anh.
-    ("aws", "ắ"), ("Aws", "Ắ"), ("AWS", "AWS"),
-    ("beef", "bề"), ("Beef", "Bề"), ("BEEF", "BEEF"),
-    ("door", "dổ"), ("Door", "Dổ"), ("DOOR", "DOOR"),
+    # Chỉ tiếng Việt (user 16:12 18/12): mọi chuỗi Telex hợp lệ
+    # ra tiếng Việt ổn định, kể cả chỉ dấu thanh (has/test),
+    # mũ/móc không dấu (keep/down/law), w đầu (was/win/two),
+    # dấu chen trước gấp đôi (asap/exec/reset), toàn hoa.
+    ("aws", "ắ"), ("Aws", "Ắ"), ("AWS", "Ắ"),
+    ("beef", "bề"), ("Beef", "Bề"), ("BEEF", "BỀ"),
+    ("door", "dổ"), ("Door", "Dổ"), ("DOOR", "DỔ"),
     ("laws", "lắ"), ("rows", "rớ"), ("bees", "bế"),
     ("fees", "fế"), ("trees", "trế"), ("rooms", "rốm"),
     ("keeps", "kếp"), ("downs", "dớn"), ("soons", "sốn"),
     ("boost", "bốt"), ("troops", "trốp"), ("caa", "câ"),
-    ("Caa", "Câ"), ("CAA", "CAA"),
-    ("keep", "keep"), ("down", "down"), ("soon", "soon"),
-    ("tree", "tree"), ("see", "see"), ("law", "law"),
-    ("has", "has"), ("is", "is"), ("as", "as"), ("us", "us"),
-    ("if", "if"), ("of", "of"), ("its", "its"), ("we", "we"),
-    ("way", "way"), ("test", "test"), ("chest", "chest"),
-    ("list", "list"), ("songs", "songs"), ("chats", "chats"),
-    ("was", "was"), ("win", "win"), ("wrong", "wrong"),
-    ("swim", "swim"), ("twin", "twin"), ("two", "two"),
-    ("asap", "asap"), ("exec", "exec"), ("param", "param"),
-    ("masan", "masan"), ("saran", "saran"), ("reset", "reset"),
+    ("Caa", "Câ"), ("CAA", "CÂ"),
+    ("keep", "kêp"), ("down", "dơn"), ("soon", "sôn"),
+    ("tree", "trê"), ("see", "sê"), ("law", "lă"),
+    ("has", "há"), ("is", "í"), ("as", "á"), ("us", "ú"),
+    ("if", "ì"), ("of", "ò"), ("its", "ít"), ("we", "ưe"),
+    ("way", "ưay"), ("test", "tét"), ("chest", "chét"),
+    ("list", "lít"), ("songs", "sóng"), ("chats", "chát"),
+    ("was", "ứa"), ("win", "ưin"), ("wrong", "ưởng"),
+    ("swim", "sưim"), ("twin", "tưin"), ("two", "tươ"),
+    ("asap", "ấp"), ("exec", "ễc"), ("param", "pẩm"),
+    ("masan", "mấn"), ("saran", "sẩn"), ("reset", "rết"),
     ("aaps", "ấp"), ("reets", "rết"), ("paarm", "pẩm"),
-    ("cheese", "cheese"), ("choosing", "choosing"),
+    ("cheese", "chếe"), ("choosing", "chốing"),
     ("casa", "casa"), ("sara", "sara"),
     ("been", "bên"), ("teen", "tên"), ("moon", "môn"),
     ("lafm", "làm"), ("gafan", "gần"),
+    # lux=lũ và mọi homograph chỉ dấu thanh cùng quy tắc chung,
+    # không danh sách từng từ; đúp phím dấu hủy dấu ra Anh.
+    ("lux", "lũ"), ("Lux", "Lũ"), ("LUX", "LŨ"),
+    ("luxx", "lux"), ("rex", "rẽ"), ("tuf", "tù"),
+    ("kef", "kè"), ("barn", "bản"), ("Barn", "Bản"),
+    ("BARN", "BẢN"), ("gust", "gút"), ("rust", "rút"),
+    ("tins", "tín"), ("nas", "ná"), ("Nas", "Ná"),
+    ("NAS", "NÁ"), ("asp", "áp"), ("Asp", "Áp"),
+    ("max", "mã"), ("six", "sĩ"), ("its", "ít"),
+    ("thus", "thú"), ("last", "lát"), ("lost", "lót"),
+    ("lots", "lót"), ("nest", "nét"), ("nets", "nét"),
+    ("sets", "sét"), ("rest", "rét"), ("hats", "hát"),
+    ("cups", "cúp"), ("nuts", "nút"), ("taps", "táp"),
+    ("moms", "móm"), ("rams", "rám"), ("tax", "tã"),
+    ("tar", "tả"), ("sir", "sỉ"), ("bus", "bú"),
     ("aaf", "ầ"), ("ee", "ê"), ("oo", "ô"), ("uw", "ư"),
     ("aw", "ă"), ("ow", "ơ"), ("aas", "ấ"), ("duowng", "dương"),
     ("quas", "quá"), ("giang", "giang"), ("xinh", "xinh"),
@@ -810,11 +719,11 @@ COMPOSE_CASES = [
     ("tiesng", "tiếng"), ("tieens", "tiến"), ("tiens", "tiến"),
     ("muosn", "muốn"), ("casf", "cà"), ("cafs", "cá"),
     # --- cụm nguyên âm mọi thứ tự biến đổi ---
-    ("cuawr", "cửa"), ("cuwra", "cửa"), ("bias", "bias"), ("bais", "bái"),  # r6: bias Anh thang, bia go bisa
+    ("cuawr", "cửa"), ("cuwra", "cửa"), ("bias", "bía"), ("bais", "bái"),
     ("mowis", "mới"), ("mosiw", "mới"), ("tusw", "tứ"), ("casw", "cắ"),
     ("cosw", "cớ"), ("cawn", "căn"), ("canw", "căn"), ("caswn", "cắn"),
     ("cansw", "cắn"), ("caan", "cân"), ("cana", "cana"),
-    ("caas", "cấ"),  # audit cuối v2.9: cấ thắng phái sinh caa+s ("casa", "casa"), ("ceen", "cên"), ("tees", "tế"),
+    ("caas", "cấ"), ("ceen", "cên"), ("tees", "tế"),
     ("tese", "tese"), ("coon", "côn"), ("coos", "cố"), ("coso", "coso"),
     ("giups", "giúp"), ("gias", "giá"), ("giuwx", "giữ"), ("quys", "quý"),
     ("gif", "gì"), ("gis", "gí"), ("chuyeenj", "chuyện"),
@@ -822,9 +731,9 @@ COMPOSE_CASES = [
     ("nguowif", "người"), ("quyeenr", "quyển"), ("thuyr", "thuỷ"),
     ("khuys", "khuý"), ("muowif", "mười"), ("hieeur", "hiểu"),
     ("ddieeuf", "điều"), ("ngooif", "ngồi"),
-    # --- tiếng Anh / tự ngừng bỏ dấu ---
+    # --- cấu trúc không thể là một âm tiết Việt: literal ---
     ("google", "google"), ("check", "check"), ("send", "send"),
-    ("file", "file"), ("face", "face"), ("next", "next"),
+    ("file", "file"), ("face", "face"), ("next", "nẽt"),
     ("stress", "stress"), ("blog", "blog"), ("pizza", "pizza"),
     ("coffee", "coffee"), ("office", "office"), ("casb", "cáb"),
     # --- vòng sửa 2 B1: đệm u + gấp đôi uee/uoo/uooi/uaay, mọi thứ tự dấu ---
@@ -846,11 +755,23 @@ COMPOSE_CASES = [
     # hủy đúp đúng chuẩn vẫn nguyên: lặp phím biến đổi mới hủy
     ("ass", "as"), ("chusis", "chuis"), ("ternor", "tenor"),
     ("awa", "ăa"), ("owo", "ơo"),
+    # Đường thoát Anh chủ ý: đúp dấu hủy dấu / đúp mũ-móc hủy
+    # mũ / ddd hủy đ (compose nguyên token; gõ thật ở KEYSEQ).
+    ("hass", "has"), ("tesst", "test"), ("lisst", "list"),
+    ("hosst", "host"), ("texxt", "text"), ("sixx", "six"),
+    ("maxx", "max"), ("iss", "is"), ("uss", "us"), ("iff", "if"),
+    ("misss", "miss"), ("offf", "off"), ("luxx", "lux"),
+    ("beeef", "beef"), ("dooor", "door"), ("dowwn", "down"),
+    ("wwas", "was"), ("dddos", "ddos"), ("laaw", "lâw"),
+    ("server", "server"), ("coffee", "coffee"),
+    ("different", "different"), ("hassle", "hassle"),
+    ("miss", "mis"), ("boss", "bos"), ("off", "of"),
+    ("cheese", "chếe"), ("caasa", "cấa"), ("cawsw", "cắw"),
 ]
 BACKSPACE_CASES = [
-    ("if", "i", "i"), ("cas", "c", "c"), ("aaf", "", ""),
+    ("if", "", ""), ("cas", "c", "c"), ("aaf", "", ""),
     ("aa", "", ""), ("dd", "", ""), ("tieengs", "tieens", "tiến"),
-    ("as", "a", "a"), ("tw", "t", "t"), ("w", "", ""),
+    ("as", "", ""), ("tw", "t", "t"), ("w", "", ""),
     ("hello", "hell", "hell"), ("tieeng", "tieen", "tiên"),
     ("aw", "", ""), ("uw", "", ""),
     # v2.4: backspace sau dấu thả tự do / chữ thừa
@@ -864,16 +785,26 @@ BACKSPACE_CASES = [
     ("huees", "hu", "hu"), ("luoon", "luoo", "luô"),
     ("muoons", "muoos", "muố"), ("huwux", "huwx", "hữ"),
     ("khuaays", "khuaas", "khuấ"),
+    # lux=lũ/test=tét/has=há/down=dơn: backspace xóa đúng 1 ký
+    # tự hiển thị cuối, không lật Anh
+    ("lux", "l", "l"), ("rex", "r", "r"), ("tuf", "t", "t"),
+    ("kef", "k", "k"), ("nas", "n", "n"),
+    ("barn", "bar", "bả"), ("gust", "gus", "gú"),
+    ("rust", "rus", "rú"), ("tins", "tis", "tí"),
+    ("test", "tes", "té"), ("has", "h", "h"),
+    ("down", "dow", "dơ"), ("beef", "b", "b"),
+    ("door", "d", "d"), ("server", "serve", "serve"),
+    ("cheese", "chees", "chế"),
 ]
 KEYSEQ_CASES = [
     ("ter", "tẻ"), ("terr", "ter"), ("tenorr", "tenor"),
     ("ass", "as"), ("fasf", "fà"), ("casz", "ca"),
     ("tieengs", "tiếng"), ("tieesng", "tiếng"), ("class", "class"),
     ("hello\n", "hello\n"), ("hello\n\n", "hello\n\n"),
-    ("ifB", "i"), ("casB", "c"), ("tieengsB", "tiến"),
+    ("ifB", ""), ("casB", "c"), ("tieengsB", "tiến"),
     ("aaB", ""), ("ddB", ""), ("chao ", "chao "),
     ("chao hello ", "chao hello "), ("w", "ư"), ("ww", "w"),
-    ("test", "test"), ("tenor", "tenor"),
+    ("test", "tét"), ("tenor", "tenor"),
     # v2.4: chuỗi phím video từng phím một
     ("c", "c"), ("ch", "ch"), ("chu", "chu"), ("chus", "chú"),
     ("chusi", "chúi"), ("chusii", "chúii"), ("chusiii", "chúiii"),
@@ -883,29 +814,45 @@ KEYSEQ_CASES = [
     # z gỡ toàn bộ dấu kể cả đã thay dấu; z không dấu là chữ z
     ("casfz", "ca"), ("chusiz", "chui"), ("vuowfnz", "vươn"),
     ("caz", "caz"), ("z", "z"),
-    # vòng sửa 7: z là chữ Anh khi buffer+z là tiền tố từ điển
-    # (horizon/maximize gõ thật từng phím), z gỡ dấu Việt giữ nguyên
-    ("horizon", "horizon"), ("Horizon", "Horizon"),
-    ("HORIZON", "HORIZON"), ("maximize", "maximize"),
-    ("Maximize", "Maximize"), ("corazon", "corazon"),
-    ("arizona", "arizona"), ("marzipan", "marzipan"),
-    ("hertz", "hertz"), ("berzerk", "berzerk"), ("narzo", "narzo"),
-    ("isuzu", "isuzu"),
-    ("thirst", "thirst"), ("mercy", "mercy"), ("casino", "casino"),
-    ("basil", "basil"), ("cansz", "can"), ("hasz", "hasz"),
-    ("excellentz", "excellentz"),
+    # z luôn gỡ dấu âm tiết Việt (không tra từ điển Anh): từ Anh
+    # có z sau dấu (horizon/maximize/corazon/arizona/marzipan/
+    # hertz/berzerk/narzo/isuzu) gõ thật không nguyên văn được,
+    # đánh đổi đã ghi. Token cấu trúc literal z là chữ z.
+    ("horizon", "hoion"), ("Horizon", "Hoion"),
+    ("HORIZON", "HOION"), ("maximize", "maimie"),
+    ("Maximize", "Maimie"), ("corazon", "coaon"),
+    ("arizona", "aiona"), ("marzipan", "maipan"),
+    ("hertz", "het"), ("berzerk", "bểk"), ("narzo", "nao"),
+    ("isuzu", "iuu"),
+    ("thirst", "thít"), ("mercy", "mẻcy"), ("casino", "cáino"),
+    ("basil", "báil"), ("cansz", "can"), ("hasz", "ha"),
+    ("excellentz", "excellentz"), ("serverz", "serverz"),
     # backspace từng phím sau dấu tự do
     ("chusiB", "chú"), ("chusiiB", "chúi"), ("vuowfnB", "vườ"),
     # vòng sửa 2: chuỗi phím cụm mới + ưu + z gỡ dấu ưu
     ("thuees ", "thuế "), ("luoon ", "luôn "), ("huwux ", "hữu "),
     ("hueesB", "hu"), ("luoonB", "luô"), ("huwuxB", "hữ"),
     ("huwuxz", "hưu"), ("luwu", "lưu"), ("cuwus", "cứu"),
-    # v3.3: lặp đó + chốt space, đó là/đây, viết tắt Anh, z/B
+    # Lặp đó + chốt space, đó là/đây, hoa cũng Việt, z/B
     ("ddos ", "đó "), ("ddos ddos ddos ", "đó đó đó "),
     ("Ddos ", "Đó "), ("ddos laf ", "đó là "),
     ("ddaay ", "đây "), ("ddos ddaay ", "đó đây "),
-    ("DDoS ", "DDoS "), ("DDOS ", "DDOS "),
-    ("ddosz", "đo"), ("ddosB", "đ"), ("DDoSB", "DDo"),
+    ("DDoS ", "Đó "), ("DDOS ", "ĐÓ "),
+    ("ddosz", "đo"), ("ddosB", "đ"), ("DDoSB", "Đ"),
+    # lũ/test/has/down gõ thật + z gỡ dấu + backspace; server
+    # literal cấu trúc, is/down ra Việt theo quy tắc chung
+    ("lux ", "lũ "), ("lux lux ", "lũ lũ "),
+    ("luxz", "lu"), ("luxB", "l"), ("barnz", "ban"),
+    ("LUX ", "LŨ "), ("NAS ", "NÁ "),
+    ("the server is down ", "the server í dơn "),
+    ("test ", "tét "), ("has ", "há "), ("down ", "dơn "),
+    ("testz", "tet"), ("testB", "té"), ("hasB", "h"),
+    ("downB", "dơ"),
+    # Đường thoát Anh chủ ý gõ thật từng phím
+    ("hass ", "has "), ("tesst ", "test "), ("luxx ", "lux "),
+    ("beeef ", "beef "), ("dooor ", "door "),
+    ("dowwn ", "down "), ("wwas ", "was "), ("dddos ", "ddos "),
+    ("misss ", "miss "), ("offf ", "off "),
 ]
 # Từng phím của chuỗi video: hiển thị sau mỗi phím phải đúng kỳ vọng.
 STEP_CASES = [
@@ -920,17 +867,20 @@ STEP_CASES = [
     # v3.3: từng phím ddos không lật ngược ở phím s cuối
     ("ddos", ["d", "đ", "đo", "đó"]),
     ("Ddos", ["D", "Đ", "Đo", "Đó"]),
-    # Khóa Việt từng phím: door/aws/rooms ổn định từ marker,
-    # beef/laws/keeps gốc mũ không dấu giữ Anh (bee/law/keep)
-    # rồi phím dấu cuối khóa Việt, không lật ngược lại Anh.
+    # Chỉ tiếng Việt từng phím: ổn định từ đầu, phím cuối không
+    # lật Anh (beef qua bê, laws qua lă, keeps qua kêp).
     ("door", ["d", "do", "dô", "dổ"]),
     ("aws", ["a", "ă", "ắ"]),
     ("rooms", ["r", "ro", "rô", "rôm", "rốm"]),
-    ("beef", ["b", "be", "bee", "bề"]),
-    ("laws", ["l", "la", "law", "lắ"]),
-    ("keeps", ["k", "ke", "kê", "keep", "kếp"]),
-    ("test", ["t", "te", "té", "test"]),
-    ("has", ["h", "ha", "has"]),
+    ("beef", ["b", "be", "bê", "bề"]),
+    ("laws", ["l", "la", "lă", "lắ"]),
+    ("keeps", ["k", "ke", "kê", "kêp", "kếp"]),
+    ("test", ["t", "te", "té", "tét"]),
+    ("has", ["h", "ha", "há"]),
+    ("down", ["d", "do", "dơ", "dơn"]),
+    ("lux", ["l", "lu", "lũ"]),
+    ("barn", ["b", "ba", "bả", "bản"]),
+    ("asp", ["a", "á", "áp"]),
 ]
 
 
@@ -968,18 +918,25 @@ def main():
             if not ok:
                 failures.append(f"step {seq!r} phím {ch!r} = {got!r}, muốn {expected!r}")
             print(f"  {'PASS' if ok else 'FAIL'}  bước {seq!r} +{ch!r} -> {got!r}  (muốn {expected!r})")
-    # v3.3 ddos: literal/z theo dạng hoa (Service backspace/z
-    # dựa is_literal_token + remove_tone, không chỉ compose).
+    # literal/z chỉ theo cấu trúc: Telex hợp lệ mọi kiểu hoa
+    # không literal, z gỡ dấu; casa/sara/server cấu trúc literal.
     for raw, exp_literal, exp_remove in (
             ("ddos", False, "ddo"), ("Ddos", False, "Ddo"),
-            ("DDoS", True, None), ("DDOS", True, None),
+            ("DDoS", False, "DDo"), ("DDOS", False, "DDO"),
             ("beef", False, "bee"), ("Beef", False, "Bee"),
-            ("BEEF", True, None), ("door", False, "doo"),
-            ("aws", False, "aw"), ("AWS", True, None),
+            ("BEEF", False, "BEE"), ("door", False, "doo"),
+            ("aws", False, "aw"), ("AWS", False, "AW"),
             ("rooms", False, "room"), ("keeps", False, "keep"),
-            ("keep", True, None), ("test", True, None),
-            ("has", True, None), ("asap", True, None),
-            ("casa", True, None), ("sara", True, None)):
+            ("keep", False, None), ("test", False, "tet"),
+            ("has", False, "ha"), ("asap", False, "aap"),
+            ("down", False, None), ("server", True, None),
+            ("casa", True, None), ("sara", True, None),
+            ("lux", False, "lu"), ("Lux", False, "Lu"),
+            ("LUX", False, "LU"), ("rex", False, "re"),
+            ("barn", False, "ban"), ("nas", False, "na"),
+            ("NAS", False, "NA"), ("asp", False, "ap"),
+            ("max", False, "ma"), ("six", False, "si"),
+            ("last", False, "lat")):
         total += 1
         got_literal = is_literal_token(raw)
         got_remove = remove_tone(raw)

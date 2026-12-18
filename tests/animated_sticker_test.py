@@ -462,8 +462,8 @@ def main():
           "KlipyClient.prepareForSend" in SERVICE_KT, True)
     check("Service nhận diện động bằng nội dung file",
           "AnimatedImage.isAnimatedFile(file)" in SERVICE_KT, True)
-    check("Service động >512 hạ tĩnh khung đầu, <=512 giữ gốc (v3.0)",
-          "AnimatedGifResizer" not in SERVICE_KT
+    check("Service GIF động thu 240, WebP >512 hạ tĩnh (v3.4)",
+          "AnimatedGifResizer.resize(" in SERVICE_KT
           and "oversizeStaticFallback" in SERVICE_KT, True)
     check("Service động dùng candidatesForAnimated",
           "MediaMime.candidatesForAnimated" in SERVICE_KT, True)
@@ -505,8 +505,8 @@ def main():
           "SystemClock.elapsedRealtime()" in file_click
           and "lastFileSendPath" in file_click
           and "600L" in file_click, True)
-    check("version 19/3.3",
-          "versionCode = 19" in GRADLE and 'versionName = "3.3"' in GRADLE, True)
+    check("version 20/3.4",
+          "versionCode = 20" in GRADLE and 'versionName = "3.4"' in GRADLE, True)
 
     print(f"\nTổng: {TOTAL - len(FAILURES)}/{TOTAL} pass, {len(FAILURES)} fail")
     for f in FAILURES:
