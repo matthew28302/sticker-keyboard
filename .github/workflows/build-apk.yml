@@ -20,18 +20,29 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
-          # v3 mac dinh cai package 'tools' ma Google da go nen fail.
-          # v4 bo 'tools' khoi mac dinh; chi ro cac package can dung.
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
 
-      # Khong dung ./gradlew o CI vi snapshot push khong giu file nhi phan
-      # (gradle-wrapper.jar) lan quyen thuc thi. Cai Gradle truc tiep.
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: "8.7"
 
+      - name: Decode fixed signing keystore
+        env:
+          MEOWLISH_KEYSTORE_BASE64: ${{ secrets.MEOWLISH_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$MEOWLISH_KEYSTORE_BASE64" ]; then
+            echo "$MEOWLISH_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/meowlish-release.jks"
+            echo "MEOWLISH_KEYSTORE_PATH=$RUNNER_TEMP/meowlish-release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::MEOWLISH_KEYSTORE_BASE64 secret missing; build will use ephemeral debug signing"
+          fi
+
       - name: Build debug APK
+        env:
+          MEOWLISH_KEYSTORE_PASSWORD: ${{ secrets.MEOWLISH_KEYSTORE_PASSWORD }}
+          MEOWLISH_KEY_ALIAS: ${{ secrets.MEOWLISH_KEY_ALIAS }}
+          MEOWLISH_KEY_PASSWORD: ${{ secrets.MEOWLISH_KEY_PASSWORD }}
         run: gradle assembleDebug --stacktrace
 
       - name: Upload APK
