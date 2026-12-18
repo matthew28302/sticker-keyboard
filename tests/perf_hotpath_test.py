@@ -88,13 +88,20 @@ check("auto-cap thoát trước IPC + không Regex mỗi lần",
       and "Regex(" not in SVC)
 check("dấu câu chỉ đọc 64 ký tự khi setting bật",
       SVC.count("settings.spaceAfterPunctuation &&") >= 2)
-check("lưới sticker DiffUtil + thumbnail cache + hủy khi recycle",
+check("lưới sticker DiffUtil có điều kiện + thumbnail cache + hủy khi recycle",
       "DiffUtil.calculateDiff" in ADAPTER_KT
-      and "DiskCacheStrategy.ALL" in ADAPTER_KT
+      # v3.7: chỉ cache thumbnail đã resize, không sao chép file
+      # gốc GIF/PNG nhập vào disk cache; chuyển tab rời nhau thay
+      # thẳng thay vì DiffUtil Myers trên luồng chính.
+      and "DiskCacheStrategy.RESOURCE" in ADAPTER_KT
+      and "DiskCacheStrategy.ALL" not in ADAPTER_KT
+      # dontAnimate tắt decoder động Glide 4.16 (preview GIF
+      # đứng hình); dontTransition giữ chuyển động.
+      and ".dontAnimate()" not in ADAPTER_KT
+      and ".dontTransition()" in ADAPTER_KT
+      and "fun shouldUseDiff" in ADAPTER_KT
       and "onViewRecycled" in ADAPTER_KT
-      # v2.9: notify toàn lưới chỉ khi đổi theme (refreshTheme),
-      # đổi dữ liệu vẫn DiffUtil.
-      and ADAPTER_KT.count("notifyDataSetChanged()") == 1
+      and ADAPTER_KT.count("notifyDataSetChanged()") == 2
       and "fun refreshTheme()" in ADAPTER_KT)
 check("clipboard RecyclerView + DiffUtil",
       "DiffUtil.calculateDiff" in CLIP_ADAPTER_KT)

@@ -540,9 +540,9 @@ check("onDraw không cấp phát RectF/list pressed",
       and "pressedScratch" in ondraw)
 check("ellipsize gợi ý + nhãn Enter",
       CANVAS.count("TextUtils.ellipsize(") == 2)
-check("version 22/3.6, không key KLIPY cứng",
-      "versionCode = 22" in (ROOT / "app/build.gradle.kts").read_text()
-      and 'versionName = "3.6"' in (ROOT / "app/build.gradle.kts").read_text())
+check("version 23/3.7, không key KLIPY cứng",
+      "versionCode = 23" in (ROOT / "app/build.gradle.kts").read_text()
+      and 'versionName = "3.7"' in (ROOT / "app/build.gradle.kts").read_text())
 
 print(f"\naudit_v26_fix_test: {passed} pass, {failed} fail")
 raise SystemExit(1 if failed else 0)

@@ -46,6 +46,7 @@ import androidx.core.view.inputmethod.InputContentInfoCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.bumptech.glide.Glide
 import com.meowlish.stickerkeyboard.stickers.StickerAdapter
 import com.meowlish.stickerkeyboard.stickers.StickerStore
 import com.meowlish.stickerkeyboard.stickers.AnimatedGifResizer
@@ -178,6 +179,38 @@ class StickerKeyboardService : InputMethodService() {
     private var filteredCacheItems: List<StickerAdapter.Item>? = null
     private val filteredBundledCache =
         mutableMapOf<String, List<StickerAdapter.Item>>()
+    // v3.7 chống lag chuyển tab: lọc Của tôi cache như tab
+    // Sticker, hàng chip hai tab giữ lại để gắn lại thay vì dựng
+    // mới ~23 Button + drawable mỗi lần chuyển, tập nhóm hiện diện
+    // cache theo danh tính danh sách (không quét 1.631+348 mục
+    // tính groupOf mỗi lần chuyển), vị trí cuộn nhớ riêng từng
+    // tab, hâm nóng tab còn lại sau khi tab hiện tại đã vẽ.
+    private var filteredMineCacheItems: List<StickerAdapter.Item>? = null
+    private val filteredMineCache =
+        mutableMapOf<String, List<StickerAdapter.Item>>()
+    private val chipRowCache =
+        mutableMapOf<String, List<Pair<Button, String>>>()
+    // Tập nhóm hiện diện cache riêng từng tab (bundled/mine) như
+    // hàng chip: một ô cache dùng chung bị tab kia ghi đè nên
+    // chuyển bundled->mine->bundled vẫn quét lại groupOf 1.631 /
+    // mineGroupOf 348 mục mỗi lần.
+    private val chipPresentCacheByKind =
+        mutableMapOf<
+            String,
+            Pair<List<StickerAdapter.Item>, Set<String>>,
+            >()
+    private val packScrollPositions =
+        mutableMapOf<String, Pair<Int, Int>>()
+    @Volatile
+    private var mineCacheSignature: String? = null
+    @Volatile
+    private var mineLoadInFlight = false
+    @Volatile
+    private var bundledLoadInFlight = false
+    // Tab mà lưới sticker đang thật sự hiển thị (khác currentPack
+    // trong lúc tab mới còn nạp nền): quyết định khôi phục cuộn.
+    private var displayedStickerPack: String? = null
+    private val warmOtherTabRunnable = Runnable { warmOtherStickerTab() }
     private var emojiAdapter: EmojiAdapter? = null
     private var emojiSuggestAdapter: StickerAdapter? = null
     private var currentEmojiCategory = "smileys"
@@ -828,7 +861,11 @@ class StickerKeyboardService : InputMethodService() {
         imeWindowShown = true
         registerClipboardListener()
         clipHasTextCache = null
-        mineItemsCache = null
+        // v3.7: không xóa cache Của tôi mỗi lần hiện bàn phím
+        // nữa (bản cũ làm lần chuyển tab đầu tiên luôn quét đĩa
+        // lại); refreshMineCacheAsync đối chiếu dấu hiệu thư mục
+        // ở luồng nền khi mở panel, nhập/xóa trong app vẫn hiện
+        // ngay ở lần mở panel tới.
         // Bộ tải thêm vừa tải/xóa trong app: bỏ cache tab Sticker
         // để bộ mới hiện ngay lần mở panel tới.
         val packsSignature =
@@ -837,6 +874,8 @@ class StickerKeyboardService : InputMethodService() {
             packsSignature != lastPacksSignature
         ) {
             bundledItemsCache = null
+            filteredCacheItems = null
+            filteredBundledCache.clear()
         }
         lastPacksSignature = packsSignature
         // Đổi Settings trong app rồi quay lại gõ: nạp lại + áp dụng
@@ -865,6 +904,13 @@ class StickerKeyboardService : InputMethodService() {
 
     override fun onWindowHidden() {
         imeWindowShown = false
+        mainHandler.removeCallbacks(warmOtherTabRunnable)
+        // Fling dở lúc ẩn bàn phím không được để Glide kẹt pause.
+        try {
+            Glide.with(this).resumeRequests()
+        } catch (e: Exception) {
+            // Glide chưa khởi tạo thì thôi.
+        }
         stopClipboardExpiryTimer()
         if (::keyboardContainer.isInitialized) {
             keyboardContainer.clearPressed()
@@ -3330,6 +3376,30 @@ class StickerKeyboardService : InputMethodService() {
         // màn hình để cuộn ngược không bind/decode lại từ đầu.
         stickerGrid.itemAnimator = null
         stickerGrid.setItemViewCacheSize(12)
+        // Pool giữ đủ holder cho 3 hàng + dự phòng: chuyển tab
+        // không inflate lại ~15 ô (ảnh đã clear khi recycle nên
+        // pool lớn không giữ bitmap, chỉ giữ view rỗng).
+        stickerGrid.recycledViewPool.setMaxRecycledViews(0, 24)
+        // Vuốt nhanh (fling): tạm dừng tải/decode thumbnail mới
+        // để cuộn không tranh CPU với ảnh trôi qua màn hình;
+        // dừng cuộn/kéo chậm thì tải tiếp ngay. Ảnh GIF đã hiện
+        // vẫn chạy, chỉ request mới bị hoãn.
+        stickerGrid.addOnScrollListener(
+            object : RecyclerView.OnScrollListener() {
+                override fun onScrollStateChanged(
+                    recyclerView: RecyclerView,
+                    newState: Int,
+                ) {
+                    if (newState == RecyclerView.SCROLL_STATE_SETTLING) {
+                        Glide.with(this@StickerKeyboardService)
+                            .pauseRequests()
+                    } else {
+                        Glide.with(this@StickerKeyboardService)
+                            .resumeRequests()
+                    }
+                }
+            },
+        )
 
         stickerAdapter = StickerAdapter(
             items = emptyList(),
@@ -3462,6 +3532,184 @@ class StickerKeyboardService : InputMethodService() {
         translatePanel?.let { it.visibility = View.GONE }
         stickerPanel.visibility = View.VISIBLE
         showPack(currentPack)
+        scheduleWarmOtherTab()
+    }
+
+    /** Hâm nóng tab sticker còn lại sau 350ms: tab hiện tại vẽ
+     *  xong trước, luồng nền nạp danh sách + thumbnail từ vị trí
+     *  cuộn đã nhớ của tab kia để lần chuyển đầu tiên không chờ
+     *  quét đĩa và decode 15 ảnh cùng lúc (v3.7). */
+    private fun scheduleWarmOtherTab() {
+        mainHandler.removeCallbacks(warmOtherTabRunnable)
+        mainHandler.postDelayed(warmOtherTabRunnable, 350L)
+    }
+
+    /** Hâm nóng 20 thumbnail của tab đích từ vị trí cuộn đã nhớ
+     *  của tab đó (v3.7): user cuộn sâu rồi chuyển qua lại thì
+     *  màn hình khôi phục là chỗ giữa danh sách, preload 20 mục
+     *  đầu không khớp ô sắp bind. [filteredItems] là danh sách
+     *  đã lọc chip như lưới sẽ hiện, cùng hệ tọa độ cuộn. */
+    private fun preloadPackThumbs(
+        packId: String,
+        filteredItems: List<StickerAdapter.Item>,
+    ) {
+        val start = packScrollPositions[packId]?.first ?: 0
+        stickerAdapter?.preloadThumbs(this, filteredItems, 20, start)
+    }
+
+    private fun warmOtherStickerTab() {
+        if (!::stickerPanel.isInitialized ||
+            stickerPanel.visibility != View.VISIBLE
+        ) {
+            return
+        }
+        when (currentPack) {
+            "bundled" -> refreshMineCacheAsync(preloadAfter = true)
+            "mine" -> {
+                val cached = bundledItemsCache
+                if (cached != null) {
+                    preloadPackThumbs(
+                        "bundled", filterBundledByGroup(cached),
+                    )
+                } else if (!bundledLoadInFlight) {
+                    bundledLoadInFlight = true
+                    Thread {
+                        try {
+                            val items = loadStickerTabItems()
+                            bundledItemsCache = items
+                            mainHandler.post {
+                                preloadPackThumbs(
+                                    "bundled",
+                                    filterBundledByGroup(items),
+                                )
+                            }
+                        } finally {
+                            bundledLoadInFlight = false
+                        }
+                    }.apply {
+                        try {
+                            start()
+                        } catch (e: Throwable) {
+                            bundledLoadInFlight = false
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Nạp/làm mới cache tab Của tôi ở luồng nền (v3.7): dấu hiệu
+     * thư mục không đổi thì giữ nguyên danh sách + item cũ (không
+     * quét đĩa/stat lại vài trăm file mỗi lần mở bàn phím như bản
+     * cũ xóa cache ở onWindowShown), đổi mới nạp lại. Đang ở tab
+     * Của tôi thì cập nhật lưới khi nạp xong; đang ở tab khác thì
+     * hâm nóng thumbnail từ vị trí cuộn đã nhớ nếu [preloadAfter].
+     *
+     * Chống race dữ liệu đổi trong lúc nạp: giữ dấu hiệu TRƯỚC
+     * nạp và đối chiếu dấu hiệu sau nạp; lệch (nhập/xóa trong
+     * lúc nạp, hoặc lần đầu thư mục mine/imported vừa được tạo)
+     * thì nạp lại, tối đa 3 vòng. Không bao giờ lưu dấu hiệu
+     * tính sau nạp cho danh sách nạp trước đó — mục vừa xóa
+     * sống lại/mục mới mất mà dấu hiệu lại khớp nên không bao
+     * giờ tự sửa. Hết 3 vòng vẫn lệch thì lưu dấu hiệu trước
+     * nạp của vòng cuối: lần refresh tới thấy lệch và nạp lại.
+     */
+    private fun refreshMineCacheAsync(preloadAfter: Boolean) {
+        if (mineLoadInFlight) return
+        mineLoadInFlight = true
+        Thread {
+            try {
+                val signature =
+                    StickerStore.myStickersSignature(this)
+                val changed = signature != mineCacheSignature ||
+                    mineItemsCache == null
+                if (changed) {
+                    var signatureBefore = signature
+                    var items: List<StickerAdapter.Item> =
+                        emptyList()
+                    var attempt = 0
+                    while (true) {
+                        attempt++
+                        mineGroupLabels = StickerStore
+                            .getImportedGroups(this)
+                            .associate { it.id to it.name }
+                        items = StickerStore.getMyStickers(this)
+                            .map {
+                                StickerAdapter.Item.FileItem(
+                                    it.file, it.mimeType,
+                                )
+                            }
+                        val signatureAfter =
+                            StickerStore.myStickersSignature(this)
+                        if (signatureAfter == signatureBefore ||
+                            attempt >= 3
+                        ) {
+                            break
+                        }
+                        signatureBefore = signatureAfter
+                    }
+                    mineItemsCache = items
+                    mineCacheSignature = signatureBefore
+                    mainHandler.post {
+                        if (currentPack == "mine" &&
+                            ::stickerPanel.isInitialized &&
+                            stickerPanel.visibility == View.VISIBLE
+                        ) {
+                            val firstShow =
+                                displayedStickerPack != "mine"
+                            buildMineChips(items)
+                            stickerAdapter?.submitItems(
+                                filterMineByGroup(items),
+                            )
+                            displayedStickerPack = "mine"
+                            if (firstShow) restorePackScroll("mine")
+                            updateMineEmptyRow(items)
+                        } else if (preloadAfter) {
+                            preloadPackThumbs(
+                                "mine", filterMineByGroup(items),
+                            )
+                        }
+                    }
+                } else if (preloadAfter) {
+                    val items = mineItemsCache ?: return@Thread
+                    mainHandler.post {
+                        preloadPackThumbs(
+                            "mine", filterMineByGroup(items),
+                        )
+                    }
+                }
+            } finally {
+                mineLoadInFlight = false
+            }
+        }.apply {
+            try {
+                start()
+            } catch (e: Throwable) {
+                mineLoadInFlight = false
+            }
+        }
+    }
+
+    /** Lưu vị trí cuộn tab hiện tại để quay lại đúng chỗ. */
+    private fun savePackScroll(packId: String) {
+        if (!::stickerGrid.isInitialized) return
+        if ((stickerAdapter?.itemCount ?: 0) == 0) return
+        val lm = stickerGrid.layoutManager as? GridLayoutManager
+            ?: return
+        val pos = lm.findFirstVisibleItemPosition()
+        if (pos < 0) return
+        val top = lm.findViewByPosition(pos)?.top ?: 0
+        packScrollPositions[packId] = pos to top
+    }
+
+    /** Khôi phục vị trí cuộn đã nhớ của tab (mặc định đầu lưới). */
+    private fun restorePackScroll(packId: String) {
+        if (!::stickerGrid.isInitialized) return
+        val lm = stickerGrid.layoutManager as? GridLayoutManager
+            ?: return
+        val (pos, top) = packScrollPositions[packId] ?: (0 to 0)
+        lm.scrollToPositionWithOffset(pos, top)
     }
 
     private fun showKeyboard() {
@@ -4297,6 +4545,11 @@ class StickerKeyboardService : InputMethodService() {
         for ((btn, id) in tabs) {
             val selected = id == packId
             btn.isSelected = selected
+            // Tab không đổi trạng thái/palette thì giữ drawable cũ
+            // (v3.7), chỉ 2 tab đổi trạng thái dựng lại pill.
+            val styleKey = selected to pal
+            if (btn.tag == styleKey) continue
+            btn.tag = styleKey
             compactButton(btn)
             // Tab chạm 44dp, pill vẽ 34dp; chưa chọn trong suốt
             // kiểu Gboard, chọn accent rõ trạng thái.
@@ -4382,6 +4635,56 @@ class StickerKeyboardService : InputMethodService() {
         }
     }
 
+    /** Tập nhóm hiện diện, cache riêng từng tab theo danh tính
+     *  danh sách: chuyển bundled<->mine qua lại không quét lại
+     *  groupOf 1.631 / mineGroupOf 348 mục tính nhóm (v3.7). */
+    private fun chipPresentGroups(
+        kind: String,
+        items: List<StickerAdapter.Item>,
+        groupOfItem: (StickerAdapter.Item.FileItem) -> String,
+    ): Set<String> {
+        chipPresentCacheByKind[kind]?.let { (cachedItems, present) ->
+            if (cachedItems === items) return present
+        }
+        val present = items.mapNotNull { item ->
+            (item as? StickerAdapter.Item.FileItem)?.let(groupOfItem)
+        }.toSet()
+        chipPresentCacheByKind[kind] = items to present
+        return present
+    }
+
+    /**
+     * Gắn lại hàng chip đã dựng cho [signature] nếu có (v3.7):
+     * chuyển tab chỉ reparent ~6-17 Button sẵn có thay vì tạo mới
+     * Button + listener + drawable. Cache giữ tối đa một hàng cho
+     * mỗi tab (prune khi lưu hàng mới) nên không phình bộ nhớ.
+     * Trả về true nếu đã gắn xong, caller chỉ cần style lại.
+     */
+    private fun attachCachedChipRow(
+        container: LinearLayout,
+        signature: String,
+    ): Boolean {
+        val row = chipRowCache[signature] ?: return false
+        container.removeAllViews()
+        groupChipButtons.clear()
+        groupChipButtons.addAll(row)
+        for ((chip, _) in row) {
+            (chip.parent as? ViewGroup)?.removeView(chip)
+            container.addView(chip)
+        }
+        builtGroupSignature = signature
+        return true
+    }
+
+    /** Lưu hàng chip vừa dựng, bỏ hàng cũ cùng tab. */
+    private fun rememberChipRow(signature: String) {
+        val prefix = signature.substringBefore(':') + ":"
+        chipRowCache.keys
+            .filter { it.startsWith(prefix) && it != signature }
+            .forEach { chipRowCache.remove(it) }
+        chipRowCache[signature] = groupChipButtons.toList()
+    }
+
     /**
      * Hàng chip lọc nhóm sticker đóng gói (Tất cả + nhóm có mặt thật
      * trong pack, thứ tự theo StickerStore.GROUP_LABELS). 255 sticker
@@ -4389,10 +4692,9 @@ class StickerKeyboardService : InputMethodService() {
      */
     private fun buildGroupChips(items: List<StickerAdapter.Item>) {
         val container = groupChipsContainer ?: return
-        val present = items.mapNotNull { item ->
-            (item as? StickerAdapter.Item.FileItem)
-                ?.let { StickerStore.groupOf(it.file.name) }
-        }.toSet()
+        val present = chipPresentGroups("bundled", items) {
+            StickerStore.groupOf(it.file.name)
+        }
         val ordered = StickerStore.GROUP_LABELS.keys.filter {
             it in present
         } + present.filter { it !in StickerStore.GROUP_LABELS }.sorted()
@@ -4417,6 +4719,10 @@ class StickerKeyboardService : InputMethodService() {
         if (signature == builtGroupSignature &&
             container.childCount > 0
         ) {
+            styleGroupChips()
+            return
+        }
+        if (attachCachedChipRow(container, signature)) {
             styleGroupChips()
             return
         }
@@ -4451,6 +4757,7 @@ class StickerKeyboardService : InputMethodService() {
                             filterBundledByGroup(all),
                         )
                     }
+                    packScrollPositions["bundled"] = 0 to 0
                     stickerGrid.scrollToPosition(0)
                 }
             }
@@ -4488,6 +4795,7 @@ class StickerKeyboardService : InputMethodService() {
         }
         groupChipButtons.add(packsChip to "__packs__")
         container.addView(packsChip)
+        rememberChipRow(signature)
         styleGroupChips()
     }
 
@@ -4496,6 +4804,12 @@ class StickerKeyboardService : InputMethodService() {
         for ((chip, group) in groupChipButtons) {
             val selected = group == currentGroup
             chip.isSelected = selected
+            // Chỉ dựng lại drawable khi trạng thái chọn/palette
+            // đổi (v3.7): chuyển tab qua lại không cấp phát lại
+            // 5 drawable cho mỗi chip không đổi.
+            val styleKey = selected to pal
+            if (chip.tag == styleKey) continue
+            chip.tag = styleKey
             chip.background = if (selected) {
                 pillBackground(pal.accent, pal.accentPressed, 0, 6, 14)
             } else {
@@ -4517,24 +4831,32 @@ class StickerKeyboardService : InputMethodService() {
         items: List<StickerAdapter.Item>,
     ): List<StickerAdapter.Item> {
         if (currentMineGroup == "all") return items
-        return items.filter { item ->
-            item is StickerAdapter.Item.FileItem &&
-                mineGroupOf(item.file) == currentMineGroup
+        // Cache theo danh sách như tab Sticker (v3.7): chuyển tab
+        // không lọc lại vài trăm mục, danh sách lọc giữ danh tính
+        // để submitItems nhận ra không đổi.
+        if (filteredMineCacheItems !== items) {
+            filteredMineCacheItems = items
+            filteredMineCache.clear()
+        }
+        return filteredMineCache.getOrPut(currentMineGroup) {
+            items.filter { item ->
+                item is StickerAdapter.Item.FileItem &&
+                    mineGroupOf(item.file) == currentMineGroup
+            }
         }
     }
 
     /**
      * Chip tab Của tôi (v3.0): Tất cả + Tự tạo + từng nhóm nhập
      * (tên user đặt) + chip "+ Nhập sticker" mở app nhập trực tiếp.
-     * Nhóm nhập hiện ngay sau khi nhập vì mineItemsCache bị xóa mỗi
-     * lần bàn phím hiện lại (onWindowShown).
+     * Nhóm nhập hiện ngay sau khi nhập vì refreshMineCacheAsync
+     * đối chiếu dấu hiệu thư mục ở luồng nền mỗi lần mở panel.
      */
     private fun buildMineChips(items: List<StickerAdapter.Item>) {
         val container = groupChipsContainer ?: return
-        val present = items.mapNotNull { item ->
-            (item as? StickerAdapter.Item.FileItem)
-                ?.let { mineGroupOf(it.file) }
-        }.toSet()
+        val present = chipPresentGroups("mine", items) {
+            mineGroupOf(it.file)
+        }
         val ordered = listOf("mine").filter { it in present } +
             present.filter { it != "mine" }
                 .sortedBy { mineGroupLabels[it] ?: it }
@@ -4548,6 +4870,10 @@ class StickerKeyboardService : InputMethodService() {
         if (signature == builtGroupSignature &&
             container.childCount > 0
         ) {
+            styleMineChips()
+            return
+        }
+        if (attachCachedChipRow(container, signature)) {
             styleMineChips()
             return
         }
@@ -4577,6 +4903,7 @@ class StickerKeyboardService : InputMethodService() {
                             filterMineByGroup(all),
                         )
                     }
+                    packScrollPositions["mine"] = 0 to 0
                     stickerGrid.scrollToPosition(0)
                 }
             }
@@ -4612,14 +4939,19 @@ class StickerKeyboardService : InputMethodService() {
         }
         groupChipButtons.add(importChip to "__import__")
         container.addView(importChip)
+        rememberChipRow(signature)
         styleMineChips()
     }
 
     private fun styleMineChips() {
         val pal = settings.palette
         for ((chip, group) in groupChipButtons) {
-            val selected = group == currentMineGroup
+            val selected = group == currentMineGroup &&
+                group != "__import__"
             chip.isSelected = selected
+            val styleKey = selected to pal
+            if (chip.tag == styleKey) continue
+            chip.tag = styleKey
             chip.background = when {
                 group == "__import__" -> pillBackground(
                     pal.funcBg, pal.funcPressed, 0, 6, 14,
@@ -4632,11 +4964,7 @@ class StickerKeyboardService : InputMethodService() {
                 )
             }
             chip.setTextColor(
-                if (selected && group != "__import__") {
-                    pal.onAccent
-                } else {
-                    pal.funcText
-                },
+                if (selected) pal.onAccent else pal.funcText,
             )
         }
     }
@@ -4964,7 +5292,20 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     private fun showPack(packId: String) {
+        // Chuyển tab: nhớ vị trí cuộn tab cũ, tab mới khôi phục
+        // vị trí của nó thay vì giữ nguyên offset của tab cũ rồi
+        // bind/decode một màn hình giữa danh sách lạ (v3.7).
+        val switching = packId != currentPack
+        if (switching && currentPack != "emoji") {
+            savePackScroll(currentPack)
+        }
         currentPack = packId
+        // Chuyển tab là thao tác chủ ý: bỏ pause fling của tab cũ.
+        try {
+            Glide.with(this).resumeRequests()
+        } catch (e: Exception) {
+            // Glide chưa khởi tạo thì thôi.
+        }
         updateTabs(packId)
         // Đổi tab thì rời chế độ gõ tìm (nếu đang gõ).
         if (imeMode == ImeMode.SEARCH) exitSearchMode()
@@ -4997,6 +5338,8 @@ class StickerKeyboardService : InputMethodService() {
                 stickerAdapter?.submitItems(
                     klipyResults.map { StickerAdapter.Item.KlipyItem(it) }
                 )
+                displayedStickerPack = "klipy"
+                if (switching) restorePackScroll("klipy")
                 val hasKey = !prefs.getString(KeyboardSettings.KEY_KLIPY_API_KEY, "").isNullOrBlank()
                 when {
                     !hasKey -> setKlipyStatus(R.string.klipy_status_no_key)
@@ -5006,9 +5349,11 @@ class StickerKeyboardService : InputMethodService() {
             }
             else -> {
                 setKlipyStatus(null)
-                // Pack mèo + pack Của tôi đều cache trong phiên: mở
-                // panel không đọc đĩa lại. Cache mine vô hiệu khi bàn
-                // phím hiện lại/sau khi xóa sticker (audit v2.5).
+                // Pack mèo + pack Của tôi đều cache: chuyển tab
+                // không đọc đĩa lại. Cache mine đối chiếu dấu hiệu
+                // thư mục ở luồng nền (refreshMineCacheAsync) nên
+                // nhập/xóa trong app vẫn hiện ở lần mở panel tới
+                // mà không phải xóa cache mỗi lần hiện bàn phím.
                 val cached = if (packId == "bundled") {
                     bundledItemsCache
                 } else {
@@ -5026,46 +5371,41 @@ class StickerKeyboardService : InputMethodService() {
                             filterMineByGroup(cached),
                         )
                     }
+                    displayedStickerPack = packId
+                    if (switching) restorePackScroll(packId)
                     updateMineEmptyRow(cached)
+                    if (packId == "mine") {
+                        // Hiện cache ngay, kiểm tra tươi ở nền.
+                        refreshMineCacheAsync(preloadAfter = false)
+                    }
+                } else if (packId == "mine") {
+                    // Chưa có cache: nạp nền, xong tự cập nhật lưới
+                    // nếu user vẫn ở tab Của tôi.
+                    refreshMineCacheAsync(preloadAfter = false)
                 } else {
                     val seq = ++packLoadSeq
                     Thread {
-                        val items = if (packId == "bundled") {
-                            loadStickerTabItems()
-                        } else {
-                            mineGroupLabels = StickerStore
-                                .getImportedGroups(this)
-                                .associate { it.id to it.name }
-                            StickerStore.getMyStickers(this).map {
-                                StickerAdapter.Item.FileItem(
-                                    it.file, it.mimeType,
-                                )
-                            }
-                        }
-                        if (packId == "bundled") {
-                            bundledItemsCache = items
-                        } else {
-                            mineItemsCache = items
-                        }
+                        val items = loadStickerTabItems()
+                        bundledItemsCache = items
                         mainHandler.post {
-                            if (seq == packLoadSeq) {
-                                if (packId == "bundled") {
-                                    buildGroupChips(items)
-                                    stickerAdapter?.submitItems(
-                                        filterBundledByGroup(items),
-                                    )
-                                } else {
-                                    buildMineChips(items)
-                                    stickerAdapter?.submitItems(
-                                        filterMineByGroup(items),
-                                    )
-                                }
+                            if (seq == packLoadSeq &&
+                                currentPack == "bundled"
+                            ) {
+                                buildGroupChips(items)
+                                stickerAdapter?.submitItems(
+                                    filterBundledByGroup(items),
+                                )
+                                displayedStickerPack = "bundled"
+                                restorePackScroll("bundled")
                                 updateMineEmptyRow(items)
                             }
                         }
                     }.start()
                 }
             }
+        }
+        if (packId == "bundled" || packId == "mine") {
+            scheduleWarmOtherTab()
         }
     }
 
@@ -5092,6 +5432,9 @@ class StickerKeyboardService : InputMethodService() {
                             mainHandler.post {
                                 if (deleted) {
                                     mineItemsCache = null
+                                    mineCacheSignature = null
+                                    filteredMineCacheItems = null
+                                    filteredMineCache.clear()
                                     Toast.makeText(
                                         this,
                                         R.string.sticker_deleted,

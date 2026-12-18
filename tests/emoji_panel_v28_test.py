@@ -145,12 +145,12 @@ for m in manifest30:
     if im.size != (384, 384):
         bad += 1
 check("b64/hash/384 khớp hết", bad == 0)
-check("allowlist pack30_ build+store, bundled-v30, version 22/3.6",
+check("allowlist pack30_ build+store, bundled-v30, version 23/3.7",
       'startsWith("pack30_")' in GRADLE
       and 'startsWith("pack30_")' in STORE
       and "bundled-v30" in STORE
-      and "versionCode = 22" in GRADLE
-      and 'versionName = "3.6"' in GRADLE)
+      and "versionCode = 23" in GRADLE
+      and 'versionName = "3.7"' in GRADLE)
 check("contact sheet v30 tồn tại",
       (ROOT / "sticker-pack-v30/contact-sheet-v30.png").exists())
 

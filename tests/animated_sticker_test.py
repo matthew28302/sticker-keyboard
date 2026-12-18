@@ -505,8 +505,8 @@ def main():
           "SystemClock.elapsedRealtime()" in file_click
           and "lastFileSendPath" in file_click
           and "600L" in file_click, True)
-    check("version 22/3.6",
-          "versionCode = 22" in GRADLE and 'versionName = "3.6"' in GRADLE, True)
+    check("version 23/3.7",
+          "versionCode = 23" in GRADLE and 'versionName = "3.7"' in GRADLE, True)
 
     print(f"\nTổng: {TOTAL - len(FAILURES)}/{TOTAL} pass, {len(FAILURES)} fail")
     for f in FAILURES:

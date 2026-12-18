@@ -1,5 +1,6 @@
 package com.meowlish.stickerkeyboard.stickers
 
+import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -13,6 +14,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.engine.DiskCacheStrategy
+import com.bumptech.glide.signature.ObjectKey
 import com.meowlish.stickerkeyboard.KeyboardSettings
 import com.meowlish.stickerkeyboard.R
 import java.io.File
@@ -27,8 +29,17 @@ import java.io.File
  * Glide không decode thừa. Nền ô trong suốt, chỉ pill nhấn theo
  * theme; chạm toàn ô (không vùng chết ở đệm ảnh).
  *
- * Mượt cuộn: RecyclerView tái sử dụng view + DiffUtil, thumbnail
- * Glide đúng cỡ + cache, hủy request khi view bị recycle.
+ * Mượt cuộn/chuyển tab (v3.7): RecyclerView tái sử dụng view,
+ * thumbnail Glide đúng cỡ + cache bản đã resize, hủy request khi
+ * view bị recycle. Chuyển tab Sticker <-> Của tôi là hai danh
+ * sách rời nhau (1.631 mục đóng gói/tải thêm so với vài trăm mục
+ * nhập): DiffUtil Myers trên luồng chính tốn ~568 nghìn phép so
+ * areItemsSame (mỗi phép cũ còn cấp phát 2 chuỗi stableKey) nên
+ * [submitItems] chỉ dùng DiffUtil khi hai danh sách chồng lấp
+ * nhiều và đủ nhỏ; còn lại thay thẳng + notifyDataSetChanged,
+ * RecyclerView chỉ bind lại ~15 ô nhìn thấy. Ảnh gốc không đổi:
+ * thumbnail chỉ là bản hiển thị, file gửi giữ nguyên chất lượng
+ * (GIF động vẫn thu 240px trong suốt ở đường gửi như v3.4/v3.5).
  */
 class StickerAdapter(
     private var items: List<Item>,
@@ -52,10 +63,21 @@ class StickerAdapter(
         setHasStableIds(true)
     }
 
-    /** Đổi dữ liệu bằng DiffUtil, giữ nguyên view đã recycle. */
+    /**
+     * Đổi dữ liệu: DiffUtil khi chồng lấp nhiều (lọc chip gần,
+     * KLIPY, gợi ý biểu cảm), thay thẳng khi hai danh sách rời
+     * nhau/lệch cỡ lớn (chuyển tab, lọc từ Tất cả xuống 1 nhóm).
+     * Đếm phần chung bằng HashSet khóa đã tính sẵn là O(n+m),
+     * rẻ hơn Myers O((n+m)^2) trên luồng chính rất nhiều.
+     */
     fun submitItems(newItems: List<Item>) {
         if (newItems === items || newItems == items) return
         val oldItems = items
+        if (!shouldUseDiff(oldItems, newItems)) {
+            items = newItems
+            notifyDataSetChanged()
+            return
+        }
         val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize(): Int = oldItems.size
             override fun getNewListSize(): Int = newItems.size
@@ -72,6 +94,81 @@ class StickerAdapter(
         diff.dispatchUpdatesTo(this)
     }
 
+    companion object {
+        /**
+         * DiffUtil chỉ đáng khi danh sách không quá lớn và phần
+         * chung đủ nhiều để edit distance nhỏ. Ngưỡng: tối đa
+         * 512 mục mỗi phía, ít nhất một nửa phía nhỏ là mục
+         * chung, và đa số mục chung còn ở gần vị trí cũ (lệch
+         * <=16): đảo thứ tự/xáo trộn 512 mục vẫn chung 100%
+         * nhưng Myers tốn ~261 nghìn phép so, trong khi lọc/
+         * thêm/xóa ít mục chỉ lệch vị trí nhỏ. Ngoài ra thay
+         * thẳng rẻ hơn hẳn trên luồng chính. Kiểm tra O(n+m)
+         * bằng map khóa -> vị trí cũ tính sẵn.
+         */
+        fun shouldUseDiff(
+            oldItems: List<Item>,
+            newItems: List<Item>,
+        ): Boolean {
+            if (oldItems.isEmpty() || newItems.isEmpty()) return false
+            if (oldItems.size > 512 || newItems.size > 512) {
+                return false
+            }
+            val oldIndex = HashMap<String, Int>(oldItems.size * 2)
+            for ((index, item) in oldItems.withIndex()) {
+                oldIndex[item.stableKey] = index
+            }
+            var common = 0
+            var nearPosition = 0
+            for ((index, item) in newItems.withIndex()) {
+                val oldPos = oldIndex[item.stableKey] ?: continue
+                common++
+                if (kotlin.math.abs(oldPos - index) <= 16) {
+                    nearPosition++
+                }
+            }
+            return common * 2 >= minOf(oldItems.size, newItems.size) &&
+                nearPosition * 2 >= common
+        }
+    }
+
+    /**
+     * Hâm nóng thumbnail màn hình sắp mở của tab còn lại (v3.7):
+     * Glide decode ở luồng nền vào cache bộ nhớ/đĩa đúng cỡ ô +
+     * signature như lúc bind, nên chuyển tab lần đầu không phải
+     * chờ decode 15 ảnh (GIF/PNG 512) cùng lúc. Chỉ nạp [count]
+     * mục từ [startIndex] (vị trí cuộn đã nhớ của tab đích,
+     * không phải luôn 20 mục đầu danh sách), không nạp cả pack
+     * vào bộ nhớ.
+     */
+    fun preloadThumbs(
+        context: Context,
+        preloadItems: List<Item>,
+        count: Int,
+        startIndex: Int = 0,
+    ) {
+        if (count <= 0 || preloadItems.isEmpty()) return
+        val start = startIndex.coerceIn(0, preloadItems.lastIndex)
+        val requests = Glide.with(context.applicationContext)
+        for (item in preloadItems.drop(start).take(count)) {
+            val request = when (item) {
+                is Item.FileItem -> requests.load(item.file)
+                    .signature(item.glideSignature)
+                is Item.KlipyItem -> requests.load(item.result.thumbUrl)
+            }
+            request
+                .override(thumbPx, thumbPx)
+                .diskCacheStrategy(DiskCacheStrategy.RESOURCE)
+                // dontTransition, KHÔNG dontAnimate: Glide 4.16
+                // dontAnimate tắt decoder động làm preview
+                // GIF/WebP đứng hình khung đầu; Glide v4 vốn
+                // không crossfade mặc định nên chỉ cần chắc chắn
+                // không transition, giữ nguyên chuyển động.
+                .dontTransition()
+                .preload()
+        }
+    }
+
     /** Theme đổi: bind lại để pill nhấn/placeholder theo palette mới. */
     fun refreshTheme() {
         themeVersion++
@@ -83,11 +180,24 @@ class StickerAdapter(
         abstract val stableKey: String
 
         data class FileItem(val file: File, val mimeType: String) : Item() {
-            override val stableKey: String get() = "file:" + file.absolutePath
+            // Khóa tính một lần lúc tạo item (luồng nền nạp pack),
+            // không cấp phát chuỗi mỗi phép so DiffUtil/bind (v3.7).
+            override val stableKey: String = "file:" + file.absolutePath
+            val displayName: String = file.nameWithoutExtension
+
+            /**
+             * Dấu phiên bản file cho cache thumbnail Glide: file bị
+             * ghi đè cùng đường dẫn (nhập lại, cập nhật bộ tải
+             * thêm) thì thumbnail cũ không còn khớp và phải decode
+             * lại. Đọc length/lastModified một lần lúc tạo item ở
+             * luồng nền, không stat đĩa mỗi lần bind khi cuộn.
+             */
+            val glideSignature: ObjectKey =
+                ObjectKey("${file.length()}:${file.lastModified()}")
         }
 
         data class KlipyItem(val result: KlipyClient.KlipyResult) : Item() {
-            override val stableKey: String get() = "klipy:" + result.id
+            override val stableKey: String = "klipy:" + result.id
         }
     }
 
@@ -130,21 +240,30 @@ class StickerAdapter(
             holder.itemView.background = pressedPill(holder.itemView)
         }
         holder.itemView.contentDescription = when (item) {
-            is Item.FileItem -> item.file.nameWithoutExtension
+            is Item.FileItem -> item.displayName
             is Item.KlipyItem -> "KLIPY"
         }
-        // Ảnh thumb đúng cỡ ô, không load nguyên file 512px; cache
-        // cả bản gốc lẫn bản đã resize để mở lại panel/cuộn ngược
-        // không decode lại.
+        // Ảnh thumb đúng cỡ ô, không load nguyên file 512px. Chỉ
+        // cache bản đã resize (RESOURCE): cache cả bản gốc (ALL)
+        // sao chép tới ~44MB file nhập (GIF 512/384) vào đĩa cache
+        // khi cuộn mà không giúp hiển thị nhanh hơn, vì ô lưới chỉ
+        // cần thumbnail; file gốc vẫn nguyên trên đĩa để gửi nét.
+        // dontTransition (không dontAnimate): Glide 4.16
+        // dontAnimate tắt decoder động, preview GIF/WebP trong
+        // lưới đứng hình khung đầu; Glide v4 không crossfade mặc
+        // định nên dontTransition là đủ, preview vẫn động.
         val request = when (item) {
-            is Item.FileItem -> Glide.with(holder.image).load(item.file)
+            is Item.FileItem -> Glide.with(holder.image)
+                .load(item.file)
+                .signature(item.glideSignature)
             is Item.KlipyItem -> Glide.with(holder.image)
                 .load(item.result.thumbUrl)
         }
         request
             .override(thumbPx, thumbPx)
             .placeholder(placeholder(holder.itemView))
-            .diskCacheStrategy(DiskCacheStrategy.ALL)
+            .diskCacheStrategy(DiskCacheStrategy.RESOURCE)
+            .dontTransition()
             .into(holder.image)
         holder.itemView.setOnClickListener { onClick(item) }
         holder.itemView.setOnLongClickListener { onLongClick(item) }

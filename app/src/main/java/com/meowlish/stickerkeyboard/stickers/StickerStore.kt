@@ -97,9 +97,11 @@ object StickerStore {
         } catch (e: Exception) {
             emptyList()
         }
-        // Dọn file lạ sót trong thư mục bundled trên máy.
+        // Dọn file lạ sót trong thư mục bundled trên máy. Set để
+        // kiểm tra O(1)/file thay vì quét list 852 tên mỗi file.
+        val nameSet = names.toHashSet()
         dir.listFiles()?.forEach { f ->
-            if (f.isFile && f.name !in names) f.delete()
+            if (f.isFile && f.name !in nameSet) f.delete()
         }
         // Sắp theo thứ tự biểu cảm (chip) rồi tên: tab Tất cả mở
         // đầu bằng Cười/Dễ thương/Yêu thay vì thứ tự alphabet.
@@ -113,7 +115,10 @@ object StickerStore {
         ).mapNotNull { name ->
             try {
                 val out = File(dir, name)
-                if (!isValidWebP(out)) {
+                // Kiểm tra hợp lệ một lần/file (bản cũ mở đọc đầu
+                // file 2 lần cho mỗi sticker trong 852 sticker).
+                var valid = isValidWebP(out)
+                if (!valid) {
                     // Copy qua file tạm rồi rename: không để file cụt
                     // nếu tiến trình chết giữa lúc copy lần đầu.
                     val tmp = File(dir, "$name.tmp")
@@ -127,8 +132,9 @@ object StickerStore {
                         tmp.copyTo(out, overwrite = true)
                         tmp.delete()
                     }
+                    valid = isValidWebP(out)
                 }
-                if (isValidWebP(out)) {
+                if (valid) {
                     Sticker(id = "bundled:$name", file = out, source = Source.BUNDLED)
                 } else {
                     null
@@ -242,12 +248,17 @@ object StickerStore {
                         dir.name
                     }
                 }
+                // Khóa sắp xếp tính một lần/file: sortedByDescending
+                // gọi lastModified() (stat đĩa) ở mỗi phép so sánh,
+                // vài nghìn stat cho vài trăm sticker nhập (v3.7).
                 val stickers = dir.listFiles()
                     ?.filter {
                         it.isFile &&
                             it.extension.lowercase() in IMAGE_EXTS
                     }
-                    ?.sortedByDescending { it.lastModified() }
+                    ?.map { it to it.lastModified() }
+                    ?.sortedByDescending { it.second }
+                    ?.map { it.first }
                     ?.map {
                         Sticker(
                             id = "imported:${dir.name}/${it.name}",
@@ -316,19 +327,24 @@ object StickerStore {
                 val meta = File(dir, PACK_META_FILE).let {
                     if (it.isFile) it.readLines() else emptyList()
                 }
+                // Chỉ số biểu cảm tính một lần/file thay vì
+                // groupOf + indexOf ở mỗi phép so sánh khi sắp xếp.
                 val stickers = dir.listFiles()
                     ?.filter {
                         it.isFile && it.name.startsWith("packdl_") &&
                             it.extension.lowercase() == "webp"
                     }
+                    ?.map { file ->
+                        val idx = emotionOrder.indexOf(
+                            groupOf(file.name),
+                        )
+                        file to if (idx < 0) emotionOrder.size else idx
+                    }
                     ?.sortedWith(
-                        compareBy<File> {
-                            emotionOrder.indexOf(groupOf(it.name))
-                                .let { i ->
-                                    if (i < 0) emotionOrder.size else i
-                                }
-                        }.thenBy { it.name },
+                        compareBy<Pair<File, Int>> { it.second }
+                            .thenBy { it.first.name },
                     )
+                    ?.map { it.first }
                     ?.map {
                         Sticker(
                             id = "pack:${dir.name}/${it.name}",
@@ -357,15 +373,44 @@ object StickerStore {
      *  nhật bộ trong app) để panel bỏ cache và hiện ngay, không
      *  phải khởi động lại bàn phím. */
     fun downloadedPacksSignature(context: Context): String =
+        // Chỉ stat thư mục + file meta từng bộ: bản cũ dir.list()
+        // liệt kê tới 779 tên file trên luồng chính mỗi lần bàn
+        // phím hiện. Tải/cập nhật/xóa bộ đều đổi mtime thư mục
+        // (rename thư mục tạm vào) hoặc mtime _pack.txt.
         packsRoot(context).listFiles()
             ?.filter { it.isDirectory && !it.name.startsWith(".") }
             ?.sortedBy { it.name }
             ?.joinToString(",") { dir ->
                 val meta = File(dir, PACK_META_FILE)
-                "${dir.name}:${meta.lastModified()}:" +
-                    "${dir.list()?.size ?: 0}"
+                "${dir.name}:${dir.lastModified()}:" +
+                    "${meta.lastModified()}"
             }
             ?: ""
+
+    /**
+     * Dấu hiệu tập sticker Của tôi thay đổi (v3.7): mtime thư mục
+     * tự tạo + thư mục gốc nhập + từng nhóm nhập và _group.txt
+     * của nó. Nhập thêm/xóa sticker đổi mtime thư mục nhóm, đổi
+     * tên nhóm đổi mtime _group.txt, tạo sticker đổi mtime thư
+     * mục mine; tên file nhập/tự tạo luôn duy nhất theo dấu thời
+     * gian nên không có ghi đè cùng tên lọt qua dấu hiệu này.
+     * Chạy ở luồng nền, chỉ stat vài thư mục.
+     */
+    fun myStickersSignature(context: Context): String {
+        val mineDir = File(context.filesDir, MINE_DIR)
+        val root = File(context.filesDir, IMPORTED_DIR)
+        val groups = root.listFiles()
+            ?.filter { it.isDirectory }
+            ?.sortedBy { it.name }
+            ?.joinToString(",") { dir ->
+                val meta = File(dir, GROUP_NAME_FILE)
+                "${dir.name}:${dir.lastModified()}:" +
+                    "${meta.lastModified()}"
+            }
+            ?: ""
+        return "${mineDir.lastModified()}:" +
+            "${root.lastModified()}:$groups"
+    }
 
     /** Toàn bộ pack "Của tôi": tự tạo + mọi nhóm nhập (v3.0),
      *  hiện ngay trong panel để gửi, bền qua cập nhật app. */
@@ -375,7 +420,9 @@ object StickerStore {
             ?.filter {
                 it.isFile && it.extension.lowercase() in IMAGE_EXTS
             }
-            ?.sortedByDescending { it.lastModified() }
+            ?.map { it to it.lastModified() }
+            ?.sortedByDescending { it.second }
+            ?.map { it.first }
             ?.map {
                 Sticker(
                     id = "mine:${it.name}", file = it,

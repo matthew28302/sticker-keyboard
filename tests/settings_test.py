@@ -201,8 +201,8 @@ check("VNI hoãn nói rõ, không lựa chọn giả",
 check("layout có ô gõ thử", "@+id/try_input" in LAYOUT)
 check("allowBackup=false giữ nguyên", 'android:allowBackup="false"' in MANIFEST)
 check("setup_tip icon sticker vector", "icon sticker" in STRINGS and "🐱" not in STRINGS)
-check("version 22/3.6", "versionCode = 22" in GRADLE
-      and 'versionName = "3.6"' in GRADLE)
+check("version 23/3.7", "versionCode = 23" in GRADLE
+      and 'versionName = "3.7"' in GRADLE)
 
 # XML parse mọi file res
 for f in (ROOT / "app/src/main/res").rglob("*.xml"):

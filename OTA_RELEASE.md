@@ -181,8 +181,8 @@ thật sự sẵn sàng tải.
    cho cache raw hết hạn. Nếu chữ ký lệch, app sẽ báo khác
    chữ ký thay vì cài.
 
-`update.json` trên `main`/trên đĩa hiện tại là bản v3.5 đã
-phát hành, đã điền `sha256`/`sizeBytes` của asset v3.5; vòng
-v3.6 giữ nguyên file này, không ghi SHA rỗng cho v3.6. Chỉ
-khi Release v3.6 sẵn sàng mới push `update.json` v3.6 đã điền
+`update.json` trên `main`/trên đĩa hiện tại là bản v3.6 đã
+phát hành, đã điền `sha256`/`sizeBytes` của asset v3.6; vòng
+v3.7 giữ nguyên file này, không ghi SHA rỗng cho v3.7. Chỉ
+khi Release v3.7 sẵn sàng mới push `update.json` v3.7 đã điền
 SHA/size theo bước 5.

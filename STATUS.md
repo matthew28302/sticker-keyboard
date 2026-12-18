@@ -1,4 +1,124 @@
-# Meowlish Keyboard v3.6 — OTA chống cache update.json (18/12/2026, CHƯA push/build/release, chờ tester + user duyệt)
+# Meowlish Keyboard v3.7 — sửa lag chuyển tab Sticker <-> Của tôi (18/12/2026, CHƯA push/build/release, chờ tester + user duyệt)
+
+User báo 19:50 18/12/2026: "chuyển từ sticker qua sticker của
+tôi bii lag, do nặng quá hả". Vòng v3.7 (versionCode 23 /
+versionName 3.7, không push, không build APK/CI, không tạo
+release, không gửi user, không đụng workflow/khóa ký/secret/
+KLIPY key):
+
+- **Nguyên nhân gốc (đo/mô phỏng)**: đúng là nặng, nhưng nặng ở
+  đường chuyển tab trên luồng chính chứ không chỉ dung lượng
+  ảnh. Tab Sticker 852 đóng gói + 779 tải thêm = 1.631 mục,
+  tab Của tôi vài trăm mục nhập (4 bộ crawl thật 348 file/
+  44MB, 74 GIF 320-512px, trung vị 15 frame ~8,3fps). Hai danh
+  sách rời nhau nên DiffUtil Myers chạy ~567.588 phép so
+  areItemsSame trên luồng chính, mỗi phép cũ cấp phát 2 chuỗi
+  stableKey ("file:" + absolutePath) = ~1,13 triệu chuỗi/lần
+  chuyển. Cộng thêm: hàng chip dựng lại mỗi lần chuyển
+  (~23 Button + 5 drawable/chip, quét groupOf 1.631+348 mục),
+  cache Của tôi bị xóa mỗi onWindowShown nên lần chuyển đầu
+  luôn quét đĩa lại (sắp xếp mỗi phép so gọi lastModified
+  stat đĩa cả 2 phía, tổng ~5.800 stat),
+  downloadedPacksSignature liệt kê tới 779 tên file trên luồng
+  chính mỗi lần bàn phím hiện, Glide DiskCacheStrategy.ALL sao
+  chép file gốc tới 44MB vào disk cache khi cuộn, giữ nguyên
+  offset cuộn tab cũ nên bind/decode một màn hình giữa danh
+  sách tab mới.
+- **Sửa adapter (`StickerAdapter`)**: DiffUtil chỉ khi danh
+  sách <=512 mục, ít nhất nửa phía nhỏ là mục chung và đa số
+  mục chung còn gần vị trí cũ lệch <=16 (`shouldUseDiff`,
+  O(n+m); đảo thứ tự 512 mục chung 100% vẫn thay thẳng thay
+  vì ~261 nghìn phép so Myers); chuyển
+  tab/lọc Tất cả->1 nhóm thay thẳng + notifyDataSetChanged,
+  RecyclerView chỉ bind ~15 ô nhìn thấy. stableKey/displayName/
+  glideSignature (length+lastModified) tính một lần lúc tạo
+  item ở luồng nền, không cấp phát/stat mỗi bind. Thumbnail
+  cache bản đã resize (RESOURCE, không sao chép file gốc như
+  ALL), dontTransition ở cả bind + preload (tuyệt đối không
+  dontAnimate: Glide 4.16 dontAnimate tắt decoder động làm
+  preview GIF/WebP đứng hình khung đầu, Glide v4 vốn không
+  crossfade mặc định), preloadThumbs hâm nóng 20 mục từ vị trí
+  cuộn đã nhớ của tab đích, đúng cỡ+signature. File gốc/thumbnail hiển thị tách hẳn:
+  sticker gửi giữ nguyên nét, GIF động vẫn thu 240px trong
+  suốt giữ frame/delay/loop như v3.4/v3.5, preview GIF trong
+  lưới vẫn động như cũ.
+- **Sửa service (`StickerKeyboardService`)**: cache hàng chip
+  hai tab (gắn lại Button sẵn có, giữ tối đa 1 hàng/tab),
+  cache tập nhóm hiện diện riêng từng tab theo danh tính danh
+  sách (một ô dùng chung bị tab kia ghi đè, chuyển qua lại vẫn
+  quét groupOf 1.631/mineGroupOf 348), cache lọc
+  Của tôi như tab Sticker, style chip/tab bỏ qua khi trạng
+  thái chọn+palette không đổi (chỉ 2 chip/tab đổi dựng lại
+  drawable). Nhớ vị trí cuộn riêng từng tab (chip click reset
+  về đầu). Cache Của tôi không còn xóa mỗi onWindowShown:
+  `refreshMineCacheAsync` đối chiếu dấu hiệu thư mục ở luồng
+  nền, không đổi giữ nguyên item cũ, đổi mới nạp lại và cập
+  nhật lưới nếu đang ở tab Của tôi; giữ dấu hiệu trước nạp,
+  dấu hiệu sau nạp lệch (nhập/xóa lúc đang nạp) thì nạp lại
+  tối đa 3 vòng, không lưu dấu hiệu sau nạp cho danh sách cũ
+  (mục xóa sống lại/mục mới mất vĩnh viễn); cờ nạp nền
+  mine/bundled @Volatile. Nhập/xóa trong app hiện ở lần mở
+  panel tới, xóa trong panel vô hiệu cache+signature. Mở
+  panel/chuyển tab 350ms sau hâm nóng tab còn lại (nạp danh
+  sách + preload 20 thumbnail từ vị trí cuộn đã nhớ của tab
+  đích) để lần chuyển đầu không chờ
+  quét đĩa + decode 15 ảnh cùng lúc; hủy hâm nóng chờ khi ẩn
+  bàn phím. Pool holder 24 (chuyển tab không inflate lại ô,
+  ảnh đã clear khi recycle nên không giữ bitmap), pause Glide
+  khi fling và resume khi dừng/chuyển tab/ẩn bàn phím.
+- **Sửa store (`StickerStore`)**: `myStickersSignature` chỉ
+  stat thư mục mine/imported/từng nhóm + _group.txt;
+  downloadedPacksSignature bỏ dir.list() liệt kê file, chỉ
+  stat thư mục + _pack.txt từng bộ; khóa sắp xếp
+  lastModified/chỉ số biểu cảm tính một lần/file thay vì mỗi
+  phép so sánh; bundled kiểm tra WebP một lần/file + set tên
+  thay quét list 852 tên mỗi file.
+- **Số đo mô phỏng trước/sau** (test v3.7 in ra, Python minh
+  họa không phải máy thật): phép so chuyển tab 567.588 + ~1,13
+  triệu chuỗi cấp phát -> kiểm tra cỡ danh sách thoát sớm
+  ngay (không quét phần chung khi một phía >512 mục) và 0 chuỗi stableKey mới; quét nhóm chip 1.979 mục +
+  dựng 23 Button/lần chuyển -> 0 quét/0 Button mới khi cache
+  khớp cả hai tab khi chuyển qua lại; stat sắp xếp ~5.800
+  (mỗi phép so stat cả 2 phía) -> 348 (một lần/file); liệt kê
+  signature 779 tên file/lần hiện bàn phím -> 0; disk cache
+  sao chép tối đa 44MB file gốc (ALL) -> RESOURCE kỳ vọng chỉ
+  giữ bản thumbnail đã resize, nhưng Glide cache resource động
+  GIF/WebP thế nào cần đo máy thật (dung lượng cache sau cuộn
+  sâu tab Của tôi + preview còn động), không khẳng định tuyệt
+  đối chỉ thumbnail cỡ ô.
+- **Kiểm chứng**: test mới `tests/sticker_tab_perf_v37_test.py`
+  (mô phỏng Myers/shouldUseDiff, assert source adapter/service/
+  store, hồi quy GIF 240 + alpha repair, version/update.json/
+  manifest/STATUS) + cập nhật assert version 23/3.7 và
+  update.json v3.6 đã điền SHA ở test cũ, perf_hotpath theo
+  RESOURCE/shouldUseDiff/dontTransition. Vòng sửa 2 theo tester
+  độc lập (CHƯA ĐẠT vòng 1): bỏ dontAnimate ở bind+preload
+  (lỗi chặn preview GIF/WebP đứng hình), cache tập nhóm riêng
+  từng tab, race signature refresh mine + @Volatile cờ nạp,
+  preload từ vị trí cuộn đã nhớ, chặn DiffUtil đảo thứ tự 512,
+  sửa số đo stat/disk cache như trên. Biên dịch lẻ StickerAdapter+
+  StickerStore với android.jar + stub Glide/RecyclerView/R
+  exit 0 ở vòng 1 (vòng sửa 2 chưa biên dịch lại trong môi
+  trường này, chờ tester/CI); StickerKeyboardService biên dịch lẻ chỉ lỗi
+  unresolved dependency ngoài (androidx/Glide/ML Kit/app
+  classes), không lỗi cú pháp. Chưa Gradle/APK/CI, **chưa máy
+  thật**: chuyển Sticker<->Của tôi qua lại nhiều lần (lần đầu
+  sau mở bàn phím + các lần sau, kể cả cuộn sâu rồi chuyển để
+  kiểm preload đúng vị trí cuộn + preview GIF/WebP trong lưới
+  còn động không đứng khung đầu), cuộn sâu hai tab nhiều bộ
+  import/GIF, nhớ cuộn từng tab, nhập/xóa nhóm rồi mở lại
+  panel (kể cả nhập/xóa đúng lúc đang nạp nền), bộ nhớ +
+  dung lượng disk cache Glide khi chuyển qua lại lâu, gửi GIF
+  240 trong suốt vào Telegram/Zalo/Messenger.
+- **OTA/manifest**: `update.json` giữ nguyên v3.6 đã điền
+  SHA/size, không ghi SHA rỗng v3.7. Manifest
+  (`make_manifest_v37.py`):
+  `~/workspace/sticker-keyboard-manifest-v37-lot1.txt` 1 lô
+  NUL-delimited ngoài source, text UTF-8, không workflow/
+  binary/key/token, **loại `update.json`**. Chờ tester audit +
+  user duyệt mới push/build/release theo `OTA_RELEASE.md`.
+
+# Meowlish Keyboard v3.6 — OTA chống cache update.json (18/12/2026, ĐÃ PUSH + BUILD + RELEASE + OTA)
 
 User v3.4 bấm Kiểm tra cập nhật báo bản mới chưa có SHA-256
 dù `update.json` trên `main` đã điền SHA v3.5
@@ -3624,3 +3744,13 @@ không đổi trần buffer/homograph/hot path phím thường.
 - GitHub Release v3.5 + asset, update.json điền sha256/sizeBytes đẩy
   sau cùng commit d65b705, OTA raw khớp. Chờ user test máy thật:
   GIF động Telegram, thỏ khóc nền tối, OTA cài đè v3.4.
+
+## v3.6 ĐÃ PUSH + BUILD + RELEASE + OTA (18/12/2026)
+- OTA chống cache update.json (URL duy nhất + no-cache), quy trình
+  không push update.json SHA rỗng cùng code nữa.
+- Push source commit ef32d26, CI run 50296607783 SUCCESS ký cố định.
+  APK ~/workspace/your_files/meowlish-keyboard-v3.6.apk versionCode
+  22/3.6, 852 sticker, sha256 3705f0bc..., sizeBytes 85261478.
+- GitHub Release v3.6 + asset, update.json điền đầy đủ đẩy riêng
+  sau cùng commit 9ce7244, OTA raw chống cache khớp. Chờ user test
+  máy thật: OTA cài đè, kiểm tra cập nhật thấy bản mới ngay.

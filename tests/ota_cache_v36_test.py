@@ -4,7 +4,7 @@ Test v3.6: OTA chống cache update.json.
 
 Bối cảnh: user v3.4 bấm Kiểm tra cập nhật báo bản mới chưa có
 SHA-256 dù update.json trên main đã điền SHA v3.5
-(44408c38..., sizeBytes 85261461, versionCode 21) và raw kiểm
+(44408c38..., sizeBytes 85261478, versionCode 21) và raw kiểm
 khớp; raw header Cache-Control: max-age=300. Nguyên nhân khả
 năng: bản update.json SHA rỗng push cùng code v3.5 trước khi
 Release sẵn sàng bị CDN raw cache, app không chống cache nên
@@ -22,7 +22,7 @@ Test này: rà mọi đường đọc update.json trong source (chỉ
 UpdateManager.checkForUpdate, tự kiểm tra + bấm tay đều qua
 đây), assert chống cache qua source, mirror tính duy nhất của
 URL, update.json giữ v3.5 đã điền SHA, quy trình OTA_RELEASE,
-manifest v3.6 một lô loại update.json, version 22/3.6.
+manifest v3.6 một lô loại update.json, version 23/3.7.
 Chạy: python3 tests/ota_cache_v36_test.py
 """
 import itertools
@@ -43,8 +43,8 @@ UPDATE_JSON = json.loads((ROOT / "update.json").read_text())
 KT_FILES = {p.relative_to(BASE).as_posix(): p.read_text()
             for p in sorted(BASE.rglob("*.kt"))}
 
-SHA_V35 = ("44408c382dae3d938330f658462b87ddb26e2b7b8dd55f01e"
-           "25c3dda69b9fe0c")
+SHA_V36 = ("3705f0bcf743e183f727776e4e00e1c5aa55ed404a0ca28379508"
+           "be37254e947")
 
 passed = failed = 0
 
@@ -58,19 +58,19 @@ def check(name, cond, extra=""):
         print(f"FAIL {name} {extra}")
 
 
-# ===== Version + update.json giữ v3.5 đã điền SHA =====
-check("version 22/3.6", "versionCode = 22" in GRADLE
-      and 'versionName = "3.6"' in GRADLE)
-check("update.json giữ nguyên v3.5 đã điền SHA/size",
-      UPDATE_JSON["versionCode"] == 21
-      and UPDATE_JSON["versionName"] == "3.5"
-      and UPDATE_JSON["sha256"] == SHA_V35
-      and UPDATE_JSON["sizeBytes"] == 85261461
-      and "/v3.5/meowlish-keyboard-v3.5.apk"
+# ===== Version + update.json giữ v3.6 đã điền SHA =====
+check("version 23/3.7", "versionCode = 23" in GRADLE
+      and 'versionName = "3.7"' in GRADLE)
+check("update.json giữ nguyên v3.6 đã điền SHA/size (v3.7 chưa release)",
+      UPDATE_JSON["versionCode"] == 22
+      and UPDATE_JSON["versionName"] == "3.6"
+      and UPDATE_JSON["sha256"] == SHA_V36
+      and UPDATE_JSON["sizeBytes"] == 85261478
+      and "/v3.6/meowlish-keyboard-v3.6.apk"
       in UPDATE_JSON["apkUrl"]
-      and UPDATE_JSON["releaseUrl"].endswith("/tag/v3.5"))
-check("update.json không phải bản v3.6 SHA rỗng",
-      UPDATE_JSON["versionName"] != "3.6"
+      and UPDATE_JSON["releaseUrl"].endswith("/tag/v3.6"))
+check("update.json không phải bản v3.7 SHA rỗng",
+      UPDATE_JSON["versionName"] != "3.7"
       and UPDATE_JSON["sha256"] != ""
       and UPDATE_JSON["sizeBytes"] != 0)
 
@@ -188,10 +188,10 @@ check("OTA_RELEASE: giải thích max-age=300 + app chống cache",
       "Cache-Control: max-age=300" in OTA_DOC
       and "useCaches = false" in OTA_DOC
       and "Pragma: no-cache" in OTA_DOC)
-check("OTA_RELEASE: update.json hiện tại v3.5 đã điền, v3.6 giữ nguyên",
-      "update.json` trên `main`/trên đĩa hiện tại là bản v3.5"
+check("OTA_RELEASE: update.json hiện tại v3.6 đã điền, v3.7 giữ nguyên",
+      "update.json` trên `main`/trên đĩa hiện tại là bản v3.6"
       in OTA_DOC
-      and "không ghi SHA rỗng cho v3.6" in OTA_DOC)
+      and "không ghi SHA rỗng cho v3.7" in OTA_DOC)
 check("OTA_RELEASE: bỏ quy trình mẫu SHA rỗng cũ",
       "mẫu hiện tại ghi v3.3" not in OTA_DOC
       and "`sha256` rỗng/`sizeBytes`\n0: app v3.3" not in OTA_DOC)
