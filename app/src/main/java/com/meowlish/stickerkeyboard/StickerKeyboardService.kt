@@ -121,6 +121,17 @@ class StickerKeyboardService : InputMethodService() {
     // con trỏ thật (v3.1: echo trễ từng chốt tách la|fm, ga|fan).
     // Xóa ở mọi biên token cùng composingLiteralTail.
     private var composingRegionStart = -1
+    // Vùng chọn hiện tại trong editor theo onUpdateSelection
+    // (-1 = chưa biết). v3.8: bôi đen rồi ấn phím xóa phải xóa
+    // đúng vùng chọn; bản cũ onBackspace không hề hỏi vùng chọn,
+    // chỉ deleteSurroundingText trước con trỏ — chọn tất cả thì
+    // văn bản trước vùng chọn rỗng nên xóa không ăn gì (video
+    // user 22:21 18/12 trên Telegram), chọn giữa văn bản thì xóa
+    // nhầm ký tự trước vùng chọn. Theo dõi vùng chọn ở đây để
+    // app nào getSelectedText trả null vẫn xóa được, và vùng
+    // chọn rỗng đã biết thì không tốn IPC mỗi lần ấn xóa.
+    private var editorSelStart = -1
+    private var editorSelEnd = -1
     // Shift 3 trạng thái như Gboard: tắt / hoa 1 chữ / khóa hoa (double-tap).
     private enum class ShiftState { OFF, ONCE, LOCKED }
     private var shiftState = ShiftState.OFF
@@ -940,6 +951,8 @@ class StickerKeyboardService : InputMethodService() {
         stopBackspaceRepeat()
         resetDeleteGesture()
         clearAutoSpace()
+        editorSelStart = -1
+        editorSelEnd = -1
         longPressPopup?.dismiss()
         if (::keyboardContainer.isInitialized) {
             keyboardContainer.clearPressed()
@@ -1088,6 +1101,8 @@ class StickerKeyboardService : InputMethodService() {
             oldSelStart, oldSelEnd, newSelStart, newSelEnd,
             candidatesStart, candidatesEnd,
         )
+        editorSelStart = newSelStart
+        editorSelEnd = newSelEnd
         // Con trỏ bị dời đi nơi khác (chạm chọn vị trí) sau khi khoảng
         // trắng tự động đã ổn định: bỏ cờ nuốt space. Cập nhật chọn do
         // chính commit dấu câu + khoảng trắng gây ra đến ngay sau đó
@@ -2306,8 +2321,64 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     /**
+     * Độ dài vùng chọn hiện tại (UTF-16), null khi không có vùng
+     * chọn. App báo vùng chọn rỗng qua onUpdateSelection thì tin
+     * ngay, không IPC; chưa biết hoặc đang có vùng chọn thì hỏi
+     * getSelectedText; app trả null (không hỗ trợ) thì dùng vùng
+     * chọn đã theo dõi. App trả chuỗi rỗng là khẳng định không có
+     * vùng chọn, không dùng số theo dõi cũ kẻo xóa nhầm.
+     */
+    private fun selectedTextLength(
+        ic: android.view.inputmethod.InputConnection,
+    ): Int? {
+        if (editorSelStart >= 0 && editorSelStart == editorSelEnd) {
+            return null
+        }
+        val selected = ic.getSelectedText(0)
+        if (selected != null) {
+            return if (selected.isEmpty()) null else selected.length
+        }
+        return if (editorSelEnd > editorSelStart && editorSelStart >= 0) {
+            editorSelEnd - editorSelStart
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Xóa đúng vùng chọn (bôi đen) nếu có, trả số UTF-16 đã xóa,
+     * null khi không có vùng chọn. Đang composing dở mà user bôi
+     * đen (một phần/toàn bộ vùng composing hoặc ngoài vùng) thì
+     * chốt giữ chữ trước để commitText("") xóa vùng chọn, không
+     * thay nhầm vùng composing; buffer composing bỏ hẳn vì phần
+     * chữ còn lại đã thành chữ thường, gõ tiếp là token mới tại
+     * điểm xóa. commitText bị app từ chối thì gửi KEYCODE_DEL cho
+     * editor tự xóa vùng chọn như bàn phím cứng.
+     */
+    private fun deleteSelectedText(
+        ic: android.view.inputmethod.InputConnection,
+    ): Int? {
+        val count = selectedTextLength(ic) ?: return null
+        if (composing.isNotEmpty()) {
+            ic.finishComposingText()
+            composing.clear()
+            composingLiteralTail = false
+            composingRegionStart = -1
+        }
+        if (!ic.commitText("", 1)) {
+            sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_DEL)
+        }
+        editorSelStart = -1
+        editorSelEnd = -1
+        composingLiteralTail = false
+        return count
+    }
+
+    /**
      * Xóa 1 ký tự hiển thị phía trước con trỏ. Trả về số đơn vị
      * UTF-16 đã xóa thật (để đếm trong cử chỉ giữ/vuốt Delete).
+     * Có vùng chọn bôi đen thì xóa đúng vùng chọn đó trước mọi
+     * nhánh khác (kể cả đang composing dở), như Gboard/Laban.
      */
     private fun onBackspace(): Int {
         clearAutoSpace()
@@ -2354,6 +2425,13 @@ class StickerKeyboardService : InputMethodService() {
             return count
         }
         val ic = currentInputConnection ?: return 0
+        val selectedCount = deleteSelectedText(ic)
+        if (selectedCount != null) {
+            noteGestureDeleted(selectedCount)
+            maybeAutoCapitalize()
+            refreshSuggestions()
+            return selectedCount
+        }
         val count: Int
         if (composing.isNotEmpty()) {
             // Xóa cả ký tự có dấu một lần (vd "cá"→"c", "ầ"→"", "â"→""),
@@ -2592,6 +2670,16 @@ class StickerKeyboardService : InputMethodService() {
             }
             return
         }
+        // Đang bôi đen: đơn vị xóa của cử chỉ là đúng vùng chọn;
+        // lần xóa đầu xóa trọn vùng chọn nên vuốt sau đó không
+        // xóa thêm từ trước (giữ lặp vẫn xóa tiếp từng ký tự).
+        val icAtDown = currentInputConnection
+        val selectedLen = icAtDown?.let { selectedTextLength(it) }
+        if (selectedLen != null) {
+            delUnitCharsAtDown = selectedLen
+            delInitialWasWholeWord = true
+            return
+        }
         if (composing.isNotEmpty()) {
             val len = composedText().length
             delUnitCharsAtDown = len
@@ -2680,6 +2768,14 @@ class StickerKeyboardService : InputMethodService() {
             return count
         }
         val ic = currentInputConnection ?: return 0
+        // Vuốt/giữ xóa từ khi đang bôi đen: xóa đúng vùng chọn,
+        // không xóa thêm từ phía trước vùng chọn.
+        val selectedCount = deleteSelectedText(ic)
+        if (selectedCount != null) {
+            noteGestureDeleted(selectedCount)
+            refreshSuggestions()
+            return selectedCount
+        }
         if (composing.isNotEmpty()) {
             // Xóa âm tiết composing khỏi editor (ý định 2):
             // setComposingText("", 1), KHÔNG finish (finish chốt chữ).

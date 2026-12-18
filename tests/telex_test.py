@@ -43,7 +43,7 @@ VALID_CODAS = {"c", "ch", "m", "n", "ng", "nh", "p", "t"}
 VOWEL_CLUSTERS = {
     "a", "e", "i", "o", "u", "y", "w",
     "aa", "ee", "oo", "aw", "ow", "uw", "wa", "wo", "wi", "wu",
-    "ai", "ao", "au", "ay", "eo", "ia", "ie", "iu", "oa", "oe", "oi",
+    "ai", "ao", "au", "ay", "eo", "eu", "ia", "ie", "iu", "oa", "oe", "oi",
     "ua", "ue", "ui", "uo", "uy", "ye",
     "aau", "aay", "eeu", "iee", "yee", "ieu", "yeu", "uye", "uyee",
     "uoi", "oai", "oay", "uay", "uya", "oeo", "ooi", "ieeu", "yeeu",
@@ -105,6 +105,53 @@ def _eff_of(onset, cand):
     if onset == "q" and cand.startswith("u") and len(cand) >= 2:
         return cand[1:]
     return cand
+
+
+
+def _modifier_rest_completes(text, idx, coda, allow_coda):
+    """Mirror modifierRestCompletesSyllable: phần còn lại sau phím
+    gấp đôi mũ đặt muộn phải khép đúng âm tiết (hết token/kéo dài/
+    dấu/hủy dấu/d muộn/phụ âm cuối/mở rộng coda), còn chữ âm tiết
+    khác (manage/casual) thì không ghép mũ."""
+    rest = text[idx + 1:]
+    if not rest or all(c == text[idx] for c in rest):
+        return True
+
+    def tone_tail(i):
+        if i >= len(rest):
+            return True
+        if rest[i] in TONE_KEYS:
+            key = rest[i]
+            i += 1
+            if i < len(rest) and rest[i] == key:
+                i += 1
+            return i == len(rest)
+        if rest[i] == 'd':
+            i += 1
+            if i < len(rest) and rest[i] in TONE_KEYS:
+                i += 1
+            return i == len(rest)
+        return False
+
+    i = 0
+    if rest[0] == 'd':
+        return tone_tail(0)
+    if rest[0] in TONE_KEYS:
+        if len(rest) == 1:
+            return True
+        if len(rest) == 2 and rest[1] == rest[0]:
+            return True
+        i = 1
+    if allow_coda and i < len(rest):
+        if rest[i:i + 2] in ("ch", "ng", "nh"):
+            return tone_tail(i + 2)
+        if rest[i] in VALID_CODAS:
+            return tone_tail(i + 1)
+    if not allow_coda and i < len(rest) and (
+            (coda == "n" and rest[i] in "gh")
+            or (coda == "c" and rest[i] == 'h')):
+        return tone_tail(i + 1)
+    return i > 0 and tone_tail(i)
 
 
 def _replay(raw):
@@ -182,6 +229,25 @@ def _replay(raw):
                 st.tone_key = ch
                 st.tone_indices.append(idx)
             continue
+        # v3.8: phím d thứ hai của đ thả tự do xen/sau nguyên âm,
+        # dấu thanh, đuôi lướt, phụ âm cuối (dodori/duowcdj
+        # = đổi/được, dorid = đỏi, dad = đa); d thứ ba hủy đ (dodod = ddô).
+        # Chỉ khi chưa có chữ thừa thật (đuôi kéo dài vẫn được).
+        if ch == 'd' and st.vowel and not st.cluster_cancelled \
+                and not st.onset_cancelled \
+                and st.onset in ('d', 'dd'):
+            _eff = _eff_cluster(st)
+            _elong = (not st.suffix
+                      or (not st.coda and all(
+                          _is_vowel(c) and c in _eff for c in st.suffix))
+                      or (st.coda and all(
+                          c == st.coda[-1] for c in st.suffix)))
+            if _elong:
+                if st.onset == 'd':
+                    st.onset = 'dd'
+                else:
+                    st.onset_cancelled = True
+                continue
         if st.suffix or st.cluster_cancelled or st.onset_cancelled:
             st.suffix += ch
             continue
@@ -190,6 +256,13 @@ def _replay(raw):
                 st.vowel = ch
                 continue
             if st.coda:
+                # v3.8: gấp đôi mũ a/e/o sau phụ âm cuối ghép mũ
+                # (cana = cân, tene = tên, cono = côn, casna = cấn).
+                if _eff_of(st.onset, st.vowel + ch) in ("aa", "ee", "oo") \
+                        and _modifier_rest_completes(
+                            text, idx, st.coda, False):
+                    st.vowel += ch
+                    continue
                 if ch == 'w' and 'w' in st.vowel and len(_eff_cluster(st)) >= 3:
                     continue
                 if ch == 'w' and _eff_of(st.onset, st.vowel + 'w') in VOWEL_CLUSTERS:
@@ -224,6 +297,15 @@ def _replay(raw):
                     ch == st.vowel[1]:
                 st.cluster_cancelled = True
                 continue
+            # v3.8: gấp đôi mũ sau đuôi lướt ghép mũ (caia = câi,
+            # coio = côi, ceue = cêu, casia = cấi).
+            _eff_glide = _eff_cluster(st)
+            if _eff_glide in ("ai", "ao", "au", "ay", "oi", "eu", "eo") \
+                    and ch == _eff_glide[0] \
+                    and _modifier_rest_completes(text, idx, st.coda, True):
+                dem = st.vowel[:len(st.vowel) - len(_eff_glide)]
+                st.vowel = dem + _eff_glide[0] + _eff_glide
+                continue
             cand = st.vowel + ch
             eff = _eff_of(st.onset, cand)
             if st.tone and eff in ("aa", "ee", "oo") \
@@ -234,6 +316,10 @@ def _replay(raw):
                         ("aau", "aay", "eeu", "ooi"))):
                 # casaa=cáaa: gấp đôi sau dấu là kéo dài ở đuôi,
                 # trừ đóng âm tiết gafan=gần/cafau=cầu (v3.1).
+                st.suffix += ch
+            elif eff == "eu" and not (
+                    idx + 1 < len(text) and text[idx + 1] == 'e'):
+                # eu chỉ đệm của ceue = cêu; resume/refuse literal.
                 st.suffix += ch
             elif eff in VOWEL_CLUSTERS or eff in CLUSTER_PREFIXES:
                 st.vowel = cand
@@ -516,6 +602,23 @@ def backspace(raw):
             moved = trimmed[:i] + trimmed[i + 1:] + ch
             if compose(moved) == target:
                 return moved
+    # v3.8: bỏ 1-2 phím rồi dời một phím (casna -> casa -> caas
+    # = cấ), trần 16 phím thô, chỉ khi bỏ thẳng đều trượt.
+    if len(raw) <= 16:
+        import itertools as _it
+        for remove_count in (1, 2):
+            for drop in _it.combinations(
+                    range(len(raw) - 1, -1, -1), remove_count):
+                base = "".join(
+                    ch for i, ch in enumerate(raw) if i not in drop)
+                for frm in range(len(base)):
+                    rest = base[:frm] + base[frm + 1:]
+                    for to in range(len(rest) + 1):
+                        if to == frm:
+                            continue
+                        cand = rest[:to] + base[frm] + rest[to:]
+                        if compose(cand) == target:
+                            return cand
     return raw[:-1]
 
 MAX_COMPOSING_RAW = 48  # mirror StickerKeyboardService (vòng sửa 4)
@@ -722,7 +825,7 @@ COMPOSE_CASES = [
     ("cuawr", "cửa"), ("cuwra", "cửa"), ("bias", "bía"), ("bais", "bái"),
     ("mowis", "mới"), ("mosiw", "mới"), ("tusw", "tứ"), ("casw", "cắ"),
     ("cosw", "cớ"), ("cawn", "căn"), ("canw", "căn"), ("caswn", "cắn"),
-    ("cansw", "cắn"), ("caan", "cân"), ("cana", "cana"),
+    ("cansw", "cắn"), ("caan", "cân"), ("cana", "cân"),
     ("caas", "cấ"), ("ceen", "cên"), ("tees", "tế"),
     ("tese", "tese"), ("coon", "côn"), ("coos", "cố"), ("coso", "coso"),
     ("giups", "giúp"), ("gias", "giá"), ("giuwx", "giữ"), ("quys", "quý"),
@@ -818,8 +921,8 @@ KEYSEQ_CASES = [
     # có z sau dấu (horizon/maximize/corazon/arizona/marzipan/
     # hertz/berzerk/narzo/isuzu) gõ thật không nguyên văn được,
     # đánh đổi đã ghi. Token cấu trúc literal z là chữ z.
-    ("horizon", "hoion"), ("Horizon", "Hoion"),
-    ("HORIZON", "HOION"), ("maximize", "maimie"),
+    ("horizon", "hôin"), ("Horizon", "Hôin"),
+    ("HORIZON", "HÔIN"), ("maximize", "maimie"),
     ("Maximize", "Maimie"), ("corazon", "coaon"),
     ("arizona", "aiona"), ("marzipan", "maipan"),
     ("hertz", "het"), ("berzerk", "bểk"), ("narzo", "nao"),

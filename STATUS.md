@@ -1,4 +1,107 @@
-# Meowlish Keyboard v3.7 — sửa lag chuyển tab Sticker <-> Của tôi (18/12/2026, đã push, CI run 50303416116 FAIL compile Glide, bản sửa CHƯA push/build lại, chờ tester + user duyệt)
+# Meowlish Keyboard v3.8 — Telex thả dấu tự do không vướng (dodori = đổi) + bôi đen ấn xóa xóa đúng vùng chọn (18/12/2026, CHƯA push/build/release, chờ tester + user duyệt)
+
+User gửi 2 video 22:21 18/12/2026 (Telegram): gõ "dodori" ra
+nguyên "dodori" thay vì "đổi" ("gõ chưa thả dấu tự do được. gõ
+chữ đổi hay thành dodori"), và bôi đen chữ ấn phím xóa không xóa
+được vùng chọn. User chốt thêm cùng tối: "k cần tính năng auto
+sửa lỗi. nhưng gõ thả dấu tự do, k bị vướng" — vòng này KHÔNG
+thêm autocorrect/tự sửa từ/sửa chính tả; chỉ Telex thả dấu tự
+do, gõ sao ra vậy ngoài dấu. Vòng v3.8 (versionCode 24 /
+versionName 3.8, không push, không build APK/CI, không tạo
+release, không gửi user, không đụng workflow/khóa ký/secret/
+KLIPY key):
+
+- **Nguyên nhân gốc dodori**: replay Telex chỉ nhận phím d thứ
+  hai của đ khi nó đứng ngay sau d đầu (dd) trước nguyên âm.
+  Trong dodori, d thứ hai đến sau nguyên âm o, không phải phụ
+  âm cuối hợp lệ nên rơi vào suffix chữ thừa, kéo cả đuôi "ori"
+  thành literal nguyên văn. Cùng họ vướng: phím gấp đôi mũ
+  a/e/o đến sau phụ âm cuối (cana) hoặc sau đuôi lướt (caia)
+  cũng thành chữ thừa/literal (giới hạn cũ ghi rõ cana/coso/
+  tese giữ nguyên).
+- **Sửa Telex (`TelexEngine`)**: phím d thứ hai của đ thả tự do
+  xen/sau nguyên âm, dấu thanh, đuôi lướt, phụ âm cuối
+  (dodori = đổi, duowcdj = được, dorid/doidr = đỏi, dad = đa,
+  did = đi, dand = đan); phím d thứ ba ở cùng vị trí hủy đ như
+  ddd (dodod = ddô, đường thoát literal còn nguyên). Phím gấp
+  đôi mũ a/e/o sau phụ âm cuối hoặc sau đuôi lướt ghép mũ
+  (cana = cân, tene = tên, cono = côn, casna/cansa = cấn,
+  cacha = câch, caia = câi, coio = côi, ceue = cêu, casia =
+  cấi), nhưng chỉ khi phần phím còn lại khép đúng âm tiết này
+  (hết token/kéo dài/dấu/hủy dấu/d muộn/phụ âm cuối/mở rộng
+  n->ng, c/n->ch/nh): còn chữ âm tiết khác thì không ghép, giữ
+  literal cấu trúc (manage/casual/energy/papaya/resume/refuse
+  nguyên văn — không autocorrect nuốt chữ lạ). "eu" chỉ là đệm
+  của ceue = cêu. Giữ nguyên quy tắc chỉ tiếng Việt v3.4
+  (lux = lũ, ddos = đó, test = tét, không từ điển Anh), đúp
+  phím thoát literal (hass/tesst/beeef/dowwn/dddos), z gỡ dấu
+  (dodori + z = đôi), casa/sara/coso/tese âm tiết mở giữ
+  literal hai âm tiết, kéo dài casaa = cáaa/cheese = chếe.
+  Dấu thanh vẫn phải đặt từ sau nguyên âm đầu tiên trở đi
+  (trước nguyên âm s/f/r/x/j là phụ âm đầu), sau đó đặt
+  trước/sau đuôi lướt/phụ âm cuối đều ăn như cũ. Backspace
+  dạng tự do xóa đúng 1 ký tự hiển thị (đổi -> đổ -> đ; casna
+  = cấn -> cấ nhờ fallback bỏ phím + dời phím casa -> caas,
+  trần 16 phím thô chỉ khi bỏ thẳng đều trượt). Đánh đổi chỉ
+  tiếng Việt mở rộng theo thả tự do: token Anh trùng chuỗi
+  Telex tự do ra tiếng Việt (dad = đa, did = đi, photo =
+  phôt, theme = thêm, data = dât, asia = ấi, horizon gõ thật
+  hôin; corpus Anh cập nhật 30 cách đọc mới + sửa cách đọc cũ,
+  tổng khóa 786).
+- **Nguyên nhân gốc bôi đen không xóa được**:
+  `StickerKeyboardService.onBackspace` không hề hỏi vùng chọn,
+  chỉ xóa ký tự trước con trỏ bằng deleteSurroundingText (hoặc
+  rút buffer composing). Bôi đen tất cả thì văn bản trước vùng
+  chọn rỗng nên xóa không ăn gì; bôi đen giữa văn bản thì xóa
+  nhầm ký tự trước vùng chọn; đang composing dở thì chỉ rút âm
+  tiết đang gõ.
+- **Sửa xóa vùng chọn (`StickerKeyboardService`)**: theo dõi
+  vùng chọn qua onUpdateSelection; ấn phím xóa (chạm nhanh,
+  giữ lặp, vuốt xóa từ/deleteWord) kiểm tra vùng chọn trước
+  mọi nhánh: có bôi đen thì xóa đúng vùng chọn bằng
+  commitText("") (app từ chối thì gửi KEYCODE_DEL như bàn phím
+  cứng), kể cả đang composing dở (chốt giữ chữ trước, bỏ buffer
+  composing, phần còn lại thành chữ thường). App
+  getSelectedText trả null thì dùng vùng chọn đã theo dõi; app
+  trả rỗng là khẳng định không có vùng chọn, không xóa theo số
+  cũ. Vùng chọn rỗng: backspace thường xóa 1 grapheme như cũ,
+  giữ lặp xóa tiếp từng ký tự sau khi vùng chọn đã mất, vuốt
+  sau lần xóa đầu đã trọn vùng chọn không xóa thêm từ trước
+  (snapshot cử chỉ nhận vùng chọn làm đơn vị xóa). Ô tìm
+  KLIPY/dịch nội bộ không có vùng chọn editor, giữ nguyên.
+- **Kiểm chứng**: test mới
+  `tests/free_telex_selection_v38_test.py` 166 pass (dodori
+  từng bước phím, họ đ/mũ/móc tự do, không autocorrect,
+  chỉ-Việt/thoát/z/backspace, mô phỏng editor bôi đen
+  tất cả/giữa/composing dở/rỗng/giữ lặp/đầu văn bản, assert
+  source Service thứ tự nhánh vùng chọn, version/update.json/
+  manifest/STATUS) + mirror Python trong `telex_test.py` đồng
+  bộ engine. Harness Kotlin thật
+  `tests/kotlin/FreeTelexV38Harness.kt` biên dịch + chạy cùng
+  TelexEngine (kotlinc embeddable 1.9.22 + JDK 17)
+  checks=35 failures=0. Toàn bộ 32 test Python: 31 file pass
+  hết (telex 673, english_corpus 8.680, vietnamese_lock 897,
+  tone_coda 63.231, tone_before_coda 127.010, elongation 142,
+  ota_cache 38...), trừ v30_audit_fix còn 3 fail B6 cũ đã ghi
+  từ trước (manifest v30 vượt trần + EnglishWordlist.kt đã xóa
+  ở v3.4), không phải hồi quy v3.8. Biên dịch lẻ
+  StickerKeyboardService với android.jar chỉ lỗi unresolved
+  dependency ngoài (androidx/Glide/ML Kit/app classes), không
+  lỗi cú pháp. Chưa Gradle/APK/CI, **chưa máy thật**: gõ
+  dodori/duowcdj/cana/caia nhanh + rollover trên Telegram/Zalo/
+  Messenger, bôi đen tất cả/giữa văn bản rồi ấn/giữ/vuốt phím
+  xóa ở các app đó + ô mật khẩu/structured, composing dở rồi
+  bôi đen xóa, cảm giác token Anh mới ra tiếng Việt
+  (photo/theme/data) có vướng không.
+- **OTA/manifest**: `update.json` giữ nguyên v3.7 đã điền đầy
+  đủ SHA/size, không ghi SHA rỗng v3.8; OTA_RELEASE.md cập
+  nhật bản hiện tại v3.7. Manifest (`make_manifest_v38.py`):
+  `~/workspace/sticker-keyboard-manifest-v38-lot1.txt` 1 lô
+  NUL-delimited ngoài source, text UTF-8, không workflow/
+  binary/key/token, **loại `update.json`**. Chờ tester audit +
+  user duyệt mới push/build/release theo `OTA_RELEASE.md`.
+
+# Meowlish Keyboard v3.7 — sửa lag chuyển tab Sticker <-> Của tôi (18/12/2026, ĐÃ PUSH + RELEASE + OTA, chờ user test máy thật)
 
 User báo 19:50 18/12/2026: "chuyển từ sticker qua sticker của
 tôi bii lag, do nặng quá hả". Vòng v3.7 (versionCode 23 /
@@ -3770,3 +3873,15 @@ không đổi trần buffer/homograph/hot path phím thường.
 - GitHub Release v3.6 + asset, update.json điền đầy đủ đẩy riêng
   sau cùng commit 9ce7244, OTA raw chống cache khớp. Chờ user test
   máy thật: OTA cài đè, kiểm tra cập nhật thấy bản mới ngay.
+
+## v3.7 ĐÃ PUSH + RELEASE + OTA (18/12/2026)
+- Sửa lag chuyển tab Sticker <-> Của tôi (cache chip/nhóm,
+  thay thẳng danh sách khi hai tab rời nhau, thumbnail resize,
+  preview GIF giữ chuyển động).
+- Push source commit 1ab1c51 + sửa compile Glide 21781a3.
+  APK ~/workspace/your_files/meowlish-keyboard-v3.7.apk
+  versionCode 23/3.7, sha256 115087b7..., sizeBytes 85277842.
+- GitHub Release v3.7 + asset, update.json điền đầy đủ đẩy
+  riêng sau cùng commit 7d695317909fb67e5382d69d04cdebbbecede658,
+  OTA raw chống cache khớp. Chờ user test máy thật: chuyển tab,
+  cuộn, preview GIF, OTA cài đè.

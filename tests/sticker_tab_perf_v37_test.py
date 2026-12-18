@@ -258,11 +258,11 @@ check("thumbnail chỉ hiển thị, không ghi đè file gốc",
       "preloadThumbs" in ADAPTER and "file.delete" not in ADAPTER)
 
 # ===== Version / OTA / manifest / STATUS =====
-check("version 23/3.7", "versionCode = 23" in GRADLE
-      and 'versionName = "3.7"' in GRADLE)
-check("update.json giữ v3.6 đã điền SHA/size, không SHA rỗng v3.7",
-      UPDATE_JSON["versionCode"] == 22
-      and UPDATE_JSON["versionName"] == "3.6"
+check("version 24/3.8", "versionCode = 24" in GRADLE
+      and 'versionName = "3.8"' in GRADLE)
+check("update.json giữ v3.7 đã điền SHA/size, không SHA rỗng v3.8",
+      UPDATE_JSON["versionCode"] == 23
+      and UPDATE_JSON["versionName"] == "3.7"
       and len(UPDATE_JSON["sha256"]) == 64
       and UPDATE_JSON["sizeBytes"] > 0)
 check("manifest v3.7 loại update.json, không workflow",

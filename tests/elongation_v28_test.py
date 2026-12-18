@@ -10,7 +10,8 @@ phím dấu và chữ kéo dài đua nhau nên lúc đúng lúc sai. Corpus này
 khóa: MỌI hoán vị của phím dấu + chữ kéo dài cho cùng một kết quả,
 họ lỗi tương tự (cườiii/đẹppp/támmm/cáaa/chúuu...), thêm chữ sau
 dấu, thay/hủy dấu sau kéo dài, backspace, z, hoa, và guard tiếng
-Anh (tourism/artist/chest/list/casa/sara/info/laura/vertex...).
+Anh (tourism/artist/chest/list/casa/sara/info...; v3.8
+laura/vertex/hermes là chuỗi Telex thả tự do ra Việt).
 """
 import itertools
 import pathlib
@@ -107,14 +108,15 @@ for raw, want in [
 # --- Cấu trúc lạ literal; homograph Telex hợp lệ ra Việt ---
 for word in [
     "tourism", "artist", "schism",
-    "casa", "sara", "info", "vertex", "hermes",
+    "casa", "sara", "info",
     "cheesy", "theorize", "uefi", "class", "book",
     "access", "excellent", "wordpress", "error", "horror",
     "bonus", "banana", "sarah", "jojo",
 ]:
     check(f"cấu trúc literal {word}", compose(word), word)
 for raw, want in [("chest", "chét"), ("list", "lít"),
-                  ("cost", "cót"), ("laura", "lảua"),
+                  ("cost", "cót"), ("laura", "lẩu"), ("vertex", "vễt"),
+                  ("hermes", "hếm"),
                   ("test", "tét"), ("virus", "víu"),
                   ("cheese", "chếe")]:
     check(f"Việt {raw}", compose(raw), want)

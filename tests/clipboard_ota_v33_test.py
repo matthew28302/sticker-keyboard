@@ -1770,13 +1770,13 @@ check("OTA pending đã cài xong/hỏng thì bỏ",
           "sha256": SHA, "sizeBytes": 100}))
 
 # ---------- Khẳng định source ----------
-check("version 23/3.7", "versionCode = 23" in GRADLE
-      and 'versionName = "3.7"' in GRADLE)
-check("update.json giữ v3.6 đã điền sha/size + URL release chính thức",
-      UPDATE_JSON["versionCode"] == 22
-      and UPDATE_JSON["versionName"] == "3.6"
-      and UPDATE_JSON["sha256"] == "3705f0bcf743e183f727776e4e00e1c5aa55ed404a0ca28379508be37254e947"
-      and UPDATE_JSON["sizeBytes"] == 85261478
+check("version 24/3.8", "versionCode = 24" in GRADLE
+      and 'versionName = "3.8"' in GRADLE)
+check("update.json giữ v3.7 đã điền sha/size + URL release chính thức (v3.8 chưa release)",
+      UPDATE_JSON["versionCode"] == 23
+      and UPDATE_JSON["versionName"] == "3.7"
+      and UPDATE_JSON["sha256"] == "115087b7a5f7f5695d4256c146bd9a1afb215682b9c74fa763158a0c1048b3f8"
+      and UPDATE_JSON["sizeBytes"] == 85277842
       and allowed_url(UPDATE_JSON["apkUrl"]))
 check("clipboard listener bền + gỡ ở onDestroy",
       "registerClipboardListener()" in SVC

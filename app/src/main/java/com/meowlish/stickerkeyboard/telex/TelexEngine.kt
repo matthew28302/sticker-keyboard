@@ -16,7 +16,20 @@ package com.meowlish.stickerkeyboard.telex
  *   vuwonwf, vuowfn, vufown, vufonw); w thừa trong cụm ươ/ưa được bỏ qua
  *   thay vì sinh chữ rác. Cụm ưa/ia/ua, iê/yê, uô/ươ, ơ/ư/ă/â/ê/ô/đ
  *   gõ mọi thứ tự hợp lệ (nguyên âm theo thứ tự âm tiết, phím dấu/biến
- *   đổi ở đâu cũng được) đều ra đúng.
+ *   đổi ở đâu cũng được) đều ra đúng. v3.8 (user 22:21 18/12, video
+ *   dodori nguyên văn thay vì đổi): phím d thứ hai của đ đặt xen/sau
+ *   nguyên âm, dấu thanh, đuôi lướt hay phụ âm cuối đều là đ
+ *   (dodori/duowcdj = đổi/được, doidr/dorid = đỏi, dad = đa,
+ *   did = đi); phím d thứ ba ở mọi vị trí đó hủy đ như ddd
+ *   (dodod = ddô). Phím gấp đôi mũ a/e/o đặt sau phụ âm cuối hoặc
+ *   sau đuôi lướt cũng ghép mũ (cana = cân, tene = tên, cono = côn,
+ *   casna/cansa = cấn, caia = câi, coio = côi, ceue = cêu) thay vì
+ *   vướng thành chữ thừa/literal như bản cũ (cana/coso/tese từng là
+ *   giới hạn ghi rõ; nay chỉ còn casa/coso/tese mở không phụ âm
+ *   cuối/đuôi lướt giữ literal cấu trúc hai âm tiết). Đây là thả
+ *   dấu tự do thuần Telex, KHÔNG autocorrect/tự sửa từ: chỉ phím
+ *   biến đổi user thật sự gõ mới đổi chất chữ, chữ khác giữ nguyên
+ *   thứ tự/nội dung (user chốt thêm 18/12).
  * - Bấm dấu khác thì thay dấu (asf→à, chusif→chùi); bấm đúp cùng phím
  *   dấu thì hủy dấu và hiện chữ gốc (ass→as, chusis→chuis, ternor→tenor);
  *   z gỡ toàn bộ dấu (xem [removeTone], casf+z→ca chứ không hồi dấu cũ).
@@ -49,9 +62,11 @@ package com.meowlish.stickerkeyboard.telex
  *   hoà→ho, xoài→xoà, ngồi→ngồ, chúi→chú, vườn→vườ. Xem [backspace].
  *
  * Hạn chế biết trước: cụm "iu" đặt dấu lên "i" (chịu, dịu, líu đúng);
- * gấp đôi nguyên âm sau phụ âm cuối không ghép mũ (cana giữ nguyên;
- * cân gõ caan) — w sau phụ âm cuối thì ghép (canw→căn,
- * vuonwf→vườn). Từ Anh có z sau âm tiết có dấu (horizon, maximize)
+ * dấu thanh phải đặt từ sau nguyên âm đầu tiên trở đi (trước nguyên
+ * âm phím s/f/r/x/j là phụ âm đầu, không phải dấu chờ), gấp đôi mũ
+ * ở âm tiết mở không đuôi lướt vẫn literal hai âm tiết
+ * (casa/sara/coso/tese giữ nguyên; cấ/cố/tế gõ caas/coos/tees hoặc
+ * đóng âm tiết casna/cosno). Từ Anh có z sau âm tiết có dấu (horizon, maximize)
  * không gõ nguyên văn được vì z luôn gỡ dấu; casa/sara giữ nguyên
  * theo cấu trúc hai âm tiết nên cas=cá rồi thêm a thành casa.
  */
@@ -99,7 +114,7 @@ object TelexEngine {
     private val VOWEL_CLUSTERS = setOf(
         "a", "e", "i", "o", "u", "y", "w",
         "aa", "ee", "oo", "aw", "ow", "uw", "wa", "wo", "wi", "wu",
-        "ai", "ao", "au", "ay", "eo", "ia", "ie", "iu", "oa", "oe", "oi",
+        "ai", "ao", "au", "ay", "eo", "eu", "ia", "ie", "iu", "oa", "oe", "oi",
         "ua", "ue", "ui", "uo", "uy", "ye",
         "aau", "aay", "eeu", "iee", "yee", "ieu", "yeu", "uye", "uyee",
         "uoi", "oai", "oay", "uay", "uya", "oeo", "ooi", "ieeu", "yeeu",
@@ -337,6 +352,76 @@ object TelexEngine {
         return st.onset
     }
 
+
+    /**
+     * Phần phím còn lại sau một phím gấp đôi mũ đặt muộn (sau phụ
+     * âm cuối/đuôi lướt, v3.8) có khép đúng âm tiết này không:
+     * hết token, kéo dài nguyên âm, một phím dấu (+ đúp hủy), phím
+     * d của đ muộn, phụ âm cuối (khi chưa có) hoặc mở rộng phụ âm
+     * cuối n->ng, c/n->ch/nh rồi dấu/d. Còn chữ của âm tiết/từ
+     * khác (manage: mũ a sau n rồi còn "ge"; casual: mũ a sau au
+     * rồi còn "l") thì phím gấp đôi không phải mũ của âm tiết này
+     * — giữ literal cấu trúc, không autocorrect nuốt chữ lạ.
+     */
+    private fun modifierRestCompletesSyllable(
+        text: String,
+        idx: Int,
+        coda: String,
+        allowCoda: Boolean,
+    ): Boolean {
+        val rest = text.substring(idx + 1)
+        if (rest.isEmpty()) return true
+        if (rest.all { it == text[idx] }) return true
+        var i = 0
+        fun toneTail(): Boolean {
+            if (i >= rest.length) return true
+            if (rest[i] in TONE_KEYS) {
+                val key = rest[i]
+                i++
+                if (i < rest.length && rest[i] == key) i++
+                return i == rest.length
+            }
+            if (rest[i] == 'd') {
+                i++
+                if (i < rest.length && rest[i] in TONE_KEYS) i++
+                return i == rest.length
+            }
+            return false
+        }
+        if (rest[0] == 'd') return toneTail()
+        // Dấu thanh ngay sau phím mũ rồi hết/hủy dấu.
+        if (rest[0] in TONE_KEYS) {
+            val key = rest[0]
+            if (rest.length == 1) return true
+            if (rest.length == 2 && rest[1] == key) return true
+            // Dấu rồi phụ âm cuối (caia + s + n) vẫn một âm tiết.
+            i = 1
+        }
+        if (allowCoda && i < rest.length) {
+            val two = if (i + 2 <= rest.length) {
+                rest.substring(i, i + 2)
+            } else {
+                ""
+            }
+            if (two in setOf("ch", "ng", "nh")) {
+                i += 2
+                return toneTail()
+            }
+            if (rest[i].toString() in VALID_CODAS) {
+                i++
+                return toneTail()
+            }
+        }
+        if (!allowCoda && i < rest.length &&
+            ((coda == "n" && rest[i] in "gh") ||
+                (coda == "c" && rest[i] == 'h'))
+        ) {
+            i++
+            return toneTail()
+        }
+        return i > 0 && toneTail()
+    }
+
     private fun replay(raw: String): State {
         val text = raw.lowercase()
         val st = State()
@@ -484,6 +569,36 @@ object TelexEngine {
                 }
                 continue
             }
+            // v3.8: phím d thứ hai của đ thả tự do xen/sau nguyên âm,
+            // dấu thanh, đuôi lướt, phụ âm cuối (dodori = đổi: d-o-d
+            // là đ, o thứ hai là ô, r hỏi trước i; duowcdj = được:
+            // d sau phụ âm cuối c; dorid = đổi: d sau đuôi lướt).
+            // Bản cũ d ở đây không phải phụ âm cuối hợp lệ nên rơi
+            // vào suffix, kéo cả đuôi thành literal nguyên văn.
+            // Phím d thứ ba ở cùng các vị trí đó hủy đ như ddd
+            // (dodod = ddô) — đường thoát literal vẫn còn. Chỉ khi
+            // chưa có chữ thừa thật (đuôi kéo dài nguyên âm/phụ âm
+            // cuối lặp vẫn được: doiid = đoii); cụm đã hủy mũ/móc
+            // hoặc đ đã hủy thì d là chữ thường ở đuôi như cũ.
+            if (ch == 'd' && st.vowel.isNotEmpty() &&
+                !st.clusterCancelled && !st.onsetCancelled &&
+                (st.onset == "d" || st.onset == "dd")
+            ) {
+                val effCluster = effectiveCluster(st)
+                val elongationSuffix = st.suffix.isEmpty() ||
+                    (st.coda.isEmpty() &&
+                        st.suffix.all { isVowel(it) && it in effCluster }) ||
+                    (st.coda.isNotEmpty() &&
+                        st.suffix.all { it == st.coda[st.coda.length - 1] })
+                if (elongationSuffix) {
+                    if (st.onset == "d") {
+                        st.onset = "dd"
+                    } else {
+                        st.onsetCancelled = true
+                    }
+                    continue
+                }
+            }
             if (st.suffix.isNotEmpty() || st.clusterCancelled || st.onsetCancelled) {
                 st.suffix += ch
                 continue
@@ -494,6 +609,30 @@ object TelexEngine {
                     continue
                 }
                 if (st.coda.isNotEmpty()) {
+                    // v3.8: phím gấp đôi mũ a/e/o sau phụ âm cuối vẫn
+                    // ghép mũ (cana = cân, tene = tên, cono = côn,
+                    // casna/cansa = cấn, cach a = câch): phím biến
+                    // đổi đặt muộn/xen phụ âm cuối không vướng thành
+                    // chữ thừa. Chỉ khi cụm hiệu dụng đang là đúng
+                    // một nguyên âm a/e/o (đệm gi/qu: gian + a =
+                    // giân); cụm đã có mũ/đuôi lướt thì chữ lặp là
+                    // kéo dài ở đuôi như cũ (caana = câna).
+                    val candAfterCoda = st.vowel + ch
+                    val effAfterCoda = when {
+                        st.onset == "g" && candAfterCoda.startsWith("i") &&
+                            candAfterCoda.length >= 2 -> candAfterCoda.drop(1)
+                        st.onset == "q" && candAfterCoda.startsWith("u") &&
+                            candAfterCoda.length >= 2 -> candAfterCoda.drop(1)
+                        else -> candAfterCoda
+                    }
+                    if (effAfterCoda in setOf("aa", "ee", "oo") &&
+                        modifierRestCompletesSyllable(
+                            text, idx, st.coda, allowCoda = false,
+                        )
+                    ) {
+                        st.vowel = candAfterCoda
+                        continue
+                    }
                     // w biến đổi sau phụ âm cuối vẫn ghép: vuonw→vươn,
                     // canw→căn. w thừa trong cụm ươ/ưa thì bỏ qua.
                     if (ch == 'w' && 'w' in st.vowel && effectiveCluster(st).length >= 3) {
@@ -564,6 +703,25 @@ object TelexEngine {
                     st.clusterCancelled = true
                     continue
                 }
+                // v3.8: phím gấp đôi mũ đặt sau đuôi lướt vẫn ghép
+                // mũ (caia = câi, caua = câu, caya = cây, coio =
+                // côi, ceue = cêu, ceoe = cêo, casia = cấi): dời
+                // phím gấp đôi về cạnh nguyên âm gốc trong cụm.
+                // Chỉ các cụm mũ + đuôi lướt có thật trong tiếng
+                // Việt (âi/âu/ây/ôi/êu/êo); oa/oe/ia/ua/uy/iu/ui
+                // gấp đôi nguyên âm đầu không thành cụm Việt nên
+                // chữ lặp vẫn là chữ thừa như cũ.
+                val effGlide = effectiveCluster(st)
+                if (effGlide in setOf("ai", "ao", "au", "ay", "oi", "eu", "eo") &&
+                    ch == effGlide[0] &&
+                    modifierRestCompletesSyllable(
+                        text, idx, st.coda, allowCoda = true,
+                    )
+                ) {
+                    val dem = st.vowel.dropLast(effGlide.length)
+                    st.vowel = dem + effGlide[0] + effGlide
+                    continue
+                }
                 val cand = st.vowel + ch
                 val eff = when {
                     st.onset == "g" && cand.startsWith("i") && cand.length >= 2 -> cand.drop(1)
@@ -583,6 +741,14 @@ object TelexEngine {
                     // Trừ khi phần sau đóng âm tiết (gafan=gần,
                     // cafau=cầu, v3.1): chữ gấp đôi đến sau phím dấu
                     // do đua phím vẫn ghép mũ như gaafn/caauf.
+                    st.suffix += ch
+                } else if (eff == "eu" &&
+                    !(idx + 1 < text.length && text[idx + 1] == 'e')
+                ) {
+                    // "eu" chỉ là bước đệm của cêu gõ ceue (e thứ hai
+                    // ghép mũ sau đuôi lướt); eu đứng một mình hoặc
+                    // trước phụ âm/dấu là chữ thừa như cũ (resume,
+                    // refuse, versus giữ literal cấu trúc).
                     st.suffix += ch
                 } else if (eff in VOWEL_CLUSTERS || eff in CLUSTER_PREFIXES) {
                     st.vowel = cand
@@ -747,6 +913,19 @@ object TelexEngine {
                 trimmed[toneAt]
             if (compose(moved) == target) return moved
         }
+        // v3.8 thả dấu tự do: bỏ ký tự hiển thị cuối có thể để lại
+        // dạng mở mơ hồ literal (casna = cấn bỏ n còn casa literal,
+        // casia = cấi bỏ i còn casa) mà không tổ hợp bỏ phím nào ra
+        // cấ. Thử bỏ 1-2 phím rồi dời một phím bất kỳ sang vị trí
+        // khác (casa -> caas = cấ): buffer âm tiết ngắn nên trần
+        // 16 phím thô, chỉ chạy khi mọi cách bỏ phím thẳng đều
+        // trượt (hiếm), giữ Delete lặp không khựng ở ca thường.
+        if (raw.length <= 16) {
+            for (removeCount in 1..2) {
+                val found = findRemovalPermuted(raw, target, removeCount)
+                if (found != null) return found
+            }
+        }
         return raw.dropLast(1)
     }
 
@@ -785,6 +964,53 @@ object TelexEngine {
             return null
         }
         return search(from, removeCount)
+    }
+
+    /**
+     * Bỏ [removeCount] phím thô rồi dời một phím còn lại sang vị
+     * trí khác, tìm buffer compose ra [target] (casna -> casa ->
+     * caas). Chỉ dùng làm fallback backspace của dạng thả dấu tự
+     * do; ưu tiên bỏ phím cuối và dời phím dấu/biến đổi trước.
+     */
+    private fun findRemovalPermuted(
+        raw: String,
+        target: String,
+        removeCount: Int,
+    ): String? {
+        val n = raw.length
+        val drop = BooleanArray(n)
+        fun tryPermuted(base: String): String? {
+            // Dời từng phím tới từng vị trí; phím dấu/biến đổi
+            // (s/f/r/x/j/w/d/a/e/o) thử trước theo thứ tự xuất hiện.
+            for (from in base.indices) {
+                val ch = base[from]
+                val rest = base.removeRange(from, from + 1)
+                for (to in 0..rest.length) {
+                    if (to == from) continue
+                    val cand = rest.substring(0, to) + ch +
+                        rest.substring(to)
+                    if (compose(cand) == target) return cand
+                }
+            }
+            return null
+        }
+        fun search(start: Int, left: Int): String? {
+            if (left == 0) {
+                val sb = StringBuilder(n - removeCount)
+                for (i in 0 until n) {
+                    if (!drop[i]) sb.append(raw[i])
+                }
+                return tryPermuted(sb.toString())
+            }
+            for (i in n - left downTo start) {
+                drop[i] = true
+                val found = search(i + 1, left - 1)
+                if (found != null) return found
+                drop[i] = false
+            }
+            return null
+        }
+        return search(0, removeCount)
     }
 
     /**

@@ -20,7 +20,7 @@ chen trước nguyên âm không ghép cụm = âm tiết sau).
 Đánh đổi có chủ đích: từ Anh trùng chuỗi Telex hợp lệ ra tiếng
 Việt (test=tét, has=há, down=dơn, keep=kêp, was=ứa, DDOS=ĐÓ,
 AWS=Ắ); từ Anh có z sau âm tiết có dấu gõ thật không nguyên văn
-(horizon -> hoion vì z gỡ dấu). Đường thoát Anh chủ ý: đúp phím
+(horizon -> hôin vì z gỡ dấu). Đường thoát Anh chủ ý: đúp phím
 dấu hủy dấu (hass=has, tesst=test, luxx=lux, misss=miss), đúp
 phím mũ/móc hủy mũ (beeef=beef, dooor=door, dowwn=down,
 wwas=was), ddd hủy đ (dddos=ddos), z gỡ dấu (casz=ca). Không có
@@ -185,7 +185,7 @@ for raw in ("server", "casa", "sara", "excellent", "wordpress",
 for seq, want in [("casz", "ca"), ("testz", "tet"),
                   ("hasz", "ha"), ("luxz", "lu"),
                   ("serverz", "serverz"),
-                  ("horizon", "hoion"), ("maximize", "maimie")]:
+                  ("horizon", "hôin"), ("maximize", "maimie")]:
     check(f"z gõ thật {seq}->{want}", typed(seq) == want)
 
 # Đường thoát Anh/literal chủ ý gõ thật từng phím + space.
