@@ -1,3 +1,65 @@
+# Meowlish Keyboard v3.6 — OTA chống cache update.json (18/12/2026, CHƯA push/build/release, chờ tester + user duyệt)
+
+User v3.4 bấm Kiểm tra cập nhật báo bản mới chưa có SHA-256
+dù `update.json` trên `main` đã điền SHA v3.5
+(`44408c38...`, sizeBytes 85261461, versionCode 21) và raw
+kiểm khớp; raw header `Cache-Control: max-age=300`. Vòng
+v3.6 (versionCode 22 / versionName 3.6, không push, không
+build APK/CI, không tạo release, không gửi user, không đụng
+workflow, không ghi cứng key/token):
+
+- **Nguyên nhân khả năng**: bản `update.json` SHA rỗng push
+  cùng code v3.5 trước khi Release sẵn sàng bị CDN raw
+  GitHub cache (`max-age=300`), app v3.4 đọc `update.json`
+  không chống cache nên nhận bản cũ SHA rỗng và báo thiếu
+  SHA-256. Hai lớp sửa: app chống cache + quy trình phát
+  hành không bao giờ để bản SHA rỗng lên `main` nữa.
+- **App chống cache**: đường duy nhất đọc `update.json` là
+  `UpdateManager.checkForUpdate` (tự kiểm tra khi mở app +
+  nút Kiểm tra cập nhật đều qua đây; rà toàn source không
+  còn đường nào khác). Mỗi lần kiểm tra dùng
+  `freshUpdateJsonUrl()`: URL `update.json?t=<mili-giây>-
+  <bộ đếm AtomicLong tăng dần>-<nanoTime>` duy nhất kể cả
+  hai lần kiểm tra cùng mili-giây/đồng hồ lùi, kèm header
+  `Cache-Control: no-cache, no-store, max-age=0` +
+  `Pragma: no-cache` + `Expires: 0` và tắt cache
+  `HttpURLConnection` (`useCaches = false`) qua
+  `openConnection(url, noCache = true)` /
+  `httpGetBytes(..., noCache = true)`. Đường tải APK không
+  chống cache: asset Release bất biến theo tag, đã kiểm
+  SHA-256/size sau tải, giữ cache CDN cho nhanh. Kiểm chứng
+  SHA/size/url allowlist/versionCode giữ nguyên, bản mới
+  thiếu SHA vẫn bị chặn tải như cũ.
+- **Giới hạn nói thẳng**: chống cache nằm trong v3.6 nên chỉ
+  giúp các lần kiểm tra từ v3.6 trở đi; app v3.4/v3.5 kiểm
+  tra lên v3.6 vẫn có thể chờ cache raw hết hạn (~5 phút)
+  sau khi push `update.json` v3.6. Lớp quy trình dưới đây
+  mới là thứ ngăn lỗi "thấy bản mới thiếu SHA" tái diễn ở
+  mọi bản cũ: không còn bản SHA rỗng nào để CDN cache.
+- **Quy trình phát hành (`OTA_RELEASE.md`)**: không push
+  `update.json` SHA rỗng cùng code nữa; push source không
+  kèm `update.json`, giữ nguyên `update.json` bản cũ đã
+  điền SHA trên `main` tới khi Release + asset sẵn sàng,
+  rồi mới push riêng `update.json` bản mới đã điền đầy đủ
+  SHA/size sau cùng. `update.json` trên đĩa/repo vòng này
+  giữ nguyên v3.5 đã điền SHA, KHÔNG ghi SHA rỗng cho v3.6.
+- **Kiểm chứng**: test mới `tests/ota_cache_v36_test.py`
+  38 pass (assert
+  source chống cache mọi đường đọc `update.json`, mirror
+  URL duy nhất, `update.json` giữ v3.5 đã điền SHA, quy
+  trình `OTA_RELEASE.md`, manifest loại `update.json`,
+  version 22/3.6) + cập nhật assert version 22/3.6 và
+  `update.json` v3.5 đã điền SHA ở các test cũ. Chưa
+  Gradle/APK/CI, **chưa máy thật**: OTA v3.5 -> v3.6,
+  kiểm tra cập nhật ngay sau push `update.json` mới thấy
+  đúng SHA không chờ cache, tự kiểm tra 6 giờ + bấm tay.
+- **Manifest push delta v3.6** (`make_manifest_v36.py`):
+  `~/workspace/sticker-keyboard-manifest-v36-lot1.txt` 1 lô
+  NUL-delimited ngoài source, text UTF-8, không workflow/
+  binary/key/token, **loại `update.json`** (không đổi).
+  Chờ tester audit + user duyệt mới push/build/release;
+  phát hành thật theo quy trình mới ở `OTA_RELEASE.md`.
+
 # Meowlish Keyboard v3.5 — sửa sticker động GIF gửi không được + thân trắng bị ăn đen thân (18/12/2026, CHƯA push/build/release, chờ tester + user duyệt)
 
 User gửi video 17:59 18/12/2026: Telegram, tab Của tôi/bubu
@@ -3551,3 +3613,14 @@ không đổi trần buffer/homograph/hot path phím thường.
   sha256/sizeBytes đẩy sau cùng. Lần lên v3.3 từ v3.2 gỡ bản
   cũ một lần khác chữ ký; từ v3.3 OTA cài đè giữ dữ liệu.
   Chờ user test máy thật: clipboard, check update, gõ đó.
+
+
+## v3.5 ĐÃ PUSH + BUILD + RELEASE + OTA (18/12/2026)
+- Sửa sticker động GIF gửi không được (file_paths thiếu gif-compact),
+  sửa sticker thân trắng bị đen thân nền tối (alpha repair), lỗi báo rõ.
+- Push source commit 8c92259, CI run 50292731408 SUCCESS ký cố định.
+  APK ~/workspace/your_files/meowlish-keyboard-v3.5.apk versionCode 21/3.5,
+  852 sticker, sha256 44408c38..., sizeBytes 85261461.
+- GitHub Release v3.5 + asset, update.json điền sha256/sizeBytes đẩy
+  sau cùng commit d65b705, OTA raw khớp. Chờ user test máy thật:
+  GIF động Telegram, thỏ khóc nền tối, OTA cài đè v3.4.

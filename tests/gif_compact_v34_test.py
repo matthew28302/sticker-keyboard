@@ -667,12 +667,13 @@ check("clipboard ảnh user không bị thu nhỏ (không qua resizer)",
       "toCompactGifFile" not in _paste
       and "AnimatedGifResizer" not in _paste)
 
-check("version 21/3.5", "versionCode = 21" in GRADLE
-      and 'versionName = "3.5"' in GRADLE)
-check("update.json 21/3.5 chưa điền sha/size",
+check("version 22/3.6", "versionCode = 22" in GRADLE
+      and 'versionName = "3.6"' in GRADLE)
+check("update.json giữ v3.5 đã điền sha/size",
       UPDATE_JSON["versionCode"] == 21
       and UPDATE_JSON["versionName"] == "3.5"
-      and UPDATE_JSON["sha256"] == "" and UPDATE_JSON["sizeBytes"] == 0)
+      and UPDATE_JSON["sha256"] == "44408c382dae3d938330f658462b87ddb26e2b7b8dd55f01e25c3dda69b9fe0c"
+      and UPDATE_JSON["sizeBytes"] == 85261461)
 
 print(f"\ngif_compact_v34_test: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

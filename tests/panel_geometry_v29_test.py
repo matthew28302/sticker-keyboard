@@ -306,8 +306,8 @@ for token in ["ic.commitText(emoji, 1)", "KEY_EMOJI_RECENT",
               "pasteClipboardEntry", "history.setPinned",
               "history.remove(entry.text)", "history.clear()"]:
     check(f"giữ chức năng {token}", token in SVC)
-check("version 21/3.5", "versionCode = 21" in GRADLE
-      and 'versionName = "3.5"' in GRADLE)
+check("version 22/3.6", "versionCode = 22" in GRADLE
+      and 'versionName = "3.6"' in GRADLE)
 check("không ghi cứng key KLIPY trong panel/geometry",
       "klipy_api_key" not in GEO
       and not re.search(r"api[_-]?key\s*=\s*\"[A-Za-z0-9]{16,}\"",

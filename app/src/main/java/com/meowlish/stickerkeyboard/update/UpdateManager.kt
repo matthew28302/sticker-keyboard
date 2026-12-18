@@ -15,6 +15,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Cập nhật OTA từ GitHub (v3.3).
@@ -33,6 +34,12 @@ import java.security.MessageDigest
  * - APK tải về phải đúng package, đúng versionCode đã công bố và
  *   cùng chữ ký với bản đang cài. Khác chữ ký thì Android chặn
  *   cài đè; app báo rõ thay vì mở trình cài rồi lỗi khó hiểu.
+ *
+ * Chống cache update.json (v3.6): raw GitHub có
+ * `Cache-Control: max-age=300`; mỗi lần kiểm tra dùng URL có
+ * tham số duy nhất ([freshUpdateJsonUrl]) + header no-cache +
+ * tắt cache HttpURLConnection, tránh đọc bản update.json cũ
+ * (vd bản SHA rỗng) còn nằm trong cache CDN/trung gian.
  */
 object UpdateManager {
 
@@ -44,6 +51,31 @@ object UpdateManager {
 
     private const val MAX_UPDATE_JSON_BYTES = 64L * 1024
     private const val MAX_APK_BYTES = 200L * 1024 * 1024
+
+    /**
+     * Bộ đếm chống cache cho update.json (v3.6). Raw GitHub trả
+     * `Cache-Control: max-age=300`, nên CDN/trung gian có thể
+     * giữ bản update.json cũ tối đa vài phút sau mỗi lần push:
+     * v3.5 từng bị giữ bản SHA rỗng push cùng code trước khi
+     * Release sẵn sàng, khiến app v3.4 báo "bản mới chưa có
+     * SHA-256" dù update.json trên main đã điền SHA. Mỗi lần
+     * kiểm tra (tự động lẫn bấm tay, đều qua [checkForUpdate])
+     * dùng URL có tham số duy nhất + header no-cache + tắt
+     * cache HttpURLConnection để không đọc phải bản cũ.
+     */
+    private val updateCheckCounter = AtomicLong(0L)
+
+    /**
+     * URL update.json có tham số chống cache duy nhất cho mỗi
+     * lần kiểm tra: mili-giây hiện tại + bộ đếm tăng dần (duy
+     * nhất kể cả hai lần kiểm tra trong cùng mili-giây hoặc
+     * đồng hồ máy bị lùi) + nanoTime. Tham số truy vấn không
+     * đổi nội dung file raw GitHub trả về.
+     */
+    fun freshUpdateJsonUrl(): String =
+        "$UPDATE_JSON_URL?t=${System.currentTimeMillis()}" +
+            "-${updateCheckCounter.incrementAndGet()}" +
+            "-${System.nanoTime()}"
     private val SHA256_REGEX = Regex("[0-9a-fA-F]{64}")
     private val VERSION_NAME_REGEX =
         Regex("[0-9]+(\\.[0-9]+){0,3}([-.+][0-9A-Za-z.-]+)?")
@@ -110,10 +142,19 @@ object UpdateManager {
         return info?.versionName ?: "?"
     }
 
-    /** Kiểm tra bản mới. Chạy ở luồng nền. Không tự tải APK. */
+    /**
+     * Kiểm tra bản mới. Chạy ở luồng nền. Không tự tải APK.
+     * Đây là đường duy nhất đọc update.json (tự kiểm tra khi
+     * mở app và nút Kiểm tra cập nhật đều gọi hàm này), và
+     * luôn chống cache: URL duy nhất mỗi lần + no-cache.
+     */
     fun checkForUpdate(currentVersionCode: Long): CheckResult {
         val bytes = try {
-            httpGetBytes(UPDATE_JSON_URL, MAX_UPDATE_JSON_BYTES)
+            httpGetBytes(
+                freshUpdateJsonUrl(),
+                MAX_UPDATE_JSON_BYTES,
+                noCache = true,
+            )
         } catch (e: HttpStatusException) {
             return CheckResult.Error(
                 if (e.code == 404) {
@@ -543,7 +584,19 @@ object UpdateManager {
         }.toSet()
     }
 
-    private fun openConnection(url: String): HttpURLConnection =
+    /**
+     * Mở kết nối HTTP. [noCache] chỉ bật khi đọc update.json:
+     * tắt cache của HttpURLConnection và gửi header
+     * Cache-Control/Pragma/Expires no-cache để CDN raw GitHub
+     * (max-age=300) cùng mọi cache trung gian không trả bản
+     * update.json cũ. Tải APK không bật: asset Release bất
+     * biến theo tag và đã kiểm SHA-256/size sau khi tải, giữ
+     * cache CDN cho nhanh.
+     */
+    private fun openConnection(
+        url: String,
+        noCache: Boolean = false,
+    ): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 30_000
@@ -552,13 +605,26 @@ object UpdateManager {
                 "User-Agent",
                 "MeowlishKeyboard-OTA",
             )
+            if (noCache) {
+                useCaches = false
+                setRequestProperty(
+                    "Cache-Control",
+                    "no-cache, no-store, max-age=0",
+                )
+                setRequestProperty("Pragma", "no-cache")
+                setRequestProperty("Expires", "0")
+            }
         }
 
     private class HttpStatusException(val code: Int) :
         Exception("HTTP $code")
 
-    private fun httpGetBytes(url: String, maxBytes: Long): ByteArray? {
-        val connection = openConnection(url)
+    private fun httpGetBytes(
+        url: String,
+        maxBytes: Long,
+        noCache: Boolean = false,
+    ): ByteArray? {
+        val connection = openConnection(url, noCache = noCache)
         return try {
             if (connection.responseCode !in 200..299) {
                 throw HttpStatusException(connection.responseCode)
