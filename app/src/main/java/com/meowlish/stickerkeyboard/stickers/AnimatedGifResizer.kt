@@ -42,6 +42,14 @@ import kotlin.math.sqrt
  *   frame sau đục quyết theo đa số frame đục. Đa số frame nền
  *   không đồng nhất (gradient/split) thì giữ nguyên đục nhất
  *   quán, không tách lẻ một frame, không đoán bừa.
+ * - Sửa thân sáng bị ăn thành lỗ trong suốt kín (v3.5,
+ *   StickerAlphaRepair): GIF nguồn/KLIPY thân trắng bị crawl
+ *   tách nền ăn mất, hoặc flood tách nền đục ở đây lọt qua
+ *   khe hở viền ăn thân, đều lấp lại màu sáng mọi frame —
+ *   kể cả GIF đã <=240 (không còn giữ nguyên byte gốc khi
+ *   phải sửa) và frame sau tách nền (closing bịt khe viền).
+ *   Lỗ trong suốt chủ ý (donut/khe tay) không đủ bằng chứng
+ *   sandwich viền tối + quầng trắng nên giữ nguyên.
  * - Scale area-average trên RGBA premultiplied: viền không dính
  *   quầng trắng/đen, alpha ngưỡng 128 thành trong suốt 1-bit của GIF.
  * - Quantize median-cut toàn cục mọi frame (255 màu + 1 trong suốt),
@@ -79,6 +87,8 @@ object AnimatedGifResizer {
         /** Tỉ lệ pixel trong suốt frame đầu của bản đầu ra. */
         val transparentFraction: Double,
         val backgroundRemoved: Boolean,
+        /** true khi đã lấp lỗ thân sáng bị ăn (v3.5). */
+        val alphaRepaired: Boolean = false,
         val sourceWidth: Int,
         val sourceHeight: Int,
         /** true khi trả nguyên byte gốc (đã nhỏ, không tách nền). */
@@ -96,6 +106,7 @@ object AnimatedGifResizer {
         val frames: List<Frame>,
         val loopCount: Int?,
         val backgroundRemoved: Boolean,
+        val alphaRepaired: Boolean,
     )
 
     /**
@@ -114,11 +125,16 @@ object AnimatedGifResizer {
             if (decoded.frames.size < 2) return null
             val srcMax = max(decoded.width, decoded.height)
             val firstTransparent = transparentFraction(decoded.frames[0].pixels)
-            if (srcMax <= targetMaxPx && !decoded.backgroundRemoved) {
-                // Đã nhỏ gọn và không tách được nền (đã trong suốt,
-                // hoặc nền đục gradient không đồng nhất): giữ nguyên
-                // byte gốc cho nét, re-encode cùng cỡ chỉ phình file
-                // và giảm chất lượng, không thêm được trong suốt.
+            if (srcMax <= targetMaxPx && !decoded.backgroundRemoved &&
+                !decoded.alphaRepaired
+            ) {
+                // Đã nhỏ gọn, không tách được nền (đã trong suốt,
+                // hoặc nền đục gradient không đồng nhất) và thân
+                // không bị ăn lỗ: giữ nguyên byte gốc cho nét,
+                // re-encode cùng cỡ chỉ phình file và giảm chất
+                // lượng, không thêm được trong suốt. GIF <=240
+                // thân bị ăn (v3.5) phải re-encode bản đã lấp,
+                // không giữ byte gốc đen thân trên nền tối.
                 return Result(
                     bytes = bytes,
                     width = decoded.width,
@@ -166,6 +182,7 @@ object AnimatedGifResizer {
                 delaysMs = scaled.map { it.delayMs },
                 transparentFraction = transparentFraction(scaled[0].pixels),
                 backgroundRemoved = decoded.backgroundRemoved,
+                alphaRepaired = decoded.alphaRepaired,
                 sourceWidth = decoded.width,
                 sourceHeight = decoded.height,
                 unchanged = false,
@@ -384,10 +401,37 @@ object AnimatedGifResizer {
         loopCount: Int?,
     ): Decoded? {
         if (frames.isEmpty()) return null
-        val (processed, backgroundRemoved) =
+        val (bgProcessed, backgroundRemoved, bgColor) =
             removeBackgroundConsistent(frames, width, height)
+        // Lấp thân sáng bị ăn mọi frame (v3.5): nguồn đã trong
+        // suốt sẵn thì lỗ kín sandwich; vừa tách nền đục thì
+        // closing bịt khe hở viền mà flood có thể đã lọt qua
+        // ăn thân trắng (lỗ nối biên qua khe hẹp). Sửa trên
+        // bản sao pixel, frame không lỗ giữ nguyên mảng gốc.
+        val closeRadius = if (backgroundRemoved) {
+            max(2, Math.round(0.016 * min(width, height)).toInt())
+        } else {
+            0
+        }
+        var alphaRepaired = false
+        val processed = bgProcessed.map { frame ->
+            val copy = frame.pixels.copyOf()
+            val filled = StickerAlphaRepair.repair(
+                copy, width, height, closeRadius,
+                // Màu nền đã chốt: thân cùng màu nền bị flood
+                // lọt khe viền ăn thì lấp đúng màu đó.
+                if (backgroundRemoved) bgColor else null,
+            )
+            if (filled > 0) {
+                alphaRepaired = true
+                Frame(copy, frame.delayMs)
+            } else {
+                frame
+            }
+        }
         return Decoded(
-            width, height, processed, loopCount, backgroundRemoved,
+            width, height, processed, loopCount,
+            backgroundRemoved, alphaRepaired,
         )
     }
 
@@ -673,7 +717,7 @@ object AnimatedGifResizer {
         frames: List<Frame>,
         width: Int,
         height: Int,
-    ): Pair<List<Frame>, Boolean> {
+    ): Triple<List<Frame>, Boolean, Int?> {
         val beforeFractions = frames.map {
             transparentFraction(it.pixels)
         }
@@ -686,7 +730,7 @@ object AnimatedGifResizer {
         val opaqueFrameIndexes = frames.indices.filter {
             beforeFractions[it] < 0.85 && borderOpaque[it] >= 0.85
         }
-        if (opaqueFrameIndexes.isEmpty()) return frames to false
+        if (opaqueFrameIndexes.isEmpty()) return Triple(frames, false, null)
 
         val clusters = ArrayList<BackgroundCluster>()
         for (index in opaqueFrameIndexes) {
@@ -714,7 +758,7 @@ object AnimatedGifResizer {
             cluster.provisionalVotes++
             if (strict != null) cluster.strictVotes++
         }
-        if (clusters.isEmpty()) return frames to false
+        if (clusters.isEmpty()) return Triple(frames, false, null)
 
         // Ủng hộ: frame đục có biên gần màu cụm >=60% (nhân vật
         // chạm biên phủ tới 40% biên vẫn ủng hộ) và flood bằng
@@ -756,7 +800,7 @@ object AnimatedGifResizer {
             acceptedSupportingFrames.size * 2 <=
             opaqueFrameIndexes.size
         ) {
-            return frames to false
+            return Triple(frames, false, null)
         }
 
         var removedAny = false
@@ -791,7 +835,14 @@ object AnimatedGifResizer {
                 Frame(removed, frame.delayMs)
             }
         }
-        return if (removedAny) processed to true else frames to false
+        return if (removedAny) {
+            Triple(
+                processed, true,
+                accepted.maxByOrNull { it.supportingVotes }?.color,
+            )
+        } else {
+            Triple(frames, false, null)
+        }
     }
 
     // ---------------- Scale ----------------

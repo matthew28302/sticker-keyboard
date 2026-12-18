@@ -1,4 +1,147 @@
-# Meowlish Keyboard v3.4 — GIF sticker gửi nhỏ gọn + trong suốt + Telex chỉ tiếng Việt (18/12/2026, CHƯA push/build/gửi)
+# Meowlish Keyboard v3.5 — sửa sticker động GIF gửi không được + thân trắng bị ăn đen thân (18/12/2026, CHƯA push/build/release, chờ tester + user duyệt)
+
+User gửi video 17:59 18/12/2026: Telegram, tab Của tôi/bubu
+dudu, sticker tĩnh gửi được, ấn sticker động nhiều lần không
+gửi, không phản hồi rõ. Vòng v3.5 (versionCode 21 / versionName
+3.5, không push, không build APK/CI, không tạo release, không
+gửi user, không đụng workflow, không ghi cứng key/token):
+
+- **Nguyên nhân gốc**: v3.4 thu GIF động về
+  `cacheDir/gif-compact` (`StickerKeyboardService.toCompactGifFile`)
+  nhưng `res/xml/file_paths.xml` không khai
+  `<cache-path name="gif_compact" path="gif-compact/" />` (chỉ có
+  klipy/webp/square/png/resized/updates). `FileProvider.getUriForFile`
+  ném `IllegalArgumentException` (không tìm thấy root đã cấu hình)
+  ở cả `commitContentFile` lẫn fallback clipboard/share cùng file
+  compact, nên mọi GIF động >240 (import Bubu 512/Mochi 384/Loopy
+  + thỏ 320, bộ tải thêm, KLIPY gif/tinygif >240 hoặc tách nền
+  re-encode) đều chết; sticker tĩnh gửi được vì file gốc ở
+  `files/stickers` (đã khai) hoặc cache transcode đã khai. Toast
+  cũ đổ lỗi "app không nhận sticker" nên không rõ nguyên nhân.
+  Test B3 audit v2.5 mù đúng chỗ này: regex `[a-z]+` không bắt
+  dấu gạch nối `gif-compact` và call `transcodeCacheFile(` xuống
+  dòng trước chuỗi thư mục.
+- **Sửa**: khai `gif-compact` trong `file_paths.xml`; thêm
+  `gif-compact` vào `KeyboardSettings.STICKER_CACHE_DIRS` (xóa
+  cache trong Settings gồm cả cache GIF compact). Đường gửi giữ
+  nguyên v3.4: GIF động thu cạnh dài <=240, trong suốt thật, giữ
+  frame/delay/loop; Zalo/Messenger vẫn nhận GIF động 240 (nhánh
+  động trước vuông hóa/PNG tĩnh), WhatsApp WebP động wasticker
+  như cũ, KLIPY tinygif trước (WhatsApp tinywebp trước).
+- **Chống im lặng/lạc hướng**: `commitContentFile` trả
+  `CommitResult` SENT/REJECTED/INTERNAL_ERROR — lỗi nội bộ
+  (FileProvider/exception) báo toast riêng `sticker_send_failed`
+  ("Gửi sticker bị lỗi, thử lại nhé…") thay vì đổ cho app đích;
+  mất InputConnection/EditorInfo, lệch generation lúc chuẩn bị,
+  clipboard ảnh mất file/không copy được đều toast rõ. Prepare
+  sticker/KLIPY/share + `toCompactGifFile` bắt `Throwable` (OOM
+  re-encode GIF nhiều frame là Error): không giết thread, không
+  kẹt cờ `fileSendInFlight`/`klipySendInFlight` làm mọi lần bấm
+  sau im lặng; resize lỗi vẫn hạ tĩnh PNG + toast như v3.4.
+- **Kiểm chứng**: test mới `tests/gif_send_v35_test.py` 31 pass
+  (quét mọi cache dir FileProvider trong toàn source bằng regex
+  bắt gạch nối + xuống dòng đối chiếu file_paths, mô phỏng khớp
+  root + tái hiện v3.4 thiếu root thì động chết/tĩnh sống, 74/74
+  GIF thật Loopy 20/thỏ 10/Bubu 22/Mochi 22 đều động + >240 nên
+  đều qua gif-compact, assert Throwable/toast/CommitResult, hồi
+  quy trần 240/MIME/Zalo-Messenger-WhatsApp-KLIPY qua source,
+  version/update.json); sửa regex B3 trong
+  `tests/audit_v25_fix_test.py` (48 pass). Hồi quy: gif_compact
+  157, animated_sticker 85, sticker_send_plan 35, audit_v26 49,
+  audit_v29_final 76, canvas 34, emoji_panel 54, keyboard_height
+  66, panel_geometry 137, settings 178, v30 144, clipboard_ota
+  223 — pass hết; XML file_paths/strings parse OK. Chưa
+  Gradle/APK/CI, **chưa máy thật**: gửi GIF động Bubu/Loopy/
+  Mochi/thỏ vào Telegram (bong bóng 240 + alpha), Zalo/Messenger/
+  WhatsApp, KLIPY tinygif/gif, share sheet GIF động, OTA cài đè
+  v3.4 -> v3.5.
+- **Thân trắng bị ăn đen thân (ảnh user 18:04 18/12, thỏ 7
+  màu khóc cầu vồng Telegram thành nhân vật đen đặc viền
+  trắng)**: nguyên nhân đo trên file thật KHÔNG phải encoder
+  GIF 240/palette/disposal/premultiply — sticker user bấm là
+  PNG tĩnh `buon_khoc-cau-vong.png` 512 bộ thỏ import, thân
+  trắng trong file nguồn đã là lỗ trong suốt KÍN 17,7% canvas
+  (alpha 0, còn viền mờ trắng alpha 1..127, viền tối + quầng
+  trắng nguyên; hoa văn nền chat lộ xuyên qua thân trong ảnh
+  user, không phải Telegram flatten alpha thành bong bóng
+  đen). Panel nền sáng che lỗi, nền tối lộ đen. 15/72 PNG bộ
+  thỏ bị ăn thân/tai trắng cùng kiểu, Bubu 2 file; 10 GIF thỏ
+  thân trắng đục nguyên (11-48% trắng đục, composite chuẩn
+  đúng màu như tester thấy), 74/74 GIF 4 bộ + 852 đóng gói +
+  Loopy/Mochi tĩnh 0 lỗ thân. Sửa `StickerAlphaRepair` thuần
+  Kotlin dùng chung: nhận diện lỗ kín 0,35-60% là thân sáng
+  bị ăn (nhánh viền mờ: vòng kề >=70% gần trắng + pixel mờ
+  >=70% trắng + vòng xa sandwich viền tối >=30%/quầng trắng
+  >=5%; nhánh alpha nhị phân GIF: kề tối >=60% + sandwich
+  vòng xa tối+trắng >=60%; nhánh flood tách nền đục lọt khe
+  viền: nở mặt nạ bịt khe, lỗ lớn kề/xa tối, lấp màu nền đã
+  chốt) rồi lấp màu sáng vòng kề, giữ nguyên màu gốc/viền/
+  quầng/nền trong suốt nối biên; khe tay Loopy, lỗ sách/phao
+  Mochi, donut chủ ý không đủ sandwich nên không lấp. Nối
+  mọi đường: GIF động sửa mọi frame trong AnimatedGifResizer
+  (kể cả <=240 thân bị ăn không còn giữ byte gốc, cache GIF
+  đổi khóa `_v35repair` bỏ cache đen thân v34), tĩnh/GIF
+  tĩnh/WebP khung đầu sửa trước transcode thành nguồn PNG
+  cache thư mục `png` đã khai file_paths (vuông Messenger/
+  WebP Telegram/PNG Zalo/clipboard/share đều từ bản đã sửa,
+  không lọt GIF tĩnh gốc đen thân), WebP động thân bị ăn hạ
+  tĩnh bản đã lấp + toast; KLIPY qua cùng prepareSendPlan.
+  Tĩnh 512 giữ dáng sticker chuẩn, GIF động trần 240 như cũ.
+- **Chống im lặng bổ sung (tester v3.5)**: KLIPY lệch
+  generation lúc tải/chuẩn bị có nhánh else toast
+  `sticker_send_failed` như đường sticker file (trước đây lần
+  bấm biến mất im lặng); `Thread{}.start()` đường file/share
+  đưa vào try bắt Throwable (start lỗi reset cờ
+  `fileSendInFlight` + toast), KLIPY catch Throwable reset cờ,
+  `copyStickerToClipboard` bắt Throwable trả false cho caller
+  toast rõ.
+- **Kiểm chứng màu/alpha**: test mới
+  `tests/sticker_alpha_repair_v35_test.py` 33 pass (mirror
+  tiêu chí trên 4 bộ thật mọi frame: thỏ 15 file dương tính
+  gồm khoc-cau-vong, Loopy/Mochi 0, Bubu 2, 74 GIF 0 dương
+  tính giả, 852 đóng gói 0; assert source mọi đường gửi +
+  chống im lặng + manifest). Harness Kotlin thật
+  `tests/kotlin/StickerAlphaRepairHarness.kt` checks=18
+  failures=0 (kotlinc embeddable 1.9.22 + JDK 17): PNG thỏ
+  thật lấp đúng 46.296 pixel lỗ, góc vẫn trong suốt; GIF
+  tổng hợp thân bị ăn 320->240 + 200 giữ cỡ đều repaired
+  thân trắng đục, nền đục khe viền 4/8px flood lọt được lấp
+  màu nền, không khe tách nền thân trắng nguyên, donut lỗ
+  giữ trong suốt, GIF thỏ thật soc-cau-vong 320->240 14 frame
+  không sửa oan thân trắng; composite PIL độc lập nền tối/
+  sáng trước đen thân sau trắng đúng gốc, cầu vồng/viền giữ.
+  Hồi quy: gif_send_v35 31, gif_compact_v34 157,
+  sticker_send_plan 35, animated_sticker 85 (assert catch
+  Throwable cập nhật), audit_v25 48 — pass hết. Biên dịch
+  lẻ Service+repair+resizer với android.jar: vùng sửa chỉ
+  lỗi unresolved dependency ngoài (R/androidx/ML Kit), không
+  lỗi cú pháp/kiểu. Chưa Gradle/APK/CI, **chưa máy thật**:
+  thỏ khóc cầu vồng + 14 PNG thỏ còn lại gửi Telegram nền
+  tối/sáng, Zalo/Messenger/WhatsApp, GIF/KLIPY thân trắng,
+  panel nền tối vẫn hiện file gốc chưa sửa (chỉ bản gửi
+  được lấp, import giữ nguyên byte gốc).
+- **OTA**: `update.json` 21/3.5, apkUrl/releaseUrl v3.5,
+  `sha256` rỗng + `sizeBytes` 0 trước release theo
+  OTA_RELEASE.md (phát hành thật: push source -> CI ký cố định ->
+  Release asset -> điền SHA/size -> push update.json sau cùng).
+- **Manifest push delta v3.5** (`make_manifest_v35.py`):
+  `~/workspace/sticker-keyboard-manifest-v35-lot1.txt` 1 lô
+  NUL-delimited ngoài source, text UTF-8, không workflow/binary/
+  key/token, `update.json` cuối cùng. Chờ tester audit + user
+  duyệt mới push/build/release.
+
+# Meowlish Keyboard v3.4 — GIF sticker gửi nhỏ gọn + trong suốt + Telex chỉ tiếng Việt (18/12/2026, ĐÃ push/build/release/OTA, chờ test máy thật)
+
+- **Phát hành v3.4 (18/12/2026)**: source push commit
+  `ef49b27721faae544da19d5901ff733fdabc014c`, xóa
+  EnglishWordlist commit `7889bb78bac01003df633ea51e2aec4bde5c8664`;
+  CI run `50274463381` thành công ký cố định; GitHub Release
+  `v3.4` asset `meowlish-keyboard-v3.4.apk`, versionCode 20/3.4,
+  852 sticker, SHA-256
+  `e3f739882d862123e189af233ce184c789b329647de368041f21c72b3aa01083`,
+  sizeBytes 85260913. `update.json` điền SHA/size/notes đẩy sau
+  cùng commit `023d531aae0a46d078cc97bbf471d546f996f49d`, raw
+  GitHub khớp. Chưa kiểm OTA cài đè + GIF/gõ trên máy thật.
 
 User gửi ảnh Telegram PC + điện thoại: sticker tĩnh cá mập cỡ bình
 thường, GIF gấu nâu to đùng chiếm gần hết chiều ngang, nền đen

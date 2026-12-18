@@ -60,6 +60,7 @@ import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
+import com.meowlish.stickerkeyboard.stickers.StickerAlphaRepair
 import com.meowlish.stickerkeyboard.stickers.StickerSendPlanner
 import com.meowlish.stickerkeyboard.telex.TelexEngine
 import java.io.File
@@ -5189,7 +5190,12 @@ class StickerKeyboardService : InputMethodService() {
         ) return
         lastFileSendPath = item.file.absolutePath
         lastFileSendAtMs = nowMs
-        val info = currentInputEditorInfo ?: return
+        val info = currentInputEditorInfo ?: run {
+            Toast.makeText(
+                this, R.string.sticker_send_failed, Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
         val targetPkg = info.packageName ?: ""
         val supported = EditorInfoCompat.getContentMimeTypes(info)
         val generation = inputGeneration
@@ -5197,10 +5203,17 @@ class StickerKeyboardService : InputMethodService() {
         // Chuẩn bị gửi (đọc file nhận diện động, decode/transcode
         // tĩnh) ở luồng nền: bản cũ chạy trên main thread làm khựng
         // panel (audit v2.5). Commit vẫn trên main thread.
-        Thread {
+        // Thread.start() trong try (tester v3.5): start lỗi
+        // (OOM tạo thread) mà cờ đã bật thì mọi lần bấm sau im
+        // lặng; bắt Throwable, reset cờ + toast rõ.
+        try {
+            Thread {
             val plan = try {
                 prepareSendPlan(item.file, item.mimeType, targetPkg, supported)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Throwable chứ không chỉ Exception: OOM khi re-encode
+                // GIF (Error) từng giết thread, cờ fileSendInFlight kẹt
+                // true và mọi lần bấm sau im lặng (v3.5).
                 Log.w("MeowlishKeyboard", "prepare sticker failed", e)
                 null
             }
@@ -5208,13 +5221,28 @@ class StickerKeyboardService : InputMethodService() {
                 fileSendInFlight = false
                 if (plan == null) {
                     Toast.makeText(
-                        this, R.string.klipy_error, Toast.LENGTH_SHORT,
+                        this, R.string.sticker_send_failed,
+                        Toast.LENGTH_LONG,
                     ).show()
                 } else if (generation == inputGeneration) {
                     commitSendPlan(plan)
+                } else {
+                    // Đổi ô nhập lúc đang chuẩn bị: báo rõ thay vì
+                    // nuốt lần bấm trong im lặng.
+                    Toast.makeText(
+                        this, R.string.sticker_send_failed,
+                        Toast.LENGTH_LONG,
+                    ).show()
                 }
             }
-        }.start()
+            }.start()
+        } catch (e: Throwable) {
+            fileSendInFlight = false
+            Log.w("MeowlishKeyboard", "start sticker thread failed", e)
+            Toast.makeText(
+                this, R.string.sticker_send_failed, Toast.LENGTH_LONG,
+            ).show()
+        }
     }
 
     private fun onKlipyClicked(item: StickerAdapter.Item.KlipyItem) {
@@ -5242,7 +5270,8 @@ class StickerKeyboardService : InputMethodService() {
                     KlipyClient.prepareForSend(
                         this, item.result, targetPkg, supportedMimes,
                     )
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
+                    Log.w("MeowlishKeyboard", "prepare klipy failed", e)
                     null
                 }
                 val plan = prepared?.let {
@@ -5250,7 +5279,7 @@ class StickerKeyboardService : InputMethodService() {
                         prepareSendPlan(
                             it.file, it.mimeType, targetPkg, supportedMimes,
                         )
-                    } catch (e: Exception) {
+                    } catch (e: Throwable) {
                         Log.w("MeowlishKeyboard", "prepare klipy failed", e)
                         null
                     }
@@ -5272,19 +5301,32 @@ class StickerKeyboardService : InputMethodService() {
                                 ).show()
                             }
                             commitSendPlan(plan)
+                        } else {
+                            // Lệch generation lúc tải/chuẩn bị
+                            // KLIPY (đổi ô nhập): báo rõ như đường
+                            // sticker file, không nuốt lần bấm
+                            // trong im lặng (tester v3.5).
+                            Toast.makeText(
+                                this, R.string.sticker_send_failed,
+                                Toast.LENGTH_LONG,
+                            ).show()
                         }
-                    } catch (e: Exception) {
+                    } catch (e: Throwable) {
+                        Log.w("MeowlishKeyboard", "klipy send failed", e)
                         Toast.makeText(this, R.string.klipy_error, Toast.LENGTH_SHORT).show()
                     } finally {
                         klipySendInFlight = false
                     }
                 }
             }.start()
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Kể cả Error lúc Toast/Thread.start: reset cờ,
+            // không kẹt mọi lần bấm KLIPY sau (tester v3.5).
             klipySendInFlight = false
+            Log.w("MeowlishKeyboard", "start klipy thread failed", e)
             try {
                 Toast.makeText(this, R.string.klipy_error, Toast.LENGTH_SHORT).show()
-            } catch (ignored: Exception) {
+            } catch (ignored: Throwable) {
                 // Toast lỗi thì thôi, cờ đã reset là đủ.
             }
         }
@@ -5334,6 +5376,14 @@ class StickerKeyboardService : InputMethodService() {
      *   sticker; Telegram/Messenger chỉ hiện một khung — KLIPY
      *   đã ưu tiên tinygif cho các app đó). >512/không rõ cỡ:
      *   hạ tĩnh PNG vuông 384 (Zalo) / 512 (app khác) + toast.
+     * - Thân sáng bị ăn thành lỗ trong suốt kín (v3.5, thỏ 7
+     *   màu đen thân trên Telegram nền tối): sticker tĩnh/
+     *   GIF tĩnh/WebP khung đầu qua StickerAlphaRepair trước
+     *   mọi transcode, bản đã lấp là nguồn cho vuông hóa/
+     *   WebP/PNG/Zalo/Messenger/clipboard/share; WebP động
+     *   thân bị ăn hạ tĩnh bản đã lấp + toast (màu đúng hơn
+     *   giữ động đen thân). GIF động sửa mọi frame trong
+     *   AnimatedGifResizer. Không lỗ thì giữ nguyên file gốc.
      * Ứng viên MIME theo MediaMime, file từng ứng viên chuẩn bị sẵn.
      */
     private fun prepareSendPlan(
@@ -5351,10 +5401,30 @@ class StickerKeyboardService : InputMethodService() {
         val maxDim = maxOf(dims?.first ?: 0, dims?.second ?: 0)
         val side = StickerSendPlanner.targetSidePx(targetPkg)
 
-        var sendFile = file
-        var sendMime = contentMime
         var staticFallback = false
         var oversizeStaticFallback = false
+        // Sửa thân sáng bị ăn (v3.5) trước mọi đường tĩnh:
+        // bản PNG đã lấp thay nguồn cho vuông hóa/WebP/PNG/
+        // resize bên dưới nên cache transcode tính theo file
+        // đã sửa, không dính cache bản đen thân cũ. GIF động
+        // sửa trong AnimatedGifResizer (mọi frame), không qua
+        // khung đầu ở đây. WebP động thân bị ăn: hạ tĩnh bản
+        // đã lấp + toast staticFallback, không gửi động đen
+        // thân im lặng.
+        var sourceFile = file
+        var sourceMime = contentMime
+        if (!animated || !isGif) {
+            repairedStaticSourceFile(file, contentMime)?.let {
+                sourceFile = it
+                sourceMime = "image/png"
+                if (animated) {
+                    animated = false
+                    staticFallback = true
+                }
+            }
+        }
+        var sendFile = sourceFile
+        var sendMime = sourceMime
         if (animated && isGif) {
             // GIF động mọi nguồn (import/bộ tải thêm/KLIPY): thu
             // về <=240 giữ động + alpha, cache theo nguồn nên
@@ -5410,7 +5480,7 @@ class StickerKeyboardService : InputMethodService() {
                     } else {
                         "image/png"
                     }
-                    val square = toSquareWebPFile(file, squareMime)
+                    val square = toSquareWebPFile(sourceFile, squareMime)
                     if (square != null) {
                         sendFile = square
                         sendMime = squareMime
@@ -5423,7 +5493,9 @@ class StickerKeyboardService : InputMethodService() {
                 isGif -> {
                     // GIF tĩnh ở MỌI app sang PNG trong suốt <=512
                     // (bản cũ chỉ Zalo/>512, app khác còn bệt đen).
-                    val png = toResizedTransparentFile(file, "image/png")
+                    val png = toResizedTransparentFile(
+                        sourceFile, "image/png",
+                    )
                     if (png != null) {
                         sendFile = png
                         sendMime = "image/png"
@@ -5442,7 +5514,7 @@ class StickerKeyboardService : InputMethodService() {
                         "image/webp"
                     }
                     val resized = toResizedTransparentFile(
-                        file, targetMime,
+                        sourceFile, targetMime,
                     )
                     if (resized != null) {
                         sendFile = resized
@@ -5451,9 +5523,9 @@ class StickerKeyboardService : InputMethodService() {
                         return null
                     }
                 }
-                contentMime == "image/png" &&
+                sourceMime == "image/png" &&
                     isMimeSupported(supported, "image/webp") -> {
-                    toWebPFile(file)?.let {
+                    toWebPFile(sourceFile)?.let {
                         sendFile = it
                         sendMime = "image/webp"
                     }
@@ -5509,8 +5581,11 @@ class StickerKeyboardService : InputMethodService() {
         }
         // GIF tĩnh đã sang PNG mà app chỉ nhận GIF: thử file GIF gốc
         // cuối cùng thay vì rơi thẳng clipboard — chỉ khi gốc
-        // <=240, không gửi GIF to nguyên bản thành bong bóng lớn.
+        // <=240, không gửi GIF to nguyên bản thành bong bóng lớn,
+        // và thân không bị ăn (sourceFile còn là gốc, v3.5: bản
+        // đã sửa là PNG, không lọt lại GIF gốc đen thân).
         if (!animated && !oversizeStaticFallback && isGif &&
+            sourceFile == file &&
             sendMime != "image/gif" &&
             maxDim in 1..StickerSendPlanner.GIF_MAX_PX &&
             isMimeSupported(supported, "image/gif")
@@ -5546,10 +5621,21 @@ class StickerKeyboardService : InputMethodService() {
      * dạng sticker hay ảnh — bàn phím gửi đúng file dáng sticker.
      */
     private fun commitSendPlan(plan: SendPlan) {
-        val ic = currentInputConnection ?: return
-        val info = currentInputEditorInfo ?: return
+        val ic = currentInputConnection
+        val info = currentInputEditorInfo
+        if (ic == null || info == null) {
+            Toast.makeText(
+                this, R.string.sticker_send_failed, Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
+        var internalError = false
         for ((tryFile, mime) in plan.candidates) {
-            if (commitContentFile(ic, info, tryFile, mime)) {
+            val result = commitContentFile(ic, info, tryFile, mime)
+            if (result == CommitResult.INTERNAL_ERROR) {
+                internalError = true
+            }
+            if (result == CommitResult.SENT) {
                 if (plan.staticFallback) {
                     Toast.makeText(
                         this,
@@ -5575,17 +5661,36 @@ class StickerKeyboardService : InputMethodService() {
                 Toast.LENGTH_LONG,
             ).show()
         } else {
-            Toast.makeText(this, R.string.sticker_unsupported, Toast.LENGTH_LONG).show()
+            // Lỗi nội bộ (vd FileProvider thiếu root như gif-compact
+            // v3.4) báo đúng là lỗi gửi, không đổ cho app đích
+            // "không nhận sticker" làm user/maintainer lạc hướng.
+            Toast.makeText(
+                this,
+                if (internalError) {
+                    R.string.sticker_send_failed
+                } else {
+                    R.string.sticker_unsupported
+                },
+                Toast.LENGTH_LONG,
+            ).show()
         }
     }
 
-    /** Gửi 1 file bằng commitContent, trả về true nếu app nhận. */
+    /** Kết quả commitContent: phân biệt app từ chối với lỗi nội bộ. */
+    private enum class CommitResult { SENT, REJECTED, INTERNAL_ERROR }
+
+    /**
+     * Gửi 1 file bằng commitContent. INTERNAL_ERROR khi không tạo
+     * được URI FileProvider (thiếu root trong file_paths.xml —
+     * nguyên nhân gốc sticker động v3.4 gửi không được) hoặc
+     * exception khác; REJECTED khi app đích trả false.
+     */
     private fun commitContentFile(
         ic: android.view.inputmethod.InputConnection,
         info: EditorInfo,
         file: File,
         mimeType: String,
-    ): Boolean {
+    ): CommitResult {
         return try {
             val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
             val contentInfo = InputContentInfoCompat(
@@ -5593,16 +5698,22 @@ class StickerKeyboardService : InputMethodService() {
                 ClipDescription("sticker", arrayOf(mimeType)),
                 null,
             )
-            InputConnectionCompat.commitContent(
-                ic, info, contentInfo,
-                InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
-                null,
-            )
-        } catch (e: Exception) {
-            // Không nuốt exception im lặng (B3 audit v2.5: thiếu
-            // FileProvider path từng bị nuốt thành "app không nhận").
+            if (InputConnectionCompat.commitContent(
+                    ic, info, contentInfo,
+                    InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
+                    null,
+                )
+            ) {
+                CommitResult.SENT
+            } else {
+                CommitResult.REJECTED
+            }
+        } catch (e: Throwable) {
+            // Không nuốt exception im lặng (B3 audit v2.5 + v3.5:
+            // thiếu FileProvider path từng bị nuốt thành
+            // "app không nhận", sticker động chết không rõ lý do).
             Log.w("MeowlishKeyboard", "commitContent failed: $mimeType", e)
-            false
+            CommitResult.INTERNAL_ERROR
         }
     }
 
@@ -5803,7 +5914,9 @@ class StickerKeyboardService : InputMethodService() {
         return try {
             val out = transcodeCacheFile(
                 "gif-compact", srcFile,
-                "_${StickerSendPlanner.GIF_MAX_PX}_v34", "gif",
+                // v35: cache v34 có thể chứa bản thân bị ăn
+                // chưa lấp, đổi khóa để re-encode bản đã sửa.
+                "_${StickerSendPlanner.GIF_MAX_PX}_v35repair", "gif",
             )
             fun usable(file: File): Boolean {
                 if (!file.isFile || file.length() <= 0) return false
@@ -5831,8 +5944,91 @@ class StickerKeyboardService : InputMethodService() {
                 tmp.delete()
             }
             if (usable(out)) out else null
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Kể cả OOM (Error) khi decode GIF nhiều frame: trả null
+            // để prepareSendPlan hạ tĩnh + toast rõ, không giết
+            // thread gửi làm kẹt cờ/im lặng (v3.5).
             Log.w("MeowlishKeyboard", "compact gif failed", e)
+            null
+        }
+    }
+
+    /**
+     * Bản PNG đã lấp thân sáng bị ăn (v3.5) cho sticker tĩnh/
+     * GIF tĩnh/WebP khung đầu, cache ở thư mục "png" đã khai
+     * file_paths (không thêm cache dir mới — bài học
+     * gif-compact v3.5). Trả null khi không có lỗ thân bị ăn
+     * (caller giữ nguyên file gốc, không transcode thừa) hoặc
+     * decode lỗi (gửi gốc còn hơn chặn gửi). Decode hạ mẫu
+     * cạnh dài <=1024: đủ nét cho dáng sticker <=512 mà
+     * không OOM với ảnh nhập lớn; bản đã sửa là nguồn cho
+     * mọi transcode sau nên cache WebP/vuông/resize tính
+     * theo file đã sửa, không dính bản đen thân cũ.
+     */
+    private fun repairedStaticSourceFile(
+        srcFile: File,
+        contentMime: String,
+    ): File? {
+        if (contentMime != "image/png" &&
+            contentMime != "image/webp" &&
+            contentMime != "image/gif"
+        ) {
+            return null
+        }
+        return try {
+            val out = transcodeCacheFile(
+                "png", srcFile, "_repair_v35", "png",
+            )
+            if (out.exists() && out.length() > 0) return out
+            val bounds = BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+            BitmapFactory.decodeFile(srcFile.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                return null
+            }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) /
+                (sample * 2) >= 1024
+            ) {
+                sample *= 2
+            }
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sample
+            }
+            val bitmap = BitmapFactory.decodeFile(
+                srcFile.absolutePath, options,
+            ) ?: return null
+            val pixels = IntArray(bitmap.width * bitmap.height)
+            bitmap.getPixels(
+                pixels, 0, bitmap.width, 0, 0,
+                bitmap.width, bitmap.height,
+            )
+            val filled = StickerAlphaRepair.repair(
+                pixels, bitmap.width, bitmap.height,
+            )
+            if (filled <= 0) {
+                bitmap.recycle()
+                return null
+            }
+            val repaired = Bitmap.createBitmap(
+                pixels, bitmap.width, bitmap.height,
+                Bitmap.Config.ARGB_8888,
+            )
+            bitmap.recycle()
+            val tmp = File(out.parentFile, out.name + ".tmp")
+            FileOutputStream(tmp).use { stream ->
+                repaired.compress(Bitmap.CompressFormat.PNG, 100, stream)
+            }
+            repaired.recycle()
+            if (out.exists()) out.delete()
+            if (!tmp.renameTo(out)) {
+                tmp.copyTo(out, overwrite = true)
+                tmp.delete()
+            }
+            if (out.exists() && out.length() > 0) out else null
+        } catch (e: Throwable) {
+            Log.w("MeowlishKeyboard", "alpha repair failed", e)
             null
         }
     }
@@ -5850,7 +6046,10 @@ class StickerKeyboardService : InputMethodService() {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(clip)
             true
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Throwable: FileProvider/clipboard lỗi Error cũng
+            // phải trả false để caller toast rõ, không giết
+            // luồng gửi im lặng (tester v3.5).
             Log.w("MeowlishKeyboard", "copy sticker clipboard failed", e)
             false
         }
@@ -5863,13 +6062,16 @@ class StickerKeyboardService : InputMethodService() {
      * lọt bản gốc to qua đường share.
      */
     private fun shareStickerFile(item: StickerAdapter.Item.FileItem) {
-        Thread {
+        // Thread.start() trong try như đường gửi (tester
+        // v3.5): start lỗi thì toast rõ, không im lặng.
+        try {
+            Thread {
             val plan = try {
                 prepareSendPlan(
                     item.file, item.mimeType, "",
                     arrayOf("image/gif", "image/webp", "image/png"),
                 )
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 Log.w("MeowlishKeyboard", "prepare share failed", e)
                 null
             }
@@ -5913,14 +6115,20 @@ class StickerKeyboardService : InputMethodService() {
                             intent, getString(R.string.sticker_share),
                         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
                     Log.w("MeowlishKeyboard", "share sticker failed", e)
                     Toast.makeText(
                         this, R.string.klipy_error, Toast.LENGTH_SHORT,
                     ).show()
                 }
             }
-        }.start()
+            }.start()
+        } catch (e: Throwable) {
+            Log.w("MeowlishKeyboard", "start share thread failed", e)
+            Toast.makeText(
+                this, R.string.klipy_error, Toast.LENGTH_SHORT,
+            ).show()
+        }
     }
     // ================= Clipboard ảnh (v2.9 hoàn thiện) =================
 
@@ -6469,17 +6677,21 @@ class StickerKeyboardService : InputMethodService() {
         clipboardPanel?.let {
             haptic(it, HapticFeedbackConstants.KEYBOARD_TAP)
         }
-        val ic = currentInputConnection ?: return
-        val info = currentInputEditorInfo ?: return
+        val ic = currentInputConnection
+        val info = currentInputEditorInfo
         val file = clipboardImageFile(entry)
-        if (!file.exists()) {
+        if (ic == null || info == null || !file.exists()) {
+            Toast.makeText(
+                this, R.string.sticker_send_failed, Toast.LENGTH_LONG,
+            ).show()
             refreshClipboardPanel()
             return
         }
         val supported = EditorInfoCompat.getContentMimeTypes(info)
         commitComposing(learn = true)
         if (isMimeSupported(supported, entry.mimeType) &&
-            commitContentFile(ic, info, file, entry.mimeType)
+            commitContentFile(ic, info, file, entry.mimeType) ==
+            CommitResult.SENT
         ) {
             showKeyboard()
             return
@@ -6495,7 +6707,8 @@ class StickerKeyboardService : InputMethodService() {
                     val ic2 = currentInputConnection
                     val info2 = currentInputEditorInfo
                     if (png != null && ic2 != null && info2 != null &&
-                        commitContentFile(ic2, info2, png, "image/png")
+                        commitContentFile(ic2, info2, png, "image/png") ==
+                        CommitResult.SENT
                     ) {
                         showKeyboard()
                     } else if (copyStickerToClipboard(
@@ -6505,6 +6718,12 @@ class StickerKeyboardService : InputMethodService() {
                         Toast.makeText(
                             this,
                             R.string.clipboard_image_unsupported,
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    } else {
+                        Toast.makeText(
+                            this,
+                            R.string.sticker_send_failed,
                             Toast.LENGTH_LONG,
                         ).show()
                     }

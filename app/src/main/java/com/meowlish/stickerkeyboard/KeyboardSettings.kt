@@ -111,7 +111,7 @@ object KeyboardSettings {
     /** Thư mục cache sticker thật trong cacheDir (xóa được ở Settings).
      *  Không gồm filesDir (sticker có sẵn + sticker tự tạo giữ nguyên). */
     val STICKER_CACHE_DIRS: List<String> = listOf(
-        "klipy", "webp", "square", "png", "resized",
+        "klipy", "webp", "square", "png", "resized", "gif-compact",
         "image_manager_disk_cache",
     )
 

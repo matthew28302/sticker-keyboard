@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- Sticker của tôi (files/stickers/mine) + cache KLIPY (cache/klipy) + cache đổi định dạng -->
+    <!-- Sticker của tôi (files/stickers/mine) + cache KLIPY (cache/klipy) + cache đổi định dạng/thu GIF -->
     <files-path name="stickers" path="stickers/" />
     <files-path name="clipboard_images" path="clipboard-images/" />
     <cache-path name="klipy" path="klipy/" />
@@ -8,6 +8,10 @@
     <cache-path name="square" path="square/" />
     <cache-path name="png" path="png/" />
     <cache-path name="resized" path="resized/" />
+    <!-- GIF động thu <=240 v3.4: thiếu dòng này FileProvider ném
+         IllegalArgumentException, commitContent + clipboard cùng
+         chết, sticker động gửi không được (lỗi user 18/12) -->
+    <cache-path name="gif_compact" path="gif-compact/" />
     <!-- APK OTA đã tải + kiểm SHA, chia sẻ cho trình cài Android -->
     <cache-path name="updates" path="updates/" />
 </paths>

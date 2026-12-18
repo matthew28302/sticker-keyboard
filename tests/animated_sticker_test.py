@@ -498,15 +498,15 @@ def main():
     klipy_click = klipy_click[:klipy_click.index("private fun isMimeSupported")]
     check("Service klipySendInFlight reset khi Toast/Thread.start lỗi",
           klipy_click.count("klipySendInFlight = false") >= 2
-          and "} catch (e: Exception) {" in klipy_click, True)
+          and "} catch (e: Throwable) {" in klipy_click, True)
     file_click = SERVICE_KT[SERVICE_KT.index("private fun onStickerFileClicked"):]
     file_click = file_click[:file_click.index("private fun onKlipyClicked")]
     check("Service chống bấm đúp FileItem (debounce 600ms cùng file)",
           "SystemClock.elapsedRealtime()" in file_click
           and "lastFileSendPath" in file_click
           and "600L" in file_click, True)
-    check("version 20/3.4",
-          "versionCode = 20" in GRADLE and 'versionName = "3.4"' in GRADLE, True)
+    check("version 21/3.5",
+          "versionCode = 21" in GRADLE and 'versionName = "3.5"' in GRADLE, True)
 
     print(f"\nTổng: {TOTAL - len(FAILURES)}/{TOTAL} pass, {len(FAILURES)} fail")
     for f in FAILURES:

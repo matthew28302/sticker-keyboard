@@ -1,0 +1,423 @@
+package com.meowlish.stickerkeyboard.stickers
+
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Sửa sticker trắng bị "ăn" mất thân thành trong suốt (v3.5,
+ * lỗi user báo 18:04 18/12/2026: thỏ 7 màu khóc cầu vồng gửi
+ * Telegram thành nhân vật đen đặc viền trắng to).
+ *
+ * Nguyên nhân gốc đo được trên file thật, KHÔNG phải encoder
+ * GIF/palette/premultiply: sticker user bấm là PNG tĩnh
+ * `buon_khoc-cau-vong.png` 512x512 trong bộ thỏ 7 màu đã
+ * import — thân trắng của thỏ trong file nguồn đã là một lỗ
+ * trong suốt KÍN (17,7% canvas, alpha 0, còn sót viền trắng
+ * mờ alpha 1..127 quanh lỗ, viền tối + quầng trắng còn
+ * nguyên). Panel nền sáng nên thân trong suốt trông như
+ * trắng; Telegram nền tối lộ nền chat xuyên qua thân thành
+ * đen, quầng trắng của sticker lộ rõ. 14/72 PNG bộ thỏ bị
+ * cùng kiểu (thân/tai trắng bị ăn khi crawl tách nền), trong
+ * khi 10 GIF thỏ thân trắng đục nguyên (11-48% pixel trắng
+ * đục) và 74/74 GIF Loopy/thỏ/Bubu/Mochi không có lỗ thân.
+ * Đường gửi cũ giữ nguyên alpha nguồn nên lỗi đi thẳng tới
+ * app đích ở mọi app nền tối (Telegram/Zalo/Messenger/
+ * WhatsApp), tĩnh lẫn GIF nếu nguồn bị ăn.
+ *
+ * Cách sửa: nhận diện lỗ trong suốt kín là thân sáng bị ăn
+ * rồi lấp lại màu sáng của viền kề, giữ nguyên mọi pixel
+ * còn lại (màu gốc, viền tối, quầng sticker, nền trong suốt
+ * nối biên). Tiêu chí đo trên 4 bộ thật + 852 sticker đóng
+ * gói (0 dương tính giả ở bộ đóng gói, khe tay Loopy
+ * `chu_okay` và lỗ chủ ý Mochi sách/phao bơi đều bị loại):
+ * - Lỗ kín (không nối biên canvas), diện tích 0,35-60%.
+ * - Nhánh viền mờ còn sót (PNG crawl): vòng pixel đục kề lỗ
+ *   >=70% gần trắng, pixel mờ trong lỗ (nếu có) >=70% RGB
+ *   gần trắng, và vòng ở khoảng cách 1,6-3,4% cạnh ngắn có
+ *   >=30% pixel tối (viền nhân vật) + >=5% gần trắng (quầng
+ *   sticker) — "sandwich" trắng-viền tối-quầng. Khe tay
+ *   Loopy vòng đó 0% tối nên không lấp; lỗ sách/phao Mochi
+ *   vòng kề 0% trắng nên không lấp.
+ * - Nhánh alpha nhị phân (GIF thân bị ăn, không pixel mờ):
+ *   vòng kề >=60% tối (viền nhân vật sát lỗ, không còn
+ *   viền mờ trắng đẩy viền tối ra xa như PNG), vòng xa
+ *   sandwich viền tối + quầng trắng chiếm >=60% và trắng
+ *   >=10% (viền dày thì vòng xa còn tối, viền mỏng thì
+ *   quầng trắng trội). Lỗ donut/mug chủ ý vòng kề là màu
+ *   vật; lỗ khe sách/tay vòng xa tối+trắng chỉ ~47% nên
+ *   giữ trong suốt.
+ * [closeRadius] > 0 (chỉ dùng sau khi tách nền đục của GIF):
+ * nở mặt nạ đục để bịt khe hở nhỏ trên viền — flood tách
+ * nền lọt qua khe viền ăn thân cùng màu nền thì lỗ thân nối
+ * biên qua khe hẹp, mặt nạ nở làm nó kín lại để nhận diện,
+ * lấp màu nền đã chốt + lan ra vành sát viền; chỉ lấp pixel
+ * vốn trong suốt, không đụng pixel đục. Ảnh đã trong suốt
+ * sẵn không nở mặt nạ (tránh lấp vịnh hẹp chủ ý tay/thân).
+ *
+ * Thuần Kotlin trên mảng ARGB để dùng chung: Service sửa
+ * sticker tĩnh/WebP khung đầu trước khi transcode, và
+ * AnimatedGifResizer sửa mọi frame GIF (kể cả GIF <=240 vốn
+ * giữ nguyên byte gốc và GIF nền đục tách nền bị lọt khe).
+ */
+object StickerAlphaRepair {
+
+    private const val ALPHA_THRESHOLD = 128
+    private const val MIN_HOLE_FRACTION = 0.0035
+    private const val MAX_HOLE_FRACTION = 0.60
+
+    /**
+     * Lấp các lỗ thân sáng bị ăn trong [pixels] (ARGB, sửa tại
+     * chỗ trên bản sao của caller). Trả số pixel đã lấp
+     * (0 = không sửa, caller giữ nguyên file/byte gốc).
+     */
+    fun repair(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        closeRadius: Int = 0,
+        leakedFillColor: Int? = null,
+    ): Int {
+        if (width <= 0 || height <= 0 ||
+            pixels.size != width * height
+        ) {
+            return 0
+        }
+        val total = width * height
+        // Mặt nạ trong suốt dùng để gắn nhãn thành phần. Sau
+        // tách nền đục, nở mặt nạ đục closeRadius để bịt khe
+        // hở trên viền (closing nở+co không bịt được khe trên
+        // viền mỏng): lỗ thân bị flood lọt qua khe thành
+        // thành phần kín trong mặt nạ đã nở, vành trong suốt
+        // sát viền được lan lấp thêm khi chốt lấp bên dưới.
+        val labelTransparent = BooleanArray(total) {
+            (pixels[it] ushr 24) < ALPHA_THRESHOLD
+        }
+        if (closeRadius > 0) {
+            val opaque = BooleanArray(total) { !labelTransparent[it] }
+            val dilated = dilate(opaque, width, height, closeRadius)
+            for (i in 0 until total) {
+                labelTransparent[i] = !dilated[i]
+            }
+        }
+        val label = IntArray(total) { -1 }
+        val stack = IntArray(total)
+        var filled = 0
+        val minSide = min(width, height)
+        val ringInner = max(2, (0.016 * minSide).roundToInt())
+        val ringOuter = max(
+            ringInner + 2, (0.034 * minSide).roundToInt(),
+        )
+        for (start in 0 until total) {
+            if (!labelTransparent[start] || label[start] >= 0) continue
+            // BFS một thành phần trong suốt (4-connect).
+            var stackSize = 0
+            var compSize = 0
+            var touchesBorder = false
+            val comp = ArrayList<Int>()
+            stack[stackSize++] = start
+            label[start] = start
+            while (stackSize > 0) {
+                val index = stack[--stackSize]
+                comp.add(index)
+                compSize++
+                val x = index % width
+                val y = index / width
+                if (x == 0 || y == 0 ||
+                    x == width - 1 || y == height - 1
+                ) {
+                    touchesBorder = true
+                }
+                if (x > 0) {
+                    val n = index - 1
+                    if (labelTransparent[n] && label[n] < 0) {
+                        label[n] = start
+                        stack[stackSize++] = n
+                    }
+                }
+                if (x < width - 1) {
+                    val n = index + 1
+                    if (labelTransparent[n] && label[n] < 0) {
+                        label[n] = start
+                        stack[stackSize++] = n
+                    }
+                }
+                if (y > 0) {
+                    val n = index - width
+                    if (labelTransparent[n] && label[n] < 0) {
+                        label[n] = start
+                        stack[stackSize++] = n
+                    }
+                }
+                if (y < height - 1) {
+                    val n = index + width
+                    if (labelTransparent[n] && label[n] < 0) {
+                        label[n] = start
+                        stack[stackSize++] = n
+                    }
+                }
+            }
+            if (touchesBorder) continue
+            // Chỉ xét pixel VỐN trong suốt trong thành phần
+            // (mặt nạ nở có thể gồm cả pixel đục ở khe viền).
+            val holeCore = comp.filter {
+                (pixels[it] ushr 24) < ALPHA_THRESHOLD
+            }
+            // Lan lỗ ra vành trong suốt sát viền bị mặt nạ nở
+            // che (closeRadius > 0) TRƯỚC khi đo vòng kề/vòng
+            // xa: BFS qua pixel vốn trong suốt tối đa
+            // closeRadius+2 bước từ lõi lỗ, không lan ra nền
+            // ngoài qua khe viền xa. Không nở mặt nạ thì lỗ
+            // là nguyên thành phần.
+            val hole = if (closeRadius > 0) {
+                val seen = BooleanArray(total)
+                val queue = IntArray(total)
+                val dist = IntArray(total)
+                var qHead = 0
+                var qTail = 0
+                val expanded = ArrayList<Int>()
+                for (index in holeCore) {
+                    seen[index] = true
+                    queue[qTail++] = index
+                    expanded.add(index)
+                }
+                while (qHead < qTail) {
+                    val index = queue[qHead++]
+                    if (dist[index] >= closeRadius + 2) continue
+                    val x = index % width
+                    val y = index / width
+                    val neighbors = intArrayOf(
+                        if (x > 0) index - 1 else -1,
+                        if (x < width - 1) index + 1 else -1,
+                        if (y > 0) index - width else -1,
+                        if (y < height - 1) index + width else -1,
+                    )
+                    for (n in neighbors) {
+                        if (n < 0 || seen[n]) continue
+                        if ((pixels[n] ushr 24) >= ALPHA_THRESHOLD) {
+                            continue
+                        }
+                        seen[n] = true
+                        dist[n] = dist[index] + 1
+                        queue[qTail++] = n
+                        expanded.add(n)
+                    }
+                }
+                expanded
+            } else {
+                holeCore
+            }
+            val areaFraction = hole.size.toDouble() / total
+            if (areaFraction < MIN_HOLE_FRACTION ||
+                areaFraction > MAX_HOLE_FRACTION
+            ) {
+                continue
+            }
+            val fillColor = eatenFillColor(
+                pixels, width, height, hole,
+                ringInner, ringOuter,
+                if (closeRadius > 0) leakedFillColor else null,
+                areaFraction,
+            ) ?: continue
+            val fillSet = hole
+            for (index in fillSet) {
+                val p = pixels[index]
+                val alpha = p ushr 24
+                pixels[index] = if (alpha in 1 until ALPHA_THRESHOLD &&
+                    isNearWhite(p)
+                ) {
+                    // Pixel mờ trắng còn sót: giữ RGB gốc, chỉ
+                    // nâng alpha thành đục để viền mượt như cũ.
+                    (0xFF shl 24) or (p and 0xFFFFFF)
+                } else {
+                    fillColor
+                }
+                filled++
+            }
+        }
+        return filled
+    }
+
+    private fun isNearWhite(pixel: Int): Boolean =
+        ((pixel shr 16) and 0xFF) >= 235 &&
+            ((pixel shr 8) and 0xFF) >= 235 &&
+            (pixel and 0xFF) >= 235
+
+    private fun isDark(pixel: Int): Boolean =
+        ((pixel shr 16) and 0xFF) <= 120 &&
+            ((pixel shr 8) and 0xFF) <= 120 &&
+            (pixel and 0xFF) <= 120
+
+    /**
+     * Màu lấp nếu [hole] đúng là thân sáng bị ăn, null nếu
+     * lỗ trong suốt chủ ý/không đủ bằng chứng sandwich.
+     */
+    private fun eatenFillColor(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        hole: List<Int>,
+        ringInner: Int,
+        ringOuter: Int,
+        leakedFillColor: Int?,
+        areaFraction: Double,
+    ): Int? {
+        val total = width * height
+        val inHole = BooleanArray(total)
+        for (index in hole) inHole[index] = true
+        // Vòng kề: pixel đục sát lỗ.
+        var adjOpaque = 0
+        var adjWhite = 0
+        var adjDark = 0
+        val adjWhiteColors = ArrayList<Int>()
+        val seenAdj = BooleanArray(total)
+        for (index in hole) {
+            val x = index % width
+            val y = index / width
+            val neighbors = intArrayOf(
+                if (x > 0) index - 1 else -1,
+                if (x < width - 1) index + 1 else -1,
+                if (y > 0) index - width else -1,
+                if (y < height - 1) index + width else -1,
+            )
+            for (n in neighbors) {
+                if (n < 0 || inHole[n] || seenAdj[n]) continue
+                seenAdj[n] = true
+                val p = pixels[n]
+                if ((p ushr 24) < ALPHA_THRESHOLD) continue
+                adjOpaque++
+                if (isNearWhite(p)) {
+                    adjWhite++
+                    adjWhiteColors.add(p)
+                }
+                if (isDark(p)) adjDark++
+            }
+        }
+        if (adjOpaque == 0) return null
+        val adjWhiteFrac = adjWhite.toDouble() / adjOpaque
+        val adjDarkFrac = adjDark.toDouble() / adjOpaque
+        // Pixel mờ trong lỗ: dấu vết viền trắng bị ăn dở.
+        var semiCount = 0
+        var semiWhite = 0
+        for (index in hole) {
+            val p = pixels[index]
+            val alpha = p ushr 24
+            if (alpha in 1 until ALPHA_THRESHOLD) {
+                semiCount++
+                if (isNearWhite(p)) semiWhite++
+            }
+        }
+        val semiWhiteFrac = if (semiCount == 0) {
+            null
+        } else {
+            semiWhite.toDouble() / semiCount
+        }
+        // Vòng xa sandwich: BFS khoảng cách từ lỗ, xét pixel
+        // đục ở [ringInner, ringOuter] — viền tối nhân vật +
+        // quầng trắng sticker nằm ở đó với thân bị ăn.
+        val distance = IntArray(total) { -1 }
+        val queue = IntArray(total)
+        var qHead = 0
+        var qTail = 0
+        for (index in hole) {
+            distance[index] = 0
+            queue[qTail++] = index
+        }
+        var ringOpaque = 0
+        var ringDark = 0
+        var ringWhite = 0
+        while (qHead < qTail) {
+            val index = queue[qHead++]
+            val d = distance[index]
+            if (d >= ringInner) {
+                val p = pixels[index]
+                if ((p ushr 24) >= ALPHA_THRESHOLD) {
+                    ringOpaque++
+                    if (isDark(p)) ringDark++
+                    if (isNearWhite(p)) ringWhite++
+                }
+            }
+            if (d >= ringOuter) continue
+            val x = index % width
+            val y = index / width
+            if (x > 0 && distance[index - 1] < 0) {
+                distance[index - 1] = d + 1
+                queue[qTail++] = index - 1
+            }
+            if (x < width - 1 && distance[index + 1] < 0) {
+                distance[index + 1] = d + 1
+                queue[qTail++] = index + 1
+            }
+            if (y > 0 && distance[index - width] < 0) {
+                distance[index - width] = d + 1
+                queue[qTail++] = index - width
+            }
+            if (y < height - 1 && distance[index + width] < 0) {
+                distance[index + width] = d + 1
+                queue[qTail++] = index + width
+            }
+        }
+        if (ringOpaque == 0) return null
+        val ringDarkFrac = ringDark.toDouble() / ringOpaque
+        val ringWhiteFrac = ringWhite.toDouble() / ringOpaque
+        val fringeBranch = adjWhiteFrac >= 0.70 &&
+            (semiWhiteFrac == null || semiWhiteFrac >= 0.70) &&
+            ringDarkFrac >= 0.30 && ringWhiteFrac >= 0.05
+        val binaryBranch = semiCount < 20 &&
+            adjDarkFrac >= 0.60 &&
+            ringWhiteFrac >= 0.10 &&
+            ringDarkFrac + ringWhiteFrac >= 0.60
+        // Nhánh flood lọt khe viền sau tách nền đục: thân
+        // cùng màu nền bị flood ăn qua khe hở nhỏ trên viền,
+        // closing bịt khe làm lỗ kín lại; nguồn nền đục không
+        // có quầng trắng nên sandwich trắng không áp dụng —
+        // lỗ lớn, vòng kề + vòng xa chủ yếu viền tối, lấp
+        // đúng màu nền đã chốt (thân vốn cùng màu đó). Lỗ
+        // donut/mug nền đục vẫn đục màu nền trong lỗ (flood
+        // không tới) nên không bị nhánh này đụng.
+        val leakedBranch = leakedFillColor != null &&
+            areaFraction >= 0.02 &&
+            adjDarkFrac >= 0.50 && ringDarkFrac >= 0.50
+        if (leakedBranch) return leakedFillColor
+        if (!fringeBranch && !binaryBranch) return null
+        // Màu lấp = trung vị màu vòng kề gần trắng (thân kem/
+        // trắng ngà giữ đúng tông), không có thì trắng thuần.
+        if (adjWhiteColors.isEmpty()) return 0xFFFFFFFF.toInt()
+        fun medianChannel(shift: Int): Int {
+            val values = adjWhiteColors
+                .map { (it shr shift) and 0xFF }.sorted()
+            return values[values.size / 2]
+        }
+        return (0xFF shl 24) or (medianChannel(16) shl 16) or
+            (medianChannel(8) shl 8) or medianChannel(0)
+    }
+
+    /** Nở mặt nạ [radius] bước 4-connect. */
+    private fun dilate(
+        mask: BooleanArray,
+        width: Int,
+        height: Int,
+        radius: Int,
+    ): BooleanArray {
+        var current = mask
+        repeat(radius) {
+            val next = current.copyOf()
+            for (y in 0 until height) {
+                for (x in 0 until width) {
+                    val index = y * width + x
+                    if (current[index]) continue
+                    if ((x > 0 && current[index - 1]) ||
+                        (x < width - 1 && current[index + 1]) ||
+                        (y > 0 && current[index - width]) ||
+                        (y < height - 1 && current[index + width])
+                    ) {
+                        next[index] = true
+                    }
+                }
+            }
+            current = next
+        }
+        return current
+    }
+
+}

@@ -49,6 +49,7 @@
     <string name="klipy_status_network">Lỗi mạng, thử lại sau nhé.</string>
     <string name="klipy_status_searching">Đang tìm…</string>
 
+    <string name="sticker_send_failed">Gửi sticker bị lỗi, thử lại nhé. Nếu vẫn lỗi, bấm giữ sticker để chia sẻ.</string>
     <string name="sticker_unsupported">App này không nhận sticker từ bàn phím. Bấm giữ sticker để chia sẻ dưới dạng ảnh nhé.</string>
     <string name="sticker_share">Chia sẻ ảnh này qua…</string>
     <string name="sticker_downloading">Đang tải sticker…</string>

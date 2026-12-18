@@ -1770,11 +1770,11 @@ check("OTA pending đã cài xong/hỏng thì bỏ",
           "sha256": SHA, "sizeBytes": 100}))
 
 # ---------- Khẳng định source ----------
-check("version 20/3.4", "versionCode = 20" in GRADLE
-      and 'versionName = "3.4"' in GRADLE)
-check("update.json 20/3.4 chưa điền sha/size + URL release chính thức",
-      UPDATE_JSON["versionCode"] == 20
-      and UPDATE_JSON["versionName"] == "3.4"
+check("version 21/3.5", "versionCode = 21" in GRADLE
+      and 'versionName = "3.5"' in GRADLE)
+check("update.json 21/3.5 chưa điền sha/size + URL release chính thức",
+      UPDATE_JSON["versionCode"] == 21
+      and UPDATE_JSON["versionName"] == "3.5"
       and UPDATE_JSON["sha256"] == ""
       and UPDATE_JSON["sizeBytes"] == 0
       and allowed_url(UPDATE_JSON["apkUrl"]))

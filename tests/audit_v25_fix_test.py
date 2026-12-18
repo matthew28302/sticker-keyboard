@@ -134,8 +134,10 @@ check("B2 capture sync trước khi add",
 # ===== B3: file_paths đủ thư mục cache FileProvider =====
 paths_root = ET.fromstring(FILE_PATHS)
 declared = {el.get("path").rstrip("/") for el in paths_root}
-used = set(re.findall(r'File\(cacheDir, "([a-z]+)"\)', SVC))
-used |= set(re.findall(r'transcodeCacheFile\("([a-z]+)"', SVC))
+# v3.5: [a-z0-9-]+ + \\s* — regex cũ [a-z]+ và call xuống dòng
+# làm "gif-compact" (v3.4) lọt lưới, sticker động gửi không được.
+used = set(re.findall(r'File\(cacheDir, "([a-z0-9-]+)"\)', SVC))
+used |= set(re.findall(r'transcodeCacheFile\(\s*"([a-z0-9-]+)"', SVC))
 used |= {"klipy"}  # KlipyClient cache/klipy
 check(f"B3 file_paths đủ {sorted(used)}", used <= declared)
 check("B3 có resized", "resized" in declared)
@@ -287,9 +289,9 @@ check("MainActivity cache quét nền + reset suppress",
       "refreshingBindings" in MAIN
       and "Thread {" in MAIN.split("fun refreshCacheSize")[1]
       .split("fun clearStickerCache")[0])
-check("version 20/3.4",
-      "versionCode = 20" in (ROOT / "app/build.gradle.kts").read_text()
-      and 'versionName = "3.4"' in (ROOT / "app/build.gradle.kts").read_text())
+check("version 21/3.5",
+      "versionCode = 21" in (ROOT / "app/build.gradle.kts").read_text()
+      and 'versionName = "3.5"' in (ROOT / "app/build.gradle.kts").read_text())
 
 print(f"\naudit_v25_fix_test: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)
