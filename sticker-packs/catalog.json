@@ -5,10 +5,10 @@
    "id": "cinnamoroll",
    "name": "Cinnamoroll",
    "desc": "Cinnamoroll tai dài trắng hồng: cười, yêu, buồn, giận, sốc, ngủ, chào, cảm ơn, xin lỗi, cố lên…",
-   "version": 1,
+   "version": 2,
    "count": 60,
-   "bytes": 1945077,
-   "sha256": "becf5bd7fab756b747f73219cb1ed0cee78d885e8ab0ba07b10b346e6b9f92cb",
+   "bytes": 1929843,
+   "sha256": "0116194965608210f492682e97d43d6da602e768e95bb218cb4b7f41db905b55",
    "file": "cinnamoroll.zip.b64",
    "previews": [
     "prev_cinnamoroll_0.webp",
