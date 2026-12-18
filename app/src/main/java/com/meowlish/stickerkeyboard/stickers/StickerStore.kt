@@ -9,10 +9,13 @@ import java.io.FileOutputStream
 /**
  * Quản lý các pack sticker:
  * - BUNDLED: sticker đóng gói trong assets (WebP 384x384, copy ra
- *   files/ lần đầu để lấy File): bộ v3.0 pack30_<biểu cảm>_<tên>,
- *   phân loại chip theo biểu cảm (cười/yêu/buồn/giận/sốc/ngủ...),
- *   nguồn nét trên mạng + chữ Việt vẽ code. Nguồn từng sticker ở
- *   sticker-pack-v30/manifest.json.
+ *   files/ lần đầu để lấy File): file pack30_<đoạn>_<tên>, chip
+ *   lọc theo TÊN BỘ sticker (v4.0, user 19/12/2026 bỏ hẳn chia
+ *   theo cảm xúc vì chia sai: chip là tên bộ thật suy từ nguồn
+ *   trong tên file, bộ AI gen tự đặt tên "Meowlish AI"). Đoạn
+ *   giữa tên file chỉ còn là khóa nội bộ cho gợi ý sticker theo
+ *   emoji (v3.9), không phải tên nhóm/chip. Nguồn từng sticker
+ *   ở sticker-pack-v30/manifest.json.
  * - MINE: sticker tự tạo (files/stickers/mine/) + sticker nhập
  *   trực tiếp trong app theo nhóm đặt tên được
  *   (files/stickers/imported/<nhóm>/, PNG/WebP/GIF/JPG nguyên
@@ -53,7 +56,7 @@ object StickerStore {
     // mục con packs/<id>/ chứa packdl_<biểu cảm>_*.webp + _pack.txt
     // (tên + version). Lưu filesDir nên bền qua cập nhật app; tải/
     // xóa qua StickerPackDownloader, hiện trong tab Sticker của
-    // panel (chip biểu cảm + chip riêng từng bộ).
+    // panel (chip tên từng bộ, v4.0 không còn chip cảm xúc).
     const val PACKS_DIR = "stickers/packs"
     const val PACK_META_FILE = "_pack.txt"
     private const val GROUP_NAME_FILE = "_group.txt"
@@ -103,13 +106,13 @@ object StickerStore {
         dir.listFiles()?.forEach { f ->
             if (f.isFile && f.name !in nameSet) f.delete()
         }
-        // Sắp theo thứ tự biểu cảm (chip) rồi tên: tab Tất cả mở
-        // đầu bằng Cười/Dễ thương/Yêu thay vì thứ tự alphabet.
-        val emotionOrder = GROUP_LABELS.keys.toList()
+        // Sắp theo thứ tự bộ sticker (chip tên bộ) rồi tên file:
+        // lưới đi theo từng bộ, không trộn cảm xúc (v4.0).
+        val packOrder = BUNDLED_PACK_LABELS.keys.toList()
         val result = names.sortedWith(
             compareBy<String> {
-                emotionOrder.indexOf(groupOf(it)).let { i ->
-                    if (i < 0) emotionOrder.size else i
+                packOrder.indexOf(bundledPackOf(it)).let { i ->
+                    if (i < 0) packOrder.size else i
                 }
             }.thenBy { it },
         ).mapNotNull { name ->
@@ -151,43 +154,114 @@ object StickerStore {
     fun isBundledName(name: String): Boolean =
         name.startsWith("pack30_") && name.endsWith(".webp")
 
-    /** Nhóm của sticker đóng gói theo tiền tố pack28_ rồi tới tên
-     *  nhóm. Tên cũ không qua allowlist nên rơi vào "khac". */
-    fun groupOf(fileName: String): String = when {
-        fileName.startsWith("pack30_") ->
-            fileName.removePrefix("pack30_").substringBefore('_')
-                .ifEmpty { "khac" }
-        // Sticker bộ tải thêm: packdl_<biểu cảm>_<tên>.webp, cùng
-        // chip biểu cảm với bộ đóng gói.
-        fileName.startsWith("packdl_") ->
-            fileName.removePrefix("packdl_").substringBefore('_')
-                .ifEmpty { "khac" }
-        else -> "khac"
-    }
-
-    /** Nhãn chip nhóm trong panel, đúng thứ tự hiển thị. Nhóm lạ
-     *  (agent sticker đặt tên khác dự kiến) vẫn hiện chip với nhãn
-     *  viết hoa tên nhóm, không bị giấu sticker. */
-    val GROUP_LABELS: Map<String, String> = linkedMapOf(
-        // v3.0: chip theo biểu cảm, mọi biểu cảm chính có sticker riêng.
-        "cuoi" to "Cười / hài",
-        "dethuong" to "Dễ thương",
-        "yeu" to "Yêu thương",
-        "buon" to "Buồn / khóc",
-        "gian" to "Giận",
-        "soc" to "Sốc / ngạc nhiên",
-        "ngu" to "Ngủ / mệt",
-        "nghi" to "Suy nghĩ",
-        "ngau" to "Ngầu",
-        "chao" to "Chào / OK",
-        "anuong" to "Ăn uống",
-        "dilam" to "Đi làm / học",
-        "chucmung" to "Chúc mừng",
-        "chu" to "Kèm chữ",
+    /**
+     * Tên bộ sticker đóng gói hiển thị trên chip (v4.0), đúng thứ
+     * tự chip trong panel. Bộ có tên thật giữ tên thật (nguồn
+     * trong tên file/manifest: LolAnimals, BrokenCats, Mochi
+     * Peach, Bubu & Dudu...); bộ meme gom theo nhân vật (Pepe,
+     * mèo, Apu, Wojak & Soyjak, Doge & Cheems); bộ AI gen
+     * Meowlish tự đặt tên "Meowlish AI". Không tên cảm xúc nào
+     * làm tên nhóm.
+     */
+    val BUNDLED_PACK_LABELS: Map<String, String> = linkedMapOf(
+        "meowlish-ai" to "Meowlish AI",
+        "meme-pepe" to "Meme Pepe",
+        "meme-meo" to "Meme mèo",
+        "meme-apu" to "Meme Apu",
+        "meme-wojak" to "Meme Wojak & Soyjak",
+        "meme-doge" to "Meme Doge & Cheems",
+        "meme-khac" to "Meme khác",
+        "lolanimals" to "LolAnimals",
+        "raccoonreactions" to "Raccoon Reactions",
+        "brokencats" to "BrokenCats",
+        "lovekittens" to "LoveKittens",
+        "gatinhuus" to "Gatinhuus",
+        "miaww" to "MiawwMiaww",
+        "capybaraandco" to "Capybara & Co",
+        "sillygoofyhamster" to "Silly Goofy Hamster",
+        "eggyolk" to "EggYolk",
+        "basicdogmeme" to "Basic Dog Meme",
+        "pepetopanim" to "Pepetopanim",
+        "mochi" to "Mochi Peach",
+        "bubu-dudu" to "Bubu & Dudu",
+        "hamsterstg" to "HamstersTG",
+        "memeswithcats" to "Memes With Cats",
+        "boysclub" to "BoysClub",
+        "dogethedog" to "Doge The Dog",
+        "goose-honk" to "Goose Honk",
+        "cats-memes-tiktok" to "Cats Memes TikTok",
+        "qubylin" to "Qubylin",
         "khac" to "Khác",
     )
-    fun groupLabel(group: String): String =
-        GROUP_LABELS[group] ?: group.replaceFirstChar { it.uppercase() }
+
+    fun bundledPackLabel(packId: String): String =
+        BUNDLED_PACK_LABELS[packId]
+            ?: packId.replaceFirstChar { it.uppercase() }
+
+    /**
+     * Bộ của một sticker đóng gói, suy từ phần nguồn/nhân vật
+     * trong tên file pack30_<đoạn>_<nguồn>-... (đoạn giữa là
+     * khóa gợi ý emoji nội bộ, bỏ qua khi chia bộ). File không
+     * phải đóng gói (packdl_ bộ tải thêm, sticker nhập/tự tạo)
+     * trả "" để không lọt vào chip bộ đóng gói: bộ tải thêm lọc
+     * theo thư mục + tên bộ của nó, sticker nhập theo nhóm nhập.
+     */
+    fun bundledPackOf(fileName: String): String {
+        if (!fileName.startsWith("pack30_")) return ""
+        val rest = fileName.removePrefix("pack30_")
+            .substringAfter('_', "")
+        if (rest.isEmpty()) return "khac"
+        return when {
+            // AI gen Meowlish: ai-<nhân vật>-... (mèo, capybara,
+            // hamster, vịt, ếch, gấu trúc, shiba, thỏ, cánh cụt)
+            // + bộ AI đời sống v2.6 giữ lại (đi làm, người yêu,
+            // chữ, genz, động vật, hoạt động, ăn uống, chúc
+            // mừng) — một bộ tự đặt tên "Meowlish AI".
+            rest.startsWith("ai-") ||
+                rest.startsWith("dilam-") ||
+                rest.startsWith("nguoiyeu-") ||
+                rest.startsWith("chu-") ||
+                rest.startsWith("genz-") ||
+                rest.startsWith("dongvat-") ||
+                rest.startsWith("hoatdong-") ||
+                rest.startsWith("anuong-") ||
+                rest.startsWith("chucmung-") -> "meowlish-ai"
+            rest.startsWith("meme-pepe-") -> "meme-pepe"
+            rest.startsWith("meme-meo-") -> "meme-meo"
+            rest.startsWith("meme-apu-") -> "meme-apu"
+            rest.startsWith("meme-wojak") ||
+                rest.startsWith("meme-soyjak") -> "meme-wojak"
+            rest.startsWith("meme-doge-") ||
+                rest.startsWith("meme-cheems-") ||
+                rest.startsWith("meme-cho-") -> "meme-doge"
+            rest.startsWith("meme-") -> "meme-khac"
+            rest.startsWith("lolanimals-") -> "lolanimals"
+            rest.startsWith("raccoonreactions-") ->
+                "raccoonreactions"
+            rest.startsWith("brokencats-") -> "brokencats"
+            rest.startsWith("lovekittens-") -> "lovekittens"
+            rest.startsWith("gatinhuus-") -> "gatinhuus"
+            rest.startsWith("miawwmiawwalsvaiyain_by_fstikbot-") ->
+                "miaww"
+            rest.startsWith("capybaraandco-") -> "capybaraandco"
+            rest.startsWith("sillygoofyhamster-") ->
+                "sillygoofyhamster"
+            rest.startsWith("eggyolk-") -> "eggyolk"
+            rest.startsWith("basicdogmeme-") -> "basicdogmeme"
+            rest.startsWith("pepetopanim-") -> "pepetopanim"
+            rest.startsWith("mochi-mochi-") -> "mochi"
+            rest.startsWith("dudu-dudu-") -> "bubu-dudu"
+            rest.startsWith("hamsterstg-") -> "hamsterstg"
+            rest.startsWith("memeswithcats-") -> "memeswithcats"
+            rest.startsWith("boysclub-") -> "boysclub"
+            rest.startsWith("dogethedog-") -> "dogethedog"
+            rest.startsWith("goose_honk-") -> "goose-honk"
+            rest.startsWith("cats_memes_tiktok-") ->
+                "cats-memes-tiktok"
+            rest.startsWith("qubylin-") -> "qubylin"
+            else -> "khac"
+        }
+    }
 
     private val IMAGE_EXTS = setOf("png", "webp", "gif", "jpg", "jpeg")
 
@@ -321,37 +395,27 @@ object StickerStore {
         File(context.filesDir, PACKS_DIR).apply { mkdirs() }
 
     /**
-     * Mọi bộ đã tải, sắp theo tên. Thư mục tạm/cũ (tiền tố .tmp-
-     * và .old-)
-     * và bộ rỗng bị bỏ qua; sticker sắp theo thứ tự biểu cảm rồi
-     * tên như bộ đóng gói.
+     * Mọi bộ đã tải, sắp theo tên bộ. Thư mục tạm/cũ (tiền tố
+     * .tmp- và .old-) và bộ rỗng bị bỏ qua; sticker trong bộ sắp
+     * theo tên sticker (bỏ đoạn khóa nội bộ packdl_<đoạn>_),
+     * không chia/sắp theo cảm xúc (v4.0).
      */
     fun getDownloadedPacks(context: Context): List<DownloadedPack> {
-        val emotionOrder = GROUP_LABELS.keys.toList()
         return packsRoot(context).listFiles()
             ?.filter { it.isDirectory && !it.name.startsWith(".") }
             ?.mapNotNull { dir ->
                 val meta = File(dir, PACK_META_FILE).let {
                     if (it.isFile) it.readLines() else emptyList()
                 }
-                // Chỉ số biểu cảm tính một lần/file thay vì
-                // groupOf + indexOf ở mỗi phép so sánh khi sắp xếp.
                 val stickers = dir.listFiles()
                     ?.filter {
                         it.isFile && it.name.startsWith("packdl_") &&
                             it.extension.lowercase() == "webp"
                     }
-                    ?.map { file ->
-                        val idx = emotionOrder.indexOf(
-                            groupOf(file.name),
-                        )
-                        file to if (idx < 0) emotionOrder.size else idx
+                    ?.sortedBy { file ->
+                        file.name.removePrefix("packdl_")
+                            .substringAfter('_', file.name)
                     }
-                    ?.sortedWith(
-                        compareBy<Pair<File, Int>> { it.second }
-                            .thenBy { it.first.name },
-                    )
-                    ?.map { it.first }
                     ?.map {
                         Sticker(
                             id = "pack:${dir.name}/${it.name}",

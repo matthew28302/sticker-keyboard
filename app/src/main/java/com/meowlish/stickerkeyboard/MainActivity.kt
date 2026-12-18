@@ -88,6 +88,10 @@ class MainActivity : AppCompatActivity() {
     // file zip (meowlish-sticker-import-mofusand.zip -> nhóm
     // Mofusand); tên nhóm gần nhất được nhớ bền trong prefs để
     // lần sau không phải đặt lại.
+    // v4.0: picker zip chọn NHIỀU file cùng lúc
+    // (OpenMultipleDocuments, cùng cơ chế SAF/storage provider
+    // như picker ảnh), mỗi zip một nhóm riêng, nhập tuần tự
+    // kèm tiến độ + tổng kết từng file.
     private var pendingImportGroup: String = ""
     private val importFilesLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts
@@ -104,13 +108,10 @@ class MainActivity : AppCompatActivity() {
     }
     private val importZipLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts
-            .OpenDocument(),
-    ) { uri ->
-        if (uri != null) {
-            val group = StickerImporter
-                .groupNameFromFileName(displayNameOf(uri))
-                ?: rememberedImportGroup()
-            runImport(listOf(uri), group)
+            .OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            runImportZips(uris)
         }
     }
     private var appearancePickers: LinearLayout? = null
@@ -646,7 +647,8 @@ class MainActivity : AppCompatActivity() {
     private fun buildImportGroup() {
         findViewById<Button>(R.id.btn_import_files)
             .setOnClickListener { askImportGroupName() }
-        // Zip: mở picker thẳng, tên nhóm lấy từ tên file zip.
+        // Zip: mở picker thẳng chọn nhiều file, mỗi zip một
+        // nhóm tự đặt tên theo tên file zip.
         findViewById<Button>(R.id.btn_import_zip)
             .setOnClickListener {
                 importZipLauncher.launch(
@@ -762,6 +764,175 @@ class MainActivity : AppCompatActivity() {
                 ).show()
             }
         }.start()
+    }
+
+    /**
+     * Nhập nhiều file zip (v4.0): mỗi zip một nhóm riêng tự đặt
+     * tên theo tên file, nhập tuần tự đúng thứ tự đã chọn, dialog
+     * tiến độ rõ từng file (đang nhập file mấy/tổng, tên file,
+     * nhóm đích, các file đã xong), cuối đợt dialog tổng kết
+     * thành công/thất bại từng file/nhóm. Một file lỗi không
+     * chặn các file còn lại (StickerImporter.importMultipleZips).
+     * Tên nhóm dự phòng (file toàn từ kỹ thuật) chụp một lần
+     * trước cả đợt; nhóm thành công gần nhất được nhớ cho lần
+     * nhập sau. Chọn một zip duy nhất vẫn đi đúng đường này.
+     */
+    private fun runImportZips(uris: List<Uri>) {
+        val fallbackGroup = rememberedImportGroup()
+        val progressDialog = AlertDialog.Builder(this)
+            .setTitle(R.string.import_zip_progress_title)
+            .setMessage(
+                getString(
+                    R.string.import_zip_progress, 0, uris.size,
+                    "", "",
+                ),
+            )
+            .setCancelable(false)
+            .create()
+        progressDialog.show()
+        Thread {
+            // Tên hiển thị từng file đọc ở thread nền (query
+            // provider có thể chậm), luồng mở lười từng file
+            // ngay trước khi nhập file đó.
+            val sources = uris.map { uri ->
+                StickerImporter.ZipSource(displayNameOf(uri)) {
+                    contentResolver.openInputStream(uri)
+                }
+            }
+            val doneLines = ArrayList<String>()
+            val result = StickerImporter.importMultipleZips(
+                this, sources, fallbackGroup,
+                onProgress = { index, total, fileName, group ->
+                    val done = synchronized(doneLines) {
+                        doneLines.joinToString("\n")
+                    }
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            progressDialog.setMessage(
+                                getString(
+                                    R.string.import_zip_progress,
+                                    index, total, fileName, group,
+                                ) + if (done.isEmpty()) {
+                                    ""
+                                } else {
+                                    "\n\n" + done
+                                },
+                            )
+                        }
+                    }
+                },
+                onFileDone = { outcome ->
+                    synchronized(doneLines) {
+                        doneLines.add(zipOutcomeLine(outcome))
+                    }
+                },
+            )
+            // Nhớ nhóm thành công gần nhất (kể cả nhập lại toàn
+            // trùng) cho lần nhập sau; cả đợt hỏng thì giữ tên cũ.
+            result.outcomes.lastOrNull {
+                it.status != StickerImporter.ZipStatus.FAILED
+            }?.let { rememberImportGroup(it.groupName) }
+            runOnUiThread {
+                try {
+                    progressDialog.dismiss()
+                } catch (e: Exception) {
+                    // Dialog đã mất theo activity, bỏ qua.
+                }
+                refreshImportGroups()
+                if (!isFinishing && !isDestroyed) {
+                    AlertDialog.Builder(this)
+                        .setTitle(R.string.import_zip_summary_title)
+                        .setMessage(zipSummaryText(result))
+                        .setPositiveButton(
+                            android.R.string.ok, null,
+                        )
+                        .show()
+                }
+            }
+        }.start()
+    }
+
+    /** Một dòng kết quả từng file zip cho tiến độ/tổng kết. */
+    private fun zipOutcomeLine(
+        outcome: StickerImporter.ZipOutcome,
+    ): String = when (outcome.status) {
+        StickerImporter.ZipStatus.SUCCESS -> getString(
+            R.string.import_zip_line_success,
+            outcome.fileName, outcome.groupName,
+            outcome.imported,
+        ) + zipOutcomeExtras(outcome)
+        StickerImporter.ZipStatus.DUPLICATE_ONLY -> getString(
+            R.string.import_zip_line_duplicate,
+            outcome.fileName, outcome.groupName,
+            outcome.duplicates,
+        ) + zipOutcomeExtras(outcome)
+        StickerImporter.ZipStatus.FAILED -> getString(
+            R.string.import_zip_line_failed,
+            outcome.fileName,
+            getString(
+                when (outcome.failure) {
+                    StickerImporter.ZipFailure.OPEN_FAILED ->
+                        R.string.import_zip_fail_open
+                    StickerImporter.ZipFailure.EMPTY_FILE ->
+                        R.string.import_zip_fail_empty
+                    StickerImporter.ZipFailure.NOT_ZIP ->
+                        R.string.import_zip_fail_not_zip
+                    StickerImporter.ZipFailure.TOO_LARGE ->
+                        R.string.import_zip_fail_too_large
+                    else -> R.string.import_zip_fail_no_valid
+                },
+            ),
+        )
+    }
+
+    /** Phần phụ một dòng: trùng/bỏ qua/đạt trần nếu có. */
+    private fun zipOutcomeExtras(
+        outcome: StickerImporter.ZipOutcome,
+    ): String {
+        val parts = ArrayList<String>()
+        if (outcome.status == StickerImporter.ZipStatus.SUCCESS &&
+            outcome.duplicates > 0
+        ) {
+            parts.add(
+                getString(
+                    R.string.import_zip_extra_duplicates,
+                    outcome.duplicates,
+                ),
+            )
+        }
+        val invalidSkipped = outcome.skipped - outcome.duplicates
+        if (invalidSkipped > 0) {
+            parts.add(
+                getString(
+                    R.string.import_zip_extra_skipped,
+                    invalidSkipped,
+                ),
+            )
+        }
+        if (outcome.truncated) {
+            parts.add(getString(R.string.import_zip_extra_truncated))
+        }
+        return if (parts.isEmpty()) {
+            ""
+        } else {
+            " (" + parts.joinToString(", ") + ")"
+        }
+    }
+
+    /** Tổng kết cả đợt nhập nhiều zip. */
+    private fun zipSummaryText(
+        result: StickerImporter.MultiZipResult,
+    ): String {
+        val header = getString(
+            R.string.import_zip_summary_header,
+            result.successCount, result.outcomes.size,
+            result.totalImported,
+        )
+        val lines = result.outcomes.joinToString("\n") {
+            zipOutcomeLine(it)
+        }
+        return header + "\n\n" + lines + "\n\n" +
+            getString(R.string.import_zip_summary_footer)
     }
 
     private fun refreshImportGroups() {
@@ -950,7 +1121,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Vẽ lại danh sách bộ: xem trước, tên, số sticker, dung
-     *  lượng tải, biểu cảm chính, nút Tải về/Đã tải/Xóa/Cập nhật. */
+     *  lượng tải, nút Tải về/Đã tải/Xóa/Cập nhật. */
     private fun refreshPackList() {
         val container = findViewById<LinearLayout>(
             R.id.pack_list_container,
@@ -1030,21 +1201,11 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(tabText)
             })
         }
-        val emotionSummary = pack.emotions.entries
-            .sortedByDescending { it.value }
-            .take(4)
-            .joinToString(" • ") {
-                "${StickerStore.groupLabel(it.key)} ${it.value}"
-            }
         card.addView(TextView(this).apply {
             text = getString(
                 R.string.packs_meta,
                 pack.count, formatBytes(pack.downloadBytes),
-            ) + if (emotionSummary.isNotBlank()) {
-                "\n$emotionSummary"
-            } else {
-                ""
-            }
+            )
             textSize = 13f
             setTextColor(tabText)
             layoutParams = LinearLayout.LayoutParams(

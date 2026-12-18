@@ -141,14 +141,17 @@ check("nhóm biểu cảm từ tên file pack30_<biểu cảm>_, tên cũ rơi k
       and group_of("pack30_anuong_x.webp") == "anuong"
       and group_of("meo_happy.webp") == "khac"
       and group_of("pack_dilam_01.webp") == "khac")
-for group in ["cuoi", "dethuong", "yeu", "buon", "gian", "soc",
-              "ngu", "nghi", "ngau", "chao", "anuong", "dilam",
-              "chucmung", "chu"]:
-    check(f"nhãn nhóm {group}", f'"{group}" to' in STORE)
+for pack in ["meowlish-ai", "meme-pepe", "meme-meo", "lolanimals",
+             "brokencats", "mochi", "bubu-dudu", "capybaraandco",
+             "qubylin"]:
+    check(f"nhãn bộ {pack}", f'"{pack}" to' in STORE)
+check("không nhãn cảm xúc làm tên nhóm",
+      "Cười / hài" not in STORE and "GROUP_LABELS" not in STORE)
 check("chip lọc nhóm trong panel + lọc tại chỗ DiffUtil",
       "group_chips" in PANEL_XML and "buildGroupChips" in SVC
       and "filterBundledByGroup" in SVC
-      and "Tất cả" in SVC)
+      and "bundledPackOf" in SVC
+      and '"Tất cả"' not in SVC)
 check("lưới 100 sticker: thumbnail đúng cỡ + recycle + placeholder",
       "override(thumbPx, thumbPx)" in
       (BASE / "stickers/StickerAdapter.kt").read_text()
@@ -169,8 +172,8 @@ check("đóng gói v3.0: pack30_ theo biểu cảm, khớp manifest, không pack
               for e in ["cuoi", "dethuong", "yeu", "buon", "gian",
                         "soc", "ngu", "nghi", "ngau", "chao",
                         "anuong", "dilam", "chucmung", "chu"]))
-check("version 25/3.9", "versionCode = 25" in GRADLE
-      and 'versionName = "3.9"' in GRADLE)
+check("version 26/4.0", "versionCode = 26" in GRADLE
+      and 'versionName = "4.0"' in GRADLE)
 
 print(f"\ncanvas_v26_test: {passed} pass, {failed} fail")
 raise SystemExit(1 if failed else 0)

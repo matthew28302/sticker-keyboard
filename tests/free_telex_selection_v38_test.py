@@ -188,11 +188,11 @@ check("composing dở chốt giữ chữ trước khi xóa vùng chọn",
 
 # ===== 6. Version / update.json / manifest / STATUS =====
 GRADLE = (ROOT / "app/build.gradle.kts").read_text()
-check("version 25/3.9", "versionCode = 25" in GRADLE
-      and 'versionName = "3.9"' in GRADLE)
+check("version 26/4.0", "versionCode = 26" in GRADLE
+      and 'versionName = "4.0"' in GRADLE)
 UPDATE = json.loads((ROOT / "update.json").read_text())
-check("update.json giữ v3.8 đầy đủ SHA, không SHA rỗng v3.9",
-      UPDATE["versionCode"] == 24 and UPDATE["versionName"] == "3.8"
+check("update.json giữ v3.9 đầy đủ SHA, không SHA rỗng v4.0",
+      UPDATE["versionCode"] == 25 and UPDATE["versionName"] == "3.9"
       and len(UPDATE["sha256"]) == 64 and UPDATE["sizeBytes"] > 0)
 MANIFEST_PY = (ROOT / "make_manifest_v38.py").read_text()
 check("manifest v3.8 loại update.json, không workflow",

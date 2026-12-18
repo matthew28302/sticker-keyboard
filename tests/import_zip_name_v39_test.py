@@ -55,12 +55,14 @@ check("nut zip mo picker thang, khong qua dialog dat ten",
       and "askImportGroupName(zip = true)" not in MAIN_KT
       and "askImportGroupName(zip" not in MAIN_KT)
 check("zip lay ten hien thi file roi suy ten nhom",
-      "groupNameFromFileName(displayNameOf(uri))" in MAIN_KT
+      "StickerImporter.ZipSource(displayNameOf(uri))" in MAIN_KT
+      and "groupNameFromFileName(source.fileName)" in IMPORTER_KT
       and "OpenableColumns.DISPLAY_NAME" in MAIN_KT)
 check("nho ten nhom gan nhat ben trong prefs",
       "import_last_group_name" in MAIN_KT
       and "rememberedImportGroup()" in MAIN_KT
-      and "rememberImportGroup(result.groupName)" in MAIN_KT)
+      and "rememberImportGroup(result.groupName)" in MAIN_KT
+      and "rememberImportGroup(it.groupName)" in MAIN_KT)
 check("dialog anh le dien san ten da nho, khong phai mac dinh",
       "setText(rememberedImportGroup())" in MAIN_KT)
 check("trung ten khac hoa/thuong gop mot nhom",

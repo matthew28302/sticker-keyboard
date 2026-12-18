@@ -72,8 +72,6 @@ object StickerPackDownloader {
         val fileName: String,
         /** Tên file xem trước đóng gói: assets/pack-previews/<tên>. */
         val previews: List<String>,
-        /** Số sticker theo biểu cảm (chip lọc trong panel). */
-        val emotions: Map<String, Int>,
     )
 
     sealed class Outcome {
@@ -147,17 +145,6 @@ object StickerPackDownloader {
                         }
                     }
                 }
-                val emotions = linkedMapOf<String, Int>()
-                val emoObj = o.optJSONObject("emotions")
-                if (emoObj != null) {
-                    val keys = emoObj.keys()
-                    while (keys.hasNext()) {
-                        val k = keys.next()
-                        if (k in StickerStore.GROUP_LABELS) {
-                            emotions[k] = emoObj.getInt(k)
-                        }
-                    }
-                }
                 result.add(
                     PackInfo(
                         id = id,
@@ -169,7 +156,6 @@ object StickerPackDownloader {
                         sha256 = sha,
                         fileName = fileName,
                         previews = previews,
-                        emotions = emotions,
                     ),
                 )
             }

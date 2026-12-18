@@ -199,7 +199,7 @@ class StickerKeyboardService : InputMethodService() {
     // Sticker, hàng chip hai tab giữ lại để gắn lại thay vì dựng
     // mới ~23 Button + drawable mỗi lần chuyển, tập nhóm hiện diện
     // cache theo danh tính danh sách (không quét 1.631+348 mục
-    // tính groupOf mỗi lần chuyển), vị trí cuộn nhớ riêng từng
+    // tính bộ mỗi lần chuyển), vị trí cuộn nhớ riêng từng
     // tab, hâm nóng tab còn lại sau khi tab hiện tại đã vẽ.
     private var filteredMineCacheItems: List<StickerAdapter.Item>? = null
     private val filteredMineCache =
@@ -208,7 +208,7 @@ class StickerKeyboardService : InputMethodService() {
         mutableMapOf<String, List<Pair<Button, String>>>()
     // Tập nhóm hiện diện cache riêng từng tab (bundled/mine) như
     // hàng chip: một ô cache dùng chung bị tab kia ghi đè nên
-    // chuyển bundled->mine->bundled vẫn quét lại groupOf 1.631 /
+    // chuyển bundled->mine->bundled vẫn quét lại bộ 1.631 /
     // mineGroupOf 348 mục mỗi lần.
     private val chipPresentCacheByKind =
         mutableMapOf<
@@ -247,11 +247,15 @@ class StickerKeyboardService : InputMethodService() {
     private var pendingEmojiTrigger: EmojiTrigger? = null
     private var groupChipsScroll: View? = null
     private var groupChipsContainer: LinearLayout? = null
-    // Nhóm sticker đóng gói đang lọc ("all" = tất cả), chip theo
-    // tiền tố pack28_<nhóm>_ (v2.8 bộ 255 sticker meme/Mochi/Dudu).
-    private var currentGroup = "all"
-    // v3.0: lọc tab Của tôi theo nhóm nhập ("all"/"mine"/id nhóm).
-    private var currentMineGroup = "all"
+    // Bộ sticker đang lọc ở tab Sticker (id bộ đóng gói hoặc
+    // "pack:<id>" bộ tải thêm; "" = chưa chọn, buildGroupChips
+    // chọn bộ đầu tiên hợp lệ). v4.0 chip theo TÊN BỘ sticker,
+    // bỏ hẳn chip gộp mọi bộ + chip cảm xúc (user báo
+    // chia buồn/vui sai, chỉ nhóm theo tên bộ).
+    private var currentGroup = ""
+    // Tab Của tôi lọc theo nhóm ("mine" tự tạo/id nhóm nhập;
+    // "" = chưa chọn/rỗng, buildMineChips chọn nhóm đầu tiên).
+    private var currentMineGroup = ""
     private var mineGroupLabels: Map<String, String> = emptyMap()
     // v3.0 bổ sung: bộ sticker tải thêm đã cài (id -> tên) hiện
     // chip riêng trong tab Sticker; dấu hiệu tập bộ để bỏ cache
@@ -5145,12 +5149,60 @@ class StickerKeyboardService : InputMethodService() {
         }
     }
 
-    /** Lọc sticker đóng gói theo chip nhóm đang chọn. */
+    /**
+     * Bảo đảm bộ đang chọn hợp lệ với danh sách hiện tại: chưa
+     * chọn hoặc bộ vừa bị xóa (bộ tải thêm bị gỡ) thì chọn bộ
+     * đầu tiên hợp lệ (bộ đóng gói theo thứ tự chip, không có
+     * mới tới bộ tải thêm), danh sách rỗng thì "". Không còn
+     * lọc gộp mọi bộ (v4.0).
+     */
+    private fun ensureBundledGroup(
+        items: List<StickerAdapter.Item>,
+    ) {
+        val packId = currentGroup.removePrefix("pack:")
+        val valid = when {
+            currentGroup.isEmpty() -> false
+            currentGroup.startsWith("pack:") ->
+                packId in downloadedPackLabels && items.any {
+                    it is StickerAdapter.Item.FileItem &&
+                        it.file.parentFile?.name == packId &&
+                        it.file.name.startsWith("packdl_")
+                }
+            else -> items.any {
+                it is StickerAdapter.Item.FileItem &&
+                    StickerStore.bundledPackOf(it.file.name) ==
+                    currentGroup
+            }
+        }
+        if (valid) return
+        val present = items.mapNotNull {
+            (it as? StickerAdapter.Item.FileItem)?.let { item ->
+                StickerStore.bundledPackOf(item.file.name)
+                    .ifEmpty { null }
+            }
+        }.toSet()
+        currentGroup = StickerStore.BUNDLED_PACK_LABELS.keys
+            .firstOrNull { it in present }
+            ?: present.sorted().firstOrNull()
+            ?: downloadedPackLabels.keys.sortedBy {
+                downloadedPackLabels[it]
+            }.firstOrNull { id ->
+                items.any {
+                    it is StickerAdapter.Item.FileItem &&
+                        it.file.parentFile?.name == id &&
+                        it.file.name.startsWith("packdl_")
+                }
+            }?.let { "pack:$it" }
+            ?: ""
+    }
+
+    /** Lọc tab Sticker theo chip tên bộ đang chọn (v4.0). */
     private fun filterBundledByGroup(
         items: List<StickerAdapter.Item>,
     ): List<StickerAdapter.Item> {
-        if (currentGroup == "all") return items
-        // Cache theo bộ sticker: đổi chip/tab không lọc lại 255 mục.
+        ensureBundledGroup(items)
+        if (currentGroup.isEmpty()) return emptyList()
+        // Cache theo bộ sticker: đổi chip/tab không lọc lại mục.
         if (filteredCacheItems !== items) {
             filteredCacheItems = items
             filteredBundledCache.clear()
@@ -5167,26 +5219,29 @@ class StickerKeyboardService : InputMethodService() {
             } else {
                 items.filter { item ->
                     item is StickerAdapter.Item.FileItem &&
-                        StickerStore.groupOf(item.file.name) ==
+                        StickerStore.bundledPackOf(item.file.name) ==
                         currentGroup
                 }
             }
         }
     }
 
-    /** Tập nhóm hiện diện, cache riêng từng tab theo danh tính
-     *  danh sách: chuyển bundled<->mine qua lại không quét lại
-     *  groupOf 1.631 / mineGroupOf 348 mục tính nhóm (v3.7). */
+    /** Tập bộ/nhóm hiện diện, cache riêng từng tab theo danh
+     *  tính danh sách: chuyển bundled<->mine qua lại không quét
+     *  lại 1.631 / 348 mục tính bộ (v3.7). Mục không thuộc bộ
+     *  nào của tab (vd sticker bộ tải thêm ở hàng chip bộ đóng
+     *  gói) trả null/rỗng và bị bỏ qua. */
     private fun chipPresentGroups(
         kind: String,
         items: List<StickerAdapter.Item>,
-        groupOfItem: (StickerAdapter.Item.FileItem) -> String,
+        groupOfItem: (StickerAdapter.Item.FileItem) -> String?,
     ): Set<String> {
         chipPresentCacheByKind[kind]?.let { (cachedItems, present) ->
             if (cachedItems === items) return present
         }
         val present = items.mapNotNull { item ->
-            (item as? StickerAdapter.Item.FileItem)?.let(groupOfItem)
+            (item as? StickerAdapter.Item.FileItem)
+                ?.let(groupOfItem)?.ifEmpty { null }
         }.toSet()
         chipPresentCacheByKind[kind] = items to present
         return present
@@ -5225,26 +5280,32 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     /**
-     * Hàng chip lọc nhóm sticker đóng gói (Tất cả + nhóm có mặt thật
-     * trong pack, thứ tự theo StickerStore.GROUP_LABELS). 255 sticker
-     * lọc tại chỗ trên list đã cache + DiffUtil, không đọc đĩa lại.
+     * Hàng chip tab Sticker (v4.0): chip TÊN BỘ đóng gói có mặt
+     * thật (thứ tự StickerStore.BUNDLED_PACK_LABELS, vd
+     * Meowlish AI, Meme Pepe, LolAnimals, Mochi Peach) + chip
+     * tên từng bộ tải thêm đã cài. Không chip gộp mọi bộ, không
+     * chip cảm xúc; chưa chọn/bộ đang chọn vừa bị xóa thì chọn
+     * bộ đầu tiên hợp lệ. Lọc tại chỗ trên list đã cache.
      */
     private fun buildGroupChips(items: List<StickerAdapter.Item>) {
         val container = groupChipsContainer ?: return
         val present = chipPresentGroups("bundled", items) {
-            StickerStore.groupOf(it.file.name)
+            StickerStore.bundledPackOf(it.file.name)
         }
-        val ordered = StickerStore.GROUP_LABELS.keys.filter {
+        val ordered = StickerStore.BUNDLED_PACK_LABELS.keys.filter {
             it in present
-        } + present.filter { it !in StickerStore.GROUP_LABELS }.sorted()
-        // Chip riêng từng bộ tải thêm đã cài (sau chip biểu cảm).
+        } + present
+            .filter { it !in StickerStore.BUNDLED_PACK_LABELS }
+            .sorted()
+        // Chip riêng từng bộ tải thêm đã cài (sau chip bộ đóng gói).
         val packGroups = downloadedPackLabels.keys
             .sortedBy { downloadedPackLabels[it] }
             .map { "pack:$it" }
-        if (currentGroup != "all" && currentGroup !in present &&
+        if (currentGroup !in present &&
             currentGroup !in packGroups
         ) {
-            currentGroup = "all"
+            currentGroup = ordered.firstOrNull()
+                ?: packGroups.firstOrNull() ?: ""
         }
         // Cùng bộ nhóm thì giữ nguyên hàng chip đã dựng (v2.9):
         // chuyển tab qua lại không rebuild view.
@@ -5268,16 +5329,15 @@ class StickerKeyboardService : InputMethodService() {
         builtGroupSignature = signature
         container.removeAllViews()
         groupChipButtons.clear()
-        val groups = listOf("all") + ordered + packGroups
+        val groups = ordered + packGroups
         for (group in groups) {
             val chip = Button(this).apply {
                 text = when {
-                    group == "all" -> "Tất cả"
                     group.startsWith("pack:") ->
                         downloadedPackLabels[
                             group.removePrefix("pack:"),
                         ] ?: group
-                    else -> StickerStore.groupLabel(group)
+                    else -> StickerStore.bundledPackLabel(group)
                 }
                 textSize = 13f
                 // Chạm 40dp, pill vẽ 28dp (inset dọc 6dp).
@@ -5369,7 +5429,25 @@ class StickerKeyboardService : InputMethodService() {
     private fun filterMineByGroup(
         items: List<StickerAdapter.Item>,
     ): List<StickerAdapter.Item> {
-        if (currentMineGroup == "all") return items
+        // Chưa chọn/nhóm vừa bị xóa: chọn nhóm đầu tiên hợp lệ
+        // (Tự tạo trước, rồi nhóm nhập theo tên), rỗng thì "".
+        val stillValid = currentMineGroup.isNotEmpty() &&
+            items.any {
+                it is StickerAdapter.Item.FileItem &&
+                    mineGroupOf(it.file) == currentMineGroup
+            }
+        if (!stillValid) {
+            val present = items.mapNotNull {
+                (it as? StickerAdapter.Item.FileItem)
+                    ?.let { item -> mineGroupOf(item.file) }
+            }.toSet()
+            currentMineGroup = listOf("mine")
+                .firstOrNull { it in present }
+                ?: present.sortedBy { mineGroupLabels[it] ?: it }
+                    .firstOrNull()
+                ?: ""
+        }
+        if (currentMineGroup.isEmpty()) return emptyList()
         // Cache theo danh sách như tab Sticker (v3.7): chuyển tab
         // không lọc lại vài trăm mục, danh sách lọc giữ danh tính
         // để submitItems nhận ra không đổi.
@@ -5386,8 +5464,10 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     /**
-     * Chip tab Của tôi (v3.0): Tất cả + Tự tạo + từng nhóm nhập
-     * (tên user đặt) + chip "+ Nhập sticker" mở app nhập trực tiếp.
+     * Chip tab Của tôi (v4.0): Tự tạo + từng nhóm nhập (tên
+     * bộ/nhóm user đặt, không chip gộp; chưa chọn/nhóm
+     * vừa bị xóa thì chọn nhóm đầu tiên hợp lệ, rỗng hẳn chỉ
+     * còn chip nhập) + chip "+ Nhập sticker" mở app nhập.
      * Nhóm nhập hiện ngay sau khi nhập vì refreshMineCacheAsync
      * đối chiếu dấu hiệu thư mục ở luồng nền mỗi lần mở panel.
      */
@@ -5399,10 +5479,8 @@ class StickerKeyboardService : InputMethodService() {
         val ordered = listOf("mine").filter { it in present } +
             present.filter { it != "mine" }
                 .sortedBy { mineGroupLabels[it] ?: it }
-        if (currentMineGroup != "all" &&
-            currentMineGroup !in present
-        ) {
-            currentMineGroup = "all"
+        if (currentMineGroup !in present) {
+            currentMineGroup = ordered.firstOrNull() ?: ""
         }
         val signature = "mine:" + ordered.joinToString(",") +
             mineGroupLabels.values.joinToString(",")
@@ -5419,10 +5497,9 @@ class StickerKeyboardService : InputMethodService() {
         builtGroupSignature = signature
         container.removeAllViews()
         groupChipButtons.clear()
-        for (group in listOf("all") + ordered) {
+        for (group in ordered) {
             val chip = Button(this).apply {
                 text = when (group) {
-                    "all" -> getString(R.string.mine_all)
                     "mine" -> getString(R.string.mine_created)
                     else -> mineGroupLabels[group] ?: group
                 }

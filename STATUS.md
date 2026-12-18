@@ -1,4 +1,134 @@
-# Meowlish Keyboard v3.9 — Realme chưa xác minh nhà phát triển + cài đặt chia từng phần + gợi ý sticker đúng chủ đề/tự xóa emoji + thêm dấu chữ cũ/hoawjc + tạo sticker đọc ảnh/xóa nền + icon mèo mới + import zip tự tên + GIF hâm nóng cache 240px/encoder nhanh (18/12/2026, CHƯA push/build/release, chờ tester + user duyệt)
+# Meowlish Keyboard v4.0 — nhập nhiều file zip mỗi file một nhóm + bỏ chip cảm xúc, nhóm theo tên bộ sticker (19/12/2026, CHƯA push/build/release, chờ tester + user duyệt)
+
+User 01:37 19/12/2026: "import sticker cho nhập nhiều file zip
+mỗi file là 1 nhóm sticker". Bổ sung 01:39 cùng đêm (ảnh panel
+Sticker chip Tất cả/Cười hài/Dễ thương/Yêu thương/Buồn...):
+"cái chia theo cảm xúc này k đúng, cái buồn,.vui ấy. theo icon
+cũng chưa đúng lắm. phần chia theo tên gì mà cảm.xúc. cứ nhóm
+theo tên bộ sticker đi. cái nào bạn gen AI bạn tự đặt tên cũng
+được". Vòng v4.0 (versionCode 26 / versionName 4.0, KHÔNG
+push, KHÔNG build APK/CI, KHÔNG release, KHÔNG gửi user, không
+đụng workflow/khóa ký/secret/KLIPY key, `update.json` giữ
+nguyên v3.9 đã điền đầy đủ SHA/size, không ghi SHA rỗng v4.0):
+
+- **Picker chọn nhiều zip thật**: nút "Nhập từ file .zip (chọn
+  nhiều file)" dùng `OpenMultipleDocuments` (SAF/storage
+  provider như picker ảnh hiện có, MIME zip/x-zip-compressed
+  + `*/*` cho provider gắn nhãn sai), chọn nhiều .zip cùng lúc
+  hoặc một zip như cũ đều đi cùng một đường.
+- **Mỗi zip một nhóm riêng, tự đặt tên**: nhập TUẦN TỰ đúng thứ
+  tự đã chọn (`StickerImporter.importMultipleZips`), tên nhóm
+  suy từ tên file zip theo logic v3.9 (vd
+  meowlish-sticker-import-mofusand.zip -> nhóm "Mofusand"),
+  tên file toàn từ kỹ thuật dùng tên nhóm đã nhớ chụp một lần
+  trước cả đợt (file sau không gộp nhầm vào nhóm file trước);
+  nhóm thành công gần nhất được nhớ bền cho lần nhập sau.
+  Trần 300 sticker/100 MB áp cho TỪNG zip, một zip khổng lồ
+  không ăn ngân sách các zip còn lại; luồng mở lười từng file.
+- **Tiến độ + tổng kết từng file**: dialog tiến độ không hủy
+  giữa chừng hiện "Đang nhập file i/n, tên file -> nhóm đích"
+  kèm các dòng đã xong; cuối đợt dialog tổng kết
+  "Đã nhập x/n file zip, tổng N sticker mới" + từng dòng
+  ✓ file -> nhóm: +N sticker (kèm trùng/bỏ qua/đạt trần nếu
+  có) hoặc ✗ file: lý do (không mở được/file rỗng/không phải
+  zip/zip rỗng-hỏng-không có sticker hợp lệ/quá lớn). Danh
+  sách nhóm trong app làm mới ngay sau đợt; tab Của tôi trên
+  bàn phím nhận nhóm mới qua dấu hiệu thư mục như cũ.
+- **Lỗi một file không chặn file khác**: không mở được, rỗng,
+  không phải zip (chọn nhầm ảnh qua picker `*/*` bị từ chối
+  thẳng, không nhập ảnh lẻ thành nhóm), zip hỏng/cụt, zip
+  không có sticker hợp lệ đều chỉ hỏng file đó, các file còn
+  lại nhập tiếp; không để lại nhóm rỗng do file lỗi (kể cả
+  thư mục rỗng sót lần trước), nhóm cũ có sticker không bị
+  đụng khi nhập hỏng.
+- **Trùng gộp, không nhân đôi/ghi đè**: nhập lại cùng zip (kể
+  cả chọn trùng trong cùng đợt) hoặc sticker trùng nội dung
+  gộp vào nhóm tương ứng theo SHA-256, báo "đã có sẵn, không
+  nhập trùng" thay vì thất bại; hai zip suy ra cùng tên nhóm
+  gộp một nhóm dedup như v3.9, hai tên nhóm khác nhau trùng
+  slug thư mục vẫn hai nhóm riêng (hậu tố -2/-3), tên file
+  lưu không bao giờ ghi đè sticker cũ. Giữ tương thích nhập
+  một zip, nhập ảnh/GIF lẻ theo nhóm đặt tên, sticker tĩnh +
+  GIF động nguyên byte gốc.
+- **Bỏ hẳn chip cảm xúc, nhóm theo tên bộ (bổ sung 01:39)**:
+  hàng chip tab Sticker không còn chip gộp mọi bộ/Cười hài/
+  Dễ thương/Yêu thương/Buồn khóc/Giận/Sốc/Ngủ/Nghi/Ngầu/
+  Chào/Ăn uống/Đi làm/Chúc mừng/Kèm chữ; nay chỉ chip TÊN BỘ
+  đóng gói + chip tên từng bộ tải thêm đã cài + "+ Bộ tải
+  thêm", chọn bộ nào xem đúng sticker bộ đó, mở tab mặc định
+  bộ đầu tiên hợp lệ (Meowlish AI), bộ đang chọn bị xóa thì
+  tự về bộ đầu tiên còn lại, không còn lọc gộp mọi bộ.
+  Sticker bộ tải thêm không còn lọt vào chip cảm xúc chung,
+  chỉ nằm trong bộ của nó. Tab Của tôi cũng bỏ chip gộp:
+  chỉ Tự tạo + từng nhóm nhập theo tên, mặc định nhóm đầu
+  tiên hợp lệ, rỗng hẳn chỉ còn chip nhập + hướng dẫn. Thẻ bộ tải thêm trong app bỏ dòng tóm tắt
+  số sticker theo cảm xúc; `PackInfo.emotions` gỡ hẳn khỏi
+  app/catalog/generator. Đoạn giữa tên file pack30_/packdl_
+  chỉ còn là khóa nội bộ cho gợi ý sticker theo emoji đúng
+  chủ đề (v3.9, vd 😋 ăn ngon), không phải tên nhóm/chip.
+- **Tên bộ đóng gói (852 sticker, 27 bộ, 0 sticker lạc bộ)**:
+  bộ AI gen tự đặt tên **Meowlish AI** (108: ai-mèo/capybara/
+  hamster/vịt/ếch/gấu trúc/shiba/thỏ/cánh cụt + bộ AI đời
+  sống v2.6); meme theo nhân vật **Meme Pepe** (68), **Meme
+  mèo** (40), **Meme Apu** (18), **Meme Wojak & Soyjak** (7),
+  **Meme Doge & Cheems** (7), **Meme khác** (3); bộ tên thật
+  theo nguồn **LolAnimals** (54), **Raccoon Reactions** (51),
+  **BrokenCats** (48), **LoveKittens** (47), **Gatinhuus**
+  (46), **MiawwMiaww** (46), **Capybara & Co** (44), **Silly
+  Goofy Hamster** (36), **EggYolk** (30), **Basic Dog Meme**
+  (30), **Pepetopanim** (27), **Mochi Peach** (24), **Bubu &
+  Dudu** (24), **HamstersTG** (20), **Memes With Cats** (18),
+  **BoysClub** (15), **Doge The Dog** (15), **Goose Honk**
+  (9), **Cats Memes TikTok** (9), **Qubylin** (8). Bộ tải thêm
+  giữ tên bộ thật trong catalog (Cinnamoroll, Mèo Mofusand,
+  Mèo xanh Capoo...), sticker nhập giữ tên nhóm theo file
+  zip/tên user đặt, tab Của tôi chip theo tên nhóm nhập như
+  cũ. Lưới sắp theo thứ tự bộ rồi tên sticker.
+- **Kiểm chứng**: mirror Python ánh xạ bộ trên 852 file đóng
+  gói thật: 27 bộ, 0 sticker lạc bộ "Khác", Meowlish AI 108,
+  Meme Pepe 68, LolAnimals 54... (đếm đủ ở mục tên bộ trên);
+  toàn bộ test Python cũ chạy hết: pass hết trừ
+  v30_audit_fix còn 3 fail B6 có từ trước (manifest v30 vượt
+  trần + EnglishWordlist.kt đã xóa ở v3.4, không phải hồi quy
+  v4.0; 2 assert B1 cập nhật theo guard không-còn-sticker
+  v4.0), import_zip_name 8 pass + 1 skip harness (thiếu
+  JDK/kotlinc trên máy này), settings_sections 159,
+  ota_cache 38, sticker_tab_perf 48, emoji_panel 54, v30 143,
+  v30_packs 354, canvas 30 — 0 fail. Tester độc lập vòng này:
+  import nhiều zip harness 71/71 đạt, bỏ chip cảm xúc/nhóm
+  tên bộ đạt, còn chip gộp mọi bộ ở hai tab đã sửa bỏ hẳn
+  theo yêu cầu gốc (mặc định bộ/nhóm đầu tiên); chạy lại
+  tests/multi_zip_v40_test.py sau sửa: 31 pass/0 fail, harness
+  import nhiều zip thật 71 ca đạt, phân bổ 27 bộ khớp 852.
+  Chưa Gradle/APK/CI.
+- **OTA/manifest**: `update.json` giữ nguyên v3.9 đã điền đầy
+  đủ SHA/size; manifest (`make_manifest_v40.py`):
+  `~/workspace/sticker-keyboard-manifest-v40-lot1.txt` 1 lô
+  NUL-delimited ngoài source, text UTF-8, không workflow/
+  binary/key/token, **loại `update.json`**. Chờ tester audit
+  + user duyệt mới push/build/release theo `OTA_RELEASE.md`.
+  Chưa máy thật: chọn nhiều zip trên Realme (provider Files/
+  Drive/Telegram), tiến độ/tổng kết, zip hỏng xen giữa, nhập
+  lại trùng, chip tên bộ cuộn ngang + chọn từng bộ đóng gói/
+  tải thêm/import, gợi ý emoji vẫn đúng chủ đề.
+
+# Meowlish Keyboard v3.9 — Realme chưa xác minh nhà phát triển + cài đặt chia từng phần + gợi ý sticker đúng chủ đề/tự xóa emoji + thêm dấu chữ cũ/hoawjc + tạo sticker đọc ảnh/xóa nền + icon mèo mới + import zip tự tên + GIF hâm nóng cache 240px/encoder nhanh (18-19/12/2026, ĐÃ push/build/Release/OTA, chờ user test máy thật)
+
+**Phát hành v3.9 (19/12/2026):** user duyệt đẩy build; source commit
+`2d7140bee4f4d81c80f059f381d2bf591a5caaa1` (icon binary commit
+`b8f74592408eaa0ab17456b8d17580b9813f1c80` trước đó), CI run
+50359587120 thành công ký cố định. APK
+`~/workspace/your_files/meowlish-keyboard-v3.9.apk` versionCode
+25/3.9, 852 sticker, SHA-256
+`e4414072a7df23799dc309ba96b8cb188d4b100e80d0416ca1512fa402291133`,
+85.701.033 byte. GitHub Release v3.9 asset
+`meowlish-keyboard-v3.9.apk`; chỉ sau khi Release sẵn sàng mới điền
+`update.json` v3.9 đầy đủ SHA/size và push riêng sau cùng commit
+`9910700bb7e3a60fed092c568e058d3745cdc691`, kiểm OTA raw chống cache
+khớp versionCode/SHA/size/apkUrl. Chưa kiểm chứng máy thật: cảnh báo
+Realme, cài đặt chia phần/xoay, gợi ý sticker Telegram/Zalo, thêm dấu
+chữ cũ/hoawjc, tạo sticker ảnh thật, import tự tên, GIF nhanh, OTA
+tải/cài đè.
 
 User gửi ảnh 23:07 18/12/2026: cài v3.8 (81,3 MB) trên Realme,
 trình cài hiện "Developer identity not verified — This app's

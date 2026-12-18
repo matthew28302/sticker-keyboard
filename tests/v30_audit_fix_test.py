@@ -33,10 +33,11 @@ def check(name, cond):
 check("B1 createdNew flag", "data class GroupDir" in STORE
       and "createdNew" in STORE
       and "importedGroupDirInfo" in STORE)
-check("B1 cleanup guarded by createdNew",
-      "if (imported == 0 && group.createdNew)" in IMPORTER)
-check("B1 no unconditional cleanup",
-      "if (imported == 0) {" not in IMPORTER)
+check("B1 cleanup guarded by no-stickers-left (v4.0)",
+      "if (!hasStickers && onlyMeta)" in IMPORTER
+      and "hasStickers" in IMPORTER)
+check("B1 no unconditional cleanup of old group",
+      "dir.listFiles()?.forEach { it.delete() }" not in IMPORTER)
 
 # --- B2: decode kiểm chứng thật, không chỉ magic ---
 check("B2 validateImage", "fun validateImage" in IMPORTER

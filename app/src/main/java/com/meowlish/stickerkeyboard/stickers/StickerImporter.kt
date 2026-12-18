@@ -36,6 +36,17 @@ import java.util.zip.ZipInputStream
  *   chạm trần là dừng ngay, không giải nén tiếp.
  * - Trần 10 MB/file, 300 file/lần nhập, trùng nội dung trong cùng
  *   lần nhập chỉ giữ 1 bản (SHA-256).
+ *
+ * v4.0 (user 01:37 19/12/2026 "import sticker cho nhập nhiều
+ * file zip mỗi file là 1 nhóm sticker"): [importMultipleZips]
+ * nhập TUẦN TỰ từng zip theo đúng thứ tự đã chọn, mỗi zip một
+ * nhóm riêng tự đặt tên theo tên file zip (logic v3.9), báo
+ * tiến độ từng file; file lỗi/hỏng/không phải zip/rỗng chỉ
+ * hỏng file đó, các file còn lại vẫn nhập tiếp, kết quả tổng
+ * kết từng file/nhóm. Nhập lại cùng zip/sticker trùng gộp vào
+ * nhóm tương ứng, không nhân đôi, không ghi đè sticker cũ;
+ * hai tên nhóm khác nhau trùng slug thư mục vẫn hai nhóm
+ * riêng (StickerStore gắn hậu tố -2, -3...).
  */
 object StickerImporter {
 
@@ -56,7 +67,74 @@ object StickerImporter {
         val groupName: String,
         val imported: Int,
         val skipped: Int,
+        /** Sticker trùng nội dung đã có (tính trong [skipped]). */
+        val duplicates: Int = 0,
+        /** Lý do thất bại khi không nhập được sticker nào. */
+        val failure: ZipFailure? = null,
+        /** Đạt trần [MAX_COUNT], phần còn lại chưa đọc tới. */
+        val truncated: Boolean = false,
     )
+
+    /** Lý do một file zip nhập thất bại (v4.0, cho tổng kết). */
+    enum class ZipFailure {
+        /** Không mở được file (provider quyền/đã bị xóa...). */
+        OPEN_FAILED,
+
+        /** File rỗng 0 byte. */
+        EMPTY_FILE,
+
+        /** Không phải zip (magic PK không khớp), vd chọn nhầm ảnh. */
+        NOT_ZIP,
+
+        /** Zip rỗng/hỏng hoặc không có sticker hợp lệ nào. */
+        NO_VALID_STICKER,
+
+        /** Vượt trần tổng byte giải nén của một file zip. */
+        TOO_LARGE,
+    }
+
+    /** Một file zip chờ nhập: tên hiển thị + mở luồng LƯỜI ngay
+     *  trước khi nhập file đó (không giữ nhiều luồng mở cùng lúc,
+     *  lỗi mở một file không chặn các file còn lại). */
+    data class ZipSource(
+        val fileName: String,
+        val openStream: () -> InputStream?,
+    )
+
+    enum class ZipStatus {
+        /** Nhập được ít nhất 1 sticker mới. */
+        SUCCESS,
+
+        /** Không có sticker mới vì toàn bộ đã có trong nhóm
+         *  (nhập lại cùng zip) — không phải thất bại. */
+        DUPLICATE_ONLY,
+
+        /** Không nhập được sticker nào, xem [ZipOutcome.failure]. */
+        FAILED,
+    }
+
+    /** Kết quả từng file zip trong lần nhập nhiều zip (v4.0). */
+    data class ZipOutcome(
+        val fileName: String,
+        val groupName: String,
+        val imported: Int,
+        val skipped: Int,
+        val duplicates: Int,
+        val status: ZipStatus,
+        val failure: ZipFailure? = null,
+        val truncated: Boolean = false,
+    )
+
+    /** Tổng kết nhập nhiều zip: từng file + số đếm tổng. */
+    data class MultiZipResult(val outcomes: List<ZipOutcome>) {
+        val successCount: Int
+            get() = outcomes.count { it.status != ZipStatus.FAILED }
+        val failureCount: Int
+            get() = outcomes.count { it.status == ZipStatus.FAILED }
+        val totalImported: Int get() = outcomes.sumOf { it.imported }
+        val totalDuplicates: Int
+            get() = outcomes.sumOf { it.duplicates }
+    }
 
     /** Định dạng thật theo magic bytes; null = không phải ảnh hỗ trợ. */
     fun detectExtension(head: ByteArray): String? {
@@ -505,15 +583,26 @@ object StickerImporter {
             ((b[i + 2].toLong() and 0xFF) shl 16) or
             ((b[i + 3].toLong() and 0xFF) shl 24)
 
+    /** Kết quả lưu 1 sticker: phân biệt trùng với không hợp lệ
+     *  để tổng kết v4.0 nói đúng "đã có" thay vì "thất bại". */
+    private enum class SaveOutcome { SAVED, DUPLICATE, INVALID }
+
     /**
      * Nhập từ các luồng đã mở (MainActivity mở qua ContentResolver
      * từ file picker). Chạy ở background thread. [sources] gồm tên
      * hiển thị + luồng; luồng .zip tự bung mọi ảnh bên trong.
+     *
+     * [requireZip] = true (đường nhập zip v4.0): nguồn không phải
+     * zip bị từ chối thẳng ([ZipFailure.NOT_ZIP]), không nhập
+     * nhầm một ảnh lẻ thành nhóm; file rỗng/zip không có sticker
+     * hợp lệ cũng báo lý do trong [Result.failure]. Mặc định
+     * false giữ nguyên đường nhập ảnh/GIF/zip cũ.
      */
     fun importStreams(
         context: Context,
         groupName: String,
         sources: List<Pair<String, InputStream>>,
+        requireZip: Boolean = false,
     ): Result {
         val name = groupName.trim()
             .replace(Regex("\\s+"), " ")
@@ -531,20 +620,25 @@ object StickerImporter {
         }
         var imported = 0
         var skipped = 0
+        var duplicates = 0
+        var failure: ZipFailure? = null
+        var truncated = false
         // Tổng byte đã đọc/giải nén, tính cả entry bị bỏ (B3).
         var totalRead = 0L
         var budgetHit = false
         val seenHashes = HashSet<String>()
         // Nhập lại cùng file zip vào cùng nhóm không nhân đôi:
         // băm cả sticker đã có trong nhóm, bản trùng bị bỏ qua
-        // (đếm vào skipped), sticker cũ không bị ghi đè/xóa.
+        // (đếm vào skipped + duplicates), sticker cũ không bị
+        // ghi đè/xóa. Trần 10.000 file băm để nhóm nhập nhiều
+        // lần (mỗi zip tối đa 300) vẫn dedup đúng khi nhập lại.
         dir.listFiles()
             ?.filter {
                 it.isFile && it.length() in 1..MAX_FILE_BYTES &&
                     it.extension.lowercase() in
                     setOf("png", "webp", "gif", "jpg", "jpeg")
             }
-            ?.take(1000)
+            ?.take(10_000)
             ?.forEach { existing ->
                 try {
                     val digest =
@@ -568,27 +662,55 @@ object StickerImporter {
             }
         val stamp = System.currentTimeMillis()
 
-        fun saveOne(bytes: ByteArray): Boolean {
-            if (imported >= MAX_COUNT) return false
-            if (bytes.isEmpty() || bytes.size > MAX_FILE_BYTES) {
-                return false
+        fun saveOne(bytes: ByteArray): SaveOutcome {
+            if (imported >= MAX_COUNT) {
+                truncated = true
+                return SaveOutcome.INVALID
             }
-            val ext = validateImage(bytes) ?: return false
+            if (bytes.isEmpty() || bytes.size > MAX_FILE_BYTES) {
+                return SaveOutcome.INVALID
+            }
+            val ext = validateImage(bytes)
+                ?: return SaveOutcome.INVALID
             val hash = MessageDigest.getInstance("SHA-256")
                 .digest(bytes)
                 .joinToString("") { "%02x".format(it) }
-            if (!seenHashes.add(hash)) return false
-            val file = File(
+            if (hash in seenHashes) return SaveOutcome.DUPLICATE
+            // Tên file không bao giờ ghi đè sticker cũ: hai zip
+            // nhập sát nhau cùng mili-giây vào cùng nhóm (trùng
+            // tên nhóm) vẫn phải ra hai file riêng.
+            var file = File(
                 dir, "imp_${stamp}_${imported}_" +
                     hash.take(8) + "." + ext,
             )
+            var suffix = 2
+            while (file.exists()) {
+                file = File(
+                    dir, "imp_${stamp}_${imported}_" +
+                        hash.take(8) + "-" + suffix++ + "." + ext,
+                )
+            }
             return try {
                 FileOutputStream(file).use { it.write(bytes) }
+                // Chỉ ghi nhận hash sau khi ghi thành công: ghi
+                // lỗi thì bản trùng sau vẫn còn cơ hội nhập.
+                seenHashes.add(hash)
                 imported++
-                true
+                SaveOutcome.SAVED
             } catch (e: Exception) {
                 file.delete()
-                false
+                SaveOutcome.INVALID
+            }
+        }
+
+        fun countOutcome(outcome: SaveOutcome) {
+            when (outcome) {
+                SaveOutcome.SAVED -> Unit
+                SaveOutcome.DUPLICATE -> {
+                    skipped++
+                    duplicates++
+                }
+                SaveOutcome.INVALID -> skipped++
             }
         }
 
@@ -647,6 +769,9 @@ object StickerImporter {
                     val read = input.read(head)
                     if (read <= 0) {
                         skipped++
+                        if (failure == null) {
+                            failure = ZipFailure.EMPTY_FILE
+                        }
                         return@use
                     }
                     totalRead += read
@@ -668,6 +793,7 @@ object StickerImporter {
                                 entries++
                                 if (entries > MAX_ZIP_ENTRIES) {
                                     skipped++
+                                    truncated = true
                                     break
                                 }
                                 val entryName = entry.name
@@ -688,11 +814,31 @@ object StickerImporter {
                                     // drain có tính trần; chạm trần
                                     // tổng thì vòng lặp tự dừng.
                                     if (!budgetHit) drainCapped(zip)
-                                } else if (!saveOne(bytes)) {
-                                    skipped++
+                                } else {
+                                    countOutcome(saveOne(bytes))
                                 }
-                                if (imported >= MAX_COUNT) break
+                                if (imported >= MAX_COUNT) {
+                                    // Chỉ báo đạt trần khi zip
+                                    // thật sự còn entry chưa đọc
+                                    // (zip đúng 300 sticker không
+                                    // bị báo cắt oan).
+                                    truncated = try {
+                                        zip.nextEntry != null
+                                    } catch (e: Exception) {
+                                        true
+                                    }
+                                    break
+                                }
                             }
+                        }
+                    } else if (requireZip) {
+                        // Đường nhập zip mà file không phải zip
+                        // (chọn nhầm ảnh/file khác qua picker
+                        // */*): từ chối file này, không tạo nhóm
+                        // từ một ảnh lẻ, file zip sau vẫn nhập.
+                        skipped++
+                        if (failure == null) {
+                            failure = ZipFailure.NOT_ZIP
                         }
                     } else {
                         val rest = readCapped(
@@ -700,22 +846,140 @@ object StickerImporter {
                         )
                         if (rest == null) {
                             skipped++
-                        } else if (!saveOne(headBytes + rest)) {
-                            skipped++
+                        } else {
+                            countOutcome(
+                                saveOne(headBytes + rest),
+                            )
                         }
                     }
                 }
             } catch (e: Exception) {
+                // Zip hỏng/cụt giữa chừng: phần đã nhập được giữ
+                // nguyên, file này tính bỏ qua 1 lượt.
                 skipped++
+                if (failure == null && imported == 0 &&
+                    duplicates == 0
+                ) {
+                    failure = ZipFailure.NO_VALID_STICKER
+                }
             }
         }
-        // B1: chỉ dọn thư mục khi nhóm VỪA TẠO trong lần nhập này
-        // mà không nhập được file nào. Nhóm cũ có sticker: nhập
-        // fail tuyệt đối không đụng file cũ.
-        if (imported == 0 && group.createdNew) {
-            dir.listFiles()?.forEach { it.delete() }
-            dir.delete()
+        if (imported == 0 && duplicates == 0 && failure == null) {
+            failure = if (budgetHit) {
+                ZipFailure.TOO_LARGE
+            } else {
+                ZipFailure.NO_VALID_STICKER
+            }
         }
-        return Result(actualName, imported, skipped)
+        // B1 + v4.0: không để lại nhóm rỗng do file lỗi. Chỉ dọn
+        // khi nhóm không còn sticker nào (nhóm vừa tạo, hoặc
+        // thư mục rỗng sót từ lần nhập hỏng trước); nhóm cũ có
+        // sticker thì nhập fail tuyệt đối không đụng file cũ.
+        if (imported == 0) {
+            val files = dir.listFiles()?.toList() ?: emptyList()
+            val hasStickers = files.any {
+                it.isFile && it.length() > 0 &&
+                    it.extension.lowercase() in
+                    setOf("png", "webp", "gif", "jpg", "jpeg")
+            }
+            val onlyMeta = files.all {
+                it.isFile && it.name == "_group.txt"
+            }
+            if (!hasStickers && onlyMeta) {
+                files.forEach { it.delete() }
+                dir.delete()
+            }
+        }
+        return Result(
+            actualName, imported, skipped, duplicates, failure,
+            truncated,
+        )
+    }
+
+    /**
+     * Nhập NHIỀU file zip, mỗi file một nhóm sticker riêng
+     * (v4.0). Chạy ở background thread, TUẦN TỰ đúng thứ tự
+     * [sources]: mở luồng lười từng file, tên nhóm suy từ tên
+     * file zip theo [groupNameFromFileName] (logic v3.9, vd
+     * meowlish-sticker-import-mofusand.zip -> "Mofusand"), tên
+     * file toàn từ kỹ thuật thì dùng [fallbackGroupName] (tên
+     * nhóm đã nhớ, chụp một lần trước cả đợt để file sau không
+     * gộp nhầm vào nhóm của file trước).
+     *
+     * Lỗi của một file (không mở được, rỗng, không phải zip,
+     * zip hỏng/không có sticker hợp lệ, quá lớn) chỉ hỏng file
+     * đó: không tạo nhóm rỗng, các file còn lại vẫn nhập tiếp.
+     * Nhập lại cùng zip/sticker trùng gộp vào nhóm tương ứng
+     * không nhân đôi ([ZipStatus.DUPLICATE_ONLY]); hai tên
+     * nhóm khác nhau trùng slug thư mục vẫn hai nhóm riêng
+     * (StickerStore gắn hậu tố), không ghi đè sticker cũ.
+     * Trần 300 sticker/100 MB áp cho TỪNG zip, một zip khổng lồ
+     * không ăn hết ngân sách của các zip còn lại.
+     *
+     * [onProgress] gọi trước mỗi file (số thứ tự từ 1, tổng số,
+     * tên file, tên nhóm dự kiến), [onFileDone] gọi sau mỗi
+     * file với kết quả của file đó — nơi gọi vẽ tiến độ/tổng
+     * kết, callback chạy trên thread nhập.
+     */
+    fun importMultipleZips(
+        context: Context,
+        sources: List<ZipSource>,
+        fallbackGroupName: String,
+        onProgress: (Int, Int, String, String) -> Unit = { _, _, _, _ -> },
+        onFileDone: (ZipOutcome) -> Unit = {},
+    ): MultiZipResult {
+        val outcomes = ArrayList<ZipOutcome>(sources.size)
+        sources.forEachIndexed { index, source ->
+            val groupName = groupNameFromFileName(source.fileName)
+                ?: fallbackGroupName
+            onProgress(index + 1, sources.size, source.fileName, groupName)
+            val outcome = try {
+                val stream = source.openStream()
+                if (stream == null) {
+                    ZipOutcome(
+                        source.fileName, groupName, 0, 1, 0,
+                        ZipStatus.FAILED, ZipFailure.OPEN_FAILED,
+                    )
+                } else {
+                    val result = importStreams(
+                        context, groupName,
+                        listOf(source.fileName to stream),
+                        requireZip = true,
+                    )
+                    ZipOutcome(
+                        fileName = source.fileName,
+                        groupName = result.groupName,
+                        imported = result.imported,
+                        skipped = result.skipped,
+                        duplicates = result.duplicates,
+                        status = when {
+                            result.imported > 0 -> ZipStatus.SUCCESS
+                            result.duplicates > 0 ->
+                                ZipStatus.DUPLICATE_ONLY
+                            else -> ZipStatus.FAILED
+                        },
+                        failure = if (result.imported == 0 &&
+                            result.duplicates == 0
+                        ) {
+                            result.failure
+                                ?: ZipFailure.NO_VALID_STICKER
+                        } else {
+                            null
+                        },
+                        truncated = result.truncated,
+                    )
+                }
+            } catch (e: Exception) {
+                // Một file hỏng bất ngờ (provider ném lỗi khi mở,
+                // tạo thư mục nhóm lỗi...) không chặn cả đợt.
+                ZipOutcome(
+                    source.fileName, groupName, 0, 1, 0,
+                    ZipStatus.FAILED, ZipFailure.OPEN_FAILED,
+                )
+            }
+            outcomes.add(outcome)
+            onFileDone(outcome)
+        }
+        return MultiZipResult(outcomes)
     }
 }

@@ -27,8 +27,8 @@ def check(name, cond):
         print("FAIL:", name)
 
 # --- version ---
-check("versionCode 25", "versionCode = 25" in GRADLE)
-check("versionName 3.9", 'versionName = "3.9"' in GRADLE)
+check("versionCode 26", "versionCode = 26" in GRADLE)
+check("versionName 4.0", 'versionName = "4.0"' in GRADLE)
 check("allowlist pack30", 'startsWith("pack30_")' in GRADLE)
 check("store pack30", 'startsWith("pack30_")' in STORE)
 check("bundled dir v30", "bundled-v30" in STORE)
@@ -109,8 +109,8 @@ check("mine includes imported", "getImportedGroups(context)" in STORE
       and "flatMap { it.stickers }" in STORE)
 check("delete imported sticker allowed",
       "parent.parentFile == importedRoot" in STORE)
-check("main import pickers", "OpenMultipleDocuments" in MAIN
-      and "OpenDocument" in MAIN and "askImportGroupName" in MAIN)
+check("main import pickers", MAIN.count("OpenMultipleDocuments") >= 2
+      and "runImportZips" in MAIN and "askImportGroupName" in MAIN)
 check("main manage groups", "refreshImportGroups" in MAIN
       and "import_delete_confirm" in MAIN)
 check("ime mine chips + import chip",
@@ -121,12 +121,13 @@ check("jpeg dims", "jpegDimensions" in
       (KT / "stickers/AnimatedImage.kt").read_text())
 check("jpg send convert", 'contentMime == "image/jpeg"' in SERVICE)
 
-# --- emotion labels ---
-for label in ["Cười / hài", "Dễ thương", "Yêu thương", "Buồn / khóc",
-              "Giận", "Sốc / ngạc nhiên", "Ngủ / mệt", "Suy nghĩ",
-              "Ngầu", "Chào / OK", "Ăn uống", "Đi làm / học",
-              "Chúc mừng", "Kèm chữ"]:
-    check(f"label {label}", label in STORE)
+# --- v4.0: chip theo tên bộ, không nhãn cảm xúc ---
+for label in ["Meowlish AI", "Meme Pepe", "Meme mèo", "LolAnimals",
+              "BrokenCats", "Mochi Peach", "Bubu & Dudu",
+              "Capybara & Co", "Qubylin"]:
+    check(f"pack label {label}", label in STORE)
+for label in ["Cười / hài", "Dễ thương", "Yêu thương", "Buồn / khóc"]:
+    check(f"no emotion label {label}", label not in STORE)
 
 print(f"v30: {passed} pass / {failed} fail")
 sys.exit(1 if failed else 0)

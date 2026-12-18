@@ -20,7 +20,6 @@ object StickerPackCatalog {
             sha256 = "0116194965608210f492682e97d43d6da602e768e95bb218cb4b7f41db905b55",
             fileName = "cinnamoroll.zip.b64",
             previews = listOf("prev_cinnamoroll_0.webp", "prev_cinnamoroll_1.webp", "prev_cinnamoroll_2.webp", "prev_cinnamoroll_3.webp"),
-            emotions = linkedMapOf("cuoi" to 5, "dethuong" to 6, "yeu" to 6, "buon" to 5, "gian" to 3, "soc" to 4, "ngu" to 3, "nghi" to 4, "ngau" to 3, "chao" to 5, "anuong" to 5, "dilam" to 2, "chucmung" to 5, "chu" to 4),
         ),
         StickerPackDownloader.PackInfo(
             id = "meo-meme-anh",
@@ -32,7 +31,6 @@ object StickerPackCatalog {
             sha256 = "32bc50df16e1afd6b84a900ee7b2ff2ccd18c67a65c8ba4cd8393a44a444a4f9",
             fileName = "meo-meme-anh.zip.b64",
             previews = listOf("prev_meo-meme-anh_0.webp", "prev_meo-meme-anh_1.webp", "prev_meo-meme-anh_2.webp", "prev_meo-meme-anh_3.webp"),
-            emotions = linkedMapOf("cuoi" to 8, "dethuong" to 11, "buon" to 2, "gian" to 1, "soc" to 5, "ngu" to 6, "nghi" to 2, "ngau" to 3, "anuong" to 1),
         ),
         StickerPackDownloader.PackInfo(
             id = "meo-hoa-trang",
@@ -44,7 +42,6 @@ object StickerPackCatalog {
             sha256 = "eba6dc3b3c29e01e1b7951350acd7387f62d6f9678b984fb5b793d4a976787ab",
             fileName = "meo-hoa-trang.zip.b64",
             previews = listOf("prev_meo-hoa-trang_0.webp", "prev_meo-hoa-trang_1.webp", "prev_meo-hoa-trang_2.webp", "prev_meo-hoa-trang_3.webp"),
-            emotions = linkedMapOf("cuoi" to 28, "dethuong" to 3, "gian" to 2, "ngu" to 2, "ngau" to 7, "anuong" to 3, "dilam" to 6, "chucmung" to 3),
         ),
         StickerPackDownloader.PackInfo(
             id = "mofusand",
@@ -56,7 +53,6 @@ object StickerPackCatalog {
             sha256 = "fc26ca28306fffea4fb1b2889df3bc072a417575969d83d71695a69905869e56",
             fileName = "mofusand.zip.b64",
             previews = listOf("prev_mofusand_0.webp", "prev_mofusand_1.webp", "prev_mofusand_2.webp", "prev_mofusand_3.webp"),
-            emotions = linkedMapOf("dethuong" to 20, "yeu" to 7, "soc" to 1, "ngu" to 11, "ngau" to 1, "chao" to 1, "anuong" to 4, "dilam" to 1),
         ),
         StickerPackDownloader.PackInfo(
             id = "mofusand-2",
@@ -68,7 +64,6 @@ object StickerPackCatalog {
             sha256 = "b40313369f336ba753ad3e6d695a789f3e89eef69db646e00b102f2bdfa4590e",
             fileName = "mofusand-2.zip.b64",
             previews = listOf("prev_mofusand-2_0.webp", "prev_mofusand-2_1.webp", "prev_mofusand-2_2.webp", "prev_mofusand-2_3.webp"),
-            emotions = linkedMapOf("cuoi" to 7, "dethuong" to 31, "yeu" to 1, "buon" to 1, "ngu" to 2, "anuong" to 7),
         ),
         StickerPackDownloader.PackInfo(
             id = "capoo",
@@ -80,7 +75,6 @@ object StickerPackCatalog {
             sha256 = "7895b142d0bed7249e2bd40de935f3f12d96453be36a594559a97d0354c0eb7a",
             fileName = "capoo.zip.b64",
             previews = listOf("prev_capoo_0.webp", "prev_capoo_1.webp", "prev_capoo_2.webp", "prev_capoo_3.webp"),
-            emotions = linkedMapOf("cuoi" to 3, "dethuong" to 3, "yeu" to 6, "buon" to 4, "gian" to 4, "soc" to 1, "ngu" to 7, "nghi" to 3, "ngau" to 2, "chao" to 1, "anuong" to 1),
         ),
         StickerPackDownloader.PackInfo(
             id = "chiikawa",
@@ -92,7 +86,6 @@ object StickerPackCatalog {
             sha256 = "a1870ead44a0acb4074551010de6d9f845302974750966c2029b726cffd6fb34",
             fileName = "chiikawa.zip.b64",
             previews = listOf("prev_chiikawa_0.webp", "prev_chiikawa_1.webp", "prev_chiikawa_2.webp", "prev_chiikawa_3.webp"),
-            emotions = linkedMapOf("cuoi" to 10, "dethuong" to 7, "yeu" to 6, "buon" to 5, "soc" to 4, "ngu" to 4, "chao" to 8, "anuong" to 2, "dilam" to 1),
         ),
         StickerPackDownloader.PackInfo(
             id = "vit-ech",
@@ -104,7 +97,6 @@ object StickerPackCatalog {
             sha256 = "7964e577c24a36a8ee506271f2cc0c6b2019a8911d00c87ffc53a50ecd84edf1",
             fileName = "vit-ech.zip.b64",
             previews = listOf("prev_vit-ech_0.webp", "prev_vit-ech_1.webp", "prev_vit-ech_2.webp", "prev_vit-ech_3.webp"),
-            emotions = linkedMapOf("cuoi" to 7, "dethuong" to 15, "yeu" to 4, "buon" to 7, "gian" to 5, "soc" to 2, "ngu" to 5, "nghi" to 1, "ngau" to 6, "chao" to 1, "anuong" to 7, "dilam" to 2, "chucmung" to 2),
         ),
         StickerPackDownloader.PackInfo(
             id = "hamster-meme",
@@ -116,7 +108,6 @@ object StickerPackCatalog {
             sha256 = "3b43fe34782b3cde731e72fb0de694d059d5375815ce4d85ef23a38a9e22c002",
             fileName = "hamster-meme.zip.b64",
             previews = listOf("prev_hamster-meme_0.webp", "prev_hamster-meme_1.webp", "prev_hamster-meme_2.webp", "prev_hamster-meme_3.webp"),
-            emotions = linkedMapOf("cuoi" to 9, "dethuong" to 5, "yeu" to 2, "buon" to 4, "gian" to 3, "soc" to 4, "nghi" to 4, "ngau" to 7, "chao" to 2, "anuong" to 3, "dilam" to 1, "chucmung" to 2),
         ),
         StickerPackDownloader.PackInfo(
             id = "shiba",
@@ -128,7 +119,6 @@ object StickerPackCatalog {
             sha256 = "be0622c93e7a663a87815674ae5fe4dabc0332d56115d9a1181e198f17e5f1a9",
             fileName = "shiba.zip.b64",
             previews = listOf("prev_shiba_0.webp", "prev_shiba_1.webp", "prev_shiba_2.webp", "prev_shiba_3.webp"),
-            emotions = linkedMapOf("cuoi" to 8, "dethuong" to 23, "yeu" to 3, "gian" to 4, "soc" to 1, "ngu" to 13, "ngau" to 1, "anuong" to 5),
         ),
         StickerPackDownloader.PackInfo(
             id = "an-uong",
@@ -140,7 +130,6 @@ object StickerPackCatalog {
             sha256 = "3f5aaddac13162b54028a65485aeb6b2a187452eed240a5192f0212f8dc68bde",
             fileName = "an-uong.zip.b64",
             previews = listOf("prev_an-uong_0.webp", "prev_an-uong_1.webp", "prev_an-uong_2.webp", "prev_an-uong_3.webp"),
-            emotions = linkedMapOf("anuong" to 39, "chucmung" to 2),
         ),
         StickerPackDownloader.PackInfo(
             id = "cap-doi",
@@ -152,7 +141,6 @@ object StickerPackCatalog {
             sha256 = "5e996f6ef028dd825425034dc0aa684a1cb1644cfbf3278dc756c9e74ff23d81",
             fileName = "cap-doi.zip.b64",
             previews = listOf("prev_cap-doi_0.webp", "prev_cap-doi_1.webp", "prev_cap-doi_2.webp", "prev_cap-doi_3.webp"),
-            emotions = linkedMapOf("cuoi" to 5, "dethuong" to 3, "yeu" to 33, "buon" to 1, "gian" to 1, "soc" to 5, "ngu" to 5, "chao" to 10),
         ),
         StickerPackDownloader.PackInfo(
             id = "meme-chu-viet",
@@ -164,7 +152,6 @@ object StickerPackCatalog {
             sha256 = "2f54effc45859ffee9e474fb61f76e335560b6a2caf34fc9219d5b8b7ff7f98c",
             fileName = "meme-chu-viet.zip.b64",
             previews = listOf("prev_meme-chu-viet_0.webp", "prev_meme-chu-viet_1.webp", "prev_meme-chu-viet_2.webp", "prev_meme-chu-viet_3.webp"),
-            emotions = linkedMapOf("cuoi" to 11, "dethuong" to 2, "yeu" to 1, "buon" to 4, "gian" to 6, "soc" to 3, "nghi" to 7, "ngau" to 6, "dilam" to 3, "chu" to 29),
         ),
         StickerPackDownloader.PackInfo(
             id = "shin-kirby",
@@ -176,7 +163,6 @@ object StickerPackCatalog {
             sha256 = "bb1025a547c802a8139a1cdcce36cf74676b72ad3a2784f839dccb7888332c86",
             fileName = "shin-kirby.zip.b64",
             previews = listOf("prev_shin-kirby_0.webp", "prev_shin-kirby_1.webp", "prev_shin-kirby_2.webp", "prev_shin-kirby_3.webp"),
-            emotions = linkedMapOf("cuoi" to 6, "dethuong" to 4, "yeu" to 4, "buon" to 7, "gian" to 7, "soc" to 5, "ngu" to 9, "nghi" to 1, "ngau" to 1, "anuong" to 3, "dilam" to 1, "chucmung" to 1),
         ),
         StickerPackDownloader.PackInfo(
             id = "meo-luna",
@@ -188,7 +174,6 @@ object StickerPackCatalog {
             sha256 = "4c1327abfc4caad851122f481e73105089bac2058fb01677dab1a4549e482f47",
             fileName = "meo-luna.zip.b64",
             previews = listOf("prev_meo-luna_0.webp", "prev_meo-luna_1.webp", "prev_meo-luna_2.webp", "prev_meo-luna_3.webp"),
-            emotions = linkedMapOf("cuoi" to 5, "dethuong" to 25, "yeu" to 2, "buon" to 1, "gian" to 2, "soc" to 7, "ngu" to 5, "nghi" to 2, "ngau" to 1, "anuong" to 2, "dilam" to 1, "chucmung" to 3),
         ),
     )
 }

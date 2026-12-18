@@ -458,8 +458,6 @@ def regen_catalog_kt(catalog):
         "    val PACKS: List<StickerPackDownloader.PackInfo> = listOf(",
     ]
     for p in catalog:
-        emo = ", ".join(f'"{k}" to {v}'
-                        for k, v in p["emotions"].items())
         prev = ", ".join(f'"{x}"' for x in p["previews"])
         lines += [
             "        StickerPackDownloader.PackInfo(",
@@ -472,7 +470,6 @@ def regen_catalog_kt(catalog):
             f'            sha256 = "{p["sha256"]}",',
             f'            fileName = "{p["file"]}",',
             f'            previews = listOf({prev}),',
-            f'            emotions = linkedMapOf({emo}),',
             "        ),",
         ]
     lines += ["    )", "}", ""]

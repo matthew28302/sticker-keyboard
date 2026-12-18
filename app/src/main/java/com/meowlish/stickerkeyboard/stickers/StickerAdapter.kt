@@ -75,7 +75,7 @@ class StickerAdapter(
     /**
      * Đổi dữ liệu: DiffUtil khi chồng lấp nhiều (lọc chip gần,
      * KLIPY, gợi ý biểu cảm), thay thẳng khi hai danh sách rời
-     * nhau/lệch cỡ lớn (chuyển tab, lọc từ Tất cả xuống 1 nhóm).
+     * nhau/lệch cỡ lớn (chuyển tab, lọc sang bộ khác).
      * Đếm phần chung bằng HashSet khóa đã tính sẵn là O(n+m),
      * rẻ hơn Myers O((n+m)^2) trên luồng chính rất nhiều.
      */
