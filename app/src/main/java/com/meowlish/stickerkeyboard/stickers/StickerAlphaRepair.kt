@@ -102,6 +102,12 @@ object StickerAlphaRepair {
         }
         val label = IntArray(total) { -1 }
         val stack = IntArray(total)
+        // Buffer thành phần/lỗ dùng lại mọi thành phần (v3.9 tốc
+        // độ): bản cũ ArrayList<Int> boxing từng pixel trong suốt
+        // của nền (thành phần chạm biên chiếm phần lớn canvas,
+        // lặp lại mọi frame GIF).
+        val compBuf = IntArray(total)
+        val holeBuf = IntArray(total)
         var filled = 0
         val minSide = min(width, height)
         val ringInner = max(2, (0.016 * minSide).roundToInt())
@@ -114,13 +120,11 @@ object StickerAlphaRepair {
             var stackSize = 0
             var compSize = 0
             var touchesBorder = false
-            val comp = ArrayList<Int>()
             stack[stackSize++] = start
             label[start] = start
             while (stackSize > 0) {
                 val index = stack[--stackSize]
-                comp.add(index)
-                compSize++
+                compBuf[compSize++] = index
                 val x = index % width
                 val y = index / width
                 if (x == 0 || y == 0 ||
@@ -160,8 +164,12 @@ object StickerAlphaRepair {
             if (touchesBorder) continue
             // Chỉ xét pixel VỐN trong suốt trong thành phần
             // (mặt nạ nở có thể gồm cả pixel đục ở khe viền).
-            val holeCore = comp.filter {
-                (pixels[it] ushr 24) < ALPHA_THRESHOLD
+            var holeSize = 0
+            for (i in 0 until compSize) {
+                val index = compBuf[i]
+                if ((pixels[index] ushr 24) < ALPHA_THRESHOLD) {
+                    holeBuf[holeSize++] = index
+                }
             }
             // Lan lỗ ra vành trong suốt sát viền bị mặt nạ nở
             // che (closeRadius > 0) TRƯỚC khi đo vòng kề/vòng
@@ -169,17 +177,17 @@ object StickerAlphaRepair {
             // closeRadius+2 bước từ lõi lỗ, không lan ra nền
             // ngoài qua khe viền xa. Không nở mặt nạ thì lỗ
             // là nguyên thành phần.
-            val hole = if (closeRadius > 0) {
+            if (closeRadius > 0) {
                 val seen = BooleanArray(total)
                 val queue = IntArray(total)
                 val dist = IntArray(total)
                 var qHead = 0
                 var qTail = 0
-                val expanded = ArrayList<Int>()
-                for (index in holeCore) {
+                val coreSize = holeSize
+                for (i in 0 until coreSize) {
+                    val index = holeBuf[i]
                     seen[index] = true
                     queue[qTail++] = index
-                    expanded.add(index)
                 }
                 while (qHead < qTail) {
                     val index = queue[qHead++]
@@ -200,27 +208,24 @@ object StickerAlphaRepair {
                         seen[n] = true
                         dist[n] = dist[index] + 1
                         queue[qTail++] = n
-                        expanded.add(n)
+                        holeBuf[holeSize++] = n
                     }
                 }
-                expanded
-            } else {
-                holeCore
             }
-            val areaFraction = hole.size.toDouble() / total
+            val areaFraction = holeSize.toDouble() / total
             if (areaFraction < MIN_HOLE_FRACTION ||
                 areaFraction > MAX_HOLE_FRACTION
             ) {
                 continue
             }
             val fillColor = eatenFillColor(
-                pixels, width, height, hole,
+                pixels, width, height, holeBuf, holeSize,
                 ringInner, ringOuter,
                 if (closeRadius > 0) leakedFillColor else null,
                 areaFraction,
             ) ?: continue
-            val fillSet = hole
-            for (index in fillSet) {
+            for (i in 0 until holeSize) {
+                val index = holeBuf[i]
                 val p = pixels[index]
                 val alpha = p ushr 24
                 pixels[index] = if (alpha in 1 until ALPHA_THRESHOLD &&
@@ -256,7 +261,8 @@ object StickerAlphaRepair {
         pixels: IntArray,
         width: Int,
         height: Int,
-        hole: List<Int>,
+        hole: IntArray,
+        holeSize: Int,
         ringInner: Int,
         ringOuter: Int,
         leakedFillColor: Int?,
@@ -264,14 +270,16 @@ object StickerAlphaRepair {
     ): Int? {
         val total = width * height
         val inHole = BooleanArray(total)
-        for (index in hole) inHole[index] = true
+        for (i in 0 until holeSize) inHole[hole[i]] = true
         // Vòng kề: pixel đục sát lỗ.
         var adjOpaque = 0
         var adjWhite = 0
         var adjDark = 0
-        val adjWhiteColors = ArrayList<Int>()
+        var adjWhiteColors = IntArray(256)
+        var adjWhiteColorCount = 0
         val seenAdj = BooleanArray(total)
-        for (index in hole) {
+        for (hi in 0 until holeSize) {
+            val index = hole[hi]
             val x = index % width
             val y = index / width
             val neighbors = intArrayOf(
@@ -288,7 +296,12 @@ object StickerAlphaRepair {
                 adjOpaque++
                 if (isNearWhite(p)) {
                     adjWhite++
-                    adjWhiteColors.add(p)
+                    if (adjWhiteColorCount == adjWhiteColors.size) {
+                        adjWhiteColors = adjWhiteColors.copyOf(
+                            adjWhiteColors.size * 2,
+                        )
+                    }
+                    adjWhiteColors[adjWhiteColorCount++] = p
                 }
                 if (isDark(p)) adjDark++
             }
@@ -299,8 +312,8 @@ object StickerAlphaRepair {
         // Pixel mờ trong lỗ: dấu vết viền trắng bị ăn dở.
         var semiCount = 0
         var semiWhite = 0
-        for (index in hole) {
-            val p = pixels[index]
+        for (hi in 0 until holeSize) {
+            val p = pixels[hole[hi]]
             val alpha = p ushr 24
             if (alpha in 1 until ALPHA_THRESHOLD) {
                 semiCount++
@@ -319,7 +332,8 @@ object StickerAlphaRepair {
         val queue = IntArray(total)
         var qHead = 0
         var qTail = 0
-        for (index in hole) {
+        for (hi in 0 until holeSize) {
+            val index = hole[hi]
             distance[index] = 0
             queue[qTail++] = index
         }
@@ -382,11 +396,20 @@ object StickerAlphaRepair {
         if (!fringeBranch && !binaryBranch) return null
         // Màu lấp = trung vị màu vòng kề gần trắng (thân kem/
         // trắng ngà giữ đúng tông), không có thì trắng thuần.
-        if (adjWhiteColors.isEmpty()) return 0xFFFFFFFF.toInt()
+        if (adjWhiteColorCount == 0) return 0xFFFFFFFF.toInt()
         fun medianChannel(shift: Int): Int {
-            val values = adjWhiteColors
-                .map { (it shr shift) and 0xFF }.sorted()
-            return values[values.size / 2]
+            // Histogram 256 mức: cùng giá trị sorted[size/2].
+            val hist = IntArray(256)
+            for (i in 0 until adjWhiteColorCount) {
+                hist[(adjWhiteColors[i] shr shift) and 0xFF]++
+            }
+            val target = adjWhiteColorCount / 2
+            var cumulative = 0
+            for (v in 0..255) {
+                cumulative += hist[v]
+                if (cumulative > target) return v
+            }
+            return 255
         }
         return (0xFF shl 24) or (medianChannel(16) shl 16) or
             (medianChannel(8) shl 8) or medianChannel(0)

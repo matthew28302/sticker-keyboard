@@ -208,15 +208,22 @@ object StickerStore {
     data class GroupDir(val dir: File, val createdNew: Boolean)
 
     /** Thư mục nhóm nhập theo tên: trùng tên thì dùng lại nhóm cũ
-     *  (nhập thêm vào cùng nhóm), tên mới tạo nhóm mới. */
+     *  (nhập thêm vào cùng nhóm, không ghi đè/xóa sticker cũ),
+     *  tên mới tạo nhóm mới. So tên không phân biệt hoa/thường
+     *  và khoảng trắng thừa (v3.9: nhập zip tự đặt tên nên
+     *  "Mofusand"/"mofusand" phải là một nhóm, không tách đôi). */
     fun importedGroupDirInfo(
         context: Context, groupName: String,
     ): GroupDir {
         val root = importedRoot(context)
+        fun normalize(name: String): String = name.trim()
+            .replace(Regex("\\s+"), " ").lowercase()
+        val wanted = normalize(groupName)
         val existing = root.listFiles()?.firstOrNull { dir ->
             dir.isDirectory &&
                 File(dir, GROUP_NAME_FILE).let {
-                    it.isFile && it.readText().trim() == groupName
+                    it.isFile &&
+                        normalize(it.readText()) == wanted
                 }
         }
         if (existing != null) return GroupDir(existing, false)

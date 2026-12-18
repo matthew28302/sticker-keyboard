@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.StateListDrawable
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -54,6 +55,13 @@ class StickerAdapter(
     private val onClick: (Item) -> Unit,
     /** Trả về true nếu đã xử lý nhấn giữ; false = không nuốt thao tác. */
     private val onLongClick: (Item) -> Boolean,
+    /**
+     * Ngón tay vừa chạm xuống ô (v3.9 hâm nóng GIF): Service đưa
+     * GIF đó lên đầu hàng đợi chuẩn bị bản gửi 240px ngay từ lúc
+     * chạm, trước click ~100-300ms. Không nuốt sự kiện (trả
+     * false) nên click/long-click/cuộn giữ nguyên hành vi.
+     */
+    private val onTouchDown: (Item) -> Unit = {},
 ) : RecyclerView.Adapter<StickerAdapter.Holder>() {
 
     private var themeVersion = 0
@@ -276,6 +284,12 @@ class StickerAdapter(
             .into(holder.image)
         holder.itemView.setOnClickListener { onClick(item) }
         holder.itemView.setOnLongClickListener { onLongClick(item) }
+        holder.itemView.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                onTouchDown(item)
+            }
+            false
+        }
     }
 
     override fun onViewRecycled(holder: Holder) {

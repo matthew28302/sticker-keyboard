@@ -61,6 +61,11 @@ package com.meowlish.stickerkeyboard.telex
  * - Backspace xóa đúng 1 ký tự hiển thị cuối: tiếng→tiến, cán→cá,
  *   hoà→ho, xoài→xoà, ngồi→ngồ, chúi→chú, vườn→vườ. Xem [backspace].
  *
+ * Thêm dấu vào chữ đã chốt (v3.9, user 23:23 18/12): xóa dấu
+ * cách/di chuyển con trỏ về cuối chữ rồi bấm phím biến đổi thì
+ * chữ được nạp lại vào composing ([readoptBuffer]) và dấu ăn
+ * như đang gõ dở, mọi dấu Telex, không autocorrect.
+ *
  * Hạn chế biết trước: cụm "iu" đặt dấu lên "i" (chịu, dịu, líu đúng);
  * dấu thanh phải đặt từ sau nguyên âm đầu tiên trở đi (trước nguyên
  * âm phím s/f/r/x/j là phụ âm đầu, không phải dấu chờ), gấp đôi mũ
@@ -124,6 +129,10 @@ object TelexEngine {
         "uee", "uoo", "uooi", "uaay",
         "uau", "oau",
         "uow", "uwo", "wuo", "uwa", "uaw", "wua", "owi", "uwi", "uwu",
+        // oa + w móc thành oă (hoặc/xoắn/ngoặc/loắt, user
+        // 23:26 18/12 "k gõ chữ hoawjc được"): w sau a hoặc xen
+        // giữa o/a đều ghép, dấu thanh/phụ âm cuối thả tự do.
+        "oaw", "owa",
         "oiw", "uiw", "uoiw", "uwoi", "uowi", "uowu", "uwou", "owu",
     )
 
@@ -830,6 +839,92 @@ object TelexEngine {
         return raw.filterIndexed { i, _ -> i !in drop }
     }
 
+    /**
+     * Nạp lại chữ đã chốt ngay trước con trỏ vào buffer composing
+     * để thêm dấu thoải mái (lỗi user 23:23 18/12/2026: gõ "gi",
+     * cách, xóa dấu cách quay lại cuối chữ, gõ f không ăn vì
+     * buffer đã chốt ở space nên f thành token mới "gif" nguyên
+     * văn). Dựng buffer thô tương đương chữ hiển thị (đ->dd,
+     * ă/â/ê/ô/ơ/ư->aw/aa/ee/oo/ow/uw, dấu thanh thành phím
+     * s/f/r/x/j ngay sau nguyên âm mang dấu), kiểm compose ra
+     * đúng chữ cũ (round-trip) rồi áp phím mới như đang gõ dở.
+     * Chữ ASCII thuần là chính buffer thô của nó nên không cần
+     * round-trip: tieng/muon/tuoi/yeu engine tự ghép iê/uô/yêu
+     * khi gõ liền (compose khác chữ cũ) mà vẫn phải thêm dấu
+     * được sau khi chốt (tieng + s = tiếng như gõ liền một
+     * buffer); chữ lạ/Anh vẫn bị cổng kết quả ở dưới chặn:
+     * mọi phím biến đổi Telex đều được — dấu thanh s/f/r/x/j
+     * (kể cả thay dấu/đúp hủy dấu), w móc, gấp đôi a/e/o, d
+     * thành đ, z gỡ dấu. Trả buffer thô sau khi áp phím, hoặc
+     * null khi phím không thật sự biến đổi chữ (chữ lạ/Anh
+     * hello/fish/banana + phím dấu vẫn nguyên văn nối chữ như
+     * cũ, không autocorrect, không nuốt chữ): kết quả bằng nối
+     * chữ thường, bằng buffer thô literal (cân + w), ngắn hơn
+     * chữ cũ, hoặc chữ cũ không dựng lại được đều null.
+     */
+    fun readoptBuffer(word: String, key: Char): String? {
+        if (word.isEmpty() || word.length > 10) return null
+        val keyLower = key.lowercaseChar()
+        if (keyLower !in "sfrxj wz aeod".replace(" ", "")) return null
+        if (word.any { !it.isLetter() }) return null
+        val lower = word.lowercase()
+        val rawLower = StringBuilder()
+        for (c in lower) {
+            when {
+                c == 'đ' -> rawLower.append("dd")
+                c in 'a'..'z' -> rawLower.append(c)
+                else -> {
+                    var mapped: String? = null
+                    for ((base, tones) in TONE_TABLE) {
+                        val tone = tones.indexOf(c)
+                        if (tone >= 0) {
+                            mapped = when (base) {
+                                'ă' -> "aw"
+                                'â' -> "aa"
+                                'ê' -> "ee"
+                                'ô' -> "oo"
+                                'ơ' -> "ow"
+                                'ư' -> "uw"
+                                else -> base.toString()
+                            }
+                            if (tone > 0) {
+                                mapped += "sfrxj"[tone - 1]
+                            }
+                            break
+                        }
+                    }
+                    rawLower.append(mapped ?: return null)
+                }
+            }
+        }
+        val allUpper = word.all { it.isUpperCase() }
+        val casedRaw = when {
+            allUpper -> rawLower.toString().uppercase()
+            word[0].isUpperCase() &&
+                word.drop(1).all { it.isLowerCase() } ->
+                rawLower.toString()
+                    .replaceFirstChar { it.uppercaseChar() }
+            word.all { it.isLowerCase() } -> rawLower.toString()
+            else -> return null
+        }
+        val plainAscii = word.all { it in 'a'..'z' || it in 'A'..'Z' }
+        if (!plainAscii && compose(casedRaw) != word) return null
+        val keyCased = if (allUpper) key.uppercaseChar() else key
+        val rawAfter = if (keyLower == 'z') {
+            removeTone(casedRaw) ?: return null
+        } else {
+            casedRaw + keyCased
+        }
+        val result = compose(rawAfter)
+        if (result == word + key ||
+            (keyLower != 'z' && result == rawAfter) ||
+            result.length < word.length
+        ) {
+            return null
+        }
+        return rawAfter
+    }
+
     fun compose(raw: String): String {
         if (raw.isEmpty()) return raw
         val capitalized = raw[0].isUpperCase()
@@ -1021,6 +1116,7 @@ object TelexEngine {
      */
     private fun applyVowelMarks(clusterRaw: String, allowIe: Boolean = true): String {
         val special = when (clusterRaw) {
+            "oaw", "owa" -> "oă"
             "uow", "uwo", "wuo", "wo" -> "ươ"
             "uwa", "uaw", "wua", "wa" -> "ưa"
             "wi", "uwi", "uiw" -> "ưi"

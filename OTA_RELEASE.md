@@ -2,8 +2,8 @@
 
 ## Trải nghiệm người dùng
 
-Mở app Meowlish Keyboard → mục **Cập nhật ứng dụng** → **Kiểm tra
-cập nhật**. App hiện bản hiện tại và bản mới nhất trên GitHub kèm
+Mở app Meowlish Keyboard → mục **Hướng dẫn, cập nhật và đặt
+lại** → **Cập nhật ứng dụng** → **Kiểm tra cập nhật**. App hiện bản hiện tại và bản mới nhất trên GitHub kèm
 ghi chú. Có bản mới thì hiện nút **Cập nhật**; user bấm mới tải
 APK, kiểm chứng SHA-256/kích thước/chữ ký, rồi mở trình cài
 Android để cài đè giữ nguyên cài đặt, sticker đã tải/nhập và dữ
@@ -181,8 +181,8 @@ thật sự sẵn sàng tải.
    cho cache raw hết hạn. Nếu chữ ký lệch, app sẽ báo khác
    chữ ký thay vì cài.
 
-`update.json` trên `main`/trên đĩa hiện tại là bản v3.7 đã
-phát hành, đã điền `sha256`/`sizeBytes` của asset v3.7; vòng
-v3.8 giữ nguyên file này, không ghi SHA rỗng cho v3.8. Chỉ
-khi Release v3.8 sẵn sàng mới push `update.json` v3.8 đã điền
+`update.json` trên `main`/trên đĩa hiện tại là bản v3.8 đã
+phát hành, đã điền `sha256`/`sizeBytes` của asset v3.8; vòng
+v3.9 giữ nguyên file này, không ghi SHA rỗng cho v3.9. Chỉ
+khi Release v3.9 sẵn sàng mới push `update.json` v3.9 đã điền
 SHA/size theo bước 5.

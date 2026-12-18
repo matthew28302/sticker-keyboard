@@ -42,8 +42,8 @@ android {
         applicationId = "com.meowlish.stickerkeyboard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 24
-        versionName = "3.8"
+        versionCode = 25
+        versionName = "3.9"
     }
 
     signingConfigs {
@@ -76,6 +76,12 @@ android {
                 signingConfig =
                     signingConfigs.getByName("meowlishFixed")
             }
+            // Bản phát hành không debuggable (mặc định release
+            // vốn false; khai rõ để không ai bật nhầm). Lưu ý:
+            // cờ này/metadata APK không phải xác minh danh tính
+            // nhà phát triển — xác minh là đăng ký package +
+            // khóa ký với Google/OPlus ngoài APK (STATUS v3.9).
+            isDebuggable = false
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

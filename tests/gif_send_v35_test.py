@@ -194,14 +194,14 @@ check("fallback clipboard giữ file động + toast",
       and "copyStickerToClipboard(plan.file, plan.mimeType)" in SVC)
 
 # ===== Version / OTA =====
-check("version 24/3.8", "versionCode = 24" in GRADLE
-      and 'versionName = "3.8"' in GRADLE)
-check("update.json giữ v3.7 đã điền sha/size (v3.8 chưa release)",
-      UPDATE_JSON["versionCode"] == 23
-      and UPDATE_JSON["versionName"] == "3.7"
-      and UPDATE_JSON["sha256"] == "115087b7a5f7f5695d4256c146bd9a1afb215682b9c74fa763158a0c1048b3f8"
-      and UPDATE_JSON["sizeBytes"] == 85277842
-      and "/v3.7/meowlish-keyboard-v3.7.apk" in UPDATE_JSON["apkUrl"])
+check("version 25/3.9", "versionCode = 25" in GRADLE
+      and 'versionName = "3.9"' in GRADLE)
+check("update.json giữ v3.8 đã điền sha/size (v3.9 chưa release)",
+      UPDATE_JSON["versionCode"] == 24
+      and UPDATE_JSON["versionName"] == "3.8"
+      and UPDATE_JSON["sha256"] == "1352e860bb373c40efb4f0f7ad601400bf7e6948e60d5380c149fa19cf727504"
+      and UPDATE_JSON["sizeBytes"] == 85277833
+      and "/v3.8/meowlish-keyboard-v3.8.apk" in UPDATE_JSON["apkUrl"])
 
 print(f"gif_send_v35_test: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

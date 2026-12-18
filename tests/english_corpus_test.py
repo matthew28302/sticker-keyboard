@@ -54,6 +54,9 @@ def typed_ok(word):
 # nguyên văn). Bảng khóa hồi quy quy tắc chỉ tiếng Việt: đổi
 # hành vi bất kỳ token nào là test đỏ, phải chủ ý cập nhật.
 VIET_READINGS = {
+    # v3.9 oa + w móc thành oă (hoawjc = hoặc): toward trùng
+    # chuỗi Telex tự do owa + r hỏi ra tiếng Việt như photo/theme.
+    'toward': 'toẳd',
     # v3.8 thả dấu tự do (đ/mũ xen/sau coda/đuôi lướt) dưới đây:
     'vertex': 'vễt',
     'versus': 'veus',
@@ -1543,7 +1546,7 @@ check("trần buffer 48 + đuôi literal",
 check("Service không hâm nóng từ điển",
       "TelexEngine.warmUp" not in SERVICE_KT)
 check("corpus cách đọc Việt khóa đếm",
-      len(VIET_READINGS) == 786)  # v3.8: +30 token thả dấu tự do
+      len(VIET_READINGS) == 787)  # v3.8: +30, v3.9: +1 toward (owa)
 
 print(f"\nenglish_corpus_test: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

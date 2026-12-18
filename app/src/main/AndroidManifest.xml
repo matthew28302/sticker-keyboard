@@ -12,8 +12,14 @@
 
     <!-- allowBackup=false: không đưa từ đã học + KLIPY API key
          (SharedPreferences) vào Android Auto Backup / chuyển máy. -->
+    <!-- Không có thuộc tính/meta-data manifest nào tự khai
+         "nhà phát triển đã xác minh": Realme/OPlus/Google đối
+         chiếu package + chứng thư ký với sổ đăng ký bên ngoài
+         APK. Đừng thêm meta-data giả danh xác minh (v3.9). -->
     <application
         android:allowBackup="false"
+        android:description="@string/app_description"
+        android:usesCleartextTraffic="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"

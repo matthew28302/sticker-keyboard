@@ -1,18 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Meowlish Keyboard v3.9: bản round dùng chung adaptive icon
+     (launcher tự mask tròn; tai/mặt/bàn phím không bị cắt).
+     Máy < API 26 dùng legacy PNG mipmap-*/ic_launcher_round.png. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/teal" />
-    <foreground>
-        <vector
-            android:width="108dp"
-            android:height="108dp"
-            android:viewportWidth="108"
-            android:viewportHeight="108">
-            <path
-                android:fillColor="#ffffff"
-                android:pathData="M54,30 L70,44 L70,66 Q70,78 54,78 Q38,78 38,66 L38,44 Z" />
-            <path
-                android:fillColor="#f59e0b"
-                android:pathData="M44,44 h20 v6 h-20 Z" />
-        </vector>
-    </foreground>
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
 </adaptive-icon>

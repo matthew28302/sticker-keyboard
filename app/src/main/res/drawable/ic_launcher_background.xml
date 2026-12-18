@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Meowlish Keyboard v3.9: nền adaptive icon.
+     Gradient teal chéo + vòng tròn mờ ở góc (ngoài safe-zone),
+     mèo kem/trắng nổi rõ trên nền này. Legacy PNG trong mipmap-*
+     được xuất cùng tông màu bằng icon-v39-work/make_icon.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path android:pathData="M0,0 h108 v108 h-108 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="0"
+                android:startY="0"
+                android:endX="108"
+                android:endY="108"
+                android:startColor="#0E7C86"
+                android:endColor="#004E64"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+
+    <!-- vòng sáng mờ góc trên-phải -->
+    <path
+        android:fillColor="#1AFFFFFF"
+        android:pathData="M96,10 m-34,0 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0" />
+    <!-- vòng coral mờ góc dưới-trái, khớp màu phím coral -->
+    <path
+        android:fillColor="#1FFF7C5B"
+        android:pathData="M8,100 m-30,0 a30,30 0 1,0 60,0 a30,30 0 1,0 -60,0" />
+    <!-- vòng sáng nhỏ góc dưới-phải -->
+    <path
+        android:fillColor="#12FFFFFF"
+        android:pathData="M102,92 m-16,0 a16,16 0 1,0 32,0 a16,16 0 1,0 -32,0" />
+</vector>

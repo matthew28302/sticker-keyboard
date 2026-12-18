@@ -20,6 +20,7 @@ import android.provider.Settings as AndroidSettings
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.Build
 import android.os.SystemClock
 import android.net.Uri
@@ -31,6 +32,7 @@ import android.widget.PopupWindow
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -67,6 +69,9 @@ import com.meowlish.stickerkeyboard.telex.TelexEngine
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.util.ArrayDeque
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 
 /**
  * Bàn phím IME v2.0: gõ Telex chuẩn (UniKey/Laban) + panel sticker.
@@ -227,6 +232,19 @@ class StickerKeyboardService : InputMethodService() {
     private var currentEmojiCategory = "smileys"
     private val emojiCategoryButtons = mutableListOf<Pair<Button, String>>()
     private var emojiSuggestSeq = 0
+    // v3.9: emoji vừa ấn để gợi ý sticker (ảnh user 23:09
+    // 18/12: gửi sticker gợi ý xong emoji vẫn nằm ô nhập phải
+    // xóa tay). Ghi đúng emoji + thế hệ ô nhập + vị trí con trỏ
+    // ngay sau emoji; gửi sticker từ dải gợi ý thành công mới
+    // xóa đúng khoảng đó, không xóa chữ khác (xem
+    // deleteEmojiTrigger). cursorAfter = -1 khi không biết vị
+    // trí chắc chắn: thà giữ emoji còn hơn xóa nhầm.
+    private data class EmojiTrigger(
+        val emoji: String,
+        val generation: Int,
+        val cursorAfter: Int,
+    )
+    private var pendingEmojiTrigger: EmojiTrigger? = null
     private var groupChipsScroll: View? = null
     private var groupChipsContainer: LinearLayout? = null
     // Nhóm sticker đóng gói đang lọc ("all" = tất cả), chip theo
@@ -287,6 +305,40 @@ class StickerKeyboardService : InputMethodService() {
     // Gửi sticker file local đang chuẩn bị ở luồng nền: bấm đúp
     // trong lúc chờ không gửi trùng.
     private var fileSendInFlight = false
+
+    // --- Hâm nóng cache GIF bản gửi 240px (v3.9 tốc độ gửi GIF) ---
+    // Lỗi user báo: ấn GIF Capoo ở lưới chờ lâu mới gửi vì bản
+    // 240px chỉ được resize lúc bấm (decode + tách nền + sửa
+    // alpha + scale + quantize + encode LZW toàn bộ frame).
+    // Nay lưới hiện/cuộn dừng/chạm xuống là GIF trong cửa sổ nhìn
+    // thấy được chuẩn bị trước ở 1 worker ưu tiên nền, ghi vào
+    // đúng cache gif-compact mà đường gửi dùng; bấm gửi trúng
+    // cache thì commit gần như ngay. Hàng đợi thay theo cửa sổ
+    // lưới hiện tại (cuộn/đổi tab/lọc chip), chạm xuống đưa GIF
+    // đó lên đầu. Ẩn bàn phím/đổi về bàn phím chữ thì xóa hàng
+    // đợi, không đốt CPU nền. GIF lỗi/chuẩn bị xong nhớ theo
+    // đường dẫn trong phiên để không thử lại mỗi lần cuộn; đường
+    // gửi bấm thật vẫn tự thử và báo lỗi rõ như cũ.
+    private val gifPrewarmLock = Object()
+    private val gifPrewarmQueue = ArrayDeque<File>()
+    private val gifPrewarmQueued = HashSet<String>()
+    private val gifPrewarmDone = HashSet<String>()
+    private val gifPrewarmFailed = HashSet<String>()
+    private var gifPrewarmEnabled = false
+    private var gifPrewarmWorker: Thread? = null
+    // Danh sách lưới sticker gần nhất đã submit: cuộn dừng hâm
+    // nóng đúng cửa sổ đang nhìn, không cần adapter lộ items.
+    private var lastStickerGridItems: List<StickerAdapter.Item> =
+        emptyList()
+
+    /** Resize GIF compact đang chạy: luồng khác chờ chung kết quả
+     *  thay vì encode trùng cùng một file tranh CPU (v3.9). */
+    private class CompactGifTask {
+        val latch = CountDownLatch(1)
+        @Volatile var result: File? = null
+    }
+    private val gifCompactInFlight =
+        ConcurrentHashMap<String, CompactGifTask>()
 
     /**
      * Chế độ của input view — 1 enum duy nhất, không dùng boolean rời
@@ -642,6 +694,10 @@ class StickerKeyboardService : InputMethodService() {
     // --- Cài đặt tại bàn phím + Dịch (v2.9 hoàn thiện) ---
     private var imeSettingsPanel: LinearLayout? = null
     private var imeSettingsBody: LinearLayout? = null
+    // v3.9: cài đặt tại bàn phím chia tab từng phần như trong
+    // app (giao diện/tiếng Việt/gợi ý/bàn phím/cập nhật), chỉ
+    // hiện phần đang chọn thay vì một danh sách cuộn dài.
+    private var imeSettingsSection: String = "appearance"
     private var translatePanel: LinearLayout? = null
     private var translateInputView: TextView? = null
     private var translateResultView: TextView? = null
@@ -916,6 +972,7 @@ class StickerKeyboardService : InputMethodService() {
     override fun onWindowHidden() {
         imeWindowShown = false
         mainHandler.removeCallbacks(warmOtherTabRunnable)
+        cancelGifPrewarm()
         // Fling dở lúc ẩn bàn phím không được để Glide kẹt pause.
         try {
             Glide.with(this).resumeRequests()
@@ -1012,6 +1069,10 @@ class StickerKeyboardService : InputMethodService() {
     private fun resetInputViewToText() {
         imeMode = ImeMode.TEXT
         stopClipboardExpiryTimer()
+        // Về bàn phím chữ: dừng hâm nóng GIF lưới (dải gợi ý emoji
+        // tự lên lịch lại khi hiện). Việc đang resize dở vẫn xong
+        // và vào cache, chỉ hàng đợi chờ bị xóa.
+        cancelGifPrewarm()
         if (::stickerPanel.isInitialized) {
             stickerPanel.visibility = View.GONE
             setPanelExpanded(true)
@@ -2014,12 +2075,111 @@ class StickerKeyboardService : InputMethodService() {
                 composingLiteralTail = false
             }
         }
+        // Thêm dấu thoải mái vào chữ đã chốt trước con trỏ
+        // (lỗi user 23:23 18/12: "gi" + cách + xóa cách + f
+        // không ra "gì" vì buffer đã chốt ở space, f thành
+        // token mới). Buffer trống + phím biến đổi Telex thì
+        // nạp lại chữ ngay trước con trỏ vào composing rồi áp
+        // phím như đang gõ dở, mọi dấu, không autocorrect.
+        if (composing.isEmpty() && !composingLiteralTail &&
+            tryReadoptWordBeforeCursor(ic, ch)
+        ) {
+            updateComposing()
+            refreshSuggestions()
+            return 0
+        }
         composingLiteralTail = appendTelexKey(
             composing, ch, composingLiteralTail,
         ) { commitComposing() }
         updateComposing()
         refreshSuggestions()
         return 0
+    }
+
+    /** Phím có thể biến đổi chữ trước con trỏ (dấu thanh, móc
+     *  w, gỡ dấu z, gấp đôi mũ a/e/o, d thành đ) không. */
+    private fun isTelexModifierKey(ch: String): Boolean =
+        ch.length == 1 &&
+            ch[0].lowercaseChar() in "sfrxjwzaeod"
+
+    /**
+     * Nạp chữ ngay trước con trỏ vào buffer composing để thêm
+     * dấu. Chỉ khi không có vùng chọn, chữ là một âm tiết
+     * dựng lại được ([TelexEngine.readoptBuffer] tự kiểm
+     * round-trip + phím thật sự biến đổi chữ; chữ Anh/lạ giữ
+     * nguyên đường gõ thường), và ký tự trước chữ không phải
+     * chữ/số/_/./@ của token cấu trúc (username/email). Xóa
+     * chữ cũ khỏi editor rồi [updateComposing] vẽ lại dạng có
+     * dấu ở cùng vị trí; app từ chối xóa thì không nạp.
+     */
+    private fun tryReadoptWordBeforeCursor(
+        ic: android.view.inputmethod.InputConnection,
+        ch: String,
+    ): Boolean {
+        if (!isTelexModifierKey(ch)) return false
+        if (editorSelStart >= 0 && editorSelEnd > editorSelStart) {
+            return false
+        }
+        val before = ic.getTextBeforeCursor(24, 0)?.toString()
+            ?: return false
+        var start = before.length
+        while (start > 0 && before[start - 1].isLetter()) start--
+        val word = before.substring(start)
+        if (word.isEmpty() || word.length > 10) return false
+        if (start == 0 && before.length >= 24) return false
+        if (start > 0) {
+            val prev = before[start - 1]
+            if (prev.isLetterOrDigit() || prev == '_' ||
+                prev == '.' || prev == '@'
+            ) {
+                return false
+            }
+        }
+        val rawAfter = TelexEngine.readoptBuffer(word, ch[0])
+            ?: return false
+        if (!ic.deleteSurroundingText(word.length, 0)) return false
+        composing.clear()
+        composing.append(rawAfter)
+        composingLiteralTail = false
+        composingRegionStart = -1
+        // Nhấn giữ chọn ký tự phụ ngay sau phím này: hoàn tác
+        // phải khôi phục chữ gốc, không xóa mất chữ đã nạp.
+        if (downUndoState.valid) {
+            downUndoState.adoptedWordBefore = word
+        }
+        return true
+    }
+
+    /** Như [tryReadoptWordBeforeCursor] cho ô tìm/dịch: chữ cuối
+     *  query đã chốt nạp lại vào buffer composing của ô đó. */
+    private fun tryReadoptIntoBuffer(
+        query: StringBuilder,
+        buffer: StringBuilder,
+        ch: String,
+    ): Boolean {
+        if (!isTelexModifierKey(ch) || buffer.isNotEmpty()) {
+            return false
+        }
+        var start = query.length
+        while (start > 0 && query[start - 1].isLetter()) start--
+        val word = query.substring(start)
+        if (word.isEmpty() || word.length > 10) return false
+        if (start > 0) {
+            val prev = query[start - 1]
+            if (prev.isLetterOrDigit() || prev == '_' ||
+                prev == '.' || prev == '@'
+            ) {
+                return false
+            }
+        }
+        val rawAfter = TelexEngine.readoptBuffer(word, ch[0])
+            ?: return false
+        query.delete(start, query.length)
+        buffer.append(rawAfter)
+        if (downUndoState.valid) {
+            downUndoState.adoptedWordBefore = word
+        }
+        return true
     }
 
     /**
@@ -2120,6 +2280,13 @@ class StickerKeyboardService : InputMethodService() {
             ) {
                 searchLiteralTail = false
             }
+            if (!searchLiteralTail && tryReadoptIntoBuffer(
+                    searchQuery, searchComposing, ch,
+                )
+            ) {
+                updateSearchQueryView()
+                return 0
+            }
             searchLiteralTail = appendTelexKey(
                 searchComposing, ch, searchLiteralTail,
             ) { commitSearchComposing() }
@@ -2157,6 +2324,10 @@ class StickerKeyboardService : InputMethodService() {
         var translateComposingBefore: String = ""
         var translateLiteralTailBefore: Boolean = false
         var shiftBefore: ShiftState = ShiftState.OFF
+        // Chữ đã chốt được nạp lại vào composing bởi phím chạm
+        // xuống này (thêm dấu sau xóa cách): hoàn tác khôi phục
+        // chữ gốc thay vì xóa mất chữ.
+        var adoptedWordBefore: String = ""
         var committedChars: Int = 0
         var seq: Int = -1
     }
@@ -2178,6 +2349,7 @@ class StickerKeyboardService : InputMethodService() {
         st.translateComposingBefore = translateComposing.toString()
         st.translateLiteralTailBefore = translateLiteralTail
         st.shiftBefore = shiftState
+        st.adoptedWordBefore = ""
         st.committedChars = 0
     }
 
@@ -2191,6 +2363,13 @@ class StickerKeyboardService : InputMethodService() {
         val st = downUndoState
         when {
             st.mode == ImeMode.SEARCH -> {
+                if (st.adoptedWordBefore.isNotEmpty() &&
+                    searchQuery.length < st.searchQueryLenBefore
+                ) {
+                    // Phím đã nạp chữ cuối query vào composing:
+                    // trả chữ gốc về query như trước khi chạm.
+                    searchQuery.append(st.adoptedWordBefore)
+                }
                 if (searchQuery.length > st.searchQueryLenBefore) {
                     searchQuery.delete(
                         st.searchQueryLenBefore, searchQuery.length,
@@ -2202,6 +2381,12 @@ class StickerKeyboardService : InputMethodService() {
                 updateSearchQueryView()
             }
             st.mode == ImeMode.TRANSLATE -> {
+                if (st.adoptedWordBefore.isNotEmpty() &&
+                    translateQuery.length <
+                    st.translateQueryLenBefore
+                ) {
+                    translateQuery.append(st.adoptedWordBefore)
+                }
                 // Panel dịch: phím chạm xuống đi vào ô dịch, hoàn
                 // tác tại ô dịch — không xóa/commit vào app đích
                 // sau panel (điểm nhỏ re-audit cuối v2.9).
@@ -2233,7 +2418,15 @@ class StickerKeyboardService : InputMethodService() {
                 composingLiteralTail = st.composingLiteralTailBefore
                 val ic = currentInputConnection
                 if (ic != null) {
-                    if (composing.isEmpty()) {
+                    if (composing.isEmpty() &&
+                        st.adoptedWordBefore.isNotEmpty()
+                    ) {
+                        // Phím đã nạp chữ đã chốt vào composing để
+                        // thêm dấu: xóa vùng composing rồi trả chữ
+                        // gốc, không xóa mất chữ của user.
+                        deleteComposingFromEditor(ic)
+                        ic.commitText(st.adoptedWordBefore, 1)
+                    } else if (composing.isEmpty()) {
                         deleteComposingFromEditor(ic)
                     } else {
                         ic.setComposingText(composedText(), 1)
@@ -3493,6 +3686,19 @@ class StickerKeyboardService : InputMethodService() {
                         Glide.with(this@StickerKeyboardService)
                             .resumeRequests()
                     }
+                    if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                        // Cuộn dừng: hâm nóng bản gửi 240px của
+                        // cửa sổ GIF vừa dừng lại (v3.9), trước
+                        // khi user chạm chọn.
+                        val lm = recyclerView.layoutManager
+                            as? GridLayoutManager
+                        val first = lm?.findFirstVisibleItemPosition()
+                            ?: 0
+                        scheduleGifPrewarm(
+                            lastStickerGridItems,
+                            if (first < 0) 0 else first,
+                        )
+                    }
                 }
             },
         )
@@ -3526,6 +3732,13 @@ class StickerKeyboardService : InputMethodService() {
                     true
                 } else {
                     false
+                }
+            },
+            onTouchDown = { item ->
+                // Chạm xuống là đưa GIF lên đầu hàng đợi chuẩn bị
+                // bản gửi, trước click (v3.9).
+                if (item is StickerAdapter.Item.FileItem) {
+                    prioritizeGifPrewarm(item)
                 }
             },
         )
@@ -3651,6 +3864,234 @@ class StickerKeyboardService : InputMethodService() {
     ) {
         val start = packScrollPositions[packId]?.first ?: 0
         stickerAdapter?.preloadThumbs(this, filteredItems, 20, start)
+        // Tab kia chưa hiện: xếp GIF của nó sau cửa sổ tab hiện
+        // tại trong hàng đợi hâm nóng bản gửi (v3.9), chuyển tab
+        // là phần lớn đã sẵn cache.
+        scheduleGifPrewarm(
+            filteredItems, start, count = 15, replace = false,
+        )
+    }
+
+    /**
+     * Submit danh sách lưới sticker + hâm nóng bản gửi GIF của
+     * cửa sổ sắp hiện (v3.9). Mọi đường hiện lưới file local
+     * (mở panel, chuyển tab, lọc chip, nạp cache Của tôi) đi qua
+     * đây để không sót chỗ nào resize lúc bấm mới bắt đầu.
+     */
+    private fun submitStickerItems(
+        items: List<StickerAdapter.Item>,
+        startIndex: Int,
+    ) {
+        lastStickerGridItems = items
+        stickerAdapter?.submitItems(items)
+        scheduleGifPrewarm(items, startIndex)
+    }
+
+    /** Ứng viên hâm nóng: file local nhãn GIF (worker kiểm nội
+     *  dung thật bằng gifInfoFile, nhãn lệch thì bỏ qua). */
+    private fun gifPrewarmCandidates(
+        items: List<StickerAdapter.Item>,
+        startIndex: Int,
+        count: Int,
+    ): List<File> {
+        if (items.isEmpty() || count <= 0) return emptyList()
+        val start = startIndex.coerceIn(0, items.lastIndex)
+        val result = ArrayList<File>()
+        for (item in items.drop(start).take(count)) {
+            if (item is StickerAdapter.Item.FileItem &&
+                (item.mimeType == "image/gif" ||
+                    item.file.extension.equals("gif", true))
+            ) {
+                result.add(item.file)
+            }
+        }
+        return result
+    }
+
+    /**
+     * Lên lịch hâm nóng bản gửi 240px cho GIF trong cửa sổ
+     * [startIndex, startIndex+count) — mặc định 30 mục (15 ô
+     * nhìn thấy + 3 hàng kế). [replace] true: hàng đợi chờ được
+     * thay bằng cửa sổ mới (cuộn/đổi tab/lọc), mục cũ ngoài cửa
+     * sổ bị bỏ để worker không đốt CPU cho GIF đã trôi qua;
+     * false: xếp sau hàng đợi hiện tại (tab kia, dải gợi ý).
+     * Chỉ xếp hàng trên main thread, resize ở worker nền.
+     */
+    private fun scheduleGifPrewarm(
+        items: List<StickerAdapter.Item>,
+        startIndex: Int,
+        count: Int = 30,
+        replace: Boolean = true,
+    ) {
+        val candidates = gifPrewarmCandidates(items, startIndex, count)
+        synchronized(gifPrewarmLock) {
+            if (candidates.isEmpty()) {
+                if (replace) {
+                    gifPrewarmQueue.clear()
+                    gifPrewarmQueued.clear()
+                }
+                return
+            }
+            gifPrewarmEnabled = true
+            if (replace) {
+                val keep = candidates.mapTo(HashSet()) {
+                    it.absolutePath
+                }
+                val iterator = gifPrewarmQueue.iterator()
+                while (iterator.hasNext()) {
+                    val queued = iterator.next()
+                    if (queued.absolutePath !in keep) {
+                        iterator.remove()
+                        gifPrewarmQueued.remove(queued.absolutePath)
+                    }
+                }
+            }
+            for (file in candidates) {
+                val path = file.absolutePath
+                if (path in gifPrewarmQueued ||
+                    path in gifPrewarmDone ||
+                    path in gifPrewarmFailed
+                ) {
+                    continue
+                }
+                gifPrewarmQueue.addLast(file)
+                gifPrewarmQueued.add(path)
+            }
+            ensureGifPrewarmWorkerLocked()
+            gifPrewarmLock.notifyAll()
+        }
+    }
+
+    /** Chạm xuống một ô GIF: đưa lên đầu hàng đợi hâm nóng. */
+    private fun prioritizeGifPrewarm(
+        item: StickerAdapter.Item.FileItem,
+    ) {
+        if (item.mimeType != "image/gif" &&
+            !item.file.extension.equals("gif", true)
+        ) {
+            return
+        }
+        synchronized(gifPrewarmLock) {
+            val path = item.file.absolutePath
+            if (path in gifPrewarmDone || path in gifPrewarmFailed) {
+                return
+            }
+            gifPrewarmEnabled = true
+            if (path in gifPrewarmQueued) {
+                gifPrewarmQueue.remove(item.file)
+            } else {
+                gifPrewarmQueued.add(path)
+            }
+            gifPrewarmQueue.addFirst(item.file)
+            ensureGifPrewarmWorkerLocked()
+            gifPrewarmLock.notifyAll()
+        }
+    }
+
+    /** Dừng hâm nóng: xóa hàng đợi chờ (việc đang chạy vẫn xong). */
+    private fun cancelGifPrewarm() {
+        synchronized(gifPrewarmLock) {
+            gifPrewarmEnabled = false
+            gifPrewarmQueue.clear()
+            gifPrewarmQueued.clear()
+            gifPrewarmLock.notifyAll()
+        }
+    }
+
+    /** Tạo worker hâm nóng nếu chưa có (gọi trong gifPrewarmLock). */
+    private fun ensureGifPrewarmWorkerLocked() {
+        if (gifPrewarmWorker?.isAlive == true) return
+        gifPrewarmWorker = try {
+            Thread {
+                // Ưu tiên nền: thumbnail Glide + chạm/gõ của user
+                // luôn thắng resize hâm nóng.
+                try {
+                    Process.setThreadPriority(
+                        Process.THREAD_PRIORITY_BACKGROUND,
+                    )
+                } catch (ignored: Throwable) {
+                    // Không đặt được ưu tiên thì vẫn chạy thường.
+                }
+                gifPrewarmLoop()
+            }.apply {
+                name = "meowlish-gif-prewarm"
+                isDaemon = true
+                start()
+            }
+        } catch (e: Throwable) {
+            // Không tạo được worker: đường gửi lúc bấm vẫn resize
+            // như cũ, không kẹt trạng thái.
+            Log.w("MeowlishKeyboard", "gif prewarm worker failed", e)
+            null
+        }
+    }
+
+    private fun gifPrewarmLoop() {
+        while (true) {
+            val file: File
+            synchronized(gifPrewarmLock) {
+                while (!gifPrewarmEnabled ||
+                    gifPrewarmQueue.isEmpty()
+                ) {
+                    try {
+                        gifPrewarmLock.wait()
+                    } catch (e: InterruptedException) {
+                        // Tỉnh dậy kiểm tra lại điều kiện.
+                    }
+                }
+                file = gifPrewarmQueue.pollFirst()
+                gifPrewarmQueued.remove(file.absolutePath)
+            }
+            try {
+                prewarmCompactGif(file)
+            } catch (e: Throwable) {
+                // Hâm nóng lỗi không giết worker, không toast (user
+                // chưa bấm gửi); bấm thật sẽ báo rõ ở đường gửi.
+                Log.w("MeowlishKeyboard", "gif prewarm failed", e)
+                synchronized(gifPrewarmLock) {
+                    markGifPrewarmFailedLocked(file.absolutePath)
+                }
+            }
+        }
+    }
+
+    private fun markGifPrewarmFailedLocked(path: String) {
+        if (gifPrewarmFailed.size > 1024) gifPrewarmFailed.clear()
+        gifPrewarmFailed.add(path)
+    }
+
+    /**
+     * Chuẩn bị bản gửi 240px cho một GIF vào cache gif-compact.
+     * Bỏ qua file không phải GIF động thật (nhãn lệch/GIF tĩnh:
+     * đường gửi tĩnh không cần bản compact) và file đã xong/lỗi
+     * trong phiên. Thất bại chỉ ghi nhớ để không thử lại khi
+     * cuộn; không toast, không chặn luồng chính.
+     */
+    private fun prewarmCompactGif(file: File) {
+        val path = file.absolutePath
+        synchronized(gifPrewarmLock) {
+            if (path in gifPrewarmDone || path in gifPrewarmFailed) {
+                return
+            }
+        }
+        val info = AnimatedImage.gifInfoFile(file)
+        if (info == null || !info.animated) {
+            synchronized(gifPrewarmLock) {
+                markGifPrewarmFailedLocked(path)
+            }
+            return
+        }
+        val prepared = toCompactGifFile(file)
+        synchronized(gifPrewarmLock) {
+            if (prepared != null) {
+                if (gifPrewarmDone.size > 1024) {
+                    gifPrewarmDone.clear()
+                }
+                gifPrewarmDone.add(path)
+            } else {
+                markGifPrewarmFailedLocked(path)
+            }
+        }
     }
 
     private fun warmOtherStickerTab() {
@@ -3755,8 +4196,10 @@ class StickerKeyboardService : InputMethodService() {
                             val firstShow =
                                 displayedStickerPack != "mine"
                             buildMineChips(items)
-                            stickerAdapter?.submitItems(
+                            submitStickerItems(
                                 filterMineByGroup(items),
+                                packScrollPositions["mine"]?.first
+                                    ?: 0,
                             )
                             displayedStickerPack = "mine"
                             if (firstShow) restorePackScroll("mine")
@@ -4849,8 +5292,8 @@ class StickerKeyboardService : InputMethodService() {
                     currentGroup = group
                     styleGroupChips()
                     bundledItemsCache?.let { all ->
-                        stickerAdapter?.submitItems(
-                            filterBundledByGroup(all),
+                        submitStickerItems(
+                            filterBundledByGroup(all), 0,
                         )
                     }
                     packScrollPositions["bundled"] = 0 to 0
@@ -4995,8 +5438,8 @@ class StickerKeyboardService : InputMethodService() {
                     currentMineGroup = group
                     styleMineChips()
                     mineItemsCache?.let { all ->
-                        stickerAdapter?.submitItems(
-                            filterMineByGroup(all),
+                        submitStickerItems(
+                            filterMineByGroup(all), 0,
                         )
                     }
                     packScrollPositions["mine"] = 0 to 0
@@ -5128,10 +5571,18 @@ class StickerKeyboardService : InputMethodService() {
             cellHeightPx = dp(PanelGeometry.SUGGEST_THUMB_DP),
             itemWidthPx = dp(PanelGeometry.SUGGEST_THUMB_DP),
             onClick = { item ->
+                // Chỉ sticker chọn từ dải gợi ý emoji mới xóa
+                // emoji kích hoạt sau khi gửi thành công; sticker
+                // ở tab Sticker/Của tôi/KLIPY và chia sẻ nhấn giữ
+                // không đụng chữ trong ô nhập.
                 if (item is StickerAdapter.Item.FileItem) {
-                    onStickerFileClicked(item)
+                    onStickerFileClicked(
+                        item, fromEmojiSuggestion = true,
+                    )
                 } else if (item is StickerAdapter.Item.KlipyItem) {
-                    onKlipyClicked(item)
+                    onKlipyClicked(
+                        item, fromEmojiSuggestion = true,
+                    )
                 }
             },
             onLongClick = { item ->
@@ -5140,6 +5591,11 @@ class StickerKeyboardService : InputMethodService() {
                     true
                 } else {
                     false
+                }
+            },
+            onTouchDown = { item ->
+                if (item is StickerAdapter.Item.FileItem) {
+                    prioritizeGifPrewarm(item)
                 }
             },
         )
@@ -5238,6 +5694,9 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     private fun hideEmojiSuggestions() {
+        // Đóng dải gợi ý/đổi danh mục: emoji đã chèn thành chữ
+        // thường user muốn giữ, không còn là kích hoạt chờ xóa.
+        pendingEmojiTrigger = null
         emojiSuggestContainer?.visibility = View.GONE
         emojiGrid?.setPadding(dp(6), 0, dp(6), 0)
     }
@@ -5268,8 +5727,51 @@ class StickerKeyboardService : InputMethodService() {
     /** Ấn biểu cảm: chèn thật vào ô nhập, lưu gần đây, gợi ý sticker/GIF. */
     private fun onEmojiClicked(emoji: String) {
         val ic = currentInputConnection ?: return
+        val generation = inputGeneration
+        // Vị trí con trỏ ngay sau emoji sắp chèn, tính trước khi
+        // commit: không composing thì commit thay vùng chọn nên
+        // con trỏ = đầu vùng chọn + độ dài emoji; đang composing
+        // thì chốt âm tiết trước, con trỏ = đầu vùng composing +
+        // chữ đã compose + emoji. Không biết chắc thì -1.
+        var cursorAfter = when {
+            composing.isNotEmpty() && composingRegionStart >= 0 ->
+                composingRegionStart + composedText().length +
+                    emoji.length
+            composing.isEmpty() && editorSelStart >= 0 ->
+                editorSelStart + emoji.length
+            else -> -1
+        }
         commitComposing(learn = true)
-        ic.commitText(emoji, 1)
+        val committed = ic.commitText(emoji, 1)
+        if (committed) {
+            // App báo vị trí thật qua ExtractedText và chữ ngay
+            // trước con trỏ đúng emoji: tin vị trí thật hơn số
+            // tính từ vùng chọn theo dõi (có thể trễ echo).
+            val extracted = try {
+                ic.getExtractedText(ExtractedTextRequest(), 0)
+            } catch (e: Throwable) {
+                null
+            }
+            // selectionStart tính trong đoạn trích, cộng
+            // startOffset mới là vị trí tuyệt đối trong ô nhập
+            // (app có thể trả đoạn trích một phần).
+            val extractedCursor = extracted?.let {
+                it.startOffset + it.selectionStart
+            } ?: -1
+            if (extracted != null &&
+                extractedCursor >= emoji.length &&
+                extracted.selectionStart == extracted.selectionEnd &&
+                ic.getTextBeforeCursor(emoji.length, 0)
+                    ?.toString() == emoji
+            ) {
+                cursorAfter = extractedCursor
+            }
+            pendingEmojiTrigger = EmojiTrigger(
+                emoji, generation, cursorAfter,
+            )
+        } else {
+            pendingEmojiTrigger = null
+        }
         val recent = EmojiCatalog.addRecent(
             EmojiCatalog.parseRecent(
                 prefs.getString(KeyboardSettings.KEY_EMOJI_RECENT, null),
@@ -5286,6 +5788,97 @@ class StickerKeyboardService : InputMethodService() {
             emojiAdapter?.submitItems(recent)
         }
         showEmojiSuggestions(emoji)
+    }
+
+    /**
+     * Gửi sticker từ dải gợi ý emoji thành công: xóa đúng emoji
+     * kích hoạt đã ghi, không xóa chữ khác (v3.9, ảnh user
+     * 23:09 18/12). Chỉ gọi khi commitContent SENT; gửi lỗi/
+     * rơi clipboard/chia sẻ không gọi nên emoji được giữ.
+     * Kiểm trước khi xóa: cùng thế hệ ô nhập, biết chắc vị trí,
+     * và nội dung đúng khoảng [cursorAfter-len, cursorAfter)
+     * vẫn là đúng chuỗi emoji (kể cả emoji ZWJ/biến thể nhiều
+     * đơn vị UTF-16). User đã sửa/xóa/dời chữ làm khoảng đó
+     * không còn đúng emoji thì không xóa gì. Gõ thêm chữ sau
+     * emoji vẫn xóa đúng khoảng emoji và giữ nguyên chữ sau,
+     * con trỏ/vùng chọn được khôi phục lệch đúng độ dài emoji.
+     */
+    private fun deleteEmojiTrigger(trigger: EmojiTrigger?) {
+        if (trigger == null) return
+        if (trigger.generation != inputGeneration) return
+        val len = trigger.emoji.length
+        if (len == 0 || trigger.cursorAfter < len) return
+        val ic = currentInputConnection ?: return
+        if (composing.isNotEmpty()) return
+        val start = trigger.cursorAfter - len
+        ic.beginBatchEdit()
+        try {
+            // Ca thường (ảnh user): con trỏ ngay sau emoji.
+            if (editorSelStart == trigger.cursorAfter &&
+                editorSelEnd == trigger.cursorAfter &&
+                ic.getTextBeforeCursor(len, 0)?.toString() ==
+                trigger.emoji &&
+                ic.deleteSurroundingText(len, 0)
+            ) {
+                editorSelStart = start
+                editorSelEnd = start
+                if (pendingEmojiTrigger == trigger) {
+                    pendingEmojiTrigger = null
+                }
+                return
+            }
+            // Con trỏ đã dời/gõ thêm chữ sau emoji: cần biết
+            // vùng chọn hiện tại để khôi phục sau khi xóa.
+            var selStart = editorSelStart
+            var selEnd = editorSelEnd
+            if (selStart < 0 || selEnd < selStart) {
+                val extracted = try {
+                    ic.getExtractedText(
+                        ExtractedTextRequest(), 0,
+                    )
+                } catch (e: Throwable) {
+                    null
+                } ?: return
+                selStart = extracted.startOffset +
+                    extracted.selectionStart
+                selEnd = extracted.startOffset +
+                    extracted.selectionEnd
+                if (selStart < 0 || selEnd < selStart) return
+            }
+            if (!ic.setSelection(start, trigger.cursorAfter)) {
+                return
+            }
+            if (ic.getSelectedText(0)?.toString() !=
+                trigger.emoji
+            ) {
+                // Khoảng đã ghi không còn là emoji kích hoạt:
+                // khôi phục vùng chọn, không xóa chữ khác.
+                ic.setSelection(selStart, selEnd)
+                return
+            }
+            if (!ic.commitText("", 1)) {
+                ic.setSelection(selStart, selEnd)
+                return
+            }
+            val adjStart = when {
+                selStart >= trigger.cursorAfter -> selStart - len
+                selStart > start -> start
+                else -> selStart
+            }
+            val adjEnd = when {
+                selEnd >= trigger.cursorAfter -> selEnd - len
+                selEnd > start -> start
+                else -> selEnd
+            }
+            ic.setSelection(adjStart, adjEnd)
+            editorSelStart = adjStart
+            editorSelEnd = adjEnd
+            if (pendingEmojiTrigger == trigger) {
+                pendingEmojiTrigger = null
+            }
+        } finally {
+            ic.endBatchEdit()
+        }
     }
 
     private fun deleteBeforeCursorGrapheme() {
@@ -5345,6 +5938,10 @@ class StickerKeyboardService : InputMethodService() {
                             StickerAdapter.Item.KlipyItem(it)
                         }
                         emojiSuggestAdapter?.submitItems(emojiSuggestItems)
+                        scheduleGifPrewarm(
+                            emojiSuggestItems, 0,
+                            count = 12, replace = false,
+                        )
                     } else if (outcome.error == "invalid_key") {
                         emojiSuggestStatus?.text =
                             "Sticker liên quan với $emoji • Key KLIPY sai " +
@@ -5364,9 +5961,16 @@ class StickerKeyboardService : InputMethodService() {
         // Xen kẽ bộ tải thêm (packdl_) với đóng gói trước khi cắt
         // 24 ô (F1): items xếp đóng gói trước nên take(24) thẳng
         // thì bộ đã tải không bao giờ lọt gợi ý.
+        // Xếp biểu cảm chính trước phụ (v3.9: 😋 anuong trước,
+        // không để dethuong/cuoi lấn ô), ổn định trong từng hạng.
         val matched = items.filter { item ->
             item is StickerAdapter.Item.FileItem &&
                 EmojiCatalog.matchesSticker(item.file.name, emoji)
+        }.sortedBy { item ->
+            EmojiCatalog.suggestionRank(
+                (item as StickerAdapter.Item.FileItem).file.name,
+                emoji,
+            )
         }
         val related = EmojiCatalog.interleaveSuggestions(
             matched, 24,
@@ -5380,6 +5984,11 @@ class StickerKeyboardService : InputMethodService() {
         }
         emojiSuggestItems = related + klipyPart
         emojiSuggestAdapter?.submitItems(emojiSuggestItems)
+        // Dải gợi ý là đích chạm gần: hâm nóng GIF gợi ý ngay khi
+        // hiện, xếp sau cửa sổ lưới nếu panel đang mở (v3.9).
+        scheduleGifPrewarm(
+            emojiSuggestItems, 0, count = 12, replace = false,
+        )
         if (related.isEmpty()) {
             emojiSuggestStatus?.text =
                 "Chưa có sticker khớp $emoji, thử tab Sticker " +
@@ -5431,6 +6040,9 @@ class StickerKeyboardService : InputMethodService() {
         if (packId != "mine") updateMineEmptyRow(null)
         when (packId) {
             "klipy" -> {
+                // KLIPY là file mạng, không hâm nóng local; bỏ hàng
+                // đợi GIF lưới cũ để worker không chạy thừa.
+                cancelGifPrewarm()
                 stickerAdapter?.submitItems(
                     klipyResults.map { StickerAdapter.Item.KlipyItem(it) }
                 )
@@ -5458,13 +6070,15 @@ class StickerKeyboardService : InputMethodService() {
                 if (cached != null) {
                     if (packId == "bundled") {
                         buildGroupChips(cached)
-                        stickerAdapter?.submitItems(
+                        submitStickerItems(
                             filterBundledByGroup(cached),
+                            packScrollPositions[packId]?.first ?: 0,
                         )
                     } else {
                         buildMineChips(cached)
-                        stickerAdapter?.submitItems(
+                        submitStickerItems(
                             filterMineByGroup(cached),
+                            packScrollPositions[packId]?.first ?: 0,
                         )
                     }
                     displayedStickerPack = packId
@@ -5488,8 +6102,10 @@ class StickerKeyboardService : InputMethodService() {
                                 currentPack == "bundled"
                             ) {
                                 buildGroupChips(items)
-                                stickerAdapter?.submitItems(
+                                submitStickerItems(
                                     filterBundledByGroup(items),
+                                    packScrollPositions["bundled"]
+                                        ?.first ?: 0,
                                 )
                                 displayedStickerPack = "bundled"
                                 restorePackScroll("bundled")
@@ -5621,7 +6237,15 @@ class StickerKeyboardService : InputMethodService() {
 
     // ================= Gửi sticker =================
 
-    private fun onStickerFileClicked(item: StickerAdapter.Item.FileItem) {
+    private fun onStickerFileClicked(
+        item: StickerAdapter.Item.FileItem,
+        fromEmojiSuggestion: Boolean = false,
+    ) {
+        val emojiTrigger = if (fromEmojiSuggestion) {
+            pendingEmojiTrigger
+        } else {
+            null
+        }
         val nowMs = SystemClock.elapsedRealtime()
         if (fileSendInFlight) return
         if (item.file.absolutePath == lastFileSendPath &&
@@ -5664,7 +6288,9 @@ class StickerKeyboardService : InputMethodService() {
                         Toast.LENGTH_LONG,
                     ).show()
                 } else if (generation == inputGeneration) {
-                    commitSendPlan(plan)
+                    commitSendPlan(plan) {
+                        deleteEmojiTrigger(emojiTrigger)
+                    }
                 } else {
                     // Đổi ô nhập lúc đang chuẩn bị: báo rõ thay vì
                     // nuốt lần bấm trong im lặng.
@@ -5684,7 +6310,15 @@ class StickerKeyboardService : InputMethodService() {
         }
     }
 
-    private fun onKlipyClicked(item: StickerAdapter.Item.KlipyItem) {
+    private fun onKlipyClicked(
+        item: StickerAdapter.Item.KlipyItem,
+        fromEmojiSuggestion: Boolean = false,
+    ) {
+        val emojiTrigger = if (fromEmojiSuggestion) {
+            pendingEmojiTrigger
+        } else {
+            null
+        }
         // Bấm đúp trong lúc đang tải/gửi: bỏ qua, không gửi trùng 2 lần.
         if (klipySendInFlight) return
         klipySendInFlight = true
@@ -5739,7 +6373,9 @@ class StickerKeyboardService : InputMethodService() {
                                     Toast.LENGTH_LONG,
                                 ).show()
                             }
-                            commitSendPlan(plan)
+                            commitSendPlan(plan) {
+                                deleteEmojiTrigger(emojiTrigger)
+                            }
                         } else {
                             // Lệch generation lúc tải/chuẩn bị
                             // KLIPY (đổi ô nhập): báo rõ như đường
@@ -5831,12 +6467,27 @@ class StickerKeyboardService : InputMethodService() {
         targetPkg: String,
         supported: Array<String>?,
     ): SendPlan? {
-        var animated = AnimatedImage.isAnimatedFile(file)
-        // MIME gửi theo nội dung thật, không theo nhãn đuôi file/tham số
-        // (FileItem lệch nhãn thì candidate từng sai, vòng sửa 2).
-        val contentMime = AnimatedImage.mimeOfFile(file) ?: mimeType
+        // GIF: một lần quét header/block nhẹ lấy động/tĩnh + kích
+        // thước (v3.9 tốc độ). Đường cũ đọc toàn file 2 lần +
+        // giải mã LZW kiểm cấu trúc mọi frame (mimeOfFile) trước
+        // cả khi resize. File không phải GIF hoặc GIF >16MB rơi
+        // về nhận diện cũ nguyên vẹn. MIME gửi theo nội dung thật,
+        // không theo nhãn đuôi file/tham số (FileItem lệch nhãn
+        // thì candidate từng sai, vòng sửa 2).
+        val gifInfo = AnimatedImage.gifInfoFile(file)
+        var animated: Boolean
+        val contentMime: String
+        val dims: Pair<Int, Int>?
+        if (gifInfo != null) {
+            animated = gifInfo.animated
+            contentMime = "image/gif"
+            dims = gifInfo.width to gifInfo.height
+        } else {
+            animated = AnimatedImage.isAnimatedFile(file)
+            contentMime = AnimatedImage.mimeOfFile(file) ?: mimeType
+            dims = AnimatedImage.dimensionsOfFile(file)
+        }
         val isGif = contentMime == "image/gif"
-        val dims = AnimatedImage.dimensionsOfFile(file)
         val maxDim = maxOf(dims?.first ?: 0, dims?.second ?: 0)
         val side = StickerSendPlanner.targetSidePx(targetPkg)
 
@@ -6001,13 +6652,25 @@ class StickerKeyboardService : InputMethodService() {
             MediaMime.candidatesFor(sendMime, targetPkg)
         }
         val candidates = mutableListOf<Pair<File, String>>()
+        // Cạnh dài đã biết khỏi đọc lại file ứng viên (v3.9): file
+        // nguồn đã đo ở đầu hàm; bản compact GIF chắc chắn <=240
+        // (toCompactGifFile đã kiểm chứng). File transcode khác
+        // vẫn đo thật như cũ.
+        val knownMaxDim = HashMap<String, Int>()
+        if (maxDim > 0) knownMaxDim[file.absolutePath] = maxDim
+        if (animated && isGif && sendFile != file) {
+            knownMaxDim[sendFile.absolutePath] =
+                StickerSendPlanner.GIF_MAX_PX
+        }
         for (mime in candidateMimes) {
             if (!isMimeSupported(supported, mime)) continue
             val tryFile = fileForMime(sendFile, sendMime, mime) ?: continue
             // Ứng viên cũng phải trong trần theo MIME: GIF động
             // <=240 (bong bóng nhỏ), còn lại <=512.
-            val tryDims = AnimatedImage.dimensionsOfFile(tryFile)
-            val tryMax = maxOf(tryDims?.first ?: 0, tryDims?.second ?: 0)
+            val tryMax = knownMaxDim[tryFile.absolutePath] ?: run {
+                val tryDims = AnimatedImage.dimensionsOfFile(tryFile)
+                maxOf(tryDims?.first ?: 0, tryDims?.second ?: 0)
+            }
             val tryCap = if (animated) {
                 StickerSendPlanner.animatedMaxPx(mime)
             } else {
@@ -6059,7 +6722,10 @@ class StickerKeyboardService : InputMethodService() {
      * Lưu ý trung thực: app nhận (Messenger/Zalo) quyết định hiện
      * dạng sticker hay ảnh — bàn phím gửi đúng file dáng sticker.
      */
-    private fun commitSendPlan(plan: SendPlan) {
+    private fun commitSendPlan(
+        plan: SendPlan,
+        onSent: (() -> Unit)? = null,
+    ) {
         val ic = currentInputConnection
         val info = currentInputEditorInfo
         if (ic == null || info == null) {
@@ -6075,6 +6741,10 @@ class StickerKeyboardService : InputMethodService() {
                 internalError = true
             }
             if (result == CommitResult.SENT) {
+                // Chỉ gửi thật vào app đích mới chạy onSent
+                // (xóa emoji kích hoạt gợi ý); rơi clipboard ở
+                // dưới không chạy, emoji được giữ nguyên.
+                onSent?.invoke()
                 if (plan.staticFallback) {
                     Toast.makeText(
                         this,
@@ -6341,6 +7011,25 @@ class StickerKeyboardService : InputMethodService() {
         }
     }
 
+    /** File cache bản GIF gửi 240px của [srcFile]. */
+    private fun compactGifCacheFile(srcFile: File): File =
+        transcodeCacheFile(
+            "gif-compact", srcFile,
+            // v35: cache v34 có thể chứa bản thân bị ăn
+            // chưa lấp, đổi khóa để re-encode bản đã sửa.
+            "_${StickerSendPlanner.GIF_MAX_PX}_v35repair", "gif",
+        )
+
+    /** Cache compact dùng được: GIF động thật, cạnh dài <=240.
+     *  Một lần quét gifInfoFile (v3.9) thay dimensions+isAnimated
+     *  đọc file hai lần như cũ. */
+    private fun usableCompactGif(file: File): Boolean {
+        val info = AnimatedImage.gifInfoFile(file) ?: return false
+        return info.animated &&
+            maxOf(info.width, info.height) in
+            1..StickerSendPlanner.GIF_MAX_PX
+    }
+
     /**
      * GIF động bản gửi nhỏ gọn <=240 (v3.4), cache theo hash đường
      * dẫn + độ dài + mốc sửa của nguồn (transcodeCacheFile) nên
@@ -6348,23 +7037,45 @@ class StickerKeyboardService : InputMethodService() {
      * sai cỡ bị loại và tạo lại; ghi file tạm rồi đổi tên để cache
      * dở không bị dùng mãi. Trả null khi decode/encode lỗi hoặc
      * đầu ra không đạt kiểm chứng động + <=240.
+     *
+     * v3.9: hâm nóng nền và bấm gửi cùng một GIF thì chỉ một
+     * luồng resize, luồng còn lại chờ chung kết quả (kể cả ca
+     * unchanged trả file gốc) thay vì encode trùng tranh CPU làm
+     * cả hai cùng chậm. Lỗi vẫn trả null để caller hạ tĩnh +
+     * toast rõ như cũ.
      */
     private fun toCompactGifFile(srcFile: File): File? {
-        return try {
-            val out = transcodeCacheFile(
-                "gif-compact", srcFile,
-                // v35: cache v34 có thể chứa bản thân bị ăn
-                // chưa lấp, đổi khóa để re-encode bản đã sửa.
-                "_${StickerSendPlanner.GIF_MAX_PX}_v35repair", "gif",
-            )
-            fun usable(file: File): Boolean {
-                if (!file.isFile || file.length() <= 0) return false
-                val dims = AnimatedImage.dimensionsOfFile(file)
-                val maxDim = maxOf(dims?.first ?: 0, dims?.second ?: 0)
-                return maxDim in 1..StickerSendPlanner.GIF_MAX_PX &&
-                    AnimatedImage.isAnimatedFile(file)
+        val out = compactGifCacheFile(srcFile)
+        if (usableCompactGif(out)) return out
+        val key = out.absolutePath
+        val myTask = CompactGifTask()
+        val existing = gifCompactInFlight.putIfAbsent(key, myTask)
+        if (existing != null) {
+            try {
+                existing.latch.await()
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return null
             }
-            if (usable(out)) return out
+            return existing.result
+        }
+        try {
+            val result = computeCompactGifFile(srcFile, out)
+            myTask.result = result
+            return result
+        } finally {
+            gifCompactInFlight.remove(key, myTask)
+            myTask.latch.countDown()
+        }
+    }
+
+    /** Resize + ghi cache compact; chỉ gọi khi đã giữ khóa dedupe. */
+    private fun computeCompactGifFile(
+        srcFile: File,
+        out: File,
+    ): File? {
+        return try {
+            if (usableCompactGif(out)) return out
             if (srcFile.length() > 16L * 1024 * 1024) return null
             val result = AnimatedGifResizer.resize(
                 srcFile.readBytes(),
@@ -6373,16 +7084,27 @@ class StickerKeyboardService : InputMethodService() {
             if (result.unchanged) return srcFile
             val tmp = File(out.parentFile, out.name + ".tmp")
             FileOutputStream(tmp).use { it.write(result.bytes) }
-            if (!usable(tmp)) {
+            if (!usableCompactGif(tmp)) {
                 tmp.delete()
                 return null
             }
             if (out.exists()) out.delete()
-            if (!tmp.renameTo(out)) {
+            if (tmp.renameTo(out)) {
+                // tmp đã kiểm chứng, rename không đổi nội dung:
+                // khỏi quét lại file đích như bản cũ (v3.9).
+                out
+            } else {
                 tmp.copyTo(out, overwrite = true)
+                val copiedLength = tmp.length()
                 tmp.delete()
+                if (out.length() == copiedLength &&
+                    usableCompactGif(out)
+                ) {
+                    out
+                } else {
+                    null
+                }
             }
-            if (usable(out)) out else null
         } catch (e: Throwable) {
             // Kể cả OOM (Error) khi decode GIF nhiều frame: trả null
             // để prepareSendPlan hạ tĩnh + toast rõ, không giết
@@ -7378,15 +8100,71 @@ class StickerKeyboardService : InputMethodService() {
             setPadding(0, dp(2), 0, dp(8))
         })
 
-        fun section(labelRes: Int) {
-            body.addView(TextView(this).apply {
+        // Hàng tab từng phần (v3.9): chạm tab nào chỉ hiện
+        // phần đó; đổi cài đặt trong phần vẫn giữ nguyên tab.
+        val sectionTabs = listOf(
+            "appearance" to R.string.settings_group_appearance,
+            "vietnamese" to R.string.settings_group_vietnamese,
+            "suggestions" to R.string.settings_group_suggestions,
+            "keyboard" to R.string.settings_group_keyboard,
+            "update" to R.string.update_title,
+        )
+        if (sectionTabs.none { it.first == imeSettingsSection }) {
+            imeSettingsSection = "appearance"
+        }
+        val tabRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(2), 0, dp(6))
+        }
+        for ((sectionId, labelRes) in sectionTabs) {
+            val selected = sectionId == imeSettingsSection
+            tabRow.addView(Button(this).apply {
                 text = getString(labelRes)
                 textSize = 13f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setTextColor(pal.accent)
-                setPadding(0, dp(10), 0, dp(4))
+                compactButton(this)
+                isSelected = selected
+                background = if (selected) {
+                    pillBackground(
+                        pal.accent, pal.accentPressed, 2, 5, 17,
+                    )
+                } else {
+                    pillBackground(
+                        pal.funcBg, pal.funcPressed, 2, 5, 17,
+                    )
+                }
+                setTextColor(
+                    if (selected) pal.onAccent else pal.funcText,
+                )
+                contentDescription = getString(labelRes)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(40),
+                ).apply { rightMargin = dp(6) }
+                setOnClickListener { v ->
+                    haptic(
+                        v,
+                        HapticFeedbackConstants.KEYBOARD_TAP,
+                    )
+                    imeSettingsSection = sectionId
+                    refreshImeSettingsBody()
+                    (imeSettingsBody?.parent as? ScrollView)
+                        ?.post {
+                            (imeSettingsBody?.parent as? ScrollView)
+                                ?.scrollTo(0, 0)
+                        }
+                }
             })
         }
+        body.addView(
+            android.widget.HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                )
+                addView(tabRow)
+            },
+        )
 
         fun chips(
             options: List<Pair<String, Boolean>>,
@@ -7480,7 +8258,7 @@ class StickerKeyboardService : InputMethodService() {
             body.addView(row)
         }
 
-        section(R.string.settings_group_appearance)
+        if (imeSettingsSection == "appearance") {
         // v3.0: 16 chủ đề, chạm là panel + bàn phím đổi màu ngay
         // (updateSetting -> applySettings + vẽ lại panel).
         chips(
@@ -7585,7 +8363,8 @@ class StickerKeyboardService : InputMethodService() {
             }
         }
 
-        section(R.string.settings_group_vietnamese)
+        }
+        if (imeSettingsSection == "vietnamese") {
         body.addView(TextView(this).apply {
             text = getString(R.string.settings_input_method) +
                 " — " + getString(R.string.settings_input_method_desc)
@@ -7606,7 +8385,8 @@ class StickerKeyboardService : InputMethodService() {
             KeyboardSettings.KEY_SPACE_AFTER_PUNCTUATION, false,
         )
 
-        section(R.string.settings_group_suggestions)
+        }
+        if (imeSettingsSection == "suggestions") {
         toggle(
             R.string.settings_show_suggestions,
             KeyboardSettings.KEY_SHOW_SUGGESTIONS, true,
@@ -7642,7 +8422,8 @@ class StickerKeyboardService : InputMethodService() {
             }
         }
 
-        section(R.string.settings_group_keyboard)
+        }
+        if (imeSettingsSection == "keyboard") {
         toggle(
             R.string.settings_number_row,
             KeyboardSettings.KEY_NUMBER_ROW, false,
@@ -7676,7 +8457,8 @@ class StickerKeyboardService : InputMethodService() {
             KeyboardSettings.KEY_SHOW_STICKER_KEY, true,
         )
 
-        section(R.string.update_title)
+        }
+        if (imeSettingsSection == "update") {
         body.addView(Button(this).apply {
             text = getString(R.string.update_ime_open_app)
             textSize = 14f
@@ -7707,6 +8489,7 @@ class StickerKeyboardService : InputMethodService() {
                 }
             }
         })
+        }
     }
 
     private fun applyImeSettingsTheme() {
@@ -8098,6 +8881,14 @@ class StickerKeyboardService : InputMethodService() {
                         .isLetterOrDigit())
             ) {
                 translateLiteralTail = false
+            }
+            if (!translateLiteralTail && tryReadoptIntoBuffer(
+                    translateQuery, translateComposing, ch,
+                )
+            ) {
+                updateTranslateViews()
+                scheduleAutoTranslate()
+                return 0
             }
             translateLiteralTail = appendTelexKey(
                 translateComposing, ch, translateLiteralTail,

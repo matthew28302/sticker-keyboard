@@ -4171,6 +4171,55 @@ object AnimatedImage {
         }
     }
 
+    /** Thông tin GIF cho đường gửi/hâm nóng cache (v3.9 tốc độ). */
+    data class GifInfo(
+        val width: Int,
+        val height: Int,
+        /** true khi có >= 2 frame (đếm dừng sớm ở frame thứ 2). */
+        val animated: Boolean,
+    )
+
+    /**
+     * Nhận diện GIF + kích thước canvas + động/tĩnh trong MỘT lần
+     * đọc/quét block nhẹ (v3.9 tốc độ gửi GIF): đường gửi cũ gọi
+     * riêng isAnimatedFile (đọc toàn file) + mimeOfFile (đọc toàn
+     * file + giải mã LZW kiểm cấu trúc mọi frame) +
+     * dimensionsOfFile cho cùng một GIF trước khi resize. Hàm này
+     * chỉ đọc header + nhảy sub-block tới frame thứ 2, không giải
+     * mã pixel. Trả null khi không phải GIF, file >16MB (cùng trần
+     * isAnimatedFile để hành vi GIF quá khổ không đổi) hoặc lỗi
+     * đọc — caller rơi về đường nhận diện cũ. KHÔNG dùng thay
+     * mimeOf/detectFormat ở chỗ cần kiểm cấu trúc hoàn chỉnh
+     * (clipboard): GIF cụt/hỏng LZW vẫn trả info theo header,
+     * đường gửi sẽ lỗi ở resize và fallback báo rõ như cũ.
+     */
+    fun gifInfoFile(file: File): GifInfo? {
+        return try {
+            if (!file.isFile || file.length() == 0L ||
+                file.length() > 16L * 1024 * 1024
+            ) {
+                null
+            } else {
+                gifInfo(file.readBytes())
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Như [gifInfoFile] nhưng trên bytes đã đọc sẵn. */
+    fun gifInfo(bytes: ByteArray): GifInfo? {
+        if (bytes.size < 13 ||
+            detectFormatHead(bytes) != Format.GIF
+        ) {
+            return null
+        }
+        val width = le16(bytes, 6)
+        val height = le16(bytes, 8)
+        if (width <= 0 || height <= 0) return null
+        return GifInfo(width, height, countGifFrames(bytes) >= 2)
+    }
+
     /**
      * Đếm frame GIF theo cấu trúc block. Trả về số Image Descriptor
      * đọc được; file cụt/lỗi cấu trúc thì dừng và trả số đã đếm.

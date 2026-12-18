@@ -5,7 +5,6 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sqrt
 
 /**
  * Thu nhỏ GIF động về dáng sticker nhỏ gọn khi gửi (v3.4).
@@ -414,20 +413,18 @@ object AnimatedGifResizer {
             0
         }
         var alphaRepaired = false
+        // Sửa tại chỗ trên mảng frame (v3.9 tốc độ): repair chỉ
+        // ghi pixel khi chốt lấp (filled > 0), filled == 0 thì
+        // mảng nguyên vẹn nên không cần copyOf mọi frame như cũ.
         val processed = bgProcessed.map { frame ->
-            val copy = frame.pixels.copyOf()
             val filled = StickerAlphaRepair.repair(
-                copy, width, height, closeRadius,
+                frame.pixels, width, height, closeRadius,
                 // Màu nền đã chốt: thân cùng màu nền bị flood
                 // lọt khe viền ăn thì lấp đúng màu đó.
                 if (backgroundRemoved) bgColor else null,
             )
-            if (filled > 0) {
-                alphaRepaired = true
-                Frame(copy, frame.delayMs)
-            } else {
-                frame
-            }
+            if (filled > 0) alphaRepaired = true
+            frame
         }
         return Decoded(
             width, height, processed, loopCount,
@@ -450,7 +447,14 @@ object AnimatedGifResizer {
         return IntArray(height) { order[it] }
     }
 
-    /** Giải mã LZW GIF; trả null khi code hỏng/thiếu pixel. */
+    /**
+     * Giải mã LZW GIF; trả null khi code hỏng/thiếu pixel.
+     * Bảng từ điển dạng prefix/suffix/first trên IntArray cố định
+     * (v3.9 tốc độ): bản cũ lưu mỗi mục là IntArray và copy
+     * `previous + entry[0]` mỗi code, cấp phát hàng chục nghìn
+     * mảng nhỏ mỗi frame. Ngữ nghĩa giữ nguyên từng bước: thứ tự
+     * thêm mục, mốc tăng codeSize, ca KwKwK (code == nextCode).
+     */
     private fun lzwDecode(
         data: ByteArray,
         minCodeSize: Int,
@@ -460,98 +464,131 @@ object AnimatedGifResizer {
         val eoi = clear + 1
         val out = IntArray(expected)
         var outPos = 0
-        var bitPos = 0
-        val totalBits = data.size * 8
+        var bytePos = 0
+        var bitBuffer = 0
+        var bitCount = 0
 
-        fun readCode(size: Int): Int {
-            if (bitPos + size > totalBits) return -1
-            var value = 0
-            for (i in 0 until size) {
-                val byte = data[bitPos / 8].toInt() and 0xFF
-                val bit = (byte shr (bitPos % 8)) and 1
-                value = value or (bit shl i)
-                bitPos++
-            }
-            return value
+        val prefix = IntArray(4096) { -1 }
+        val suffix = IntArray(4096)
+        val first = IntArray(4096)
+        for (i in 0 until clear) {
+            suffix[i] = i
+            first[i] = i
         }
-
-        var table = ArrayList<IntArray>()
-        fun resetTable() {
-            table = ArrayList(4096)
-            for (i in 0 until clear) table.add(intArrayOf(i))
-            table.add(intArrayOf()) // clear
-            table.add(intArrayOf()) // eoi
-        }
-        resetTable()
+        val stack = IntArray(4104)
+        var nextCode = clear + 2
         var codeSize = minCodeSize + 1
-        var prev: IntArray? = null
+        var prevCode = -1
         while (outPos < expected) {
-            val code = readCode(codeSize)
-            if (code < 0) return null
+            while (bitCount < codeSize) {
+                if (bytePos >= data.size) return null
+                bitBuffer = bitBuffer or
+                    ((data[bytePos++].toInt() and 0xFF) shl bitCount)
+                bitCount += 8
+            }
+            val code = bitBuffer and ((1 shl codeSize) - 1)
+            bitBuffer = bitBuffer ushr codeSize
+            bitCount -= codeSize
             if (code == clear) {
-                resetTable()
+                nextCode = clear + 2
                 codeSize = minCodeSize + 1
-                prev = null
+                prevCode = -1
                 continue
             }
             if (code == eoi) break
-            val previous = prev
-            if (previous == null) {
-                if (code >= table.size) return null
-                val entry = table[code]
-                if (entry.isEmpty()) return null
-                for (v in entry) {
-                    if (outPos >= expected) break
-                    out[outPos++] = v
-                }
-                prev = entry
+            if (prevCode < 0) {
+                // Code đầu sau clear phải là pixel đơn (< clear);
+                // bản cũ: code >= table.size hoặc mục rỗng -> null.
+                if (code >= clear) return null
+                out[outPos++] = code
+                prevCode = code
                 continue
             }
-            val entry: IntArray = when {
-                code < table.size && table[code].isNotEmpty() -> table[code]
-                code == table.size -> previous + previous[0]
-                else -> return null
+            val entryFirst: Int
+            var addedCode = -1
+            if (code < nextCode) {
+                entryFirst = first[code]
+                var n = 0
+                var c = code
+                while (c >= 0) {
+                    stack[n++] = suffix[c]
+                    c = prefix[c]
+                }
+                var i = n - 1
+                while (i >= 0 && outPos < expected) {
+                    out[outPos++] = stack[i]
+                    i--
+                }
+            } else if (code == nextCode) {
+                // KwKwK: entry = prev + first(prev).
+                entryFirst = first[prevCode]
+                var n = 0
+                var c = prevCode
+                while (c >= 0) {
+                    stack[n++] = suffix[c]
+                    c = prefix[c]
+                }
+                var i = n - 1
+                while (i >= 0 && outPos < expected) {
+                    out[outPos++] = stack[i]
+                    i--
+                }
+                if (outPos < expected) out[outPos++] = entryFirst
+            } else {
+                return null
             }
-            for (v in entry) {
-                if (outPos >= expected) break
-                out[outPos++] = v
-            }
-            if (table.size < 4096) {
-                table.add(previous + entry[0])
-                if (table.size == (1 shl codeSize) && codeSize < 12) {
+            if (nextCode < 4096) {
+                prefix[nextCode] = prevCode
+                suffix[nextCode] = entryFirst
+                first[nextCode] = first[prevCode]
+                addedCode = nextCode
+                nextCode++
+                if (nextCode == (1 shl codeSize) && codeSize < 12) {
                     codeSize++
                 }
             }
-            prev = entry
+            // KwKwK: code bằng đúng mục vừa thêm (code thường luôn
+            // < nextCode trước khi thêm nên không trùng addedCode),
+            // entry vừa xuất là nội dung mục đó. Còn lại prev là
+            // code vừa đọc (kể cả khi bảng đầy không thêm mục).
+            prevCode = if (code == addedCode) addedCode else code
         }
         return if (outPos == expected) out else null
     }
 
     // ---------------- Tách nền đục ----------------
 
-    private fun colorDistance(a: Int, b: Int): Double {
+    /**
+     * Khoảng cách màu bình phương (v3.9 tốc độ): mọi ngưỡng so
+     * sánh đều là số nguyên (36/60/76/92/108/124/140) nên so
+     * bình phương cho kết quả y hệt so sqrt, bỏ sqrt mỗi pixel.
+     */
+    private fun colorDistanceSq(a: Int, b: Int): Int {
         val dr = ((a shr 16) and 0xFF) - ((b shr 16) and 0xFF)
         val dg = ((a shr 8) and 0xFF) - ((b shr 8) and 0xFF)
         val db = (a and 0xFF) - (b and 0xFF)
-        return sqrt((dr * dr + dg * dg + db * db).toDouble())
+        return dr * dr + dg * dg + db * db
     }
 
-    private fun borderPixels(
+    /**
+     * Duyệt pixel biên theo đúng thứ tự/đếm trùng góc của bản cũ
+     * (hàng trên + hàng dưới, rồi cột trái + cột phải gồm cả góc
+     * lần nữa) nhưng không cấp phát mảng biên mỗi lần gọi.
+     */
+    private inline fun forEachBorder(
         pixels: IntArray,
         width: Int,
         height: Int,
-    ): IntArray {
-        val border = IntArray(2 * width + 2 * height)
-        var at = 0
+        action: (Int) -> Unit,
+    ) {
         for (x in 0 until width) {
-            border[at++] = pixels[x]
-            border[at++] = pixels[(height - 1) * width + x]
+            action(pixels[x])
+            action(pixels[(height - 1) * width + x])
         }
         for (y in 0 until height) {
-            border[at++] = pixels[y * width]
-            border[at++] = pixels[y * width + width - 1]
+            action(pixels[y * width])
+            action(pixels[y * width + width - 1])
         }
-        return border
     }
 
     /** Tỉ lệ pixel biên đục (frame nền đục ~1, trong suốt ~0). */
@@ -560,11 +597,13 @@ object AnimatedGifResizer {
         width: Int,
         height: Int,
     ): Double {
-        val border = borderPixels(pixels, width, height)
-        if (border.isEmpty()) return 0.0
-        return border.count {
-            (it ushr 24) >= ALPHA_THRESHOLD
-        }.toDouble() / border.size
+        val borderSize = 2 * width + 2 * height
+        if (borderSize == 0) return 0.0
+        var opaque = 0
+        forEachBorder(pixels, width, height) {
+            if ((it ushr 24) >= ALPHA_THRESHOLD) opaque++
+        }
+        return opaque.toDouble() / borderSize
     }
 
     /**
@@ -574,7 +613,8 @@ object AnimatedGifResizer {
      * ngưỡng tạm 0.72 cho frame nhân vật chạm biên phủ tới
      * ~28% biên (ca R1 phủ 15,7% còn 84,3% đồng nhất) — màu
      * tạm chỉ được dùng khi đa số frame cùng ủng hộ, xem
-     * [removeBackgroundConsistent].
+     * [removeBackgroundConsistent]. Trung vị tính bằng histogram
+     * 256 mức (v3.9): cùng giá trị sorted[size/2] của bản cũ.
      */
     private fun borderBackgroundColor(
         pixels: IntArray,
@@ -582,19 +622,40 @@ object AnimatedGifResizer {
         height: Int,
         minUniform: Double = 0.85,
     ): Int? {
-        val border = borderPixels(pixels, width, height)
-        val opaque = border.filter { (it ushr 24) >= ALPHA_THRESHOLD }
-        if (opaque.size < border.size * 0.9) return null
-        fun median(values: List<Int>): Int {
-            val sorted = values.sorted()
-            return sorted[sorted.size / 2]
+        val borderSize = 2 * width + 2 * height
+        val histR = IntArray(256)
+        val histG = IntArray(256)
+        val histB = IntArray(256)
+        var opaqueCount = 0
+        forEachBorder(pixels, width, height) {
+            if ((it ushr 24) >= ALPHA_THRESHOLD) {
+                opaqueCount++
+                histR[(it shr 16) and 0xFF]++
+                histG[(it shr 8) and 0xFF]++
+                histB[it and 0xFF]++
+            }
         }
-        val bg = (0xFF shl 24) or
-            (median(opaque.map { (it shr 16) and 0xFF }) shl 16) or
-            (median(opaque.map { (it shr 8) and 0xFF }) shl 8) or
-            median(opaque.map { it and 0xFF })
-        val uniform = opaque.count { colorDistance(it, bg) <= 36.0 }
-        return if (uniform >= opaque.size * minUniform) bg else null
+        if (opaqueCount < borderSize * 0.9) return null
+        fun median(hist: IntArray): Int {
+            val target = opaqueCount / 2
+            var cumulative = 0
+            for (v in 0..255) {
+                cumulative += hist[v]
+                if (cumulative > target) return v
+            }
+            return 255
+        }
+        val bg = (0xFF shl 24) or (median(histR) shl 16) or
+            (median(histG) shl 8) or median(histB)
+        var uniform = 0
+        forEachBorder(pixels, width, height) {
+            if ((it ushr 24) >= ALPHA_THRESHOLD &&
+                colorDistanceSq(it, bg) <= 36 * 36
+            ) {
+                uniform++
+            }
+        }
+        return if (uniform >= opaqueCount * minUniform) bg else null
     }
 
     /** Tỉ lệ pixel biên đục gần [color] (<=36) trên toàn biên. */
@@ -604,12 +665,17 @@ object AnimatedGifResizer {
         height: Int,
         color: Int,
     ): Double {
-        val border = borderPixels(pixels, width, height)
-        if (border.isEmpty()) return 0.0
-        return border.count {
-            (it ushr 24) >= ALPHA_THRESHOLD &&
-                colorDistance(it, color) <= 36.0
-        }.toDouble() / border.size
+        val borderSize = 2 * width + 2 * height
+        if (borderSize == 0) return 0.0
+        var support = 0
+        forEachBorder(pixels, width, height) {
+            if ((it ushr 24) >= ALPHA_THRESHOLD &&
+                colorDistanceSq(it, color) <= 36 * 36
+            ) {
+                support++
+            }
+        }
+        return support.toDouble() / borderSize
     }
 
     /**
@@ -620,7 +686,8 @@ object AnimatedGifResizer {
      * (quầng xám blend nền-viền càng vào trong càng xa màu
      * nền; bản cũ 1 lớp <=56 để lại viền xám mỏng). Lớp khử
      * quầng chỉ lan tối đa 3px từ vùng nền đã xóa nên không ăn
-     * sâu vào nhân vật.
+     * sâu vào nhân vật. Stack/fringe là IntArray (v3.9), không
+     * boxing từng pixel như ArrayList<Int> cũ.
      */
     private fun removeBackgroundWithColor(
         pixels: IntArray,
@@ -629,15 +696,17 @@ object AnimatedGifResizer {
         bg: Int,
     ): IntArray {
         val result = pixels.copyOf()
-        val visited = BooleanArray(width * height)
-        val stack = ArrayList<Int>()
+        val total = width * height
+        val visited = BooleanArray(total)
+        val stack = IntArray(total)
+        var stackSize = 0
         fun tryPush(index: Int) {
             if (visited[index]) return
             val p = result[index]
             if ((p ushr 24) < ALPHA_THRESHOLD) return
-            if (colorDistance(p, bg) > 36.0) return
+            if (colorDistanceSq(p, bg) > 36 * 36) return
             visited[index] = true
-            stack.add(index)
+            stack[stackSize++] = index
         }
         for (x in 0 until width) {
             tryPush(x)
@@ -647,8 +716,8 @@ object AnimatedGifResizer {
             tryPush(y * width)
             tryPush(y * width + width - 1)
         }
-        while (stack.isNotEmpty()) {
-            val index = stack.removeAt(stack.size - 1)
+        while (stackSize > 0) {
+            val index = stack[--stackSize]
             result[index] = 0
             val x = index % width
             val y = index / width
@@ -657,25 +726,28 @@ object AnimatedGifResizer {
             if (y > 0) tryPush(index - width)
             if (y < height - 1) tryPush(index + width)
         }
-        for (threshold in doubleArrayOf(60.0, 76.0, 92.0, 108.0, 124.0, 140.0)) {
-            val fringe = ArrayList<Int>()
+        val fringe = IntArray(total)
+        for (threshold in intArrayOf(60, 76, 92, 108, 124, 140)) {
+            val thresholdSq = threshold * threshold
+            var fringeSize = 0
             for (y in 0 until height) {
                 for (x in 0 until width) {
                     val index = y * width + x
                     if (visited[index]) continue
                     val p = result[index]
                     if ((p ushr 24) < ALPHA_THRESHOLD) continue
-                    if (colorDistance(p, bg) > threshold) continue
+                    if (colorDistanceSq(p, bg) > thresholdSq) continue
                     val nearRemoved =
                         (x > 0 && visited[index - 1]) ||
                             (x < width - 1 && visited[index + 1]) ||
                             (y > 0 && visited[index - width]) ||
                             (y < height - 1 && visited[index + width])
-                    if (nearRemoved) fringe.add(index)
+                    if (nearRemoved) fringe[fringeSize++] = index
                 }
             }
-            if (fringe.isEmpty()) break
-            for (index in fringe) {
+            if (fringeSize == 0) break
+            for (i in 0 until fringeSize) {
+                val index = fringe[i]
                 visited[index] = true
                 result[index] = 0
             }
@@ -732,6 +804,31 @@ object AnimatedGifResizer {
         }
         if (opaqueFrameIndexes.isEmpty()) return Triple(frames, false, null)
 
+        // Memo flood theo (frame, màu) (v3.9 tốc độ): cùng một
+        // flood từng bị chạy lại tới 3 lần (thử ứng viên, đếm ủng
+        // hộ, áp dụng cuối). Chỉ memo khi tổng pixel đủ nhỏ để
+        // không giữ hàng trăm MB mảng frame; kết quả y hệt vì
+        // flood là hàm thuần của (pixels frame, màu).
+        val floodMemo: MutableMap<Long, IntArray>? =
+            if (frames.size.toLong() * width * height <= 8_000_000L) {
+                HashMap()
+            } else {
+                null
+            }
+        fun flood(index: Int, color: Int): IntArray {
+            val memo = floodMemo
+                ?: return removeBackgroundWithColor(
+                    frames[index].pixels, width, height, color,
+                )
+            val key = (index.toLong() shl 32) or
+                (color.toLong() and 0xFFFFFFFFL)
+            return memo.getOrPut(key) {
+                removeBackgroundWithColor(
+                    frames[index].pixels, width, height, color,
+                )
+            }
+        }
+
         val clusters = ArrayList<BackgroundCluster>()
         for (index in opaqueFrameIndexes) {
             val pixels = frames[index].pixels
@@ -743,9 +840,7 @@ object AnimatedGifResizer {
             // nhỏ) vẫn tách khi flood xóa thêm đáng kể; vùng xóa
             // bất thường (sau tách >95% hoặc thêm <3 điểm %) thì
             // frame này không bỏ phiếu cho màu đó.
-            val trial = removeBackgroundWithColor(
-                pixels, width, height, candidate,
-            )
+            val trial = flood(index, candidate)
             val fraction = transparentFraction(trial)
             if (fraction !in 0.03..0.95 ||
                 fraction - beforeFractions[index] < 0.03
@@ -753,7 +848,7 @@ object AnimatedGifResizer {
                 continue
             }
             val cluster = clusters.firstOrNull {
-                colorDistance(it.color, candidate) <= 36.0
+                colorDistanceSq(it.color, candidate) <= 36 * 36
             } ?: BackgroundCluster(candidate).also { clusters.add(it) }
             cluster.provisionalVotes++
             if (strict != null) cluster.strictVotes++
@@ -774,9 +869,7 @@ object AnimatedGifResizer {
                 ) {
                     continue
                 }
-                val trial = removeBackgroundWithColor(
-                    pixels, width, height, cluster.color,
-                )
+                val trial = flood(index, cluster.color)
                 val fraction = transparentFraction(trial)
                 if (fraction in 0.03..0.95 &&
                     fraction - beforeFractions[index] >= 0.03
@@ -822,9 +915,7 @@ object AnimatedGifResizer {
             // chốt theo đa số frame nên không đòi lại biên
             // đồng nhất ở frame này.
             if (support < 0.05) return@mapIndexed frame
-            val removed = removeBackgroundWithColor(
-                frame.pixels, width, height, cluster.color,
-            )
+            val removed = flood(index, cluster.color)
             val fraction = transparentFraction(removed)
             if (fraction > 0.99 ||
                 fraction - beforeFractions[index] < 0.005
@@ -862,35 +953,62 @@ object AnimatedGifResizer {
         val dst = IntArray(dstW * dstH)
         val xRatio = srcW.toDouble() / dstW
         val yRatio = srcH.toDouble() / dstH
+        // Span + trọng số từng trục tiền tính một lần (v3.9 tốc
+        // độ): bản cũ tính lại floor/ceil/min/max cho từng pixel
+        // đích. Thứ tự cộng dồn (sy ngoài, sx trong) và giá trị
+        // weight = wx*wy giữ nguyên nên kết quả làm tròn y hệt.
+        fun spans(srcSize: Int, dstSize: Int, ratio: Double):
+            Triple<IntArray, IntArray, Array<DoubleArray>> {
+            val starts = IntArray(dstSize)
+            val ends = IntArray(dstSize)
+            val weights = Array(dstSize) { d ->
+                val p0 = d * ratio
+                val p1 = (d + 1) * ratio
+                val start = floor(p0).toInt()
+                val end = min(srcSize, ceil(p1).toInt())
+                starts[d] = start
+                ends[d] = end
+                DoubleArray(max(0, end - start)) { i ->
+                    val sp = start + i
+                    min(p1, sp + 1.0) - max(p0, sp.toDouble())
+                }
+            }
+            return Triple(starts, ends, weights)
+        }
+        val (xStarts, xEnds, xWeights) = spans(srcW, dstW, xRatio)
+        val (yStarts, yEnds, yWeights) = spans(srcH, dstH, yRatio)
         for (dy in 0 until dstH) {
-            val y0 = dy * yRatio
-            val y1 = (dy + 1) * yRatio
-            val syStart = floor(y0).toInt()
-            val syEnd = min(srcH, ceil(y1).toInt())
+            val syStart = yStarts[dy]
+            val syEnd = yEnds[dy]
+            val wyArr = yWeights[dy]
             for (dx in 0 until dstW) {
-                val x0 = dx * xRatio
-                val x1 = (dx + 1) * xRatio
-                val sxStart = floor(x0).toInt()
-                val sxEnd = min(srcW, ceil(x1).toInt())
+                val sxStart = xStarts[dx]
+                val sxEnd = xEnds[dx]
+                val wxArr = xWeights[dx]
                 var sumA = 0.0
                 var sumR = 0.0
                 var sumG = 0.0
                 var sumB = 0.0
                 var sumW = 0.0
                 for (sy in syStart until syEnd) {
-                    val wy = min(y1, sy + 1.0) - max(y0, sy.toDouble())
+                    val wy = wyArr[sy - syStart]
                     if (wy <= 0) continue
+                    val rowBase = sy * srcW
                     for (sx in sxStart until sxEnd) {
-                        val wx = min(x1, sx + 1.0) - max(x0, sx.toDouble())
+                        val wx = wxArr[sx - sxStart]
                         if (wx <= 0) continue
                         val weight = wx * wy
-                        val p = src[sy * srcW + sx]
+                        val p = src[rowBase + sx]
                         val a = (p ushr 24).toDouble()
                         sumW += weight
-                        sumA += a * weight
-                        sumR += ((p shr 16) and 0xFF) * a * weight
-                        sumG += ((p shr 8) and 0xFF) * a * weight
-                        sumB += (p and 0xFF) * a * weight
+                        // a == 0: các tổng màu cộng 0, bỏ qua cho
+                        // nhanh mà không đổi kết quả.
+                        if (a != 0.0) {
+                            sumA += a * weight
+                            sumR += ((p shr 16) and 0xFF) * a * weight
+                            sumG += ((p shr 8) and 0xFF) * a * weight
+                            sumB += (p and 0xFF) * a * weight
+                        }
                     }
                 }
                 if (sumW <= 0) continue
@@ -911,27 +1029,49 @@ object AnimatedGifResizer {
 
     // ---------------- Quantize + encode ----------------
 
-    private class ColorBox(val colors: MutableList<Int>) {
-        fun range(channel: Int): Int {
-            var lo = 255
-            var hi = 0
+    /**
+     * Box median-cut trên IntArray, range/kênh rộng nhất/score
+     * tính một lần lúc tạo (v3.9 tốc độ — điểm nóng nhất của
+     * encoder cũ: mỗi vòng chia quét lại range 4 lượt trên mọi
+     * box, ~254 vòng x 120k mẫu). Giá trị và tie-break giữ
+     * nguyên: kênh rộng nhất ưu tiên R > G > B khi bằng nhau,
+     * box thắng là box đầu tiên có score lớn nhất (so > chặt).
+     */
+    private class ColorBox(val colors: IntArray) {
+        val widestChannel: Int
+        val score: Int
+
+        init {
+            var loR = 255; var hiR = 0
+            var loG = 255; var hiG = 0
+            var loB = 255; var hiB = 0
             for (c in colors) {
-                val v = (c shr channel) and 0xFF
-                if (v < lo) lo = v
-                if (v > hi) hi = v
+                val r = (c shr 16) and 0xFF
+                val g = (c shr 8) and 0xFF
+                val b = c and 0xFF
+                if (r < loR) loR = r
+                if (r > hiR) hiR = r
+                if (g < loG) loG = g
+                if (g > hiG) hiG = g
+                if (b < loB) loB = b
+                if (b > hiB) hiB = b
             }
-            return hi - lo
-        }
-        fun widestChannel(): Int {
-            val r = range(16)
-            val g = range(8)
-            val b = range(0)
-            return when {
-                r >= g && r >= b -> 16
-                g >= b -> 8
+            val rangeR = hiR - loR
+            val rangeG = hiG - loG
+            val rangeB = hiB - loB
+            widestChannel = when {
+                rangeR >= rangeG && rangeR >= rangeB -> 16
+                rangeG >= rangeB -> 8
                 else -> 0
             }
+            val widestRange = when (widestChannel) {
+                16 -> rangeR
+                8 -> rangeG
+                else -> rangeB
+            }
+            score = widestRange * colors.size
         }
+
         fun average(): Int {
             var r = 0L
             var g = 0L
@@ -949,9 +1089,30 @@ object AnimatedGifResizer {
         }
     }
 
+    /**
+     * Sắp xếp ổn định theo byte kênh bằng counting sort 256 mức
+     * (v3.9): cùng thứ tự với sortBy ổn định của bản cũ (phần tử
+     * bằng khóa giữ nguyên thứ tự gốc) nên điểm chia median và
+     * palette đầu ra y hệt, không boxing/lambda so sánh.
+     */
+    private fun countingSortByChannel(colors: IntArray, channel: Int) {
+        val counts = IntArray(256)
+        for (c in colors) counts[(c shr channel) and 0xFF]++
+        var offset = 0
+        for (v in 0..255) {
+            val count = counts[v]
+            counts[v] = offset
+            offset += count
+        }
+        val sorted = IntArray(colors.size)
+        for (c in colors) {
+            sorted[counts[(c shr channel) and 0xFF]++] = c
+        }
+        sorted.copyInto(colors)
+    }
+
     /** Palette median-cut toàn cục (không gồm chỉ số trong suốt 0). */
     private fun buildPalette(frames: List<Frame>, maxColors: Int): IntArray {
-        val samples = ArrayList<Int>()
         var totalOpaque = 0L
         for (frame in frames) {
             for (p in frame.pixels) {
@@ -960,48 +1121,71 @@ object AnimatedGifResizer {
         }
         if (totalOpaque == 0L) return intArrayOf(0xFF000000.toInt())
         val step = max(1L, totalOpaque / 120_000L)
+        var samples = IntArray(min(totalOpaque, 130_000L).toInt())
+        var sampleCount = 0
         var seen = 0L
-        val distinct = HashSet<Int>()
         for (frame in frames) {
             for (p in frame.pixels) {
                 if ((p ushr 24) < ALPHA_THRESHOLD) continue
                 if (seen % step == 0L) {
-                    samples.add(p)
-                    distinct.add(p and 0xFFFFFF)
+                    if (sampleCount == samples.size) {
+                        samples = samples.copyOf(samples.size * 2)
+                    }
+                    samples[sampleCount++] = p
                 }
                 seen++
             }
         }
-        if (distinct.size <= maxColors && step == 1L) {
-            return distinct.sorted().map { (0xFF shl 24) or it }.toIntArray()
+        if (step == 1L) {
+            // Ít màu phân biệt: palette là chính các màu đó sắp
+            // tăng dần (bản cũ distinct.sorted()); sort bản sao đã
+            // mask alpha rồi khử trùng, thứ tự mẫu gốc không đổi.
+            val masked = IntArray(sampleCount) {
+                samples[it] and 0xFFFFFF
+            }
+            masked.sort()
+            var distinctCount = 0
+            for (i in masked.indices) {
+                if (i == 0 || masked[i] != masked[i - 1]) {
+                    distinctCount++
+                }
+            }
+            if (distinctCount <= maxColors) {
+                val palette = IntArray(distinctCount)
+                var at = 0
+                for (i in masked.indices) {
+                    if (i == 0 || masked[i] != masked[i - 1]) {
+                        palette[at++] = (0xFF shl 24) or masked[i]
+                    }
+                }
+                return palette
+            }
         }
         val boxes = ArrayList<ColorBox>()
-        boxes.add(ColorBox(samples.toMutableList()))
+        boxes.add(ColorBox(samples.copyOf(sampleCount)))
         while (boxes.size < maxColors) {
             var bestIndex = -1
             var bestScore = -1
             for (i in boxes.indices) {
                 val box = boxes[i]
                 if (box.colors.size < 2) continue
-                val score = box.range(box.widestChannel()) * box.colors.size
-                if (score > bestScore) {
-                    bestScore = score
+                if (box.score > bestScore) {
+                    bestScore = box.score
                     bestIndex = i
                 }
             }
             if (bestIndex < 0 || bestScore <= 0) break
             val box = boxes.removeAt(bestIndex)
-            val channel = box.widestChannel()
-            box.colors.sortBy { (it shr channel) and 0xFF }
+            countingSortByChannel(box.colors, box.widestChannel)
             val mid = box.colors.size / 2
-            boxes.add(ColorBox(box.colors.subList(0, mid).toMutableList()))
+            boxes.add(ColorBox(box.colors.copyOfRange(0, mid)))
             boxes.add(
                 ColorBox(
-                    box.colors.subList(mid, box.colors.size).toMutableList(),
+                    box.colors.copyOfRange(mid, box.colors.size),
                 ),
             )
         }
-        return boxes.map { it.average() }.toIntArray()
+        return IntArray(boxes.size) { boxes[it].average() }
     }
 
     private fun encode(
@@ -1012,6 +1196,16 @@ object AnimatedGifResizer {
         maxColors: Int,
     ): ByteArray {
         val palette = buildPalette(frames, maxColors)
+        // Kênh palette tách sẵn mảng (v3.9): vòng tìm màu gần nhất
+        // không shift/mask lại từng màu; tie-break so < chặt giữ
+        // nguyên nên chỉ số chọn ra y hệt bản cũ.
+        val paletteR = IntArray(palette.size) {
+            (palette[it] shr 16) and 0xFF
+        }
+        val paletteG = IntArray(palette.size) {
+            (palette[it] shr 8) and 0xFF
+        }
+        val paletteB = IntArray(palette.size) { palette[it] and 0xFF }
         // Chỉ số 0 = trong suốt; palette thật bắt đầu từ 1, đệm đủ 256.
         val nearestCache = IntArray(32768) { -1 }
         fun indexOf(pixel: Int): Int {
@@ -1025,10 +1219,9 @@ object AnimatedGifResizer {
             var best = 1
             var bestDist = Int.MAX_VALUE
             for (i in palette.indices) {
-                val c = palette[i]
-                val dr = r - ((c shr 16) and 0xFF)
-                val dg = g - ((c shr 8) and 0xFF)
-                val db = b - (c and 0xFF)
+                val dr = r - paletteR[i]
+                val dg = g - paletteG[i]
+                val db = b - paletteB[i]
                 val dist = dr * dr + dg * dg + db * db
                 if (dist < bestDist) {
                     bestDist = dist
@@ -1077,8 +1270,9 @@ object AnimatedGifResizer {
             writeU16(out, width); writeU16(out, height)
             out.write(0) // không LCT, không interlace
             out.write(8) // LZW min code size
-            val indices = IntArray(frame.pixels.size) {
-                indexOf(frame.pixels[it])
+            val indices = IntArray(frame.pixels.size)
+            for (i in frame.pixels.indices) {
+                indices[i] = indexOf(frame.pixels[i])
             }
             val compressed = lzwEncode(indices, 8)
             var offset = 0
@@ -1099,7 +1293,13 @@ object AnimatedGifResizer {
         out.write((value shr 8) and 0xFF)
     }
 
-    /** Encode LZW GIF (code size tăng khi bảng chạm ngưỡng). */
+    /**
+     * Encode LZW GIF (code size tăng khi bảng chạm ngưỡng).
+     * Bảng (prefix,pixel) -> code là băm mở trên IntArray 8192
+     * ô (v3.9 tốc độ): bản cũ HashMap<Int,Int> boxing khóa/giá
+     * trị cho từng pixel. Chuỗi code phát ra giữ nguyên từng
+     * bước, kể cả mốc emit clear khi nextCode > 4094.
+     */
     private fun lzwEncode(indices: IntArray, minCodeSize: Int): ByteArray {
         val clear = 1 shl minCodeSize
         val eoi = clear + 1
@@ -1115,7 +1315,10 @@ object AnimatedGifResizer {
                 bitCount -= 8
             }
         }
-        var table = HashMap<Int, Int>()
+        // Tối đa ~3838 mục giữa hai clear code nên 8192 ô giữ hệ
+        // số tải < 0,5, dò tuyến tính ngắn.
+        val tableKeys = IntArray(8192) { -1 }
+        val tableVals = IntArray(8192)
         var nextCode = eoi + 1
         var codeSize = minCodeSize + 1
         emit(clear, codeSize)
@@ -1126,20 +1329,31 @@ object AnimatedGifResizer {
             for (i in 1 until indices.size) {
                 val pixel = indices[i]
                 val key = (prefix shl 8) or pixel
-                val existing = table[key]
-                if (existing != null) {
+                var slot = (key * -1640531527) ushr 19
+                var existing = -1
+                while (true) {
+                    val k = tableKeys[slot]
+                    if (k == key) {
+                        existing = tableVals[slot]
+                        break
+                    }
+                    if (k < 0) break
+                    slot = (slot + 1) and 8191
+                }
+                if (existing >= 0) {
                     prefix = existing
                     continue
                 }
                 emit(prefix, codeSize)
-                table[key] = nextCode
+                tableKeys[slot] = key
+                tableVals[slot] = nextCode
                 nextCode++
                 if (nextCode - 1 >= (1 shl codeSize) && codeSize < 12) {
                     codeSize++
                 }
                 if (nextCode > 4094) {
                     emit(clear, codeSize)
-                    table = HashMap()
+                    tableKeys.fill(-1)
                     nextCode = eoi + 1
                     codeSize = minCodeSize + 1
                 }
@@ -1151,4 +1365,5 @@ object AnimatedGifResizer {
         if (bitCount > 0) out.write(bitBuffer and 0xFF)
         return out.toByteArray()
     }
+
 }

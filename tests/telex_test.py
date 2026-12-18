@@ -50,6 +50,7 @@ VOWEL_CLUSTERS = {
     "uee", "uoo", "uooi", "uaay",  # đệm u + gấp đôi: thuế/luôn/tuổi/khuấy
     "uau", "oau",
     "uow", "uwo", "wuo", "uwa", "uaw", "wua", "owi", "uwi", "uwu",
+    "oaw", "owa",  # oa + w moc thanh oa breve (hoac/xoan/ngoac)
     "oiw", "uiw", "uoiw", "uwoi", "uowi", "uowu", "uwou", "owu",
 }
 CLUSTER_PREFIXES = set()
@@ -477,6 +478,7 @@ def _apply_case(s, capitalized, all_caps):
 
 def _apply_vowel_marks(cluster_raw, allow_ie=True):
     special = {
+        "oaw": "oă", "owa": "oă",
         "uow": "ươ", "uwo": "ươ", "wuo": "ươ", "wo": "ươ",
         "uwa": "ưa", "uaw": "ưa", "wua": "ưa", "wa": "ưa",
         "wi": "ưi", "uwi": "ưi", "uiw": "ưi", "wu": "ưu", "uwu": "ưu",
@@ -543,6 +545,69 @@ def _apply_tone(cluster, tone):
     if row is None:
         return cluster
     return cluster[:idx] + row[tone] + cluster[idx + 1:]
+
+
+def readopt_buffer(word, key):
+    """Port TelexEngine.readoptBuffer: nap lai chu da chot truoc
+    con tro de them dau thoai mai (gi + cach + xoa cach + f = gi
+    huyen). Tra buffer tho sau khi ap phim, None khi phim khong
+    that su bien doi chu (khong autocorrect/nuot chu)."""
+    if not word or len(word) > 10:
+        return None
+    key_lower = key.lower()
+    if key_lower not in "sfrxj wzaeod".replace(" ", ""):
+        return None
+    if not word.isalpha():
+        return None
+    raw_lower = ""
+    for c in word.lower():
+        if c == 'đ':
+            raw_lower += "dd"
+        elif 'a' <= c <= 'z':
+            raw_lower += c
+        else:
+            mapped = None
+            for base, tones in TONE_TABLE.items():
+                tone = tones.find(c)
+                if tone >= 0:
+                    mapped = {'ă': "aw", 'â': "aa", 'ê': "ee",
+                              'ô': "oo", 'ơ': "ow", 'ư': "uw"}.get(
+                                  base, base)
+                    if tone > 0:
+                        mapped += "sfrxj"[tone - 1]
+                    break
+            if mapped is None:
+                return None
+            raw_lower += mapped
+    all_upper = word.isupper()
+    if all_upper:
+        cased_raw = raw_lower.upper()
+    elif word[0].isupper() and word[1:].islower():
+        cased_raw = raw_lower[0].upper() + raw_lower[1:]
+    elif word.islower():
+        cased_raw = raw_lower
+    else:
+        return None
+    # Chu ASCII thuan la chinh buffer tho (tieng/muon/tuoi/yeu
+    # engine tu ghep ie/uo/yeu khi go lien) nen khong can
+    # round-trip; chu la/Anh van bi cong ket qua o duoi chan.
+    plain_ascii = all(('a' <= c <= 'z') or ('A' <= c <= 'Z')
+                      for c in word)
+    if not plain_ascii and compose(cased_raw) != word:
+        return None
+    key_cased = key.upper() if all_upper else key
+    if key_lower == 'z':
+        raw_after = remove_tone(cased_raw)
+        if raw_after is None:
+            return None
+    else:
+        raw_after = cased_raw + key_cased
+    result = compose(raw_after)
+    if result == word + key or \
+            (key_lower != 'z' and result == raw_after) or \
+            len(result) < len(word):
+        return None
+    return raw_after
 
 
 def compose(raw):
@@ -661,6 +726,27 @@ class KeyboardSim:
         if not self.composing and self.literal_tail:
             if not self.committed or not self.committed[-1].isalnum():
                 self.literal_tail = False
+        # Nap lai chu da chot truoc con tro de them dau (v3.9):
+        # buffer trong, chu ngay truoc con tro + phim bien doi
+        # Telex thi chu vao lai composing, dau an nhu dang go do.
+        if not self.composing and not self.literal_tail and \
+                ch.isalpha():
+            i = len(self.committed)
+            while i > 0 and self.committed[i - 1].isalpha():
+                i -= 1
+            word = self.committed[i:]
+            # Ky tu truoc chu la chu/so/_/./@ thi la token cau
+            # truc (username/email), khong nap lai (mirror
+            # tryReadoptWordBeforeCursor o Service).
+            prev_ok = i == 0 or not (
+                self.committed[i - 1].isalnum()
+                or self.committed[i - 1] in "_.@")
+            if word and prev_ok:
+                raw_after = readopt_buffer(word, ch)
+                if raw_after is not None:
+                    self.committed = self.committed[:i]
+                    self.composing = raw_after
+                    return self.display()
         if len(self.composing) >= MAX_COMPOSING_RAW:
             self._commit()
             self.literal_tail = True

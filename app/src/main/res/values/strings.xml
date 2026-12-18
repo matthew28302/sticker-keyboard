@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">Meowlish Keyboard</string>
     <string name="keyboard_label">Meowlish Keyboard</string>
+    <string name="app_description">Bàn phím tiếng Việt Telex kèm sticker, bảng tạm và dịch trên máy.</string>
     <string name="subtype_vi">Tiếng Việt (Telex)</string>
 
     <string name="setup_title">Meowlish Keyboard</string>
@@ -129,7 +130,19 @@
     <string name="settings_cache_size">Cache sticker đã tải: %1$s. Xóa cache không mất sticker có sẵn, sticker tự tạo hay key.</string>
     <string name="settings_cache_cleared">Đã xóa cache sticker</string>
 
-    <string name="settings_group_guide">Hướng dẫn và giới thiệu</string>
+    <string name="settings_group_guide">Hướng dẫn, cập nhật và đặt lại</string>
+    <!-- v3.9: cài đặt chia từng phần, không cuộn dài -->
+    <string name="settings_nav_title">Cài đặt</string>
+    <string name="settings_nav_hint">Chọn một mục để chỉnh. Mỗi mục mở riêng, không phải kéo qua tất cả cài đặt.</string>
+    <string name="settings_back_all">‹ Tất cả mục</string>
+    <string name="settings_group_setup">Bắt đầu</string>
+    <string name="settings_nav_setup_desc">Bật bàn phím và chọn làm bàn phím mặc định</string>
+    <string name="settings_nav_appearance_desc">Chủ đề, kiểu phím, màu nhấn, chiều cao và cỡ chữ</string>
+    <string name="settings_nav_vietnamese_desc">Telex, viết hoa đầu câu và khoảng trắng</string>
+    <string name="settings_nav_suggestions_desc">Gợi ý, học từ và lịch sử bảng tạm</string>
+    <string name="settings_nav_keyboard_desc">Hàng số, rung, âm thanh và thao tác vuốt</string>
+    <string name="settings_nav_sticker_desc">KLIPY, nhập sticker, bộ tải thêm và tạo sticker</string>
+    <string name="settings_nav_guide_desc">Giới thiệu, gõ thử, cập nhật ứng dụng và đặt lại</string>
     <string name="settings_about">Meowlish Keyboard là bàn phím tiếng Việt Telex kèm sticker mèo và tìm sticker/GIF qua KLIPY. Từ đã học, lịch sử bảng tạm và key KLIPY chỉ lưu trên máy này, không sao lưu lên đám mây.</string>
     <string name="settings_version">Phiên bản %1$s (%2$d)</string>
     <string name="settings_reset">Đặt lại cài đặt mặc định</string>
@@ -170,6 +183,8 @@
     <string name="maker_read_failed">Không đọc được ảnh</string>
     <string name="maker_segment_first">Chưa tách nền xong — bấm “Tách nền” trước đã nhé</string>
     <string name="maker_save_failed">Lưu lỗi, thử lại sau.</string>
+    <string name="maker_pick_file">Chọn file ảnh (Drive, Tải xuống, thẻ nhớ…)</string>
+    <string name="maker_no_subject">Chưa tách được chủ thể rõ trong ảnh này. Thử ảnh chủ thể rõ hơn hoặc nền đơn giản hơn nhé.</string>
     <!-- Hoàn thiện v2.9: clipboard ảnh + cài đặt/dịch tại bàn phím -->
     <string name="clipboard_image_label">Ảnh đã copy</string>
     <string name="clipboard_image_pin_full">Đã đủ 20 ảnh ghim. Bỏ ghim ảnh cũ trước rồi ghim ảnh này nhé.</string>
@@ -216,7 +231,7 @@
     <string name="settings_accent">Màu nhấn (Enter/Shift)</string>
     <string name="settings_accent_theme">Theo chủ đề</string>
     <string name="import_title">Nhập sticker của bạn</string>
-    <string name="import_desc">Nhập PNG trong suốt, WebP, GIF động, JPG — một file, nhiều file, hoặc cả file .zip. Sticker hiện ngay ở tab “Của tôi” trên bàn phím, giữ nguyên qua cập nhật app.</string>
+    <string name="import_desc">Nhập PNG trong suốt, WebP, GIF động, JPG — một file, nhiều file, hoặc cả file .zip (nhóm tự đặt tên theo tên file zip, vd mofusand.zip thành nhóm Mofusand). Sticker hiện ngay ở tab “Của tôi” trên bàn phím, giữ nguyên qua cập nhật app.</string>
     <string name="import_files">Nhập sticker (chọn ảnh)</string>
     <string name="import_zip">Nhập từ file .zip</string>
     <string name="import_group_name_title">Tên nhóm sticker</string>

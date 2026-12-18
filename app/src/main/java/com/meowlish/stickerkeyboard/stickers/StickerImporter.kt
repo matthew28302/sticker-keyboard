@@ -5,6 +5,8 @@ import android.graphics.BitmapFactory
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.zip.CRC32
 import java.util.zip.Inflater
@@ -84,6 +86,103 @@ object StickerImporter {
             head[1].toInt() == 0x4B &&
             (head[2].toInt() == 0x03 || head[2].toInt() == 0x05 ||
                 head[2].toInt() == 0x07)
+
+    /** Từ kỹ thuật trong tên file zip, không phải tên bộ sticker. */
+    private val TECHNICAL_TOKENS = setOf(
+        "meowlish", "sticker", "stickers", "import", "imported",
+        "pack", "packs", "emoji", "emojis", "emoticon",
+        "emoticons", "zip", "archive", "download", "downloads",
+        "file", "files", "img", "image", "images", "photo",
+        "photos", "pic", "pics", "copy", "final", "full", "set",
+        "telegram", "whatsapp", "zalo",
+    )
+
+    private val ARCHIVE_EXTS = setOf("zip", "tar", "gz", "7z", "rar")
+
+    /**
+     * Tên nhóm tự suy từ tên file zip (v3.9, user báo mỗi lần nhập
+     * lại phải đặt tên và app không nhớ): bỏ tiền/hậu tố kỹ thuật
+     * (meowlish-sticker-import-, -sticker-pack, -emoji...), số
+     * phiên bản/ngày tháng, "(1)" trùng tải của trình duyệt, giữ
+     * phần tên thật kèm dấu tiếng Việt, viết hoa đầu mỗi từ.
+     * Vd meowlish-sticker-import-mofusand.zip -> "Mofusand",
+     * bubu-dudu (1).zip -> "Bubu Dudu". Tên file toàn từ kỹ thuật
+     * (sticker.zip, download.zip) trả null để nơi gọi dùng tên
+     * nhóm đã nhớ/mặc định thay vì tạo nhóm tên vô nghĩa.
+     */
+    fun groupNameFromFileName(fileName: String): String? {
+        var base = fileName.substringAfterLast('/')
+            .substringAfterLast('\\').trim()
+        if (base.contains('%')) {
+            base = try {
+                URLDecoder.decode(
+                    base.replace("+", "%2B"),
+                    StandardCharsets.UTF_8.name(),
+                )
+            } catch (e: Exception) {
+                base
+            }
+        }
+        // Bỏ đuôi nén, kể cả đuôi kép kiểu .tar.gz / .zip.zip.
+        while (true) {
+            val ext = base.substringAfterLast('.', "")
+                .lowercase()
+            if (ext in ARCHIVE_EXTS && base.contains('.')) {
+                base = base.substringBeforeLast('.')
+            } else {
+                break
+            }
+        }
+        val tokens = splitCamel(base)
+            .split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.isNotBlank() }
+            .filterNot { token ->
+                val lower = token.lowercase()
+                lower in TECHNICAL_TOKENS ||
+                    // Số thuần (ngày, "(1)", số thứ tự) và phiên
+                    // bản v2/v39 không phải tên bộ.
+                    token.all { it.isDigit() } ||
+                    lower.matches(Regex("v\\d+"))
+            }
+        if (tokens.isEmpty()) return null
+        return tokens.joinToString(" ") { prettyToken(it) }
+            .take(48).trim().ifBlank { null }
+    }
+
+    /** Tách camelCase: MofusandStickers -> Mofusand Stickers. */
+    private fun splitCamel(text: String): String {
+        val out = StringBuilder()
+        for (i in text.indices) {
+            val c = text[i]
+            if (i > 0 && c.isUpperCase()) {
+                val prev = text[i - 1]
+                val next = text.getOrNull(i + 1)
+                if (prev.isLowerCase() || prev.isDigit() ||
+                    (prev.isUpperCase() &&
+                        next?.isLowerCase() == true)
+                ) {
+                    out.append(' ')
+                }
+            }
+            out.append(c)
+        }
+        return out.toString()
+    }
+
+    /** mofusand -> Mofusand, MOFUSAND -> Mofusand, giữ BT21/iPhone. */
+    private fun prettyToken(token: String): String {
+        val letters = token.filter { it.isLetter() }
+        return when {
+            letters.isEmpty() -> token
+            letters.all { it.isUpperCase() } &&
+                letters.length >= 4 ->
+                token.lowercase()
+                    .replaceFirstChar { it.uppercase() }
+            token.first().isLowerCase() ->
+                token.replaceFirstChar { it.uppercase() }
+            else -> token
+        }
+    }
 
     /**
      * Kiểm chứng ảnh thật (B2): cấu trúc đầy đủ theo định dạng +
@@ -416,15 +515,57 @@ object StickerImporter {
         groupName: String,
         sources: List<Pair<String, InputStream>>,
     ): Result {
-        val name = groupName.trim().ifBlank { "Sticker nhập" }
+        val name = groupName.trim()
+            .replace(Regex("\\s+"), " ")
+            .ifBlank { "Sticker nhập" }
         val group = StickerStore.importedGroupDirInfo(context, name)
         val dir = group.dir
+        // Trùng tên (kể cả khác hoa/thường) là gộp vào nhóm cũ;
+        // báo đúng tên hiển thị đã lưu của nhóm đó.
+        val actualName = File(dir, "_group.txt").let {
+            if (it.isFile) {
+                it.readText().trim().ifBlank { name }
+            } else {
+                name
+            }
+        }
         var imported = 0
         var skipped = 0
         // Tổng byte đã đọc/giải nén, tính cả entry bị bỏ (B3).
         var totalRead = 0L
         var budgetHit = false
         val seenHashes = HashSet<String>()
+        // Nhập lại cùng file zip vào cùng nhóm không nhân đôi:
+        // băm cả sticker đã có trong nhóm, bản trùng bị bỏ qua
+        // (đếm vào skipped), sticker cũ không bị ghi đè/xóa.
+        dir.listFiles()
+            ?.filter {
+                it.isFile && it.length() in 1..MAX_FILE_BYTES &&
+                    it.extension.lowercase() in
+                    setOf("png", "webp", "gif", "jpg", "jpeg")
+            }
+            ?.take(1000)
+            ?.forEach { existing ->
+                try {
+                    val digest =
+                        MessageDigest.getInstance("SHA-256")
+                    existing.inputStream().use { input ->
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            digest.update(buffer, 0, n)
+                        }
+                    }
+                    seenHashes.add(
+                        digest.digest()
+                            .joinToString("") { "%02x".format(it) },
+                    )
+                } catch (e: Exception) {
+                    // Không băm được file cũ thì bỏ qua file đó,
+                    // nhập mới vẫn tiếp tục bình thường.
+                }
+            }
         val stamp = System.currentTimeMillis()
 
         fun saveOne(bytes: ByteArray): Boolean {
@@ -575,6 +716,6 @@ object StickerImporter {
             dir.listFiles()?.forEach { it.delete() }
             dir.delete()
         }
-        return Result(name, imported, skipped)
+        return Result(actualName, imported, skipped)
     }
 }

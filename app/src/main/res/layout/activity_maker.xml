@@ -34,6 +34,16 @@
         app:cornerRadius="12dp" />
 
     <Button
+        android:id="@+id/btn_pick_file"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/maker_pick_file"
+        android:textColor="@android:color/white"
+        app:backgroundTint="@color/teal"
+        app:cornerRadius="12dp" />
+
+    <Button
         android:id="@+id/btn_segment"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

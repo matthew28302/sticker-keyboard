@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -20,6 +21,7 @@ import android.widget.RadioGroup
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.bumptech.glide.Glide
@@ -37,7 +39,13 @@ import com.meowlish.stickerkeyboard.update.UpdateManager
  * Màn hình chính + Settings đầy đủ theo nhóm (như Gboard
  * Preferences/Theme và Laban Kiểu gõ/Chủ đề/Hiệu ứng):
  * Bắt đầu, Giao diện (+xem trước), Gõ tiếng Việt, Gợi ý/học từ,
- * Bàn phím, Sticker/KLIPY, Hướng dẫn/giới thiệu.
+ * Bàn phím, Sticker/KLIPY, Hướng dẫn/cập nhật/đặt lại.
+ *
+ * v3.9 (user báo mở app là cài đặt hiện thẳng xuống, kéo mệt):
+ * màn đầu chỉ là danh sách mục; chạm mục nào chỉ hiện thẻ của
+ * mục đó kèm nút "Tất cả mục" + phím Back hệ thống quay về danh
+ * sách. Mọi thẻ vẫn dựng một lần như cũ (chỉ ẩn/hiện) nên không
+ * mất tính năng/trạng thái nào.
  *
  * Mọi công tắc/lựa chọn ghi SharedPreferences qua khóa của
  * [KeyboardSettings]; IME đọc lại mỗi lần hiện nên áp dụng ngay khi mở
@@ -49,6 +57,9 @@ class MainActivity : AppCompatActivity() {
     private val prefs by lazy {
         getSharedPreferences(KeyboardSettings.PREFS_NAME, MODE_PRIVATE)
     }
+
+    // Tên nhóm sticker nhập gần nhất (v3.9, nhớ để khỏi đặt lại).
+    private val PREF_IMPORT_GROUP = "import_last_group_name"
 
     private lateinit var statusEnabled: TextView
     private lateinit var statusSelected: TextView
@@ -72,21 +83,74 @@ class MainActivity : AppCompatActivity() {
     // trạng thái bền nằm ở UpdateManager, watcher chỉ vẽ lại.
     private var updateDownloadWatcherRunning = false
 
-    // v3.0: picker nhập sticker + tên nhóm đang chờ.
+    // v3.0: picker nhập sticker + tên nhóm đang chờ (ảnh lẻ).
+    // v3.9: nhập zip không hỏi tên nữa, nhóm tự đặt theo tên
+    // file zip (meowlish-sticker-import-mofusand.zip -> nhóm
+    // Mofusand); tên nhóm gần nhất được nhớ bền trong prefs để
+    // lần sau không phải đặt lại.
     private var pendingImportGroup: String = ""
     private val importFilesLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts
             .OpenMultipleDocuments(),
     ) { uris ->
-        if (uris.isNotEmpty()) runImport(uris)
+        if (uris.isNotEmpty()) {
+            runImport(
+                uris,
+                pendingImportGroup.ifBlank {
+                    rememberedImportGroup()
+                },
+            )
+        }
     }
     private val importZipLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts
             .OpenDocument(),
     ) { uri ->
-        if (uri != null) runImport(listOf(uri))
+        if (uri != null) {
+            val group = StickerImporter
+                .groupNameFromFileName(displayNameOf(uri))
+                ?: rememberedImportGroup()
+            runImport(listOf(uri), group)
+        }
     }
     private var appearancePickers: LinearLayout? = null
+
+    // v3.9: điều hướng cài đặt từng phần (cardId, tiêu đề, mô tả).
+    private val settingsSections = listOf(
+        Triple(
+            R.id.card_setup, R.string.settings_group_setup,
+            R.string.settings_nav_setup_desc,
+        ),
+        Triple(
+            R.id.card_appearance,
+            R.string.settings_group_appearance,
+            R.string.settings_nav_appearance_desc,
+        ),
+        Triple(
+            R.id.card_vietnamese,
+            R.string.settings_group_vietnamese,
+            R.string.settings_nav_vietnamese_desc,
+        ),
+        Triple(
+            R.id.card_suggestions,
+            R.string.settings_group_suggestions,
+            R.string.settings_nav_suggestions_desc,
+        ),
+        Triple(
+            R.id.card_keyboard, R.string.settings_group_keyboard,
+            R.string.settings_nav_keyboard_desc,
+        ),
+        Triple(
+            R.id.card_sticker, R.string.settings_group_sticker,
+            R.string.settings_nav_sticker_desc,
+        ),
+        Triple(
+            R.id.card_guide, R.string.settings_group_guide,
+            R.string.settings_nav_guide_desc,
+        ),
+    )
+    private var currentSectionCardId: Int? = null
+    private lateinit var settingsBackCallback: OnBackPressedCallback
 
     // Để "Đặt lại mặc định" dựng lại UI đúng trạng thái mới.
     private val switchBindings = mutableListOf<Triple<Switch, String, Boolean>>()
@@ -135,14 +199,72 @@ class MainActivity : AppCompatActivity() {
         buildPackGroup()
         buildGuideGroup()
         buildUpdateGroup()
+        buildSettingsNav()
         restorePendingUpdate()
         syncUpdateDownloadState()
         refreshPreview()
-        if (intent.getBooleanExtra("open_update", false)) {
-            scrollToUpdate()
-            checkForUpdate(manual = true)
+        // Deep link từ bàn phím chỉ xử lý ở lần tạo đầu
+        // (savedInstanceState == null) và tiêu thụ extra ngay:
+        // xoay máy/process chết recreate ưu tiên mục đã lưu,
+        // không kích hoạt lại dialog nhập/kiểm tra cập nhật
+        // (tester v3.9: bản trước buildImportGroup/buildPackGroup
+        // tự đọc intent nên dialog/scroll chạy trước khi hiện
+        // đúng mục và lặp lại mỗi lần xoay).
+        val deepLink = consumeDeepLinkExtras(intent)
+        if (savedInstanceState == null && deepLink != null) {
+            handleDeepLink(deepLink)
         } else {
+            // Xoay máy/process chết: mở lại đúng mục đang xem,
+            // không bắt kéo lại từ đầu; mặc định là danh sách mục.
+            val restored = savedInstanceState
+                ?.getInt("settings_section_card", 0) ?: 0
+            if (settingsSections.any { it.first == restored }) {
+                showSettingsSection(restored)
+            } else {
+                showSettingsHome()
+            }
             maybeAutoCheckUpdate()
+        }
+    }
+
+    /** Deep link một lần từ bàn phím; extra bị xóa ngay khi đọc
+     *  để recreate không xử lý lại. */
+    private enum class DeepLink { IMPORT, PACKS, UPDATE }
+
+    private fun consumeDeepLinkExtras(source: Intent): DeepLink? {
+        val openImport =
+            source.getBooleanExtra("open_import", false)
+        val openPacks =
+            source.getBooleanExtra("open_packs", false)
+        val openUpdate =
+            source.getBooleanExtra("open_update", false)
+        source.removeExtra("open_import")
+        source.removeExtra("open_packs")
+        source.removeExtra("open_update")
+        return when {
+            openImport -> DeepLink.IMPORT
+            openPacks -> DeepLink.PACKS
+            openUpdate -> DeepLink.UPDATE
+            else -> null
+        }
+    }
+
+    private fun handleDeepLink(deepLink: DeepLink) {
+        when (deepLink) {
+            DeepLink.IMPORT -> {
+                showSettingsSection(R.id.card_sticker)
+                askImportGroupName()
+            }
+            DeepLink.PACKS -> {
+                showSettingsSection(R.id.card_sticker)
+                scrollToPacks()
+                maybeAutoCheckUpdate()
+            }
+            DeepLink.UPDATE -> {
+                showSettingsSection(R.id.card_guide)
+                scrollToUpdate()
+                checkForUpdate(manual = true)
+            }
         }
     }
 
@@ -176,15 +298,142 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra("open_import", false)) {
-            askImportGroupName(zip = false)
+        // App đang mở nhận deep link mới: xử lý một lần rồi
+        // tiêu thụ extra như onCreate, xoay máy sau đó không
+        // kích hoạt lại.
+        consumeDeepLinkExtras(intent)?.let { handleDeepLink(it) }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(
+            "settings_section_card", currentSectionCardId ?: 0,
+        )
+    }
+
+    // ================= Điều hướng cài đặt từng phần (v3.9) =====
+
+    private fun buildSettingsNav() {
+        val rows = findViewById<LinearLayout>(R.id.settings_nav_rows)
+        rows.removeAllViews()
+        for ((cardId, titleRes, descRes) in settingsSections) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(60)
+                setPadding(dp(16), dp(10), dp(12), dp(10))
+                isClickable = true
+                isFocusable = true
+                contentDescription = getString(titleRes)
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(14).toFloat()
+                    setColor(
+                        ContextCompat.getColor(
+                            context, R.color.key_bg,
+                        ),
+                    )
+                    setStroke(
+                        dp(1),
+                        ContextCompat.getColor(
+                            context, R.color.card_stroke,
+                        ),
+                    )
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(8) }
+                setOnClickListener { showSettingsSection(cardId) }
+            }
+            row.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
+                )
+                addView(TextView(context).apply {
+                    setText(titleRes)
+                    textSize = 16f
+                    setTypeface(
+                        typeface, android.graphics.Typeface.BOLD,
+                    )
+                    setTextColor(
+                        ContextCompat.getColor(
+                            context, R.color.key_text,
+                        ),
+                    )
+                })
+                addView(TextView(context).apply {
+                    setText(descRes)
+                    textSize = 13f
+                    setTextColor(
+                        ContextCompat.getColor(
+                            context, R.color.tab_text,
+                        ),
+                    )
+                })
+            })
+            row.addView(TextView(this).apply {
+                text = "›"
+                textSize = 26f
+                setTextColor(
+                    ContextCompat.getColor(context, R.color.teal),
+                )
+                setPadding(dp(8), 0, dp(4), 0)
+            })
+            rows.addView(row)
         }
-        if (intent.getBooleanExtra("open_packs", false)) {
-            scrollToPacks()
+        findViewById<Button>(R.id.btn_settings_back)
+            .setOnClickListener { showSettingsHome() }
+        settingsBackCallback = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() {
+                showSettingsHome()
+            }
         }
-        if (intent.getBooleanExtra("open_update", false)) {
-            scrollToUpdate()
-            checkForUpdate(manual = true)
+        onBackPressedDispatcher.addCallback(
+            this, settingsBackCallback,
+        )
+    }
+
+    private fun showSettingsHome() {
+        currentSectionCardId = null
+        findViewById<View>(R.id.settings_nav).visibility =
+            View.VISIBLE
+        findViewById<View>(R.id.settings_back_bar).visibility =
+            View.GONE
+        for ((cardId, _, _) in settingsSections) {
+            findViewById<View>(cardId).visibility = View.GONE
+        }
+        if (::settingsBackCallback.isInitialized) {
+            settingsBackCallback.isEnabled = false
+        }
+        scrollSettingsToTop()
+    }
+
+    private fun showSettingsSection(cardId: Int) {
+        val section = settingsSections
+            .firstOrNull { it.first == cardId } ?: return
+        currentSectionCardId = cardId
+        findViewById<View>(R.id.settings_nav).visibility =
+            View.GONE
+        findViewById<View>(R.id.settings_back_bar).visibility =
+            View.VISIBLE
+        findViewById<TextView>(R.id.settings_section_title)
+            .setText(section.second)
+        for ((id, _, _) in settingsSections) {
+            findViewById<View>(id).visibility =
+                if (id == cardId) View.VISIBLE else View.GONE
+        }
+        if (::settingsBackCallback.isInitialized) {
+            settingsBackCallback.isEnabled = true
+        }
+        scrollSettingsToTop()
+    }
+
+    private fun scrollSettingsToTop() {
+        val scroll = findViewById<View>(R.id.main_scroll)
+        scroll.post {
+            (scroll as? android.widget.ScrollView)
+                ?.scrollTo(0, 0)
         }
     }
 
@@ -396,55 +645,84 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildImportGroup() {
         findViewById<Button>(R.id.btn_import_files)
-            .setOnClickListener { askImportGroupName(zip = false) }
+            .setOnClickListener { askImportGroupName() }
+        // Zip: mở picker thẳng, tên nhóm lấy từ tên file zip.
         findViewById<Button>(R.id.btn_import_zip)
-            .setOnClickListener { askImportGroupName(zip = true) }
+            .setOnClickListener {
+                importZipLauncher.launch(
+                    arrayOf(
+                        "application/zip",
+                        "application/x-zip-compressed",
+                        "*/*",
+                    ),
+                )
+            }
         refreshImportGroups()
-        if (intent?.getBooleanExtra("open_import", false) == true) {
-            askImportGroupName(zip = false)
+        // Deep link open_import do onCreate/onNewIntent xử lý
+        // một lần sau khi hiện mục Sticker; không tự đọc intent
+        // ở đây kẻo dialog hiện trên danh sách mục/lặp khi xoay.
+    }
+
+    /** Tên nhóm nhập gần nhất, nhớ bền qua các lần mở app. */
+    private fun rememberedImportGroup(): String =
+        prefs.getString(PREF_IMPORT_GROUP, null)
+            ?.trim()?.ifBlank { null }
+            ?: getString(R.string.import_group_default)
+
+    private fun rememberImportGroup(name: String) {
+        if (name.isNotBlank()) {
+            prefs.edit().putString(PREF_IMPORT_GROUP, name)
+                .apply()
         }
     }
 
-    private fun askImportGroupName(zip: Boolean) {
+    /** Tên hiển thị của file user chọn (để suy tên nhóm zip). */
+    private fun displayNameOf(uri: Uri): String {
+        try {
+            contentResolver.query(
+                uri, arrayOf(OpenableColumns.DISPLAY_NAME),
+                null, null, null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val name = cursor.getString(0)
+                    if (!name.isNullOrBlank()) return name
+                }
+            }
+        } catch (e: Exception) {
+            // Không đọc được tên hiển thị thì dùng đoạn cuối URI.
+        }
+        return uri.lastPathSegment ?: ""
+    }
+
+    /**
+     * Nhập ảnh lẻ: dialog tên nhóm điền sẵn tên đã nhớ lần trước
+     * (user sửa được nếu muốn nhóm khác), xác nhận là nhớ luôn.
+     */
+    private fun askImportGroupName() {
         val input = EditText(this).apply {
             hint = getString(R.string.import_group_name_hint)
-            setText(getString(R.string.import_group_default))
+            setText(rememberedImportGroup())
             setSelection(text.length)
         }
         AlertDialog.Builder(this)
             .setTitle(R.string.import_group_name_title)
             .setView(input)
             .setNegativeButton(R.string.settings_cancel, null)
-            .setPositiveButton(
-                if (zip) R.string.import_zip else R.string.import_files,
-            ) { _, _ ->
+            .setPositiveButton(R.string.import_files) { _, _ ->
                 pendingImportGroup = input.text.toString().trim()
-                    .ifBlank {
-                        getString(R.string.import_group_default)
-                    }
-                if (zip) {
-                    importZipLauncher.launch(
-                        arrayOf(
-                            "application/zip",
-                            "application/x-zip-compressed",
-                            "*/*",
-                        ),
-                    )
-                } else {
-                    importFilesLauncher.launch(
-                        arrayOf(
-                            "image/png", "image/webp", "image/gif",
-                            "image/jpeg",
-                        ),
-                    )
-                }
+                    .ifBlank { rememberedImportGroup() }
+                rememberImportGroup(pendingImportGroup)
+                importFilesLauncher.launch(
+                    arrayOf(
+                        "image/png", "image/webp", "image/gif",
+                        "image/jpeg",
+                    ),
+                )
             }
             .show()
     }
 
-    private fun runImport(uris: List<Uri>) {
-        val group = pendingImportGroup
-            .ifBlank { getString(R.string.import_group_default) }
+    private fun runImport(uris: List<Uri>, group: String) {
         Toast.makeText(
             this, R.string.sticker_downloading, Toast.LENGTH_SHORT,
         ).show()
@@ -460,6 +738,9 @@ class MainActivity : AppCompatActivity() {
             val result = StickerImporter.importStreams(
                 this, group, sources,
             )
+            if (result.imported > 0) {
+                rememberImportGroup(result.groupName)
+            }
             runOnUiThread {
                 refreshImportGroups()
                 Toast.makeText(
@@ -638,9 +919,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildPackGroup() {
         refreshPackList()
-        if (intent?.getBooleanExtra("open_packs", false) == true) {
-            scrollToPacks()
-        }
+        // Deep link open_packs do onCreate/onNewIntent xử lý
+        // một lần sau khi hiện mục Sticker; không tự đọc intent
+        // ở đây kẻo scroll lúc thẻ còn ẩn/lặp khi xoay.
         // Thử lấy catalog mới nhất từ repo (bộ mới không cần cập
         // nhật app); lỗi mạng/404 thì giữ catalog nhúng, báo rõ.
         Thread {
@@ -1396,6 +1677,12 @@ class MainActivity : AppCompatActivity() {
     private fun startUpdateDownload(
         update: UpdateManager.UpdateInfo,
     ) {
+        // Bấm Cập nhật từ dialog tự kiểm tra ở danh sách mục:
+        // mở đúng mục Hướng dẫn/cập nhật để thấy tiến trình.
+        if (currentSectionCardId != R.id.card_guide) {
+            showSettingsSection(R.id.card_guide)
+            scrollToUpdate()
+        }
         if (UpdateManager.isDownloading()) {
             syncUpdateDownloadState()
             return

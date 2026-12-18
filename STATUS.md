@@ -1,4 +1,275 @@
-# Meowlish Keyboard v3.8 — Telex thả dấu tự do không vướng (dodori = đổi) + bôi đen ấn xóa xóa đúng vùng chọn (18/12/2026, CHƯA push/build/release, chờ tester + user duyệt)
+# Meowlish Keyboard v3.9 — Realme chưa xác minh nhà phát triển + cài đặt chia từng phần + gợi ý sticker đúng chủ đề/tự xóa emoji + thêm dấu chữ cũ/hoawjc + tạo sticker đọc ảnh/xóa nền + icon mèo mới + import zip tự tên + GIF hâm nóng cache 240px/encoder nhanh (18/12/2026, CHƯA push/build/release, chờ tester + user duyệt)
+
+User gửi ảnh 23:07 18/12/2026: cài v3.8 (81,3 MB) trên Realme,
+trình cài hiện "Developer identity not verified — This app's
+developer has not completed identity verification… continue
+installation", hỏi phần nào làm Realme báo vậy; đồng thời ấn vào
+app, cài đặt hiện thẳng xuống kéo mệt, chỉnh thành từng phần.
+Cùng tối user thêm: emoji gợi ý sticker gửi xong tự xóa emoji +
+gợi ý đúng chủ đề (😋 ăn ngon), xóa dấu cách quay lại chữ cũ
+vẫn thêm dấu thoải mái (gi + cách + xóa cách + f = gì),
+"hoawjc" phải ra "hoặc", tính năng đọc ảnh tạo sticker toàn
+báo không đọc được ảnh + thuật toán xóa nền/cắt vật thể chuẩn
+mép. Năm mảng làm song song, tích hợp cuối ở vòng này.
+Vòng v3.9 (versionCode 25 / versionName 3.9, không push, không
+build APK/CI, không tạo release, không gửi user, không đụng
+workflow/khóa ký cố định/secret/KLIPY key, không đổi
+applicationId):
+
+- **Nguyên nhân cảnh báo Realme (nói thẳng)**: không phải icon,
+  tên app, version hay một cờ trong manifest. App phát hành bằng
+  APK GitHub/OTA ngoài Google Play và OPPO App Market; package
+  `com.meowlish.stickerkeyboard` + chứng thư khóa ký cố định
+  chưa được đăng ký gắn với một tài khoản nhà phát triển đã xác
+  minh danh tính (Android Developer Console/Play Console của
+  Google và/hoặc hệ OPlus/Realme). Trình cài Realme đối chiếu
+  sổ đăng ký bên ngoài APK nên báo chưa xác minh và cho
+  "continue installation". Đây là kiểm tra danh tính/trách nhiệm
+  nhà phát triển, không phải kết luận app có mã độc. Từ ảnh chụp
+  không khẳng định được máy đang tra sổ Google hay sổ OPlus;
+  Google công bố xác minh nhà phát triển Android bắt đầu
+  30/09/2026 ở Brazil/Indonesia/Singapore/Thailand cho Play +
+  OPPO App Market và các chợ đối tác, mở rộng toàn cầu 2027 —
+  máy Realme của user đã hiện cảnh báo ngay bây giờ nên thực tế
+  trên máy đó trình cài đã áp kiểm tra này.
+- **Phần sửa được trong APK/manifest/chữ ký/metadata — đã rà và
+  chuẩn hóa**: giữ nguyên `applicationId`
+  `com.meowlish.stickerkeyboard` và khóa ký cố định (APK
+  Signature Scheme v1+v2+v3 như cũ; đổi khóa là mất cài đè/OTA
+  và cũng không tạo xác minh). Quyền vẫn tối thiểu 3 quyền
+  (INTERNET, ACCESS_NETWORK_STATE, REQUEST_INSTALL_PACKAGES cho
+  OTA), FileProvider `exported=false`, `allowBackup=false`,
+  `settingsActivity` trong method.xml đã có sẵn. Chuẩn hóa thêm:
+  release khai rõ `isDebuggable = false`, manifest thêm
+  `android:description` và `android:usesCleartextTraffic="false"`.
+  Tuyệt đối không thêm meta-data/thuộc tính giả danh "đã xác
+  minh" — Android không có cờ manifest tự khai xác minh như vậy,
+  thêm vào chỉ là bịa và không qua được đối chiếu sổ đăng ký.
+- **Phần KHÔNG sửa được trong APK — không hứa hết cảnh báo**:
+  muốn hết cảnh báo phải xác minh danh tính nhà phát triển ở
+  ngoài APK (tài khoản Android Developer Console/Play Console,
+  giấy tờ danh tính, phí tài khoản theo quy định Google; tổ
+  chức còn D-U-N-S) rồi đăng ký đúng package
+  `com.meowlish.stickerkeyboard` gắn chứng thư khóa ký cố định
+  hiện tại, và/hoặc đăng ký/phát hành qua OPPO App Market theo
+  quy định OPlus nếu máy tra sổ đó. Chưa làm các bước ngoài APK
+  này thì v3.9 cài trên Realme vẫn có thể hiện đúng cảnh báo
+  trên, user tự bấm "continue installation" nếu tin nguồn APK;
+  từ 2027 khi Google mở rộng toàn cầu, app chưa đăng ký có thể
+  còn phải qua quy trình nâng cao chờ 24 giờ hoặc cài bằng ADB.
+  Vòng này không tạo tài khoản, không nộp giấy tờ, không đăng
+  ký package thay user.
+- **Cài đặt trong app chia từng phần**: mở app chỉ hiện danh
+  sách 7 mục (Bắt đầu; Giao diện; Gõ tiếng Việt; Gợi ý và học
+  từ; Bàn phím; Sticker và KLIPY; Hướng dẫn, cập nhật và đặt
+  lại), mỗi mục có mô tả ngắn + dấu ›, chạm mục nào chỉ hiện
+  thẻ của mục đó kèm nút "‹ Tất cả mục", phím Back hệ thống
+  cũng quay về danh sách, chuyển mục tự về đầu trang. Mọi thẻ
+  vẫn dựng một lần như cũ và chỉ ẩn/hiện nên giữ đủ mọi tính
+  năng hiện có (xem trước, theme/kiểu phím/màu nhấn, mọi công
+  tắc, KLIPY key, cache, nhập sticker/nhóm, bộ tải thêm, tạo
+  sticker, gõ thử, cập nhật OTA, đặt lại mặc định, phiên bản).
+  Mở từ bàn phím: "Kiểm tra cập nhật" mở thẳng mục Hướng dẫn/
+  cập nhật và cuộn tới phần cập nhật, nhập sticker/bộ tải thêm
+  mở thẳng mục Sticker và KLIPY; bấm Cập nhật từ dialog tự kiểm
+  tra cũng mở đúng mục cập nhật để thấy tiến trình. Xoay máy/
+  process chết khôi phục đúng mục đang xem.
+- **Cài đặt tại bàn phím chia từng phần**: panel bánh răng có
+  hàng tab cuộn ngang 5 phần (Giao diện; Gõ tiếng Việt; Gợi ý
+  và học từ; Bàn phím; Cập nhật ứng dụng), chỉ hiện phần đang
+  chọn thay vì một danh sách dài; đổi cài đặt trong phần giữ
+  nguyên tab, chuyển tab về đầu phần. Giữ đủ chip theme/kiểu
+  phím/màu nhấn/chiều cao/cỡ chữ, mọi công tắc tiếng Việt/gợi
+  ý/bảng tạm/bàn phím và nút kiểm tra cập nhật mở app như cũ,
+  đồng bộ cùng SharedPreferences với app.
+- **Emoji gợi ý sticker gửi xong tự xóa emoji (ảnh user 23:09
+  18/12, Telegram)**: ấn emoji chèn emoji vào ô nhập + hiện dải
+  "Sticker & GIF liên quan", ấn sticker gợi ý gửi xong emoji vẫn
+  nằm ô nhập phải xóa tay. Nguyên nhân: `onEmojiClicked` chèn
+  thật emoji, đường gửi sticker dùng chung không biết emoji nào
+  kích hoạt gợi ý nên không ai xóa. Sửa: ghi đúng emoji kích
+  hoạt + thế hệ ô nhập + vị trí con trỏ ngay sau emoji (tính từ
+  vùng chọn/vùng composing, đối chiếu ExtractedText cộng
+  startOffset); chỉ sticker chọn từ dải gợi ý (file đóng gói/
+  nhập + KLIPY) mới mang kích hoạt này, và chỉ khi
+  commitContent gửi thật thành công (SENT) mới xóa đúng khoảng
+  vị trí đã ghi sau khi kiểm nội dung khoảng vẫn đúng chuỗi
+  emoji (kể cả ZWJ/biến thể), giữ nguyên mọi chữ trước/sau, khôi
+  phục con trỏ/vùng chọn lệch đúng độ dài emoji. Gửi lỗi, rơi
+  clipboard, chia sẻ nhấn giữ, sticker tab thường, đóng dải gợi
+  ý, đổi ô nhập, user đã sửa/xóa emoji hoặc khoảng đã ghi không
+  còn đúng emoji: không xóa gì. Gửi tiếp sticker thứ hai từ dải
+  còn mở không xóa thêm chữ nào (kích hoạt đã tiêu thụ).
+- **Gợi ý sticker đúng chủ đề emoji (ảnh user 23:11 18/12,
+  Zalo)**: emoji 😋 ăn ngon, thanh gợi ý Zalo phía trên đúng ăn
+  uống còn dải "Sticker & GIF liên quan" của bàn phím phía dưới
+  toàn cười/dễ thương. Nguyên nhân: 😋 nằm nhóm cười trong
+  `EmojiCatalog.GROUPS` (lọc sticker cuoi + KLIPY "laughing
+  funny"), nhiều emoji khác cũng ánh xạ thô theo danh mục và
+  khớp từ khóa chuỗi con trong tên file ("he"/"om" kéo sticker
+  lệch chủ đề). Sửa rà toàn bộ 1.274 emoji duy nhất trong
+  catalog: mỗi emoji đúng một nhóm theo nghĩa thật, ánh xạ tới
+  biểu cảm sticker thật của bộ đóng gói/tải thêm (cuoi/
+  dethuong/yeu/buon/gian/soc/ngu/nghi/ngau/chao/anuong/dilam/
+  chucmung/chu, chính trước phụ) + truy vấn KLIPY theo chủ đề;
+  😋/🤤 và mọi emoji món/đồ uống -> anuong + "yummy delicious
+  food" (🎂 chúc mừng trước, ăn uống phụ), 😛😜🤪😝 lè lưỡi
+  trêu -> cười không ăn uống, tim -> yêu, 💔 -> buồn, thú dữ ->
+  ngầu, nhện/rắn -> sốc, hoa -> yêu, thể thao -> ngầu, nhạc/
+  game -> cười, xe/máy bay/cờ -> chào, nhà -> yêu, bóng đèn ->
+  nghĩ, tiền -> chúc mừng, v.v. Khớp sticker theo đúng đoạn
+  biểu cảm `pack30_/packdl_<biểu cảm>_` thay vì chuỗi con, dải
+  gợi ý xếp biểu cảm chính trước phụ rồi mới xen kẽ đóng gói/
+  tải thêm. Emoji ngoài catalog rơi về biểu cảm theo danh mục
+  thật (ăn uống -> anuong, thú -> dethuong, đồ vật -> dilam,
+  biểu tượng -> chu, cờ -> chao), không cười chung chung.
+- **Sửa lỗi chặn tester độc lập (deep link/xoay máy cài đặt)**:
+  bản đầu `buildImportGroup`/`buildPackGroup` tự đọc intent
+  `open_import`/`open_packs` nên dialog nhập/scroll bộ tải thêm
+  chạy trước khi hiện đúng mục và lặp lại khi xoay máy;
+  `open_update` cũng kích hoạt lại kiểm tra cập nhật khi
+  recreate, lấn mục đã lưu. Sửa đúng hướng tester: `onCreate`
+  chỉ xử lý deep link khi `savedInstanceState == null`
+  (import/packs mở `card_sticker`, update mở `card_guide`),
+  recreate ưu tiên mục đã lưu, extra bị tiêu thụ/xóa ngay sau
+  khi đọc ở cả `onCreate` lẫn `onNewIntent`, bỏ kiểm tra intent
+  trong `buildImportGroup`/`buildPackGroup`.
+- **Thêm dấu thoải mái vào chữ đã chốt + hoawjc = hoặc (user
+  23:23/23:26 18/12)**: gõ "gi", cách, xóa dấu cách quay lại
+  cuối chữ, gõ f không ăn vì buffer composing đã chốt ở space
+  nên f thành token mới. Sửa: buffer trống + phím biến đổi
+  Telex (dấu thanh s/f/r/x/j, móc w, gỡ dấu z, gấp đôi mũ
+  a/e/o, d thành đ) thì chữ ngay trước con trỏ được nạp lại
+  vào composing (dựng buffer thô tương đương, kiểm round-trip
+  compose ra đúng chữ cũ + phím thật sự biến đổi chữ) rồi áp
+  phím như đang gõ dở — mọi dấu, thay dấu, đúp hủy dấu, z gỡ
+  dấu, không autocorrect; chữ Anh/lạ (hello/fish/banana + phím
+  dấu) và token cấu trúc (username/email) giữ nguyên đường gõ
+  thường. Áp cả editor chính, ô tìm KLIPY và ô dịch; hoàn tác
+  nhấn giữ khôi phục chữ gốc. Cụm "oaw/owa" (o + ă) bổ sung
+  vào bảng cụm nguyên âm: hoawjc/Hoawjc/HOAWJC = hoặc, mọi thứ
+  tự dấu/móc/phụ âm cuối (hoacwj/hoajcw/howajc/hoawcj) đều
+  hoặc, xoắn/ngoặc/loặt/khoặ cùng họ; oe/uy dấu thanh đã ăn
+  (hoẹ/khoẻ/huỵ/huỷ), w không tạo cụm móc chuẩn nên không
+  thêm để tránh phá power/lower.
+- **Tạo sticker đọc được ảnh + xóa nền chuẩn mép (user 23:26
+  18/12)**: nguyên nhân toàn báo "Không đọc được ảnh":
+  `decodeStream` với `inJustDecodeBounds` luôn trả null theo
+  thiết kế Android, bản cũ viết Elvis `?: return null` sau
+  bước bounds nên MỌI ảnh đều bị kết luận không đọc được.
+  Sửa đọc đa định dạng/nguồn: chọn ảnh thư viện + mở tài liệu
+  khai rõ HEIC/HEIF/AVIF/WebP/GIF/PNG/JPEG/BMP, đọc bytes một
+  lần rồi decode chuỗi BitmapFactory hạ mẫu -> ImageDecoder
+  (HEIF/AVIF/WebP động khung đầu) -> Glide, nhận diện định
+  dạng theo magic bytes (`StickerMakerCore.sniff`), xoay/lật
+  EXIF đủ 8 hướng. Thuật toán cắt chủ thể mới
+  (`StickerMakerCore.kt`, lõi thuần Kotlin): alpha từ
+  confidence mask ML Kit, matting theo màu ở vùng chưa chắc
+  (BFS màu chắc-chủ-thể/chắc-nền gần nhất) bám biên màu thật,
+  giữ thành phần liên thông lớn + phần tách rời đủ lớn/gần
+  (tai/chữ), bỏ bụi/mảnh nền sót, lấp lỗ thân trắng bị mask
+  ăn nhưng giữ lỗ chủ ý donut/quai cốc, khử quầng màu nền ở
+  mép bán trong suốt (unblend) hết viền trắng trên nền chat
+  tối, cắt gọn chủ thể vào khung vuông 512 không cắt cụt.
+  ML Kit lỗi/không Play Services/model chưa tải: flood nền từ
+  biên theo cụm màu + chi phí minimax qua gradient/nhiễu JPEG,
+  nền bận rộn không tách chắc thì báo thật, không lưu ảnh
+  vuông gốc làm sticker.
+- **Icon app mới (mảng icon song song)**: mèo kem tai cam trên
+  bàn phím teal/coral, adaptive icon foreground PNG trong suốt
+  5 density (mdpi 108 -> xxxhdpi 432, chủ thể trong safe-zone)
+  + background vector gradient teal
+  (`res/drawable/ic_launcher_background.xml`), legacy + round
+  PNG 5 density (48 -> 192), `app/src/main/ic_launcher-playstore.png`
+  512x512; đã kiểm safe-zone/mask/cỡ đạt. **Binary PNG không
+  nằm trong manifest snapshot text-only**: manifest chỉ gồm 3
+  file XML icon (background + `mipmap-anydpi-v26/ic_launcher.xml`
+  + `ic_launcher_round.xml`); 16 PNG binary (15
+  `res/mipmap-*/ic_launcher{,_foreground,_round}.png` +
+  playstore 512) phải push riêng bằng git/GitHub upload đúng
+  đường dẫn, cùng đợt push source và TRƯỚC khi CI build —
+  chỉ push manifest text thì remote thiếu
+  `@mipmap/ic_launcher_foreground` và build sẽ lỗi link
+  resource/icon cũ. Danh sách binary:
+  `~/workspace/sticker-keyboard-icon-v39-binary.txt`.
+- **Nhập sticker zip tự đặt tên nhóm (mảng import song song)**:
+  nhập file zip không hỏi tên nhóm mỗi lần nữa — tên nhóm suy
+  tự động từ tên file zip (vd
+  `meowlish-sticker-import-mofusand.zip` -> nhóm "Mofusand"),
+  nhớ tên nhóm gần nhất cho lần nhập sau, trùng tên nhóm thì
+  gộp vào nhóm cũ không ghi đè/nhân đôi sticker (dedup), trùng
+  slug vẫn giữ hai nhóm riêng đủ sticker, nhóm nhập hỏng không
+  để lại nhóm rỗng. File: `StickerImporter.kt`, vùng import
+  `MainActivity.kt`, `StickerStore.kt`, `strings.xml`.
+- **GIF hâm nóng cache bản gửi 240px + encoder nhanh (mảng
+  tốc độ song song, ấn GIF Capoo chờ lâu)**: nguyên nhân bản
+  gửi 240px chỉ resize lúc bấm, encoder cũ quét lại range
+  median-cut mọi box mỗi vòng chia + HashMap boxing LZW +
+  ArrayList boxing từng pixel. Sửa: worker nền 1 thread ưu
+  tiên thấp (`meowlish-gif-prewarm`) hâm nóng cache
+  gif-compact khi lưới hiện/cuộn dừng/chạm xuống ô (chạm đưa
+  lên đầu hàng đợi, dải gợi ý emoji cũng hâm nóng), dedupe
+  file đang chờ/đang resize/xong/lỗi, xóa hàng đợi khi ẩn
+  bàn phím/về bàn phím chữ/KLIPY, hâm nóng và bấm gửi cùng
+  một GIF chỉ một resize chạy; tối ưu encoder
+  (`AnimatedGifResizer`/`StickerAlphaRepair`) giữ byte đầu
+  ra y hệt encoder cũ; `AnimatedImage.gifInfoFile` một lần
+  quét thay isAnimatedFile+mimeOfFile+dimensionsOfFile.
+  File: `StickerKeyboardService.kt`, `StickerAdapter.kt`,
+  `AnimatedGifResizer.kt`, `StickerAlphaRepair.kt`,
+  `AnimatedImage.kt`.
+- **Kiểm chứng**: test mới
+  `tests/settings_sections_v39_test.py` 158 pass
+  (version/applicationId/chữ ký/metadata không giả xác
+  minh, quyền tối thiểu, layout 7 thẻ + điều hướng/back/deep
+  link lần tạo đầu/recreate ưu tiên mục đã lưu/tiêu thụ extra/
+  build group không đọc intent, tab cài đặt tại bàn phím đủ
+  5 phần + đủ
+  công tắc/chip, mô phỏng editor xóa đúng emoji kích hoạt
+  gợi ý sticker (cuối/giữa câu, emoji trùng, ZWJ, đã sửa chữ,
+  lệch thế hệ, chỉ xóa khi SENT), độ liên quan gợi ý từng nhóm
+  emoji (đủ 1.274 emoji một nhóm, 😋 anuong/yummy, đại diện
+  mọi biểu cảm, ăn uống anuong, khớp đúng đoạn biểu cảm),
+  update.json/manifest/STATUS; harness Kotlin thật
+  `tests/kotlin/EmojiSuggestV39Harness.kt` biên dịch + chạy
+  cùng EmojiCatalog checks=12 failures=0, emoji=1.274) + cập
+  nhật assert
+  version 25/3.9 và update.json v3.8 đã điền SHA ở các test cũ
+  (v3.8 đã phát hành thật nên assert cũ chờ v3.7 không còn
+  đúng). Mảng gõ: `tests/readopt_tone_v39_test.py` 151/151
+  (gi cách xóa cách f = gì, mọi dấu/thay dấu/z/w/a/e/o/d,
+  hoawjc họ oă, chữ Anh không bị ăn, gõ dài hồi quy) + harness
+  Kotlin thật `tests/kotlin/ReadoptToneV39Harness.kt` 62
+  checks/0 fail, hồi quy telex_test 673/673 + free_telex v3.8
+  166/166. Mảng tạo sticker: `tests/sticker_maker_v39_test.py`
+  ảnh thật 39/39 (nhiều định dạng/nền, mép không ăn thân/mảnh
+  dư/cắt cụt) + harness `tests/kotlin/StickerMakerV39Harness.kt`.
+  Tích hợp cuối chạy lại: settings_sections 159, readopt 151,
+  sticker_maker 39, telex 673, free_telex 166, settings 179,
+  emoji_panel 54, ota_cache 38, import_zip_name harness Kotlin
+  thật 35 ca + 10 assert source, gif_prewarm_v39 20/20
+  (harness Kotlin thật `GifPrewarmV39Harness` 39 ca GIF thật
+  Capoo/Loopy/thỏ/nền đục: byte-identical encoder cũ, cạnh
+  dài <=240 giữ frame, trúng cache ~0ms so resize lần đầu
+  trung vị 142–1.257ms trên máy trợ lý) — 0 fail. Chưa Gradle/APK/CI,
+  **chưa máy thật**: cài v3.9 trên Realme xem cảnh báo còn
+  nguyên như dự báo không, mở app chạm từng mục/quay lại/Back,
+  mở cập nhật + nhập sticker từ bàn phím, panel cài đặt tại
+  bàn phím chuyển 5 tab và đổi cài đặt từng phần, xoay máy
+  trong một mục, gõ gi cách xóa cách f + hoawjc trên
+  Telegram/Zalo, chọn ảnh thật nhiều định dạng tạo sticker và
+  xem mép cắt trên nền chat tối/sáng, ấn GIF động lớn
+  (Capoo) ngay khi mở lưới/cuộn tới xem còn chờ resize
+  không và GIF gửi ra vẫn 240px trong suốt giữ frame.
+- **OTA/manifest**: `update.json` giữ nguyên v3.8 đã điền đầy
+  đủ SHA/size, không ghi SHA rỗng v3.9; OTA_RELEASE.md cập nhật
+  bản hiện tại v3.8. Manifest (`make_manifest_v39.py`):
+  `~/workspace/sticker-keyboard-manifest-v39-lot1.txt` 1 lô
+  NUL-delimited ngoài source, text UTF-8, không workflow/
+  binary/key/token, **loại `update.json`**. Chờ tester audit +
+  user duyệt mới push/build/release theo `OTA_RELEASE.md`.
+
+# Meowlish Keyboard v3.8 — Telex thả dấu tự do không vướng (dodori = đổi) + bôi đen ấn xóa xóa đúng vùng chọn (18/12/2026, ĐÃ PUSH + BUILD + RELEASE + OTA)
 
 User gửi 2 video 22:21 18/12/2026 (Telegram): gõ "dodori" ra
 nguyên "dodori" thay vì "đổi" ("gõ chưa thả dấu tự do được. gõ
@@ -3885,3 +4156,17 @@ không đổi trần buffer/homograph/hot path phím thường.
   riêng sau cùng commit 7d695317909fb67e5382d69d04cdebbbecede658,
   OTA raw chống cache khớp. Chờ user test máy thật: chuyển tab,
   cuộn, preview GIF, OTA cài đè.
+
+
+## v3.8 ĐÃ PUSH + BUILD + RELEASE + OTA (18/12/2026)
+- Telex thả dấu tự do không vướng, không autocorrect
+  (dodori = đổi); bôi đen ấn xóa xóa đúng vùng chọn.
+- Push source commit f5d754a, CI run 50331636286 SUCCESS ký cố định.
+  APK ~/workspace/your_files/meowlish-keyboard-v3.8.apk
+  versionCode 24/3.8, 852 sticker,
+  sha256 1352e860bb373c40efb4f0f7ad601400bf7e6948e60d5380c149fa19cf727504,
+  sizeBytes 85277833.
+- GitHub Release v3.8 + asset, update.json điền đầy đủ đẩy
+  riêng sau cùng commit 6300f2df59fa289d4d48021ce1b12d64138e62d6,
+  OTA raw chống cache khớp. Chờ user test máy thật: thả dấu
+  tự do, bôi đen xóa, OTA cài đè.
