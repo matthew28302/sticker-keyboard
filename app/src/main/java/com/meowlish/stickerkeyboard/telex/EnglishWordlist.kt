@@ -58,9 +58,17 @@ package com.meowlish.stickerkeyboard.telex
  * nay z là chữ thường vì trùng tiền tố arizona/berzerk/
  * marzipan/horizon; casz/cansz/chusiz/casfz gỡ dấu như cũ.
  * Audit cuối v2.9: sees gỡ khỏi từ điển (âm tiết mở ee + dấu
- * sế thắng phái sinh see + s như soos=số); beef/door/bees/
- * fees/laws/rows/aws là homograph Anh trực tiếp còn lại.
- * Còn lại khớp từ điển thì giữ nguyên tiếng Anh.
+ * sế thắng phái sinh see + s như soos=số).
+ * v3.3 khóa tiếng Việt (user chốt ưu tiên tiếng Việt/không
+ * nhảy loạn sau lỗi ddos): 34 từ trực tiếp trong từ điển mang
+ * marker mũ/móc/dd (+dấu) gõ thường/hoa đầu ra tiếng Việt
+ * (aws=ắ, beef=bề, door=dổ, ddos=đó, laws=lắ, rooms=rốm,
+ * keeps=kếp...), vẫn giữ trong từ điển để dạng viết tắt/toàn
+ * hoa giữ Anh (AWS/BEEF/DOOR/DDoS/DDOS; xem
+ * TelexEngine.isVietnameseLock + tests/
+ * vietnamese_lock_v33_test.py quét toàn từ điển). Còn lại
+ * khớp từ điển thì giữ nguyên tiếng Anh (has/is/test/chest/
+ * keep/down/soon/tree/see/law/was/win/asap/exec/reset...).
  *
  * Đóng gói dạng chuỗi nén cách nhau khoảng trắng. HashSet dựng
  * 1 lần ở [warmUp] (Service gọi ngoài main thread lúc onCreate);

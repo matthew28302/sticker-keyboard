@@ -31,6 +31,7 @@ import com.meowlish.stickerkeyboard.stickers.StickerMakerActivity
 import com.meowlish.stickerkeyboard.stickers.StickerPackCatalog
 import com.meowlish.stickerkeyboard.stickers.StickerPackDownloader
 import com.meowlish.stickerkeyboard.stickers.StickerStore
+import com.meowlish.stickerkeyboard.update.UpdateManager
 
 /**
  * Màn hình chính + Settings đầy đủ theo nhóm (như Gboard
@@ -58,6 +59,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var clearCacheBtn: Button
     private lateinit var deleteKeyBtn: Button
     private lateinit var keyInput: EditText
+    private lateinit var updateStatus: TextView
+    private lateinit var checkUpdateBtn: Button
+    private lateinit var installUpdateBtn: Button
+    // OTA v3.3: chỉ tải/cài khi user bấm Cập nhật. Tự kiểm tra
+    // khi mở app chỉ báo trạng thái/dialog một lần cho mỗi bản.
+    private var availableUpdate: UpdateManager.UpdateInfo? = null
+    private var updateBusy = false
+    private var pendingPermissionUpdate:
+        UpdateManager.UpdateInfo? = null
+    // Theo dõi tải OTA đang chạy ở Activity trước (rotate):
+    // trạng thái bền nằm ở UpdateManager, watcher chỉ vẽ lại.
+    private var updateDownloadWatcherRunning = false
 
     // v3.0: picker nhập sticker + tên nhóm đang chờ.
     private var pendingImportGroup: String = ""
@@ -97,6 +110,9 @@ class MainActivity : AppCompatActivity() {
         clearCacheBtn = findViewById(R.id.btn_clear_cache)
         deleteKeyBtn = findViewById(R.id.btn_delete_key)
         keyInput = findViewById(R.id.klipy_key_input)
+        updateStatus = findViewById(R.id.update_status)
+        checkUpdateBtn = findViewById(R.id.btn_check_update)
+        installUpdateBtn = findViewById(R.id.btn_install_update)
 
         findViewById<Button>(R.id.btn_enable).setOnClickListener {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
@@ -118,7 +134,16 @@ class MainActivity : AppCompatActivity() {
         buildImportGroup()
         buildPackGroup()
         buildGuideGroup()
+        buildUpdateGroup()
+        restorePendingUpdate()
+        syncUpdateDownloadState()
         refreshPreview()
+        if (intent.getBooleanExtra("open_update", false)) {
+            scrollToUpdate()
+            checkForUpdate(manual = true)
+        } else {
+            maybeAutoCheckUpdate()
+        }
     }
 
     override fun onResume() {
@@ -132,6 +157,20 @@ class MainActivity : AppCompatActivity() {
         refreshPackList()
         refreshAppearancePickers()
         refreshPreview()
+        if (availableUpdate == null) restorePendingUpdate()
+        val pending = pendingPermissionUpdate
+        if (pending != null && UpdateManager.canRequestInstall(this)) {
+            pendingPermissionUpdate = null
+            availableUpdate = pending
+            // Đã có quyền: giữ bản ghi bản mới (rotate/process
+            // chết vẫn còn nút Cập nhật), bỏ cờ chờ quyền.
+            persistPendingUpdate(pending, awaitingPermission = false)
+            updateStatus.text =
+                getString(R.string.update_permission_ready)
+            installUpdateBtn.visibility = View.VISIBLE
+            installUpdateBtn.isEnabled = !updateBusy
+        }
+        syncUpdateDownloadState()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -142,6 +181,10 @@ class MainActivity : AppCompatActivity() {
         }
         if (intent.getBooleanExtra("open_packs", false)) {
             scrollToPacks()
+        }
+        if (intent.getBooleanExtra("open_update", false)) {
+            scrollToUpdate()
+            checkForUpdate(manual = true)
         }
     }
 
@@ -945,14 +988,14 @@ class MainActivity : AppCompatActivity() {
                 // Tắt lịch sử bảng tạm thì xóa luôn lịch sử đã lưu
                 // (như Gboard), không giữ dữ liệu copy cũ trên máy.
                 if (!checked) {
-                    clearClipboardAll()
+                    clearClipboardAll(clearAll = false)
                     refreshClipboardCount()
                 }
             },
         )
         findViewById<Button>(R.id.btn_clear_clipboard)
             .setOnClickListener {
-                clearClipboardAll()
+                clearClipboardAll(clearAll = true)
                 refreshClipboardCount()
                 Toast.makeText(
                     this, R.string.settings_clipboard_cleared,
@@ -1058,6 +1101,580 @@ class MainActivity : AppCompatActivity() {
                 .show()
         }
         clearCacheBtn.setOnClickListener { clearStickerCache() }
+    }
+
+    // ================= Cập nhật OTA từ GitHub (v3.3) =================
+
+    private fun buildUpdateGroup() {
+        val currentName = UpdateManager.currentVersionName(this)
+        val currentCode = UpdateManager.currentVersionCode(this)
+        updateStatus.text = getString(
+            R.string.update_current_status,
+            currentName,
+            currentCode,
+        )
+        checkUpdateBtn.setOnClickListener {
+            checkForUpdate(manual = true)
+        }
+        installUpdateBtn.setOnClickListener {
+            val update = availableUpdate ?: return@setOnClickListener
+            startUpdateDownload(update)
+        }
+    }
+
+    private fun scrollToUpdate() {
+        val scroll = findViewById<View>(R.id.main_scroll)
+        val title = findViewById<View>(R.id.update_title)
+        scroll.post {
+            // Vị trí title trong ScrollView: cộng offset các cha
+            // tới scroll content.
+            var y = title.top
+            var parent = title.parent as? View
+            while (parent != null && parent != scroll) {
+                y += parent.top
+                parent = parent.parent as? View
+            }
+            (scroll as? android.widget.ScrollView)
+                ?.smoothScrollTo(0, maxOf(0, y - dp(16)))
+        }
+    }
+
+    /**
+     * Lưu bản mới đang chờ (kèm cờ chờ quyền cài đặt) xuống
+     * prefs: process bị giết/rotate lúc ở màn hình quyền cài
+     * đặt không mất nút Cập nhật (lỗi nhỏ vòng 5). Chỉ lưu siêu
+     * dữ liệu bản phát hành công khai, không token/key.
+     */
+    private fun persistPendingUpdate(
+        update: UpdateManager.UpdateInfo,
+        awaitingPermission: Boolean,
+    ) {
+        prefs.edit()
+            .putLong("update_pending_version_code", update.versionCode)
+            .putString("update_pending_version_name", update.versionName)
+            .putString("update_pending_notes", update.notes)
+            .putString("update_pending_apk_url", update.apkUrl)
+            .putString("update_pending_sha256", update.sha256)
+            .putLong("update_pending_size_bytes", update.sizeBytes)
+            .putString("update_pending_release_url", update.releaseUrl)
+            .putBoolean(
+                "update_pending_awaiting_permission",
+                awaitingPermission,
+            )
+            .apply()
+    }
+
+    private fun clearPendingUpdate() {
+        prefs.edit()
+            .remove("update_pending_version_code")
+            .remove("update_pending_version_name")
+            .remove("update_pending_notes")
+            .remove("update_pending_apk_url")
+            .remove("update_pending_sha256")
+            .remove("update_pending_size_bytes")
+            .remove("update_pending_release_url")
+            .remove("update_pending_awaiting_permission")
+            .apply()
+    }
+
+    /**
+     * Khôi phục bản mới đang chờ từ prefs sau rotate/process
+     * chết. Bản ghi hỏng/không còn mới hơn bản đang chạy (đã
+     * cài xong) thì xóa, không hiện nút Cập nhật ma.
+     */
+    private fun restorePendingUpdate() {
+        val code = prefs.getLong("update_pending_version_code", 0L)
+        if (code <= 0L) return
+        val info = UpdateManager.UpdateInfo(
+            versionCode = code,
+            versionName = prefs.getString(
+                "update_pending_version_name", "",
+            ) ?: "",
+            notes = prefs.getString("update_pending_notes", "") ?: "",
+            apkUrl = prefs.getString("update_pending_apk_url", "") ?: "",
+            sha256 = prefs.getString("update_pending_sha256", "") ?: "",
+            sizeBytes = prefs.getLong("update_pending_size_bytes", 0L),
+            releaseUrl = prefs.getString(
+                "update_pending_release_url",
+                UpdateManager.RELEASES_URL,
+            ) ?: UpdateManager.RELEASES_URL,
+        )
+        val currentCode = UpdateManager.currentVersionCode(this)
+        if (code <= currentCode ||
+            UpdateManager.validateDownloadInfo(info) != null
+        ) {
+            clearPendingUpdate()
+            return
+        }
+        availableUpdate = info
+        val awaiting = prefs.getBoolean(
+            "update_pending_awaiting_permission", false,
+        )
+        if (awaiting) pendingPermissionUpdate = info
+        installUpdateBtn.visibility = View.VISIBLE
+        installUpdateBtn.isEnabled = !updateBusy &&
+            !UpdateManager.isDownloading()
+        installUpdateBtn.text = getString(R.string.update_now) +
+            " " + info.versionName
+        updateStatus.text = if (awaiting &&
+            UpdateManager.canRequestInstall(this)
+        ) {
+            getString(R.string.update_permission_ready)
+        } else {
+            getString(
+                R.string.update_available_status,
+                info.versionName,
+                info.versionCode,
+                UpdateManager.currentVersionName(this),
+                currentCode,
+            )
+        }
+    }
+
+    /** Tự kiểm tra nhẹ khi mở app: tối đa 6 giờ/lần, chỉ báo. */
+    private fun maybeAutoCheckUpdate() {
+        val last = prefs.getLong("update_last_check_ms", 0L)
+        val now = System.currentTimeMillis()
+        // Đồng hồ máy lùi (now < last): coi như tới hạn kiểm
+        // tra, không hoãn tới khi đồng hồ bắt kịp mốc cũ.
+        if (last > 0L && now >= last &&
+            now - last < 6L * 60 * 60 * 1000
+        ) return
+        // Chỉ đóng dấu 6 giờ khi kiểm tra có kết quả (không lỗi)
+        // ở checkForUpdate: mất mạng lần này thì mở app sau tự
+        // kiểm lại, không chờ 6 giờ.
+        checkForUpdate(manual = false)
+    }
+
+    private fun checkForUpdate(manual: Boolean) {
+        if (UpdateManager.isDownloading()) {
+            syncUpdateDownloadState()
+            return
+        }
+        if (updateBusy) return
+        updateBusy = true
+        checkUpdateBtn.isEnabled = false
+        installUpdateBtn.isEnabled = false
+        updateStatus.text = getString(R.string.update_checking)
+        val currentCode = UpdateManager.currentVersionCode(this)
+        val currentName = UpdateManager.currentVersionName(this)
+        Thread {
+            val result = UpdateManager.checkForUpdate(currentCode)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                updateBusy = false
+                checkUpdateBtn.isEnabled = true
+                if (result !is UpdateManager.CheckResult.Error) {
+                    prefs.edit().putLong(
+                        "update_last_check_ms",
+                        System.currentTimeMillis(),
+                    ).apply()
+                }
+                when (result) {
+                    is UpdateManager.CheckResult.UpToDate -> {
+                        availableUpdate = null
+                        pendingPermissionUpdate = null
+                        clearPendingUpdate()
+                        installUpdateBtn.visibility = View.GONE
+                        updateStatus.text = getString(
+                            R.string.update_up_to_date_server,
+                            currentName,
+                            currentCode,
+                            result.latest.versionName,
+                            result.latest.versionCode,
+                        )
+                        if (manual) {
+                            Toast.makeText(
+                                this,
+                                updateStatus.text,
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    }
+                    is UpdateManager.CheckResult.Available -> {
+                        val update = result.update
+                        availableUpdate = update
+                        persistPendingUpdate(
+                            update,
+                            awaitingPermission =
+                                pendingPermissionUpdate
+                                    ?.versionCode ==
+                                    update.versionCode,
+                        )
+                        updateStatus.text = getString(
+                            R.string.update_available_status,
+                            update.versionName,
+                            update.versionCode,
+                            currentName,
+                            currentCode,
+                        )
+                        installUpdateBtn.visibility = View.VISIBLE
+                        installUpdateBtn.isEnabled = true
+                        installUpdateBtn.text = getString(
+                            R.string.update_now,
+                        ) + " " + update.versionName
+                        val notified = prefs.getLong(
+                            "update_notified_version_code",
+                            0L,
+                        )
+                        if (manual || notified != update.versionCode) {
+                            prefs.edit().putLong(
+                                "update_notified_version_code",
+                                update.versionCode,
+                            ).apply()
+                            showUpdateAvailableDialog(
+                                update,
+                                currentName,
+                                currentCode,
+                            )
+                        }
+                    }
+                    is UpdateManager.CheckResult.Error -> {
+                        // Giữ nút Cập nhật cũ nếu đã biết bản mới;
+                        // lỗi kiểm tra không xóa trạng thái đó.
+                        installUpdateBtn.isEnabled =
+                            availableUpdate != null
+                        updateStatus.text = result.message
+                        if (manual) {
+                            showUpdateErrorDialog(result.message)
+                        }
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun showUpdateAvailableDialog(
+        update: UpdateManager.UpdateInfo,
+        currentName: String,
+        currentCode: Long,
+    ) {
+        val notesPart = if (update.notes.isNotBlank()) {
+            getString(R.string.update_notes_prefix, update.notes)
+        } else {
+            ""
+        }
+        AlertDialog.Builder(this)
+            .setTitle(
+                getString(
+                    R.string.update_available_title,
+                    update.versionName,
+                ),
+            )
+            .setMessage(
+                getString(
+                    R.string.update_available_msg,
+                    currentName,
+                    currentCode,
+                    update.versionName,
+                    update.versionCode,
+                    notesPart,
+                ),
+            )
+            .setNegativeButton(R.string.update_later, null)
+            .setPositiveButton(R.string.update_now) { _, _ ->
+                startUpdateDownload(update)
+            }
+            .show()
+    }
+
+    private fun showUpdateErrorDialog(message: String) {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.update_error_title)
+            .setMessage(message)
+            .setNegativeButton(R.string.update_later, null)
+            .setPositiveButton(R.string.update_retry) { _, _ ->
+                checkForUpdate(manual = true)
+            }
+            .show()
+    }
+
+    /**
+     * Chỉ chạy khi user đã bấm Cập nhật: xin quyền cài đặt nếu
+     * cần, tải + kiểm SHA/chữ ký, rồi mở trình cài Android.
+     */
+    private fun startUpdateDownload(
+        update: UpdateManager.UpdateInfo,
+    ) {
+        if (UpdateManager.isDownloading()) {
+            syncUpdateDownloadState()
+            return
+        }
+        if (updateBusy) return
+        if (!UpdateManager.canRequestInstall(this)) {
+            pendingPermissionUpdate = update
+            availableUpdate = update
+            persistPendingUpdate(update, awaitingPermission = true)
+            installUpdateBtn.visibility = View.VISIBLE
+            AlertDialog.Builder(this)
+                .setTitle(R.string.update_permission_title)
+                .setMessage(R.string.update_permission_msg)
+                .setNegativeButton(R.string.update_later, null)
+                .setPositiveButton(
+                    R.string.update_permission_open,
+                ) { _, _ ->
+                    try {
+                        startActivity(
+                            UpdateManager.unknownSourcesIntent(this),
+                        )
+                    } catch (e: Exception) {
+                        Toast.makeText(
+                            this,
+                            R.string.update_install_open_failed,
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
+                .show()
+            return
+        }
+        updateBusy = true
+        checkUpdateBtn.isEnabled = false
+        installUpdateBtn.isEnabled = false
+        updateStatus.text = getString(
+            R.string.update_downloading,
+            update.versionName,
+            0,
+        )
+        Thread {
+            val result = UpdateManager.downloadApk(
+                this@MainActivity,
+                update,
+            ) { percent ->
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        updateStatus.text = getString(
+                            R.string.update_downloading,
+                            update.versionName,
+                            percent,
+                        )
+                    }
+                }
+            }
+            // Kiểm package/version/chữ ký APK ở luồng nền,
+            // không chặn UI thread (lỗi nhỏ vòng 5).
+            val readiness =
+                (result as? UpdateManager.DownloadResult.Ok)?.let {
+                    UpdateManager.verifyApk(this, it.file, update)
+                }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) {
+                    return@runOnUiThread
+                }
+                updateBusy = false
+                checkUpdateBtn.isEnabled = true
+                installUpdateBtn.isEnabled = true
+                when (result) {
+                    is UpdateManager.DownloadResult.Error -> {
+                        updateStatus.text = result.message
+                        AlertDialog.Builder(this)
+                            .setTitle(R.string.update_error_title)
+                            .setMessage(result.message)
+                            .setNegativeButton(
+                                R.string.update_later,
+                                null,
+                            )
+                            .setPositiveButton(
+                                R.string.update_retry,
+                            ) { _, _ ->
+                                startUpdateDownload(update)
+                            }
+                            .show()
+                    }
+                    is UpdateManager.DownloadResult.Ok -> {
+                        when (readiness) {
+                            UpdateManager.InstallReadiness.READY -> {
+                                updateStatus.text = getString(
+                                    R.string
+                                        .update_downloaded_opening,
+                                )
+                                try {
+                                    startActivity(
+                                        UpdateManager.installIntent(
+                                            this,
+                                            result.file,
+                                        ),
+                                    )
+                                } catch (e: Exception) {
+                                    updateStatus.text = getString(
+                                        R.string
+                                            .update_install_open_failed,
+                                    )
+                                    Toast.makeText(
+                                        this,
+                                        R.string
+                                            .update_install_open_failed,
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                }
+                            }
+                            UpdateManager.InstallReadiness
+                                .SIGNATURE_MISMATCH -> {
+                                val message = getString(
+                                    R.string.update_signature_msg,
+                                    update.versionName,
+                                )
+                                updateStatus.text = message
+                                AlertDialog.Builder(this)
+                                    .setTitle(
+                                        R.string
+                                            .update_signature_title,
+                                    )
+                                    .setMessage(message)
+                                    .setNegativeButton(
+                                        R.string.update_later,
+                                        null,
+                                    )
+                                    .setPositiveButton(
+                                        R.string
+                                            .update_open_release,
+                                    ) { _, _ ->
+                                        try {
+                                            startActivity(
+                                                Intent(
+                                                    Intent.ACTION_VIEW,
+                                                    Uri.parse(
+                                                        update
+                                                            .releaseUrl,
+                                                    ),
+                                                ),
+                                            )
+                                        } catch (e: Exception) {
+                                            Toast.makeText(
+                                                this,
+                                                R.string
+                                                    .klipy_open_failed,
+                                                Toast.LENGTH_LONG,
+                                            ).show()
+                                        }
+                                    }
+                                    .show()
+                            }
+                            UpdateManager.InstallReadiness
+                                .PACKAGE_MISMATCH -> {
+                                updateStatus.text = getString(
+                                    R.string
+                                        .update_package_mismatch,
+                                )
+                                showUpdateErrorDialog(
+                                    updateStatus.text.toString(),
+                                )
+                            }
+                            UpdateManager.InstallReadiness
+                                .VERSION_MISMATCH -> {
+                                updateStatus.text = getString(
+                                    R.string
+                                        .update_version_mismatch,
+                                )
+                                showUpdateErrorDialog(
+                                    updateStatus.text.toString(),
+                                )
+                            }
+                            UpdateManager.InstallReadiness
+                                .INVALID_APK -> {
+                                updateStatus.text = getString(
+                                    R.string.update_invalid_apk,
+                                )
+                                showUpdateErrorDialog(
+                                    updateStatus.text.toString(),
+                                )
+                            }
+                            // readiness chỉ null khi tải lỗi,
+                            // nhánh Ok này không tới được.
+                            null -> Unit
+                        }
+                    }
+                }
+            }
+        }.start()
+    }
+
+    /**
+     * Đồng bộ UI với trạng thái tải OTA toàn process (vòng 6,
+     * phần trăm sống vòng 7): rotate lúc đang tải thì Activity
+     * mới thấy nút bị khóa + phần trăm đang tải, watcher poll
+     * trạng thái dùng chung và cập nhật phần trăm lên UI mỗi
+     * vòng (progress callback thuộc Activity cũ đã bị hủy nên
+     * không dùng được), tải xong mở lại nút (không tự cài;
+     * user bấm Cập nhật tiếp, file đã tải khớp SHA được dùng
+     * lại). Lỗi tải của luồng cũ cũng hiện rõ.
+     */
+    private fun syncUpdateDownloadState() {
+        val state = UpdateManager.currentDownloadState()
+        if (!state.active) return
+        updateBusy = true
+        checkUpdateBtn.isEnabled = false
+        installUpdateBtn.isEnabled = false
+        if (availableUpdate != null) {
+            installUpdateBtn.visibility = View.VISIBLE
+        }
+        updateStatus.text = getString(
+            R.string.update_downloading,
+            availableUpdate?.versionName
+                ?: state.versionCode.toString(),
+            state.percent,
+        )
+        if (updateDownloadWatcherRunning) return
+        updateDownloadWatcherRunning = true
+        Thread {
+            var shownPercent = state.percent
+            while (UpdateManager.isDownloading()) {
+                try {
+                    Thread.sleep(300)
+                } catch (e: InterruptedException) {
+                    break
+                }
+                val current =
+                    UpdateManager.currentDownloadState()
+                if (!current.active ||
+                    current.percent == shownPercent
+                ) {
+                    continue
+                }
+                shownPercent = current.percent
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) {
+                        return@runOnUiThread
+                    }
+                    val live =
+                        UpdateManager.currentDownloadState()
+                    if (!live.active) {
+                        return@runOnUiThread
+                    }
+                    updateBusy = true
+                    checkUpdateBtn.isEnabled = false
+                    installUpdateBtn.isEnabled = false
+                    updateStatus.text = getString(
+                        R.string.update_downloading,
+                        availableUpdate?.versionName
+                            ?: live.versionCode.toString(),
+                        live.percent,
+                    )
+                }
+            }
+            runOnUiThread {
+                updateDownloadWatcherRunning = false
+                if (isFinishing || isDestroyed) {
+                    return@runOnUiThread
+                }
+                updateBusy = false
+                checkUpdateBtn.isEnabled = true
+                if (availableUpdate == null) {
+                    restorePendingUpdate()
+                }
+                val done = UpdateManager.currentDownloadState()
+                installUpdateBtn.isEnabled =
+                    availableUpdate != null
+                updateStatus.text = when {
+                    done.error != null -> done.error
+                    availableUpdate != null -> getString(
+                        R.string.update_downloaded_ready,
+                        availableUpdate!!.versionName,
+                    )
+                    else -> updateStatus.text
+                }
+            }
+        }.start()
     }
 
     private fun buildGuideGroup() {
@@ -1299,12 +1916,27 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Xóa lịch sử bảng tạm gồm cả ảnh: siêu dữ liệu + file ảnh
-     *  trong filesDir/clipboard-images (đồng bộ panel IME). */
-    private fun clearClipboardAll() {
+     *  trong filesDir/clipboard-images (đồng bộ panel IME).
+     *  [clearAll] true = nút Xóa tất cả (thế hệ xóa: ảnh async
+     *  không ghi lại kể cả bật/tắt sau đó); false = tắt lịch sử
+     *  (thế hệ tắt riêng, R3: còn tắt không ghi, bật lại nhanh
+     *  clip hiện tại vẫn nạp). */
+    private fun clearClipboardAll(clearAll: Boolean) {
         ClipboardStore.clear(prefs)
+        // Hash lastSeen/suppressed giữ nguyên: không hồi sinh
+        // mục đã xóa, không nạp clip bị chặn riêng tư.
+        val generationKey = if (clearAll) {
+            KeyboardSettings.KEY_CLIPBOARD_GENERATION
+        } else {
+            KeyboardSettings.KEY_CLIPBOARD_DISABLE_GENERATION
+        }
         prefs.edit()
             .remove(KeyboardSettings.KEY_CLIPBOARD_IMAGE_HISTORY)
-            .apply()
+            .putLong(
+                generationKey,
+                prefs.getLong(generationKey, 0L) + 1,
+            )
+            .commit()
         File(filesDir, "clipboard-images").listFiles()
             ?.forEach { it.delete() }
     }

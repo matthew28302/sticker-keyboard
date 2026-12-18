@@ -179,10 +179,10 @@ check("hằng số Kotlin khớp mirror",
 
 # --- Đường đi clipboard ảnh trong Service/adapter/app ---
 for name, needle in [
-    ("capture URI ảnh", "captureImageClip(imageUri)"),
+    ("capture URI ảnh", "captureImageClip("),
     ("bỏ URI chính bàn phím", '"$packageName.fileprovider"'),
     ("cổng nhạy cảm trước capture ảnh",
-     SVC.index("if (sensitive) return") < SVC.index("captureImageClip")),
+     SVC.index("val sensitive =") < SVC.index("captureImageClip(")),
     ("hash SHA-256 dedupe", 'MessageDigest.getInstance("SHA-256")'),
     ("file filesDir/clipboard-images", '"clipboard-images"'),
     ("FileProvider khai clipboard-images", "clipboard-images/" in FILE_PATHS),

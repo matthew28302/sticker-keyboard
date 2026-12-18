@@ -1,3 +1,496 @@
+# Meowlish Keyboard v3.3 — clipboard nhận copy + OTA GitHub + chữ ký cố định (18/12/2026, CHƯA push/build/gửi)
+
+User báo clipboard "lúc bật bàn phím lên, chọn làm chính, copy
+lúc được lúc k. ấn dán vẫn ra nội dung, nhưng clipboard k nhận",
+hỏi cập nhật từ GitHub kiểu OTA (có mục check update, có bản mới
+thì chọn update) và mỗi lần xóa app cài lại lâu. Vòng v3.3
+(versionCode 19 / versionName 3.3, không push, không build APK,
+không gửi user, không đụng `.github/workflows`, không ghi cứng
+key/token nào):
+
+- **Nguyên nhân gốc clipboard**: listener đăng ký bền ở
+  `onCreate`/gỡ ở `onDestroy` vốn đúng, nhưng callback bị cổng
+  `if (imeWindowShown) captureCurrentClip()` nuốt mọi copy lúc
+  bàn phím ẩn để chọn chữ, lúc mới chọn làm bàn phím mặc định,
+  hoặc listener chạy trước `onWindowShown`; không có đồng bộ bù
+  khi cửa sổ hiện/bắt đầu nhập (chỉ mở panel mới đọc lại), nên
+  dán hệ thống vẫn ra nội dung mà lịch sử không nhận. Thêm hai
+  đường mất mục: chỉ đọc `item 0.text` (clip HTML-only/item sau
+  bị bỏ, trong khi dán hệ thống coerce ra chữ) và ảnh chỉ xét
+  item 0 + khai báo image mime (app nguồn không khai mime/ảnh ở
+  item sau bị bỏ).
+- **Sửa clipboard**: listener đăng ký idempotent suốt đời
+  service, không còn cổng `imeWindowShown`; đồng bộ thụ động khi
+  `onWindowShown`, `onStartInputView`, mở panel, timer panel
+  30s, bật lại lịch sử, kèm retry 150/650ms bắt race IME chưa
+  focus/đổi bàn phím mặc định. `lastSeenClipKey` (hash, không giữ
+  nội dung) chặn đồng bộ thụ động hồi sinh mục đã xóa/làm mới
+  hạn mục cũ (`refreshExisting=false` cho chữ+ảnh); copy thật
+  qua listener vẫn ghi lại/làm mới hạn. Đọc mọi item, HTML-only
+  qua `coerceToText` như dán hệ thống, ảnh ở item bất kỳ +
+  `ContentResolver.getType`; ảnh đọc lỗi thoáng qua xóa dấu
+  đã-thấy để lần đồng bộ sau đọc lại. Cổng riêng tư giữ nguyên:
+  tắt lịch sử, field mật khẩu/riêng tư đang active, clip
+  `EXTRA_IS_SENSITIVE` không lưu; copy thật trong field chặn/
+  clip nhạy cảm còn chặn đồng bộ thụ động nạp lén sau đó.
+- **OTA trong app**: mục **Cập nhật ứng dụng** trong Cài đặt app
+  (nút Kiểm tra cập nhật, trạng thái bản hiện tại/bản mới nhất/
+  đang kiểm tra/đã mới nhất/lỗi rõ ràng, ghi chú bản mới) + nút
+  tại Cài đặt bàn phím mở thẳng mục này. Tự kiểm tra nhẹ khi mở
+  app tối đa 6 giờ/lần, dialog báo một lần cho mỗi bản, **không
+  tự tải/tự cài**; có bản mới hiện nút Cập nhật, user bấm mới
+  tải. Đường phát hành: `update.json` gốc repo public qua
+  raw.githubusercontent (không token) trỏ APK asset GitHub
+  Releases; app chỉ nhận URL HTTPS đúng repo, bắt buộc
+  SHA-256 + sizeBytes + versionCode lớn hơn, tải `.part` có
+  trần/progress, kiểm kích thước/SHA/package/versionCode/chữ ký
+  trước khi mở trình cài qua FileProvider
+  (`REQUEST_INSTALL_PACKAGES` + hướng dẫn bật cài ứng dụng
+  không rõ nguồn, quay lại bấm Cập nhật tiếp, file đã tải khớp
+  SHA được dùng lại). Mất mạng/GitHub 404/lỗi/JSON hỏng/bản
+  cũ-bằng-mới/tải dở-hỏng/thiếu SHA/quyền bị từ chối/khác chữ ký
+  đều có thông báo rõ, thử lại được, không giả thành công.
+  `update.json` mẫu hiện ghi 19/3.3, SHA rỗng/size 0 nên app
+  v3.3 báo đã mới nhất; phát hành bản mới bắt buộc điền SHA/size
+  asset thật (quy trình ở `OTA_RELEASE.md`).
+- **Chữ ký cố định**: `app/build.gradle.kts` đọc keystore + mật
+  khẩu từ biến môi trường `MEOWLISH_KEYSTORE_PATH`,
+  `MEOWLISH_KEYSTORE_PASSWORD`, `MEOWLISH_KEY_ALIAS`,
+  `MEOWLISH_KEY_PASSWORD` (GitHub Actions secrets), ký cùng một
+  khóa cho debug+release; thiếu secret thì fallback debug mặc
+  định + cảnh báo Gradle rõ ràng, build không vỡ nhưng bản đó
+  không phát hành OTA. Repo public tuyệt đối không chứa
+  keystore/mật khẩu (`.gitignore` chặn `*.jks`/`*.keystore`).
+  Đánh đổi: khóa bí mật lộ thì kẻ có khóa ký được bản giả cài
+  đè, mất khóa thì không cài đè được nữa; keystore debug công
+  khai tiện nhưng ai cũng ký giả được nên không dùng. **Chuyển
+  đổi một lần**: bản v3.2 trở về trước ký debug ngẫu nhiên từng
+  runner, bản đầu tiên ký cố định (dự kiến v3.3) không cài đè
+  được lên bản cũ khác chữ ký nên lần đó vẫn phải gỡ cũ cài mới;
+  từ v3.3 ký cố định trở đi OTA/cài đè giữ nguyên dữ liệu.
+  **Còn thiếu trước khi phát hành thật**: user tạo keystore
+  riêng + đặt 4 secret (thêm `MEOWLISH_KEYSTORE_BASE64`) và sửa
+  workflow qua web UI bằng session GitHub (GitHub App không có
+  quyền Workflows) theo đoạn mẫu + từng bước trong
+  `OTA_RELEASE.md`; mỗi lần phát hành trợ lý build ký cố định,
+  tạo Release đính APK, tính SHA/size, cập nhật `update.json`
+  sau cùng.
+- **Kiểm chứng**: test mới `tests/clipboard_ota_v33_test.py`
+  94 pass (mirror lifecycle clipboard + OTA đường lỗi + source
+  ký/UI) và harness Kotlin thật `tests/kotlin/V33Harness.kt`
+  checks=22 failures=0 (kotlinc embeddable 1.9.22 + JDK 17 +
+  android.jar, stub FileProvider; logic thuần clipboard/OTA).
+  Toàn bộ 25 test Python: 24 file pass hết (gồm clipboard 42,
+  completion_v29 73, tone_before_coda_v31 126.793, tone_coda
+  63.207, telex 385, settings 178, panel_geometry 137; assert
+  version 10 file cập nhật 19/3.3); riêng v30_audit_fix còn 2
+  fail B6 manifest v30 cũ vượt trần khi đo bằng kích thước file
+  hiện tại (đã ghi từ v3.2, không phải hồi quy v3.3). XML/JSON
+  parse OK. Chưa Gradle/APK/CI, chưa máy thật: copy chữ/ảnh lần
+  đầu chọn bàn phím chính + đổi bàn phím qua lại trên ROM user,
+  OTA tải/cài đè thật từ GitHub Releases, quyền unknown sources,
+  chữ ký cố định trên CI sau khi có secret/workflow web UI.
+- **Sửa audit độc lập v3.3 (B1–B4 + lỗi nhỏ, 18/12)**: tester
+  kết luận chưa đạt, đã sửa hết. B1 suppression gắn theo hash
+  clip cụ thể + pendingRefresh/pendingBlocked: clip mới sau
+  clip nhạy cảm/mật khẩu không bị khóa kể cả listener đọc rỗng
+  thoáng qua, retry passive bắt và refresh mục copy lại. B2
+  lastSeen/suppressed hash + pending + generation lưu
+  SharedPreferences (chỉ hash/cờ, commit) nên restart/đổi bàn
+  phím không hồi sinh mục đã xóa/hết hạn, không nạp clip mật
+  khẩu; copy mật khẩu lúc tắt rồi bật lại cũng không nạp. B3
+  trích xuất/xếp hạng mọi item: chữ thật/HTML thắng URI/khoảng
+  trắng, text/uri-list (kể cả comment) nhận link, ảnh xét type
+  thật từng URI nên URI không phải ảnh không che ảnh item sau.
+  B4 ảnh async kiểm lại enabled + generation ở post, guard
+  URI+generation; tắt/xóa tất cả/xóa ảnh lúc đang đọc không
+  ghi lại. Lỗi nhỏ: downloadApk kiểm SHA file cũ trong try
+  (không kẹt UI busy), URL allowlist chặn traversal thường/mã
+  hóa + nhận host viết hoa, auto-check chỉ đóng dấu 6 giờ khi
+  có kết quả không lỗi + trạng thái hiện version server, timer
+  panel dừng ở onWindowHidden, YAML mẫu OTA_RELEASE thụt đúng
+  workflow thật (6/8/10) + ghi rõ release unsigned fail-safe
+  khi thiếu secret, tổng 4 secret. Test v3.3 66 -> 94 pass,
+  V33Harness 19 -> 22 checks failures=0.
+- **Sửa re-audit v3.3 vòng 3 (R1–R3 + lỗi nhỏ, 18/12)**:
+  tester re-audit còn 3 cụm chặn, đã sửa hết, giữ 19/3.3.
+  R1 pendingRefresh còn hạn + không pendingBlocked + clip
+  không nhạy cảm là copy thật ngoài field chặn nên thắng
+  suppression: copy lại đúng nội dung từng bị chặn
+  mật khẩu/sensitive ở nơi thường mà listener đọc rỗng thì
+  retry passive bắt và refresh. R2 pending có mốc thời gian
+  lưu prefs + TTL 10 giây: pendingBlocked quá hạn không khóa
+  clip thường copy lúc đổi bàn phím, pendingRefresh quá hạn
+  không hồi sinh mục đã xóa; trong TTL riêng tư vẫn thắng
+  (đánh đổi có kiểm soát: copy mật khẩu đọc rỗng mà hơn 10s
+  sau mới đọc được lần đầu ở field thường thì không còn dấu
+  chặn, retry 150/650ms + hiện bàn phím thường đọc được
+  trong cửa sổ). R3 hủy ghi ảnh async theo từng mục: thế hệ
+  Xóa tất cả tách khỏi thế hệ tắt lịch sử (còn tắt không
+  ghi, tắt/bật nhanh clip hiện tại vẫn ghi, Xóa tất cả rồi
+  tắt/bật không hồi sinh), xóa một ảnh chỉ hủy đúng ảnh đó
+  theo hash+seq (xóa ảnh khác không giết ảnh đang đọc, copy
+  lại sau xóa vẫn ghi). Lỗi nhỏ: ảnh giữ mọi URI ứng viên
+  thử lần lượt (fallback type-null item0 hỏng/quá trần không
+  che ảnh item sau, mọi URI không phải ảnh mới giữ lastSeen,
+  lỗi thoáng qua xóa lastSeen để passive đọc lại); chữ vượt
+  5.000 ký tự bị bỏ qua khi còn item chữ/link/HTML vừa trần;
+  timer panel khởi động lại + vẽ lại ở onWindowShown nếu
+  panel clipboard còn mở; OTA_RELEASE.md + STATUS sửa
+  "5 secret" thành 4 secret. Test v3.3 94 -> 126 pass
+  (mirror R1/R2 TTL, sim async R3/B3b, B3c, source assert);
+  toàn bộ 25 test Python 24 file pass hết (tone_before_coda
+  126.793, tone_coda 63.207, telex 385, clipboard 42,
+  settings 178, panel_geometry 137, keyboard_height 66),
+  riêng v30_audit_fix còn 2 fail B6 manifest v30 cũ vượt
+  trần đã ghi từ v3.2. XML 33 file + update.json parse OK.
+  Môi trường vòng này không có kotlinc/java nên chưa biên
+  dịch Kotlin/Gradle/APK/CI, chưa máy thật (đổi bàn phím
+  qua lại + copy mật khẩu đọc rỗng trên ROM user, tắt/bật
+  lịch sử lúc ảnh đang đọc, OTA/cài đè thật, secret/workflow
+  web UI). Test tester `test_v33_reaudit.py` là mirror code
+  trước vòng 3 nên vẫn báo 8 fail cũ khi chạy nguyên trạng;
+  tester cần mirror lại theo TTL/generation mới.
+- **Sửa re-audit v3.3 vòng 4 (S1–S3 + lỗi nhỏ, 18/12)**:
+  tester re-audit2 còn 3 cụm chặn, đã sửa hết, giữ 19/3.3.
+  S1 transient sau xóa đúng ảnh: finally mọi đường đọc lỗi
+  thoáng qua (kể cả lỗi bất ngờ/ghi file lỗi) kiểm seq xóa
+  trên main thread; có lần xóa ảnh sau mốc capture thì giữ
+  lastSeen + gắn vé thử lại duy nhất (clipKey + mốc seq cũ
+  + thế hệ Xóa tất cả), passive đọc lại và post kiểm hash
+  thật với mốc cũ nên xóa đúng ảnh không hồi sinh, xóa ảnh
+  khác vẫn ghi; không lần xóa nào thì xóa lastSeen + vé
+  chốt thế hệ (Xóa tất cả sau đó vẫn chặn); bản đọc bị copy
+  lại thay thế không đụng dấu/vé bản mới, guard capture gồm
+  mốc xóa mới nhất nên copy lại sau xóa lúc bản cũ đang đọc
+  vẫn đọc bản mới. S2 extract giữ mọi URI ứng viên
+  confirmed trước + fallback type-null sau (khử trùng):
+  confirmed hỏng/không phải ảnh/quá trần/transient đều thử
+  tiếp fallback item sau. S3 post kiểm thứ tự Xóa tất
+  cả/xóa đúng ảnh (giữ lastSeen) trước đang tắt (xóa
+  lastSeen + vé chốt thế hệ): tắt->post drop->bật lại ghi
+  clip hiện tại như bật trước post, còn tắt hẳn không ghi,
+  Xóa tất cả/xóa đúng ảnh rồi tắt/bật không hồi sinh, copy
+  lúc tắt cũng gắn vé chốt thế hệ. Lỗi nhỏ: mime ảnh chỉ
+  theo magic bytes nội dung thật, AnimatedImage mở rộng
+  BMP (kiểm cấu trúc header)/HEIC/HEIF/AVIF (ftyp brand,
+  kích thước ispe)/TIFF/ICO/JXL/SVG, bytes rác mà getType
+  khai image/* bị loại + thử URI kế, không phá fallback;
+  đồng hồ máy lùi kẹp tuổi âm pending bằng neo lại mốc về
+  hiện tại (pendingBlocked không hết hiệu lực ngay, TTL
+  tính tiếp từ mốc neo). Test v3.3 126 -> 168 pass (sim
+  vòng 4 S1/S2/S3 + magic + đồng hồ lùi, source assert);
+  toàn bộ 25 test Python 24 file pass hết (tone_before_coda
+  126.793, tone_coda 63.207, telex 385, clipboard 42,
+  settings 178, panel_geometry 137, keyboard_height 66,
+  animated_sticker 85), riêng v30_audit_fix còn 2 fail B6
+  manifest v30 cũ vượt trần đã ghi từ v3.2. XML 33 file +
+  update.json parse OK, version 19/3.3 giữ nguyên. Môi
+  trường vòng này không có kotlinc/java nên chưa biên dịch
+  Kotlin/Gradle/APK/CI, chưa máy thật (transient provider
+  thật + xóa ảnh lúc đang đọc, clip confirmed/fallback của
+  từng app nguồn, tắt/bật lúc ảnh lớn đang đọc, HEIC/AVIF
+  hiển thị panel/dán từng app, OTA/cài đè thật,
+  secret/workflow web UI). Test tester
+  `test_v33_reaudit2.py` là mirror code trước vòng 4 nên
+  vẫn báo 5 fail cũ khi chạy nguyên trạng; tester cần
+  mirror lại theo vé thử lại/confirmed+fallback/magic mới.
+- **Sửa re-audit v3.3 vòng 5 (T1–T5 + lỗi nhỏ, 18/12)**:
+  tester re-audit3 còn lỗi chặn build vỡ + xen kẽ async/
+  extract/magic, đã sửa hết, giữ 19/3.3. T1 hai comment khối
+  chứa image-star (Kotlin lồng block comment) viết lại, quét
+  depth comment toàn source sạch, biên dịch Kotlin thật
+  (kotlinc embeddable 1.9.22 + JDK 17 + android.jar 34):
+  subset clipboard/OTA/AnimatedImage + harness exit 0, toàn
+  bộ 30 file source app + stub thư viện ngoài/R trong /tmp
+  exit 0 (bắt thêm lỗi when(readiness) thiếu nhánh null và
+  parent.parent mơ hồ ở scrollToUpdate, đã sửa). T2 post ảnh
+  ghi copiedAtMs theo mốc capture (ảnh đọc chậm không nhảy
+  lên đầu trên ảnh copy sau) + thế hệ tắt đã đổi mà clip
+  không còn hiện tại thì hủy post cũ (ảnh trước tắt không
+  hồi sinh sau clip khác; vẫn hiện tại thì tắt/bật ghi như
+  S3). T3 guard capture trùng nâng refresh/mốc xóa/mốc thời
+  gian của bản đang đọc: copy lại thật lúc passive đang đọc
+  refresh hạn mục sắp hết hạn. T4 một quy tắc ảnh+caption
+  không phụ thuộc getType: ứng viên ảnh (confirmed+fallback)
+  thắng, caption giữ fallback, mọi URI hỏng cố định thì
+  caption cứu vào lịch sử chữ, cụt/thoáng qua thì vé thử lại
+  đọc ảnh tiếp. T5 mimeOf chỉ nhận cấu trúc hoàn chỉnh
+  (PNG chữ ký 8 byte + chunk/CRC/IHDR/IDAT/IEND, GIF frame +
+  trailer, JPEG SOF/SOS/EOI, WebP RIFF khớp + chunk ảnh, BMP
+  đủ pixel, HEIC/HEIF/AVIF ftyp + meta/iprp + mdat, TIFF
+  IFD + strip/tile, ICO entry + dữ liệu nhúng, JXL container
+  đủ hộp/codestream tối thiểu, SVG thẻ đóng); brand video
+  mp42/isom kèm compatible avif/heic không thành ảnh,
+  compatible chỉ xét khi major là brand chung; file cụt
+  nhận diện được là transient để passive đọc lại khi hoàn
+  chỉnh, rác sai cấu trúc là lỗi cố định; mimeOfHead riêng
+  cho cache KLIPY/head kích thước-động. Lỗi nhỏ: OTA tự
+  kiểm tra khi đồng hồ lùi, pending quyền cài đặt + bản mới
+  lưu prefs khôi phục sau process chết/rotate (hỏng/đã cài
+  thì xóa), verifyApk chạy luồng nền, post existing xóa
+  file ảnh hết hạn mồ côi. Test v3.3 168 -> 203 pass (sim
+  T2/T3/T4, mirror magic cấu trúc, OTA nhỏ, source assert);
+  V33Harness Kotlin thật 22 -> 46 checks failures=0; toàn
+  bộ 25 test Python 24 file pass hết, riêng v30_audit_fix
+  còn 2 fail B6 manifest v30 cũ đã ghi từ v3.2. Harness
+  tester V33Reaudit3Harness: mọi probe T5 đạt, còn 9 check
+  "định dạng thật" dùng mẫu header-only (ftyp/TIFF/ICO/JXL
+  chỉ header) mâu thuẫn chính probe T5 nên cần tester dựng
+  mẫu hoàn chỉnh khi re-audit. Chưa Gradle/APK/CI, chưa máy
+  thật (provider ghi file dở, caption từng app nguồn, ảnh
+  đọc chậm xen copy/tắt, HEIC/AVIF/SVG hiển thị/dán, OTA
+  quyền cài đặt qua process chết, secret/workflow web UI).
+- **Sửa re-audit v3.3 vòng 6 (U1–U3 + OTA rotate, 18/12)**:
+  tester re-audit4 còn TIFF cụt bị nhận + mẫu tối thiểu
+  không dữ liệu ảnh + tiền tố header ngắn INVALID, đã sửa
+  hết, giữ 19/3.3. U1 tiffStructure parse mọi trang IFD:
+  Strip/TileOffsets+ByteCounts (SHORT/LONG/LONG8, mảng ngoài
+  IFD, BigTIFF), thiếu bytecounts = INVALID cố định,
+  offset+count vượt cuối file = TRUNCATED transient, số
+  strip/tile khớp RowsPerStrip/lưới tile/planar, dữ liệu
+  không nén đủ byte pixel kỳ vọng. U2 dữ liệu ảnh thật:
+  PNG inflate IDAT đúng raw kỳ vọng (Adam7, filter byte,
+  PLTE khi palette, tổ hợp bitDepth/colorType), GIF giải
+  mã LZW đủ pixel mỗi frame, JPEG bắt DQT/DHT (DAC cho
+  arithmetic) + entropy không rỗng và giải mã Huffman đủ
+  MCU cho baseline/extended 8-bit (restart marker), WebP
+  VP8L version/dữ liệu sau header + VP8 keyframe partition
+  + ANMF subchunk khớp frame + VP8X canvas, BMP planes=1/
+  bpp thật/nén khớp/palette/đủ pixel/kết thúc đúng file,
+  HEIC/HEIF/AVIF meta đủ hdlr/iloc/iprp/ipco/ispe/codec
+  khớp họ (hvcC/av1C)/ipma + iloc extent vào mdat thật,
+  ICO validate PNG nhúng đầy đủ/DIB đủ XOR+AND khớp entry,
+  JXL parse SizeHeader+ImageMetadata (container ghép
+  jxlc/jxlp, codestream dưới khung thật bị loại), SVG
+  well-formed stack thẻ + có phần tử vẽ. Mẫu hỏng đã đóng
+  cấu trúc là INVALID để caption cứu/thử URI kế, cụt là
+  transient để passive đọc lại. U3 tiền tố magic dở dang
+  mọi định dạng (GIF87, WebP RIFF/WEBP, BMP, ICO, HEIC
+  ftyp/brand, JXL container, TIFF, SVG prolog/comment/
+  doctype, cắt giữa UTF-8) đều TRUNCATED. OTA rotate:
+  downloadApk khóa toàn cục trong UpdateManager (luồng sau
+  chờ, dùng lại file khớp SHA, không hai luồng ghi .part)
+  + DownloadState bền qua rotate, Activity mới khóa nút/
+  hiện phần trăm, watcher chờ xong mở lại nút + hiện lỗi/
+  đã tải xong, không tự cài. Kiểm chứng ở báo cáo coder
+  vòng 6 (harness Kotlin thật + mẫu thật PIL/ffmpeg +
+  tiền tố mọi độ dài + 852 sticker + biên dịch toàn source
+  + hồi quy Python). Chưa Gradle/APK/CI, chưa máy thật
+  (provider ghi dở TIFF/JXL codestream thô không khung độ
+  dài nên tiền tố đủ dài trông như file hoàn chỉnh nhỏ,
+  HEIC/AVIF/SVG/TIFF/JXL hiển thị/dán, OTA rotate lúc tải
+  thật, secret/workflow web UI).
+- **Sửa re-audit v3.3 vòng 7 (V1–V3 + lỗi nhỏ, 18/12)**:
+  tester re-audit5 còn tiền tố SVG INVALID cố định, OTA
+  rotate phần trăm đứng yên, HEIC chỉ-idat transient vĩnh
+  viễn, đã sửa hết, giữ 19/3.3. V1 mọi tiền tố mẫu SVG
+  hoàn chỉnh là TRUNCATED: opener dở trong gốc/sau gốc
+  (`<`, `<!`, `<!-`, `<![`…`<![CDATA` chưa đủ `[`) nhận
+  diện riêng, BOM UTF-8 dở (EF/EF BB) và một byte FF/FE
+  là cụt, UTF-16 cắt lẻ byte xét phần chẵn (còn dáng SVG
+  kể cả đã đóng gốc thì cụt, rác giữ rác), prolog PI tùy
+  ý + comment dở cũng cụt. V2 watcher OTA poll
+  `currentDownloadState()` mỗi 300ms và post phần trăm
+  sống lên UI khi đổi (Activity mới sau rotate thấy tiến
+  trình chạy, nút vẫn khóa, không tự cài). V3
+  `isoBmffStructure` xét meta/iloc trước, chỉ đòi mdat
+  khi có extent constructionMethod=0: HEIC/HEIF extent
+  toàn idat hoàn chỉnh được nhận, chưa có mdat cho extent
+  construction=0 vẫn transient. Lỗi nhỏ sửa kèm: PNG
+  palette mọi index pixel trong PLTE (kể cả bitDepth
+  1/2/4 + Adam7), SVG phần tử vẽ trong
+  defs/symbol/marker/pattern/clipPath/mask không tính
+  (defs-only là INVALID, defs+use vẫn nhận), HEIC hdlr
+  handler phải `pict` + ipma parse entry/association
+  trỏ property thật trong ipco, WebP ALPH nén payload
+  hằng một byte bị loại (alpha VP8L thật không có chữ ký
+  0x2F/kích thước nên không bắt chữ ký kẻo vỡ ảnh thật),
+  TIFF strip nén LZW giải mã code early-change/
+  PackBits/Deflate inflate ra đúng byte raw kỳ vọng +
+  strip JPEG phải có SOF/SOS/EOI, JPEG progressive phủ
+  đủ DC al=0 + AC 1..63 al=0 mọi component (chỉ scan đầu
+  + EOI bị loại), BMP RLE4/RLE8 giải mã kiểm
+  run/absolute/delta trong bounds + EOF đúng cuối dữ
+  liệu. Kiểm chứng: mẫu tester reaudit5 71/71 hoàn chỉnh
+  nhận đúng MIME (gồm HEIC idat-only), 7 mẫu lỗi nhỏ
+  thành INVALID cố định (còn 5 mẫu payload rác thuộc
+  giới hạn không decode toàn bộ VP8/VP8L/JXL/HEVC đã
+  khai), 16/16 truncated transient, quét 503.016 tiền tố
+  fixed=0 (accepted chỉ 1.446 JXL codestream thô + 4 đệm
+  TIFF đã khai); mẫu tự chế thêm (SVG UTF-16BE/tail
+  comment/custom PI/emoji, BMP RLE4/RLE8 thật, PNG
+  palette interlaced/bits=2, TIFF LZW/PackBits/Deflate/
+  JPEG PIL, JPEG progressive PIL) nhận đúng + tiền tố
+  fixed=0; 852 sticker đóng gói 852/852 WebP; V33Harness
+  60 -> 65 checks failures=0 (thêm quét tiền tố SVG
+  UTF-8/BOM/UTF-16LE/BE + defs-only; mẫu ipma trong
+  harness sửa đúng encoding), test v3.3 217 -> 221 pass;
+  biên dịch Kotlin thật toàn bộ 30 file source + stub
+  exit 0, subset + harness exit 0; toàn bộ 25 test Python
+  24 file pass hết, riêng v30_audit_fix còn 2 fail B6
+  manifest v30 cũ đã ghi từ v3.2; XML 33 file +
+  update.json parse OK, version 19/3.3 giữ nguyên. Chưa
+  Gradle/APK/CI, chưa máy thật (provider ghi dở SVG/
+  HEIC idat, OTA rotate lúc tải thật, secret/workflow
+  web UI).
+- **Sửa re-audit v3.3 vòng 8 (W1/W2 SVG, 18/12)**:
+  tester re-audit6 còn 2 lỗi SVG hợp lệ bị từ chối, đã
+  sửa hết, giữ 19/3.3. W1 gốc/phần tử tiền tố namespace
+  `<svg:svg><svg:rect/></svg:svg>` được nhận:
+  `svgRootStart` nhận gốc `(prefix:)svg`, phần tử vẽ +
+  non-rendering xét tên local qua `svgLocalName` (QName
+  hỏng `a:b:rect` không tính vẽ, defs/symbol có tiền tố
+  vẫn là defs-only, use có tiền tố ngoài defs vẫn tính
+  vẽ), stack thẻ vẫn khớp nguyên tên đầy đủ nên thẻ
+  đóng lệch tiền tố là INVALID; tên gốc cắt ở cuối file
+  còn khả năng thành `(prefix:)svg` (`<x`, `<x:`,
+  `<x:sv`, `<div` chờ `:svg`) là transient, tên không
+  thể thành gốc SVG (`<x:b`, `<x:svgx`) là cố định. W2
+  DOCTYPE entity chứa `]`/`>` trong quote
+  (`<!ENTITY x "a]b>c">`) được nhận: quét DOCTYPE dùng
+  chung `svgDoctypeEnd` tôn trọng quote đơn/đôi +
+  comment/PI trong internal subset ở cả `svgRootStart`
+  lẫn `svgPrefixPossible`, `>` chỉ đóng DOCTYPE khi
+  ngoài subset + ngoài quote. Kiểm chứng: mẫu W1/W2
+  gốc của tester nhận đúng `image/svg+xml`, mọi tiền tố
+  transient; probe mở rộng 28 mẫu hoàn chỉnh (tiền tố
+  lạ/gạch-số/gạch dưới, trộn có/không tiền tố,
+  defs+use/nested/foreignObject có tiền tố, DOCTYPE
+  quote đơn/đôi/lồng quote/PUBLIC/SYSTEM/ATTLIST/
+  comment/PI trong subset, kết hợp W1+W2, UTF-16LE/BE,
+  BOM UTF-8) quét mọi tiền tố fixed=0 + 23 mẫu
+  invalid/truncated/impossible đúng phân loại,
+  failures=0; harness tester re-audit6 chạy lại trên
+  code mới checks=508 failures=0 (trước 4 fail W1/W2),
+  quét 509.182 tiền tố fixed=0 (accepted 1.457 gồm
+  1.446 JXL codestream thô + 4 đệm TIFF + 7 SVG đã
+  đóng gốc trước comment/PI đuôi đã khai), 82 invalid
+  cố định, 26 truncated transient, 852 sticker đóng
+  gói 852/852 WebP; V33Harness 65 -> 66 checks
+  failures=0 (thêm mẫu W1/W2 vào quét tiền tố SVG +
+  check invalid cố định), test v3.3 221 -> 223 pass;
+  biên dịch Kotlin thật subset clipboard/OTA/
+  AnimatedImage + harness exit 0, toàn bộ 30 file
+  source + stub exit 0; toàn bộ 25 test Python 24 file
+  pass hết, riêng v30_audit_fix còn 2 fail B6 manifest
+  v30 cũ đã ghi từ v3.2; XML 33 file + update.json
+  parse OK, version 19/3.3 giữ nguyên. Chưa
+  Gradle/APK/CI, chưa máy thật (provider ghi dở SVG
+  namespace/DOCTYPE entity, hiển thị/dán SVG từng app,
+  OTA/cài đè thật, secret/workflow web UI).
+- **Sửa lỗi gõ `ddos` = đó (video user 13:09 18/12, gộp
+  v3.3, giữ 19/3.3)**: user gõ `ddos` lặp lại ra nguyên
+  `ddos ddos ddos`. Trích frame video: từng phím d -> đ ->
+  đo đúng, phím s cuối lật ngược cả token thành `ddos`,
+  lặp lại y hệt. Nguyên nhân gốc: `ddos` nằm trong từ điển
+  Anh/IT `EnglishWordlist` (viết tắt DDoS) nên lớp Anh
+  thắng ở phím s cuối; không phải echo onUpdateSelection,
+  đua phím hay guard casa/sara (lỗi xác định mọi tốc độ,
+  `ddof/ddor/ddox/ddoj` = đò/đỏ/đõ/đọ vốn đúng, `ddos` là
+  từ `dd*` duy nhất trong từ điển). Sửa tối thiểu trong
+  `TelexEngine.isVietnameseWinToken` (mirror
+  `tests/telex_test.py`): dạng gõ thường `ddos`/`Ddos` đầu
+  câu tiếng Việt thắng = đó/Đó như homograph been/teen/
+  moon; dạng viết tắt IT hoa bất thường `DDoS`/`DDOS` giữ
+  nguyên tiếng Anh nên không gỡ `ddos` khỏi từ điển (đánh
+  đổi: gõ toàn hoa `DDOS` với ý ĐÓ sẽ giữ DDOS). Áp dụng
+  nhất quán compose/isLiteralToken/removeTone/backspace
+  (z: `ddosz` = đo, `DDoSz` giữ chữ z; backspace đó -> đ).
+  Test hồi quy: telex 385 -> 421 pass (compose/keyseq/step
+  từng phím/literal/z/backspace, `đó đó đó`, `đó là`,
+  `đây`, `đó đây`, DDoS/DDOS), english_corpus 8.716 pass
+  (gỡ `ddos` khỏi corpus thường + ngoại lệ duy nhất khi
+  quét toàn từ điển, thêm check DDoS/DDOS gõ thật),
+  V31Harness Kotlin thật checks=126.752 failures=0 (corpus
+  126.674 biến thể, lafm/gafan giữ nguyên), AuditV25Harness
+  449 pass/0 fail (kèm sửa kỳ vọng `sees` cũ từ audit v2.9:
+  sees = sế), toàn bộ 25 test Python 24 file pass hết
+  (tone_before_coda 126.793, tone_coda 63.207, casa/sara/
+  mays/trais/vias giữ nguyên), riêng v30_audit_fix còn 2
+  fail B6 manifest v30 cũ đã ghi từ v3.2. FastTypingV29
+  80,7 từ/phút còn charErrors=2 ở kéo dài `quáaaa` có từ
+  trước (không đi qua nhánh ddos mới). Chưa Gradle/APK/CI,
+  chưa máy thật (gõ `đó đó đó` + `DDoS` trong app chat của
+  user).
+- **Khóa tiếng Việt tổng quát (user chốt 18/12 "ưu tiên
+  tiếng việt. gõ tiếng nào thì ưu tiên tiếng đó. k nhảy
+  loạn", gộp v3.3, giữ 19/3.3)**: thay vá riêng ddos/mays/
+  soos bằng cơ chế chung `TelexEngine.isVietnameseLock`
+  (mirror `tests/telex_test.py`): âm tiết Việt sạch (không
+  literal/đuôi thừa/hủy mũ/hủy đ, âm vị hợp lệ: cụm lướt
+  cuối không đi với phụ âm cuối nên choosing giữ Anh, coda
+  c/ch/p/t chỉ dấu sắc/nặng) + marker Telex rõ thì tiếng
+  Việt thắng lớp Anh (từ điển trực tiếp + phái sinh hậu tố)
+  nhất quán compose/isLiteralToken/removeTone/backspace,
+  phím cuối không lật ngược thành Anh. Marker: phụ âm đầu
+  dd (ddos=đó/Ddos=Đó), cặp aa/uw liền nhau (caa=câ), cặp
+  ee/oo/aw/ow liền nhau + dấu thanh (beef=bề, door=dổ,
+  aws=ắ, laws=lắ, rows=rớ, bees=bế, fees=fế, trees=trế,
+  rooms=rốm, keeps=kếp, downs=dớn, soos=số, sees=sế).
+  Kiểu hoa là tín hiệu Anh: viết tắt/toàn hoa/hoa bất
+  thường có trực tiếp trong từ điển giữ Anh (DDoS/DDOS/AWS/
+  BEEF/DOOR/KEEP), thường/hoa đầu khóa Việt (aws/Aws,
+  beef/Beef), phái sinh toàn hoa giữ Việt (SOOS=SỐ,
+  MAYS=MÁY, BEEN=BÊN). Quét toàn bộ 5.822 từ từ điển: đúng
+  34 từ trực tiếp khóa Việt (aws/beef/beefs/beerus/bees/
+  boost/boots/caa/dawns/ddos/deer/deers/door/doors/fees/
+  keeps/laws/meets/noons/peer/peers/poor/reef/roof/roofs/
+  rooms/roots/rows/seems/seer/towns/trees/troops/veer) +
+  phái sinh gốc+-s beeps/chowns/deeps/downs/feets/foots/
+  keens/poors/reefs/seens/seeps/seers/soons/veers; ngoài
+  đó mọi từ từ điển gõ thường giữ nguyên. 484 homograph
+  sạch giữ Anh có chủ đích, phân loại + khóa đếm ở
+  `tests/vietnamese_lock_v33_test.py`: 394 chỉ dấu thanh
+  không mũ/móc/dd (has/is/as/us/if/of/its/test/chest/list/
+  basic/best/cost/host/last/most/must/next/part/past/port/
+  rest/sort/term/text/trust/turn/church/forest/gift/life/
+  songs/chats/days/pays/says/chaos/hair/chair/vary — s/f/
+  r/x/j là chữ Anh thường, khóa họ này phá từ chức năng/
+  support Anh, đánh đổi tes=té rồi test giữ Anh lật một
+  lần ở phím cuối; mays/trais/vias là danh sách tần suất
+  duy nhất ngoài cơ chế), 30 mũ/móc không dấu trong từ điển
+  (bee/see/fee/tree/foo/law/saw/raw/paw/thaw/row/keep/meet/
+  soon/seen/seem/deep/beep/seep/feet/keen/boot/foot/root/
+  noon/troop/down/town/dawn/chown — "as soon as possible"/
+  "server is down" giữ nguyên, been/teen/moon/room/too/how/
+  now/low/cow/own không trong từ điển vẫn Việt; thêm phím
+  dấu thì khóa Việt keep->keeps=kếp, down->downs=dớn),
+  53 w phụ âm đầu Anh (was/war/win/wrong/swim/swing/twin/
+  twist/two/kw/pw/vw/tws — ưa/ưi/ươ gõ uwa/uwi/uow, w đơn/
+  tw/nguw vẫn ư/tư/ngư), 6 dấu chen trước gấp đôi cặp
+  không liền (asap/exec/param/masan/saran/reset, gõ Việt
+  chuẩn aaps=ấp/reets=rết/paarm=pẩm vẫn khóa), cheese hủy
+  mũ + casa/sara/java/json/cheese/google/book/coffee/
+  access/excellent/wordpress/info cấu trúc literal giữ Anh.
+  Backspace bỏ tối đa 4 phím thô (beefs=bế -> b như ddos=đó
+  -> đ). Kiểm chứng: test mới vietnamese_lock_v33 395 pass
+  (quét toàn từ điển + phân loại homograph + từng phím +
+  z/backspace/literal + câu support), telex 421 -> 534
+  pass, english_corpus 8.707 pass, tone_coda 63.231 pass,
+  tone_before_coda 126.853 pass, audit_v29_final 76 pass;
+  toàn bộ 26 test Python 25 file pass hết, riêng
+  v30_audit_fix còn 2 fail B6 manifest v30 cũ đã ghi từ
+  v3.2. Kotlin thật (kotlinc embeddable 1.9.22 + JDK 17 +
+  android.jar 34): V31Harness checks=126.812 failures=0,
+  AuditV25Harness 492 pass/0 fail, V30Harness compose khóa
+  PASS hết (2 fail còn lại other87 charErrors=2 đã ghi từ
+  vòng ddos + jpeg mime, không liên quan vòng này);
+  AuditV29FinalHarness không biên dịch được vì
+  AnimatedGifResizer đã bị gỡ khỏi source từ trước (chỉ còn
+  trong comment StickerSendPlanner), không liên quan vòng
+  này. Chưa Gradle/APK/CI, chưa máy thật (gõ đó/beef/door/
+  aws/keeps + DDoS/AWS/test/has trong app chat của user,
+  cảm giác homograph Anh beef/door/rooms/keeps nay ra
+  tiếng Việt khi gõ thường).
+- **Manifest push delta v3.3** (`make_manifest_v33.py`):
+  `~/workspace/sticker-keyboard-manifest-v33-lot1.txt`
+  NUL-delimited ngoài source, chỉ text UTF-8, không
+  workflow/binary, `update.json` cuối cùng (chi tiết file/byte
+  ở báo cáo coder). Chờ tester audit + user duyệt mới push;
+  secret/workflow/release asset là bước riêng trước khi OTA
+  chạy thật tới bản sau.
+
 # Meowlish Keyboard v3.2 — chiều cao phím chữ/ký tự không đổi (18/12/2026, CHƯA push/build/gửi)
 
 User bổ sung kèm 2 ảnh bàn phím chữ và ký tự: "làm chiều cao
@@ -2660,3 +3153,13 @@ không đổi trần buffer/homograph/hot path phím thường.
   versionCode 17/3.1, 852 sticker. Đã gửi thẳng .apk, dặn gỡ
   bản cũ. User yêu cầu thêm sticker + rà soát mảnh dư cắt quá
   tay, vòng riêng đang làm.
+
+## v3.2 ĐÃ PUSH 2 LÔ + BUILD + GỬI (18/12/2026)
+- Rà 1.695 sticker: 52 lỗi mảnh dư/cắt cụt, sửa hết; bộ
+  Cinnamoroll version 2 sạch; bộ import Đại dương biểu cảm 64
+  đã gửi zip riêng. Chiều cao phím chữ = ký tự tuyệt đối.
+- Push 2 lô commit cuối 05f382bd, CI run 50206392450 SUCCESS.
+  APK ~/workspace/your_files/meowlish-keyboard-v3.2.apk
+  versionCode 18/3.2, 852 sticker. Đã gửi thẳng .apk, dặn gỡ
+  bản cũ, cập nhật bộ Cinnamoroll trong list tải thêm.
+  Chờ user test máy thật.

@@ -73,12 +73,22 @@ class ClipboardHistory private constructor(
      * lại). [sensitive] = nội dung từ field mật khẩu/riêng tư hoặc
      * clip gắn cờ nhạy cảm: không bao giờ lưu.
      */
-    fun add(text: String, nowMs: Long, sensitive: Boolean = false): Boolean {
+    fun add(
+        text: String,
+        nowMs: Long,
+        sensitive: Boolean = false,
+        refreshExisting: Boolean = true,
+    ): Boolean {
         if (sensitive) return false
         if (text.isBlank() || text.length > MAX_TEXT_CHARS) return false
         prune(nowMs)
         val existing = items.firstOrNull { it.text == text }
         if (existing != null) {
+            // Đồng bộ thụ động khi bàn phím hiện/mở panel (v3.3):
+            // clip hệ thống vẫn là đoạn cũ đã có thì không làm mới
+            // hạn/không nhảy lên đầu mỗi lần mở bàn phím. Chỉ sự
+            // kiện copy thật (listener) mới refreshExisting=true.
+            if (!refreshExisting) return false
             items.remove(existing)
             items.add(0, existing.copy(copiedAtMs = nowMs))
             return true

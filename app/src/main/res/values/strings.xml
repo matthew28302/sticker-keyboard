@@ -248,4 +248,35 @@
     <string name="mine_import">+ Nhập sticker</string>
     <string name="mine_all">Tất cả</string>
     <string name="mine_created">Tự tạo</string>
+    <!-- OTA v3.3: kiểm tra cập nhật từ GitHub -->
+    <string name="update_title">Cập nhật ứng dụng</string>
+    <string name="update_desc">Kiểm tra bản mới trên GitHub. Có bản mới, bạn tự chọn Cập nhật: app tải APK, kiểm chứng rồi mở trình cài Android để cài đè, giữ nguyên cài đặt, sticker đã tải/nhập và dữ liệu. App không tự tải hay tự cài khi bạn chưa chọn.</string>
+    <string name="update_check">Kiểm tra cập nhật</string>
+    <string name="update_current_status">Bản hiện tại: %1$s (%2$d). Bấm Kiểm tra cập nhật để xem bản mới nhất trên GitHub.</string>
+    <string name="update_checking">Đang kiểm tra bản mới trên GitHub…</string>
+    <string name="update_current_latest">Bạn đang dùng bản mới nhất: %1$s (%2$d).</string>
+    <string name="update_up_to_date_server">Bạn đang dùng bản %1$s (%2$d); bản mới nhất trên GitHub là %3$s (%4$d).</string>
+    <string name="update_available_status">Có bản mới %1$s (%2$d). Bản hiện tại: %3$s (%4$d).</string>
+    <string name="update_available_title">Có bản mới %1$s</string>
+    <string name="update_available_msg">Bản hiện tại: %1$s (%2$d)\nBản mới nhất: %3$s (%4$d)%5$s\n\nBấm Cập nhật để tải và cài đè, giữ nguyên dữ liệu. App không tự cài nếu bạn chọn Để sau.</string>
+    <string name="update_notes_prefix">\n\nCó gì mới: %1$s</string>
+    <string name="update_now">Cập nhật</string>
+    <string name="update_later">Để sau</string>
+    <string name="update_downloading">Đang tải bản %1$s… %2$d%%</string>
+    <string name="update_downloaded_ready">Đã tải xong bản %1$s. Bấm Cập nhật để kiểm chứng và cài.</string>
+    <string name="update_downloaded_opening">Đã tải và kiểm chứng xong. Đang mở trình cài Android…</string>
+    <string name="update_error_title">Chưa cập nhật được</string>
+    <string name="update_retry">Thử lại</string>
+    <string name="update_permission_title">Cần quyền cài đặt</string>
+    <string name="update_permission_msg">Android chưa cho Meowlish Keyboard cài ứng dụng từ nguồn này. Bấm Mở cài đặt, bật “Cho phép cài ứng dụng không rõ nguồn” cho Meowlish Keyboard, quay lại app rồi bấm Cập nhật tiếp. Dữ liệu hiện tại không bị xóa.</string>
+    <string name="update_permission_open">Mở cài đặt</string>
+    <string name="update_permission_ready">Đã có quyền cài đặt. Bấm Cập nhật để tiếp tục.</string>
+    <string name="update_signature_title">Bản tải về khác chữ ký</string>
+    <string name="update_signature_msg">Bản %1$s tải về được ký bằng khóa khác với bản đang cài, nên Android chặn cài đè và app không mở trình cài để tránh lỗi khó hiểu. Đừng xóa app vội vì sẽ mất cài đặt/sticker đã nhập. Hãy chờ bản phát hành ký đúng khóa cố định, hoặc mở trang phát hành để kiểm tra.</string>
+    <string name="update_open_release">Mở trang phát hành</string>
+    <string name="update_invalid_apk">File cập nhật tải về không phải APK hợp lệ của Meowlish Keyboard, đã hủy cài đặt. Thử kiểm tra cập nhật lại sau nhé.</string>
+    <string name="update_package_mismatch">File cập nhật không thuộc Meowlish Keyboard, đã hủy cài đặt để bảo vệ dữ liệu.</string>
+    <string name="update_version_mismatch">File cập nhật không khớp phiên bản đã công bố trên GitHub, đã hủy cài đặt. Thử lại sau nhé.</string>
+    <string name="update_install_open_failed">Không mở được trình cài Android. File đã tải vẫn còn; bấm Cập nhật để thử mở lại.</string>
+    <string name="update_ime_open_app">Kiểm tra cập nhật (mở app)</string>
 </resources>

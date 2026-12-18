@@ -73,7 +73,12 @@ class ClipboardImageHistory private constructor(
      * danh sách loại rỗng, file cũ giữ nguyên (caller không ghi
      * file mới khi hash đã có — kiểm bằng [findByHash] trước).
      */
-    fun add(entry: Entry, nowMs: Long, sensitive: Boolean = false): List<Entry>? {
+    fun add(
+        entry: Entry,
+        nowMs: Long,
+        sensitive: Boolean = false,
+        refreshExisting: Boolean = true,
+    ): List<Entry>? {
         if (sensitive) return null
         if (!entry.mimeType.startsWith("image/")) return null
         if (entry.sizeBytes <= 0 || entry.sizeBytes > MAX_IMAGE_BYTES) {
@@ -83,6 +88,9 @@ class ClipboardImageHistory private constructor(
         val removed = prune(nowMs).toMutableList()
         val existing = items.firstOrNull { it.hash == entry.hash }
         if (existing != null) {
+            // Đồng bộ thụ động v3.3 không làm mới hạn ảnh cũ mỗi
+            // lần bàn phím hiện; copy thật qua listener mới refresh.
+            if (!refreshExisting) return removed
             items.remove(existing)
             items.add(0, existing.copy(copiedAtMs = nowMs))
             return removed

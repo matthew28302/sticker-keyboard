@@ -8,4 +8,6 @@
     <cache-path name="square" path="square/" />
     <cache-path name="png" path="png/" />
     <cache-path name="resized" path="resized/" />
+    <!-- APK OTA đã tải + kiểm SHA, chia sẻ cho trình cài Android -->
+    <cache-path name="updates" path="updates/" />
 </paths>

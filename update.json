@@ -1,0 +1,9 @@
+{
+  "versionCode": 19,
+  "versionName": "3.3",
+  "notes": "Sửa clipboard nhận copy đáng tin cậy hơn; thêm kiểm tra cập nhật OTA trong app.",
+  "apkUrl": "https://github.com/matthew28302/sticker-keyboard/releases/download/v3.3/meowlish-keyboard-v3.3.apk",
+  "sha256": "",
+  "sizeBytes": 0,
+  "releaseUrl": "https://github.com/matthew28302/sticker-keyboard/releases/tag/v3.3"
+}

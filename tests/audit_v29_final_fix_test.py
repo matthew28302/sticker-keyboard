@@ -50,7 +50,9 @@ for raw, expected in [
         ("soos", "số"), ("saas", "sấ"), ("sees", "sế"),
         ("saws", "sắ"), ("foos", "fố"), ("roos", "rố"),
         ("jooj", "jộ"), ("caas", "cấ"), ("maas", "mấ"),
-        ("beef", "beef"), ("door", "door"), ("bees", "bees"),
+        ("beef", "bề"), ("door", "dổ"), ("bees", "bế"),
+        ("aws", "ắ"), ("AWS", "AWS"), ("ddos", "đó"),
+        ("DDoS", "DDoS"), ("keep", "keep"), ("test", "test"),
         ("java", "java"), ("casa", "casa"), ("casaa", "cáaa"),
         # Re-audit: mays/trais/vias Việt thắng phái sinh Anh,
         # may/mary/marys/via + chaos/hair/chair/vary giữ Anh.
@@ -60,8 +62,8 @@ for raw, expected in [
         ("hair", "hair"), ("chair", "chair"), ("vary", "vary"),
         ("days", "days"), ("pays", "pays"), ("says", "says")]:
     check(f"telex {raw}->{expected}", compose(raw) == expected)
-check("telex source isModifiedOpenSyllable + onset j hẹp",
-      "isModifiedOpenSyllable" in TELEX
+check("telex source isVietnameseLock + onset j hẹp",
+      "isVietnameseLock" in TELEX
       and "MODIFIED_OPEN_CLUSTERS" in TELEX)
 check("telex VIETNAMESE_WINS_DERIVED mays/trais/vias",
       'VIETNAMESE_WINS_DERIVED = setOf("mays", "trais", "vias")'
@@ -263,9 +265,9 @@ check("accent Hồng #C2255C trên panel #F7E8EE tương phản >=4.5",
       "#C2255C" in SETTINGS
       and contrast("#C2255C", "#F7E8EE") >= 4.5
       and contrast("#FFFFFF", "#C2255C") >= 4.5)
-check("version 18/3.2",
-      "versionCode = 18" in (ROOT / "app/build.gradle.kts").read_text()
-      and 'versionName = "3.2"' in (ROOT / "app/build.gradle.kts").read_text())
+check("version 19/3.3",
+      "versionCode = 19" in (ROOT / "app/build.gradle.kts").read_text()
+      and 'versionName = "3.3"' in (ROOT / "app/build.gradle.kts").read_text())
 
 print(f"\naudit_v29_final_fix: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

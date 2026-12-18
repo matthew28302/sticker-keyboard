@@ -126,11 +126,11 @@ EN_EXTRA = (
     "cover catch draw choose cause point listen realize place "
     "close involve seek throw experience identify prepare laugh "
     "manage enter care avoid join apply week month year today "
-    "tomorrow yesterday night world country city house door table "
+    "tomorrow yesterday night world country city house table "
     "chair bread milk wine cold warm cool small right left great "
     "little other public private same able early important better "
     "worse worst sure clear ready simple possible whole full "
-    "special easy certain true real single current poor natural "
+    "special easy certain true real single current natural "
     "similar dead central serious physical general financial blue "
     "dark various entire legal final main green nice huge popular "
     "traditional cultural particular color medical available likely "
@@ -204,9 +204,9 @@ EN_FUNCTION = (
     "third fourth fifth sixth seventh eighth ninth tenth coral "
     "niece nephew aunt uncle cousin grandma grandpa thirsty dart "
     "lux rex ark awe fax fir ford fort fur hose loaf lord oral orb "
-    "ore perk pore pork purr reef roar seep seer sire soar sofa sore "
+    "ore perk pore pork purr roar seep sire soar sofa sore "
     "surf tasty theft thorn tier torch tore torn tort tuft turk tusk "
-    "tux urn veer verb verso viral vise vista muse raft norm keen "
+    "tux urn verb verso viral vise vista muse raft norm keen "
     "pest thaw swam swan swap swarm sway swirl sword sworn swung "
     "twang twine twinge twirl twist wax wit won worn worm wig wok wed"
 ).split()
@@ -272,17 +272,18 @@ for sentence in SUPPORT_SENTENCES:
           kb.display() == sentence + " ")
 
 # Homograph: tiếng Việt thắng khi Telex tạo từ Việt thông dụng
-# (nguyên tắc STATUS vòng sửa 4). bees/sees/pan: kỳ vọng audit
-# bé/sé/pân sai Telex (bé gõ bes, sé gõ ses, pân gõ paan) —
-# bế hiếm nên bees giữ tiếng Anh; sees=sế theo audit cuối v2.9
-# (họ âm tiết mở ee+dấu, sees gỡ khỏi từ điển), pan nguyên văn.
+# (nguyên tắc STATUS vòng sửa 4) hoặc khóa tiếng Việt v3.3
+# (mũ/móc/dd + dấu, xem vietnamese_lock_v33_test.py): bees=bế,
+# sees=sế; bé/sé/pân gõ bes/ses/paan, pan nguyên văn.
 VN_HOMOGRAPH = {
     "been": "bên", "teen": "tên", "moon": "môn", "too": "tô",
     "how": "hơ", "now": "nơ", "low": "lơ", "queen": "quên",
     "her": "hẻ", "beens": "bến", "kees": "kế", "teens": "tến",
     "moons": "mốn", "queens": "quến", "hers": "hé", "pans": "pán",
     "bes": "bé", "ses": "sé", "paan": "pân", "pan": "pan",
-    "bees": "bees", "sees": "sế", "ke": "ke", "tw": "tư",
+    "bees": "bế", "sees": "sế", "beef": "bề", "door": "dổ",
+    "aws": "ắ", "laws": "lắ", "rows": "rớ", "fees": "fế",
+    "trees": "trế", "rooms": "rốm", "keeps": "kếp", "downs": "dớn", "ke": "ke", "tw": "tư",
     "cats": "cát", "tops": "tóp", "longs": "lóng", "room": "rôm",
     "beer": "bể", "car": "cả", "bar": "bả", "quest": "quét",
     "visa": "vía", "sex": "sẽ", "own": "ơn", "mais": "mái",
@@ -408,7 +409,7 @@ EN_R5 = (
     "awesome awk ax baby bacabank bachhoaxanh backdoor backpack backup bad "
     "baemin baff bag baggage bambooairways bandwidth banhmi bank baokim "
     "baovietbank barbecue bash bass batdongsan battery battle be beach bear "
-    "beautiful bee beef before beige bess bestexpress bgp bibomart bicycle "
+    "beautiful bee before beige bess bestexpress bgp bibomart bicycle "
     "bidv biff big bigc billing billion binance bios bird birthday bitbucket "
     "bitcoin black blacklist bless blog blue bluff boat book booking borrow "
     "boss bottle box boy brb bread bridge brisk bro broken brother brown btc "
@@ -421,7 +422,7 @@ EN_R5 = (
     "comment completed complex computer concung config confirm confluence "
     "consist contact cook cookie coopmart coral cortex cost cousin cpanel "
     "cpu crab create crisp cron cronjob cross csgo css cuff cup curl cuss "
-    "customer cyan cyberpanel dad daff dance database daughter ddos december "
+    "customer cyan cyberpanel dad daff dance database daughter december "
     "dedicated deezer define delete delivery deno desist desk desktop dhcp "
     "did dienmayxanh diff different difficult dig digest dinner directadmin "
     "discord disk diss diy django dkim dkimselector dmarc dns do docker "
@@ -535,6 +536,13 @@ EN_R5 = (
 ).split()
 for word in EN_R5:
     check(f"EN r5 gõ thật giữ nguyên {word}", typed_ok(word))
+# v3.3 lỗi user video 18/12: ddos thường = đó (Việt thắng),
+# viết tắt DDoS/DDOS giữ Anh. "ddos" vẫn trong từ điển cho
+# dạng hoa nên corpus thường ở trên không còn chứa nó.
+check("v3.3 ddos = đó", compose("ddos") == "đó")
+check("v3.3 Ddos = Đó", compose("Ddos") == "Đó")
+for word in ("DDoS", "DDOS"):
+    check(f"v3.3 viết tắt Anh gõ thật {word}", typed_ok(word))
 for word in ("Usb", "Url", "Os", "Ux", "Pos", "Ops", "Sys", "Tar",
              "Asp", "Wasp", "Wisp", "Swipe", "Swine", "Swat",
              "Airpay", "Gasp", "Lisp", "Fist", "Gust", "Lust",
@@ -623,14 +631,14 @@ EN_R6 = (
     "authentication author authored authority authorization auto automated "
     "automatic automatically automation autoresponder autumn availability "
     "available avakids avatar average avocado avoid await awake award aware "
-    "away awesome awful awkward aws azure b4 baby bacabank bachhoaxanh back "
+    "away awesome awful awkward azure b4 baby bacabank bachhoaxanh back "
     "backache backend background backgrounds backlog backpack backup bad "
     "badge badges baemin baff bag baggage baidu bakery balance balcony "
     "balenciaga ball ban banana band bands bandwidth bank banner "
     "baovietbank barbara barcode bard bare bargain barn barrier base based "
     "baseline bash basic basilisk basis basket baste batch bath bathroom "
     "battle bay bb bc be beach beam bean bear beat beats beautiful beauty "
-    "became because become becomes bed bedroom bedsheet bee beef beerus "
+    "became because become becomes bed bedroom bedsheet bee "
     "befood before beg began begin behave behavior behaviour behind beige "
     "being belief believe bell belong belongs below belt bench benchmark "
     "bend benefit benjamin beside bess best bestexpress bet beta better "
@@ -640,8 +648,8 @@ EN_R6 = (
     "black blacklist blade blame blank blanket blast bleed bless blind blob "
     "block blocked blocking blocks blog blood bloodpressure blouse blow "
     "blue blueberry bluff blur bmw board boat bobby body boil bold bolt "
-    "bomb bond bone bonnie bonus book booking bookshelf boolean boost boot "
-    "boots bootstrap border borders boring borrow bosch bose boss bot both "
+    "bomb bond bone bonnie bonus book booking bookshelf boolean boot "
+    "bootstrap border borders boring borrow bosch bose boss bot both "
     "bother bottle bottom bounce bound boundaries boundary bounded bowl box "
     "boxes boy bracelet bradley brain branch branches brand brandon brands "
     "brave brb bread break breaking breakpoint breakpoints breaks breath "
@@ -650,7 +658,7 @@ EN_R6 = (
     "brush bryan btn btw bubble bucket budget buffer bug bugs build builder "
     "building builds built bullet bundle bundled bunnycdn burden burger "
     "burgundy burn burst bury bus bush business busy but butter butterfly "
-    "button buttons buy buyer buypass by bye bypass byte bytes ca caa "
+    "button buttons buy buyer buypass by bye bypass byte bytes ca "
     "cabbage cabin cabinet cable cablecar cache cached caching cadence cafe "
     "cage cake calculate calculator calendar call callback called caller "
     "calling calls calm came camera camp campaign campus can cancel cancer "
@@ -739,7 +747,7 @@ EN_R6 = (
     "distribution district div dive divide divorce dkim dmarc dnssec do doc "
     "docker docs doctor document documentation documented documents does "
     "dog doing doll dolphin domain domains dominant don donald donate done "
-    "dongabank door doorbell doorway dorothy dose dot dots double doubt "
+    "dongabank doorbell doorway dorothy dose dot dots double doubt "
     "douglas dovecot down downgrade download downstream dozen draft drag "
     "dragonfruit drama draw drawer drawing drawn dream dress drift drink "
     "drive driven driver drop dropdown dropped drops drown drum dry dryer "
@@ -863,7 +871,7 @@ EN_R6 = (
     "joshua journal journey joy joyce jpg js json jsx jtexpress juan judge "
     "judgment judith judy juice julia julie july jump june junior jury just "
     "justice justin kafka kakao kanit karen kasumi katana katherine "
-    "kathleen kathryn keen keep keeping keeps kef keith kelly kenneth kept "
+    "kathleen kathryn keen keep keeping kef keith kelly kenneth kept "
     "kerio kernel kevin key keyboard keycdn keychron keys keyword keywords "
     "khaki kia kick kid kidney kidsplaza kienlongbank kill kimberly kimi "
     "kind kinda king kingdom kisame kiss kit kitchen kludge knee knew knife "
@@ -953,7 +961,7 @@ EN_R6 = (
     "passport password past pasta paste patch path pathlib paths patient "
     "patricia patrick pattern patterns paul paula pause pavilion paw pawmi "
     "paxos pay payload payment payoff paypal pdf pea peace peach peak "
-    "peanut pear peasant peculiar peel peer peggy pen penalty pencil "
+    "peanut pear peasant peculiar peel peggy pen penalty pencil "
     "pending penguin pension people pepper pepsi per perceive percent perf "
     "perfect perform performance perhaps period permalink permanent "
     "permission permissions permit persistence persistent person persona "
@@ -968,7 +976,7 @@ EN_R6 = (
     "player playwright please pleased pleasure plenty plesk plot pls plugin "
     "plugins plum plus plz png pnpm pocket poco poem poet poetry point "
     "pointer points pole police policy polish polite poll pollution poly "
-    "ponytail pool poor pop pop3 popular population porco pork porsche port "
+    "ponytail pool pop pop3 popular population porco pork porsche port "
     "portfolio portion portrait pos pose position positioning positive "
     "possess possibility possible post poster postfix postgraduate postgre "
     "postgres postgresql postoffice posts pot potato potential pound pour "
@@ -1020,9 +1028,9 @@ EN_R6 = (
     "reviews revision reward rewrite rgb rgba rhonda rhythm rice rich "
     "richard rid ride riff rifle right rights rigid ring riot rise risk "
     "risks rita rival river road roadmap roar roast robert robin robot "
-    "roboto rock rocket rofl rog roger role roles roll rollback ronald roof "
-    "rooms root rope rosa rose ross rotation rough round roundcube rounded "
-    "route router routes routine routing row rows roy royal rs rub rubric "
+    "roboto rock rocket rofl rog roger role roles roll rollback ronald "
+    "root rope rosa rose ross rotation rough round roundcube rounded "
+    "route router routes routine routing row roy royal rs rub rubric "
     "ruby rude rug rule ruler rules rumor run runner running runs runtime "
     "runway rural rush russell rust ryan sacombank sad safari safe safety "
     "said saigonbank sail saint salad salary sale sales salesforce salt "
@@ -1318,7 +1326,20 @@ check("từ điển chứa từ chức năng Anh",
        "six", "fox", "bus", "gas", "max", "chess", "moss", "puff",
        "kuromi", "naruto", "gojek", "lorem", "es", "ar", "ws"}
       <= ENGLISH_WORDS)
-_dict_bad = [w for w in sorted(ENGLISH_WORDS) if not typed_ok(w)]
+# Ngoại lệ khóa tiếng Việt v3.3: 34 từ trực tiếp trong từ
+# điển mang marker mũ/móc/dd (+dấu) gõ thường ra tiếng Việt
+# (aws=ắ, beef=bề, door=dổ, ddos=đó...; danh sách đầy đủ +
+# phân loại homograph ở vietnamese_lock_v33_test.py); mọi từ
+# còn lại trong từ điển gõ thường giữ nguyên.
+VIETNAMESE_LOCK_DICT = {
+    "aws", "beef", "beefs", "beerus", "bees", "boost", "boots",
+    "caa", "dawns", "ddos", "deer", "deers", "door", "doors",
+    "fees", "keeps", "laws", "meets", "noons", "peer", "peers",
+    "poor", "reef", "roof", "roofs", "rooms", "roots", "rows",
+    "seems", "seer", "towns", "trees", "troops", "veer",
+}
+_dict_bad = [w for w in sorted(ENGLISH_WORDS - VIETNAMESE_LOCK_DICT)
+             if not typed_ok(w)]
 check(f"toàn bộ từ điển gõ thật giữ nguyên (bad={_dict_bad[:10]})",
       not _dict_bad)
 check("wordlist HashSet tra O(1)", "HashSet<String>(8192)" in WORDLIST_KT)

@@ -249,7 +249,16 @@ object KlipyClient {
                     if (read <= 0) continue
                     head.copyOf(read)
                 }
-                val realMime = AnimatedImage.mimeOf(headBytes) ?: mime
+                // File đọc trọn thì kiểm cấu trúc đầy đủ; file
+                // to chỉ có 1 MB đầu thì nhận diện theo header
+                // (mimeOf chặt sẽ loại file thật bị cắt head).
+                val realMime = (if (headBytes.size.toLong() ==
+                        file.length()
+                    ) {
+                        AnimatedImage.mimeOf(headBytes)
+                    } else {
+                        AnimatedImage.mimeOfHead(headBytes)
+                    }) ?: mime
                 val dims = AnimatedImage.dimensions(headBytes)
                 val maxDim = maxOf(dims?.first ?: 0, dims?.second ?: 0)
                 val prepared = PreparedSticker(
@@ -295,7 +304,10 @@ object KlipyClient {
             }
             val head = ByteArray(16)
             val read = file.inputStream().use { it.read(head) }
-            if (read <= 0 || AnimatedImage.mimeOf(head.copyOf(read)) != mime) {
+            // Chỉ đọc 16 byte đầu: nhận diện theo header, phần
+            // cụt kiểm riêng bằng RIFF size/trailer ở dưới.
+            if (read <= 0 ||
+                AnimatedImage.mimeOfHead(head.copyOf(read)) != mime) {
                 return false
             }
             when (mime) {

@@ -229,17 +229,23 @@ check("trần recent/pinned trong source",
 check("listener clipboard đăng ký + gỡ",
       "addPrimaryClipChangedListener" in SVC
       and "removePrimaryClipChangedListener" in SVC)
-check("chỉ nạp khi IME đang hiện hoặc mở panel",
-      "if (imeWindowShown) captureCurrentClip()" in SVC
-      and "captureCurrentClip()" in SVC.split("fun showClipboard")[1]
+check("v3.3 listener không bị cổng imeWindowShown nuốt copy",
+      "if (imeWindowShown) captureCurrentClip()" not in SVC
+      and "ClipboardCaptureSource.LISTENER" in SVC
+      and "scheduleClipboardSyncRetries()" in SVC)
+check("v3.3 đồng bộ thụ động hiện cửa sổ/bắt đầu nhập/mở panel",
+      SVC.count("ClipboardCaptureSource.PASSIVE") >= 5
+      and "captureCurrentClip(ClipboardCaptureSource.PASSIVE)"
+      in SVC.split("fun showClipboard")[1]
       .split("fun buildClipboardPanel")[0])
 check("không lưu field mật khẩu/riêng tư",
       "isPasswordField() || isNoPersonalizedLearning()" in SVC)
 check("cờ nhạy cảm EXTRA_IS_SENSITIVE (Android 13+)",
       "ClipDescription.EXTRA_IS_SENSITIVE" in SVC
       and "TIRAMISU" in SVC)
-check("chỉ lấy text trực tiếp, không coerce URI",
-      "clip.getItemAt(0).text" in SVC)
+check("v3.3 đọc mọi item + HTML-only/coerce như dán hệ thống",
+      "item.htmlText" in SVC and "coerceToText" in SVC
+      and "extractClipCandidate" in SVC)
 check("phím clipboard trên bàn phím", '"CLIP" -> showClipboard()' in SVC)
 check("chạm dán + về bàn phím",
       "pasteClipboardEntry" in SVC and "ic.commitText(entry.text, 1)" in SVC)

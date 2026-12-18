@@ -390,31 +390,72 @@ def _is_impossible_vietnamese(text, st):
 
 MODIFIED_OPEN_CLUSTERS = {"aa", "ee", "oo", "aw", "ow", "uw",
                           "uee", "uoo"}
-
-
-def _is_modified_open_syllable(st):
-    # Mirror audit cuối v2.9: soos=số, Việt thắng lớp Anh suy
-    # gốc ngắn (so+-es) ở âm tiết mở mũ/móc + dấu sạch.
-    return (st.literal is None and st.tone and not st.coda
-            and not st.suffix and not st.cluster_cancelled
-            and not st.onset_cancelled
-            and _eff_cluster(st) in MODIFIED_OPEN_CLUSTERS)
-
+GLIDE_FINAL_CLUSTERS = {
+    "ai", "ao", "au", "ay", "eo", "iu", "oa", "oe", "oi", "ui",
+    "uy", "aau", "aay", "eeu", "ieu", "yeu", "uoi", "oai", "oay",
+    "uay", "uya", "oeo", "ooi", "ieeu", "yeeu", "uooi", "uaay",
+    "uau", "oau", "owi", "oiw", "uwi", "uiw", "uoiw", "uwoi",
+    "uowi", "uowu", "uwou",
+}
+STOP_CODAS = {"c", "ch", "p", "t"}
 
 # Re-audit cuối v2.9: Việt cực thường thắng phái sinh Anh gốc+-s
-# (mays=máy may+s, trais=trái trai->tray+s, vias=vía via+s);
-# chaos/hair/chair/vary giữ Anh (Anh cũng thường), days/pays/says
-# cách đọc Việt vô nghĩa nên giữ. may/mary/marys/via không đổi.
+# (mays=máy, trais=trái, vias=vía); chaos/hair/chair/vary/days/
+# pays/says giữ Anh. Danh sách homograph có chủ đích duy nhất
+# ngoài cơ chế khóa dưới. may/mary/marys/via không đổi.
 VIETNAMESE_WINS_DERIVED = {"mays", "trais", "vias"}
 
 
-def _is_literal_token(text, st):
-    # Từ Anh trực tiếp trong từ điển (beef/door/bees) vẫn thắng;
-    # sees đã gỡ khỏi từ điển nên sế thắng phái sinh see+s.
-    viet_wins = (text in VIETNAMESE_WINS_DERIVED
-                 or (_is_modified_open_syllable(st)
-                     and text not in ENGLISH_WORDS))
-    return (not viet_wins
+def _is_vietnamese_lock(raw, text, st):
+    """Mirror TelexEngine.isVietnameseLock (v3.3, user chốt ưu
+    tiên tiếng Việt/không nhảy loạn sau lỗi ddos=đó): âm tiết
+    Việt sạch + marker Telex rõ thì Việt thắng lớp Anh ở mọi
+    đường compose/is_literal_token/remove_tone/backspace.
+    Marker: phụ âm đầu dd; cặp aa/uw liền nhau (caa=câ); cặp
+    ee/oo/aw/ow liền nhau + dấu thanh (beef=bề, door=dổ,
+    aws=ắ, laws=lắ, rooms=rốm, keeps=kếp, downs=dớn, soos=số).
+    Viết tắt/toàn hoa/hoa bất thường có trực tiếp trong từ
+    điển giữ Anh (DDoS/DDOS/AWS/BEEF/DOOR); thường/hoa đầu
+    khóa Việt; phái sinh toàn hoa SOOS/MAYS giữ Việt.
+    Không khóa (Anh có chủ đích): chỉ dấu thanh không mũ/móc/
+    dd (has/is/test/chest/list/songs/chats/days/chaos/hair),
+    ee/oo/aw/ow không dấu trong từ điển (bee/see/tree/law/
+    keep/meet/soon/down/town/chown; been/teen/moon/room/how
+    không trong từ điển vẫn Việt), w phụ âm đầu Anh (was/win/
+    wrong/swim/twin/two/kw/tws), dấu chen trước gấp đôi cặp
+    không liền (asap/exec/param/masan/saran/reset; aaps/reets/
+    paarm vẫn khóa), cấu trúc literal/đuôi thừa/hủy mũ
+    (casa/sara/java/cheese/google/book/coffee/access/info),
+    âm vị không thể Việt (choosing cụm ôi+ng, coda c/ch/p/t
+    dấu huyền/hỏi/ngã).
+    """
+    if text in VIETNAMESE_WINS_DERIVED:
+        return True
+    if (st.literal is not None or st.suffix or st.cluster_cancelled
+            or st.onset_cancelled or not st.vowel):
+        return False
+    plain_or_title = raw == text or (
+        raw[:1].isupper() and raw[1:] == text[1:])
+    if not plain_or_title and text in ENGLISH_WORDS:
+        return False
+    if st.coda and _eff_cluster(st) in GLIDE_FINAL_CLUSTERS:
+        return False
+    if st.coda in STOP_CODAS and st.tone not in (0, 1, 5):
+        return False
+    if st.onset == "dd":
+        return True
+    cluster = _eff_cluster(st)
+    if ("aa" in cluster and "aa" in text) or \
+            ("uw" in cluster and "uw" in text):
+        return True
+    if not st.tone:
+        return False
+    return any(pair in cluster and pair in text
+               for pair in ("ee", "oo", "aw", "ow"))
+
+
+def _is_literal_token(raw, text, st):
+    return (not _is_vietnamese_lock(raw, text, st)
             and (st.literal is not None or _is_english_word(text)
                  or _is_impossible_vietnamese(text, st)))
 
@@ -422,12 +463,12 @@ def _is_literal_token(text, st):
 def is_literal_token(raw):
     if not raw:
         return False
-    return _is_literal_token(raw.lower(), _replay(raw))
+    return _is_literal_token(raw, raw.lower(), _replay(raw))
 
 
 def find_tone_key_index(raw):
     st = _replay(raw)
-    if _is_literal_token(raw.lower(), st):
+    if _is_literal_token(raw, raw.lower(), st):
         return -1
     return st.tone_indices[-1] if st.tone_indices else -1
 
@@ -437,7 +478,7 @@ def remove_tone(raw):
     st = _replay(raw)
     if not st.tone or not st.tone_indices:
         return None
-    if _is_literal_token(raw.lower(), st):
+    if _is_literal_token(raw, raw.lower(), st):
         return None
     # Buffer dở + z là tiền tố từ Anh (horiz/maximiz/coraz/
     # ariz/marz/hertz/berz): z là chữ Anh, không gỡ dấu.
@@ -532,9 +573,7 @@ def compose(raw):
     all_caps = all(not ch.isalpha() or ch.isupper() for ch in raw)
     text = raw.lower()
     st = _replay(raw)
-    if text not in VIETNAMESE_WINS_DERIVED \
-            and not (_is_modified_open_syllable(st)
-                     and text not in ENGLISH_WORDS) \
+    if not _is_vietnamese_lock(raw, text, st) \
             and _is_english_word(text):
         return raw
     if _is_impossible_vietnamese(text, st):
@@ -571,7 +610,7 @@ def backspace(raw):
                 return found
         return None
 
-    for k in range(1, min(3, len(raw)) + 1):
+    for k in range(1, min(4, len(raw)) + 1):  # beefs=bế -> b bỏ 4 phím
         found = search(window_from, k, set())
         if found is not None:
             return found
@@ -713,6 +752,40 @@ COMPOSE_CASES = [
     ("hello", "hello"), ("test", "test"), ("tests", "tests"),
     ("chats", "chats"), ("sara", "sara"),
     ("ddd", "dd"), ("dd", "đ"), ("ddi", "đi"),
+    # v3.3 lỗi user video 18/12: ddos = đó (từ điển Anh/IT có
+    # "ddos" cho DDoS từng lật đo -> ddos ở phím s cuối, mọi
+    # tốc độ). Dạng thường Việt thắng, viết tắt hoa giữ Anh.
+    ("ddos", "đó"), ("Ddos", "Đó"), ("DDoS", "DDoS"),
+    ("DDOS", "DDOS"), ("ddof", "đò"), ("ddor", "đỏ"),
+    ("ddox", "đõ"), ("ddoj", "đọ"), ("ddaay", "đây"),
+    ("ddays", "đáy"), ("ddoos", "đố"),
+    # Khóa tiếng Việt v3.3 (user: ưu tiên tiếng Việt, không
+    # nhảy loạn): mũ/móc/dd + dấu thắng từ điển Anh dạng
+    # thường/hoa đầu, viết tắt hoa giữ Anh, dấu thanh thường/
+    # w đầu Anh/mũ không dấu/dấu chen trước gấp đôi giữ Anh.
+    ("aws", "ắ"), ("Aws", "Ắ"), ("AWS", "AWS"),
+    ("beef", "bề"), ("Beef", "Bề"), ("BEEF", "BEEF"),
+    ("door", "dổ"), ("Door", "Dổ"), ("DOOR", "DOOR"),
+    ("laws", "lắ"), ("rows", "rớ"), ("bees", "bế"),
+    ("fees", "fế"), ("trees", "trế"), ("rooms", "rốm"),
+    ("keeps", "kếp"), ("downs", "dớn"), ("soons", "sốn"),
+    ("boost", "bốt"), ("troops", "trốp"), ("caa", "câ"),
+    ("Caa", "Câ"), ("CAA", "CAA"),
+    ("keep", "keep"), ("down", "down"), ("soon", "soon"),
+    ("tree", "tree"), ("see", "see"), ("law", "law"),
+    ("has", "has"), ("is", "is"), ("as", "as"), ("us", "us"),
+    ("if", "if"), ("of", "of"), ("its", "its"), ("we", "we"),
+    ("way", "way"), ("test", "test"), ("chest", "chest"),
+    ("list", "list"), ("songs", "songs"), ("chats", "chats"),
+    ("was", "was"), ("win", "win"), ("wrong", "wrong"),
+    ("swim", "swim"), ("twin", "twin"), ("two", "two"),
+    ("asap", "asap"), ("exec", "exec"), ("param", "param"),
+    ("masan", "masan"), ("saran", "saran"), ("reset", "reset"),
+    ("aaps", "ấp"), ("reets", "rết"), ("paarm", "pẩm"),
+    ("cheese", "cheese"), ("choosing", "choosing"),
+    ("casa", "casa"), ("sara", "sara"),
+    ("been", "bên"), ("teen", "tên"), ("moon", "môn"),
+    ("lafm", "làm"), ("gafan", "gần"),
     ("aaf", "ầ"), ("ee", "ê"), ("oo", "ô"), ("uw", "ư"),
     ("aw", "ă"), ("ow", "ơ"), ("aas", "ấ"), ("duowng", "dương"),
     ("quas", "quá"), ("giang", "giang"), ("xinh", "xinh"),
@@ -787,6 +860,7 @@ BACKSPACE_CASES = [
     ("hoaf", "ho", "ho"), ("xoaif", "xoaf", "xoà"),
     ("ngooif", "ngoof", "ngồ"), ("casch", "casc", "các"),
     # vòng sửa 2: backspace trên cụm mới / ưu
+    ("ddos", "dd", "đ"), ("Ddos", "Dd", "Đ"),  # v3.3 ddos = đó
     ("huees", "hu", "hu"), ("luoon", "luoo", "luô"),
     ("muoons", "muoos", "muố"), ("huwux", "huwx", "hữ"),
     ("khuaays", "khuaas", "khuấ"),
@@ -826,6 +900,12 @@ KEYSEQ_CASES = [
     ("thuees ", "thuế "), ("luoon ", "luôn "), ("huwux ", "hữu "),
     ("hueesB", "hu"), ("luoonB", "luô"), ("huwuxB", "hữ"),
     ("huwuxz", "hưu"), ("luwu", "lưu"), ("cuwus", "cứu"),
+    # v3.3: lặp đó + chốt space, đó là/đây, viết tắt Anh, z/B
+    ("ddos ", "đó "), ("ddos ddos ddos ", "đó đó đó "),
+    ("Ddos ", "Đó "), ("ddos laf ", "đó là "),
+    ("ddaay ", "đây "), ("ddos ddaay ", "đó đây "),
+    ("DDoS ", "DDoS "), ("DDOS ", "DDOS "),
+    ("ddosz", "đo"), ("ddosB", "đ"), ("DDoSB", "DDo"),
 ]
 # Từng phím của chuỗi video: hiển thị sau mỗi phím phải đúng kỳ vọng.
 STEP_CASES = [
@@ -837,6 +917,20 @@ STEP_CASES = [
     ("thuees", ["t", "th", "thu", "thue", "thuê", "thuế"]),
     ("luwu", ["l", "lu", "lư", "lưu"]),
     ("huwux", ["h", "hu", "hư", "hưu", "hữu"]),
+    # v3.3: từng phím ddos không lật ngược ở phím s cuối
+    ("ddos", ["d", "đ", "đo", "đó"]),
+    ("Ddos", ["D", "Đ", "Đo", "Đó"]),
+    # Khóa Việt từng phím: door/aws/rooms ổn định từ marker,
+    # beef/laws/keeps gốc mũ không dấu giữ Anh (bee/law/keep)
+    # rồi phím dấu cuối khóa Việt, không lật ngược lại Anh.
+    ("door", ["d", "do", "dô", "dổ"]),
+    ("aws", ["a", "ă", "ắ"]),
+    ("rooms", ["r", "ro", "rô", "rôm", "rốm"]),
+    ("beef", ["b", "be", "bee", "bề"]),
+    ("laws", ["l", "la", "law", "lắ"]),
+    ("keeps", ["k", "ke", "kê", "keep", "kếp"]),
+    ("test", ["t", "te", "té", "test"]),
+    ("has", ["h", "ha", "has"]),
 ]
 
 
@@ -874,6 +968,28 @@ def main():
             if not ok:
                 failures.append(f"step {seq!r} phím {ch!r} = {got!r}, muốn {expected!r}")
             print(f"  {'PASS' if ok else 'FAIL'}  bước {seq!r} +{ch!r} -> {got!r}  (muốn {expected!r})")
+    # v3.3 ddos: literal/z theo dạng hoa (Service backspace/z
+    # dựa is_literal_token + remove_tone, không chỉ compose).
+    for raw, exp_literal, exp_remove in (
+            ("ddos", False, "ddo"), ("Ddos", False, "Ddo"),
+            ("DDoS", True, None), ("DDOS", True, None),
+            ("beef", False, "bee"), ("Beef", False, "Bee"),
+            ("BEEF", True, None), ("door", False, "doo"),
+            ("aws", False, "aw"), ("AWS", True, None),
+            ("rooms", False, "room"), ("keeps", False, "keep"),
+            ("keep", True, None), ("test", True, None),
+            ("has", True, None), ("asap", True, None),
+            ("casa", True, None), ("sara", True, None)):
+        total += 1
+        got_literal = is_literal_token(raw)
+        got_remove = remove_tone(raw)
+        ok = got_literal == exp_literal and got_remove == exp_remove
+        if not ok:
+            failures.append(
+                f"literal/z {raw!r} = {got_literal}/{got_remove!r}, "
+                f"muốn {exp_literal}/{exp_remove!r}")
+        print(f"  {'PASS' if ok else 'FAIL'}  literal/z {raw!r:>10} "
+              f"-> {got_literal}/{got_remove!r}")
     print(f"\nTổng: {total - len(failures)}/{total} pass, {len(failures)} fail")
     for f in failures:
         print("  - " + f)

@@ -6,6 +6,34 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Chữ ký cố định v3.3: keystore + mật khẩu CHỈ đọc từ biến môi
+// trường (GitHub Actions secrets khi CI; máy local tự export).
+// Repo public tuyệt đối không chứa keystore/mật khẩu thật.
+// Thiếu bất kỳ biến nào/file không tồn tại thì fallback rõ ràng:
+// debug dùng debug keystore mặc định của máy/CI (mỗi runner một
+// khóa, cài đè có thể bị Android chặn), release không ký bằng
+// khóa cố định. Build không vỡ khi secret chưa sẵn sàng, nhưng
+// bản phát hành OTA bắt buộc phải có đủ 4 biến dưới đây.
+val meowlishKeystorePath = System.getenv("MEOWLISH_KEYSTORE_PATH")
+val meowlishKeystorePassword =
+    System.getenv("MEOWLISH_KEYSTORE_PASSWORD")
+val meowlishKeyAlias = System.getenv("MEOWLISH_KEY_ALIAS")
+val meowlishKeyPassword = System.getenv("MEOWLISH_KEY_PASSWORD")
+val hasFixedSigning = listOf(
+    meowlishKeystorePath,
+    meowlishKeystorePassword,
+    meowlishKeyAlias,
+    meowlishKeyPassword,
+).all { !it.isNullOrBlank() } &&
+    File(meowlishKeystorePath!!).isFile
+if (!hasFixedSigning) {
+    println(
+        "Meowlish signing: fixed signing secrets missing; " +
+            "falling back to ephemeral/default signing. " +
+            "OTA install-over is not guaranteed for this build.",
+    )
+}
+
 android {
     namespace = "com.meowlish.stickerkeyboard"
     compileSdk = 34
@@ -14,12 +42,40 @@ android {
         applicationId = "com.meowlish.stickerkeyboard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 18
-        versionName = "3.2"
+        versionCode = 19
+        versionName = "3.3"
+    }
+
+    signingConfigs {
+        if (hasFixedSigning) {
+            create("meowlishFixed") {
+                storeFile = File(meowlishKeystorePath!!)
+                storePassword = meowlishKeystorePassword
+                keyAlias = meowlishKeyAlias
+                keyPassword = meowlishKeyPassword
+                // APK Signature Scheme v2/v3 cho cài đè hiện đại;
+                // v1 giữ tương thích máy cũ (minSdk 24).
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            // Cùng một khóa cố định cho debug/release để mọi bản
+            // CI từ v3.3 cài đè lẫn nhau, giữ dữ liệu người dùng.
+            if (hasFixedSigning) {
+                signingConfig =
+                    signingConfigs.getByName("meowlishFixed")
+            }
+        }
         release {
+            if (hasFixedSigning) {
+                signingConfig =
+                    signingConfigs.getByName("meowlishFixed")
+            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

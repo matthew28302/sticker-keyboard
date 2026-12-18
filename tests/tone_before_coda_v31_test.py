@@ -82,8 +82,8 @@ HARD = {
     # Guard tiếng Anh / âm tiết mở không đóng: giữ nguyên.
     "casa": "casa", "sara": "sara", "gafa": "gafa", "jojo": "jojo",
     "info": "info", "tourism": "tourism", "artist": "artist",
-    "chest": "chest", "list": "list", "beef": "beef",
-    "door": "door", "java": "java", "asap": "asap",
+    "chest": "chest", "list": "list", "beef": "bề",
+    "door": "dổ", "java": "java", "asap": "asap",
     "exec": "exec", "param": "param", "masan": "masan",
     "saran": "saran", "reset": "reset", "execs": "execs",
     "params": "params",

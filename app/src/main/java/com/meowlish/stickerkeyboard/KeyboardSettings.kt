@@ -39,6 +39,33 @@ object KeyboardSettings {
     // file ảnh thật ở filesDir/clipboard-images. Dữ liệu như
     // KEY_CLIPBOARD_HISTORY: không reset cùng settings.
     const val KEY_CLIPBOARD_IMAGE_HISTORY = "clipboard_image_history"
+    // Trạng thái đồng bộ clipboard v3.3 (audit B1/B2): chỉ lưu
+    // HASH của clip đã thấy/bị chặn riêng tư + cờ pending +
+    // thế hệ xóa, không lưu nội dung. Sống qua restart service/
+    // đổi bàn phím: mục đã xóa/hết hạn không hồi sinh, clip copy
+    // trong field mật khẩu không bị passive nạp sau restart.
+    const val KEY_CLIPBOARD_LAST_SEEN_HASH =
+        "clipboard_last_seen_hash"
+    const val KEY_CLIPBOARD_SUPPRESSED_HASH =
+        "clipboard_suppressed_hash"
+    const val KEY_CLIPBOARD_PENDING_REFRESH =
+        "clipboard_pending_refresh"
+    const val KEY_CLIPBOARD_PENDING_BLOCKED =
+        "clipboard_pending_blocked"
+    // Mốc thời gian sự kiện pending (re-audit R2): pending chỉ
+    // sống trong cửa sổ retry ngắn, quá hạn tự hết hiệu lực để
+    // không khóa clip thường copy lúc đổi bàn phím / không hồi
+    // sinh mục đã xóa. Chỉ lưu mốc thời gian, không nội dung.
+    const val KEY_CLIPBOARD_PENDING_SINCE_MS =
+        "clipboard_pending_since_ms"
+    // Thế hệ Xóa tất cả: ảnh async bắt đầu trước lần xóa không
+    // được ghi lại sau xóa (audit B4). Tách khỏi thế hệ tắt
+    // lịch sử dưới đây (re-audit R3): tắt rồi bật lại nhanh thì
+    // clip hiện tại được nạp lại như chủ đích bật lại, còn Xóa
+    // tất cả thì không hồi sinh.
+    const val KEY_CLIPBOARD_GENERATION = "clipboard_generation"
+    const val KEY_CLIPBOARD_DISABLE_GENERATION =
+        "clipboard_disable_generation"
 
     // Dịch tại bàn phím (ML Kit on-device, không key): ngôn ngữ
     // đích gần nhất user chọn (mã ML Kit, vd "en").

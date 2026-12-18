@@ -58,12 +58,16 @@ object V31Harness {
             "casa" to "casa", "sara" to "sara", "gafa" to "gafa",
             "jojo" to "jojo", "info" to "info",
             "tourism" to "tourism", "artist" to "artist",
-            "chest" to "chest", "list" to "list", "beef" to "beef",
-            "door" to "door", "java" to "java", "asap" to "asap",
+            "chest" to "chest", "list" to "list", "beef" to "bề",
+            "door" to "dổ", "java" to "java", "asap" to "asap",
             "exec" to "exec", "param" to "param",
             "masan" to "masan", "saran" to "saran",
             "asana" to "asana", "reset" to "reset",
             "meooof" to "mèooo", "casaa" to "cáaa",
+            // v3.3 lỗi user video 18/12: ddos = đó, viết tắt
+            // DDoS/DDOS giữ Anh (ddos trong từ điển IT).
+            "ddos" to "đó", "Ddos" to "Đó", "DDoS" to "DDoS",
+            "DDOS" to "DDOS", "ddof" to "đò", "ddaay" to "đây",
         )
         for ((raw, expected) in hard) eq(raw, expected)
         check(
@@ -81,6 +85,24 @@ object V31Harness {
             ) == "gân",
         )
         check("z asap literal", TelexEngine.removeTone("asap") == null)
+        check(
+            "v3.3 bs ddos -> đ",
+            TelexEngine.compose(TelexEngine.backspace("ddos")) == "đ",
+        )
+        check(
+            "v3.3 z ddos -> đo",
+            TelexEngine.compose(
+                TelexEngine.removeTone("ddos") ?: "",
+            ) == "đo",
+        )
+        check("v3.3 z DDoS literal",
+            TelexEngine.removeTone("DDoS") == null)
+        check("v3.3 literal ddos false",
+            !TelexEngine.isLiteralToken("ddos"))
+        check("v3.3 literal DDoS true",
+            TelexEngine.isLiteralToken("DDoS"))
+        check("v3.3 literal DDOS true",
+            TelexEngine.isLiteralToken("DDOS"))
 
         // Corpus: mọi phụ âm đầu x cụm x phụ âm cuối x 5 dấu x
         // mọi vị trí chèn phím dấu (mirror test Python v3.1).

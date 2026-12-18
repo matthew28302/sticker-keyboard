@@ -162,7 +162,7 @@ object V30Harness {
             "soos" to "số", "saas" to "sấ", "sees" to "sế",
             "saws" to "sắ", "foos" to "fố", "roos" to "rố",
             "jooj" to "jộ", "caas" to "cấ", "maas" to "mấ",
-            "beef" to "beef", "door" to "door", "bees" to "bees",
+            "beef" to "bề", "door" to "dổ", "bees" to "bế",
             "java" to "java",
             "casa" to "casa", "casaa" to "cáaa",
             // Re-audit: Việt cực thường thắng phái sinh Anh.

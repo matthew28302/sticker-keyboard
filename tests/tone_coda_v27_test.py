@@ -82,29 +82,29 @@ OPEN_CLUSTERS = ["ai", "ao", "au", "ay", "eo", "oi", "ui", "iu",
 
 # Dạng thô trùng tiếng Anh thật: Anh thắng ở thứ tự này.
 ENGLISH_WINS_CODA = set((
-    "acf arc arch arm arp art asp barn bats beeps best bets bings bingx bits "
-    "boost boots born bosch burn buts buyest cart cert chart chasm chats "
-    "chest chips chowns church churn coms cons corn cost cups dart dawns "
-    "deeps desc diets dirt dist docs docx dots downs dueest dust erp esc exp "
+    "acf arc arch arm arp art asp barn bats best bets bings bingx bits "
+    "born bosch burn buts buyest cart cert chart chasm chats "
+    "chest chips church churn coms cons corn cost cups dart "
+    "desc diets dirt dist docs docx dots dust erp esc exp "
     "ext gaps garp gasp gets ghost gift gits gots guest guns gust guyest "
-    "hangs harm hasp hats hims horn host hurt ips isp its keens keeps kings "
+    "hangs harm hasp hats hims horn host hurt ips isp its kings "
     "kits laps last left lens lets lift lips lisp list lost lots lungs lust "
-    "maps march meets mens mexc moms most muchs must nats nest nets next "
-    "nginx noons norm nots nuts nuxt ofc ops orm ost part past pest pets "
+    "maps march mens mexc moms most muchs must nats nest nets next "
+    "nginx norm nots nuts nuxt ofc ops orm ost part past pest pets "
     "pings pins pops porch port post pots puts quart quiets quits raft rams "
-    "rans reps rest richs rings rooms roots runs rust saps sats seems seens "
-    "seeps sems sets sings sins socs soft songs soons sort suchs suns taps "
+    "rans reps rest richs rings runs rust saps sats "
+    "sems sets sings sins socs soft songs sort suchs suns taps "
     "term test text thans thats theft thems thens things thins thorn tins "
-    "tips torch torn tort towns traps trims trips troops trueest trust tryest "
-    "tuft turn urn utf vast vats vueest yeps yets "
+    "tips torch torn tort traps trims trips trust tryest "
+    "tuft turn urn utf vast vats yeps yets "
 ).split())
 ENGLISH_WINS_OPEN = set((
     "air bays bias bose bury busy buys chair chaos choji chose core days dias "
-    "doary does dose exo gary goary goes gore guys hair hero hose huary laary "
-    "lisa loaf lois lori lose maary mary more muji noary nose ora ore "
-    "pair pays pore pose quora roar roary rosa rose ruary saary says seos "
+    "doary does dose exo gary goary goes gore guys hair hero hose huary "
+    "lisa loaf lois lori lose mary more muji noary nose ora ore "
+    "pair pays pore pose quora roar roary rosa rose ruary says seos "
     "soar soary soas sofa sora sore taxi those toary toes tore trays "
-    "uaary vary vuary "
+    "vary vuary "
 ).split())
 
 # --- Corpus sinh: dấu + phụ âm cuối, cả hai thứ tự ---
@@ -139,17 +139,15 @@ for onset, cluster, tone in itertools.product(
             check(f"{raw} -> {expected}",
                   compose(raw) == expected)
 
-# --- Corpus âm tiết mở mũ/móc + dấu (audit cuối v2.9) ---
-# Lỗi soos ra soos: lớp Anh suy gốc ngắn so + -es thắng âm tiết
-# mở oo + dấu. Corpus: mọi phụ âm đầu (kể cả f/j ngoại lai,
-# gi/qu/dd) x aa/ee/oo/aw/ow/uw (+ đệm uee/uoo) x 5 dấu, không
-# phụ âm cuối. Ngoại lệ Anh trực tiếp trong từ điển khóa tường
-# minh (beef/door/bees/fees/laws/rows/aws...); sees đã gỡ khỏi
-# từ điển nên sế là kỳ vọng Việt, không nằm trong ngoại lệ.
-ENGLISH_WINS_OPEN_MODIFIED = set((
-    "aws bees beef deer door fees laws peer poor reef roof "
-    "rows seer trees veer"
-).split())
+# --- Corpus âm tiết mở mũ/móc + dấu (audit cuối v2.9, khóa
+# tiếng Việt v3.3) --- Lỗi soos ra soos: lớp Anh suy gốc ngắn
+# so + -es thắng âm tiết mở oo + dấu. Corpus: mọi phụ âm đầu
+# (kể cả f/j ngoại lai, gi/qu/dd) x aa/ee/oo/aw/ow/uw (+ đệm
+# uee/uoo) x 5 dấu, không phụ âm cuối. v3.3 user chốt ưu tiên
+# tiếng Việt: homograph Anh trực tiếp trong từ điển thuộc họ
+# này (beef=bề/door=dổ/bees=bế/fees=fế/laws=lắ/rows=rớ/aws=ắ)
+# cũng khóa Việt, không còn ngoại lệ Anh trực tiếp.
+ENGLISH_WINS_OPEN_MODIFIED = set()
 MODIFIED_ONSETS = ONSETS + ["f", "j"]
 for onset, cluster, tone in itertools.product(
         MODIFIED_ONSETS,
@@ -170,11 +168,22 @@ for raw, expected in [
         ("coos", "cố"), ("choos", "chố"), ("soof", "sồ"),
         ("Soos", "Số"), ("SOOS", "SỐ")]:
     check(f"audit {raw} -> {expected}", compose(raw) == expected)
-# Anh thật/cấu trúc/kéo dài không bị họ này ăn chữ.
-for word in ("beef", "door", "bees", "fees", "laws", "rows",
-             "aws", "java", "json", "just", "jira", "jason",
-             "casa", "sara", "test", "chest", "songs", "online"):
+# Anh thật/cấu trúc/kéo dài không bị họ này ăn chữ; homograph
+# mũ/móc+dấu khóa Việt v3.3, viết tắt hoa giữ Anh.
+for word in ("java", "json", "just", "jira", "jason",
+             "casa", "sara", "test", "chest", "songs", "online",
+             "has", "is", "asap", "exec", "reset", "cheese",
+             "was", "win", "keep", "down", "soon", "tree", "see",
+             "law", "DDoS", "DDOS", "AWS", "BEEF", "DOOR"):
     check(f"Anh giữ nguyên {word}", compose(word) == word)
+for raw, expected in [("beef", "bề"), ("door", "dổ"),
+                      ("bees", "bế"), ("fees", "fế"),
+                      ("laws", "lắ"), ("rows", "rớ"),
+                      ("aws", "ắ"), ("Aws", "Ắ"),
+                      ("rooms", "rốm"), ("keeps", "kếp"),
+                      ("downs", "dớn"), ("ddos", "đó")]:
+    check(f"khóa Việt {raw} -> {expected}",
+          compose(raw) == expected)
 check("kéo dài casaa -> cáaa", compose("casaa") == "cáaa")
 check("kéo dài meooof -> mèooo", compose("meooof") == "mèooo")
 # Re-audit cuối v2.9: mays=máy (may+s), trais=trái

@@ -344,7 +344,254 @@ class StickerKeyboardService : InputMethodService() {
     // Siêu dữ liệu nạp từ prefs mỗi lần mở panel/capture (không
     // nằm trên hot path phím); file ảnh ở filesDir/clipboard-images.
     private var clipboardImageHistory: ClipboardImageHistory? = null
-    private var capturingImageUri: String? = null
+    // Vòng 5 T3: guard capture trùng giữ trạng thái có thể nâng
+    // cấp. Passive đang đọc (refresh=false) mà user copy lại thật
+    // cùng ảnh (listener refresh=true) thì bản đọc đang chạy được
+    // nâng refresh + mốc xóa + mốc thời gian của lần copy mới,
+    // thay vì capture mới bị guard nuốt im lặng và mục sắp hết
+    // hạn không được refresh.
+    private class ImageCaptureState(
+        @Volatile var refreshExisting: Boolean,
+        @Volatile var deletedAfterSeq: Long,
+        @Volatile var capturedAtMs: Long,
+    )
+    private val capturingImageKeys =
+        mutableMapOf<String, ImageCaptureState>()
+    // v3.3 (audit B1/B2): trạng thái đồng bộ clipboard hệ thống
+    // -> lịch sử. Listener đăng ký bền suốt đời service; đồng bộ
+    // thụ động khi cửa sổ hiện/bắt đầu nhập/mở panel bắt clip đã
+    // copy trước khi listener kịp chạy hoặc khi IME chưa focus.
+    // lastSeen/suppressed là HASH của clip cụ thể, lưu prefs (chỉ
+    // hash, không nội dung) nên restart service/đổi bàn phím
+    // không hồi sinh mục đã xóa/hết hạn, không nạp clip mật khẩu.
+    // Suppression gắn theo clip: clip mới khác hash không bị chặn
+    // bởi clip nhạy cảm trước, kể cả listener trúng race đọc rỗng.
+    // pendingRefresh: listener thấy copy mới nhưng đọc rỗng thoáng
+    // qua, retry passive được refresh mục copy lại. pendingBlocked:
+    // copy trong field chặn nhưng chưa đọc được hash, retry đọc
+    // được thì chặn đúng clip đó thay vì nạp.
+    // Re-audit R1/R2: pending chỉ sống CLIPBOARD_PENDING_TTL_MS
+    // kể từ sự kiện copy (mốc lưu prefs). Trong cửa sổ, pending
+    // là bằng chứng copy thật vừa xảy ra: pendingRefresh không
+    // kèm pendingBlocked + clip không nhạy cảm thì thắng
+    // suppression cũ (copy lại đúng nội dung từng bị chặn ở nơi
+    // thường, listener đọc rỗng, retry vẫn bắt). Quá cửa sổ,
+    // pending hết hiệu lực: clip thường copy lúc đổi bàn phím
+    // không bị pendingBlocked cũ khóa vô hạn, mục đã xóa không
+    // bị pendingRefresh cũ hồi sinh. Đánh đổi có kiểm soát:
+    // copy mật khẩu đọc rỗng mà hơn TTL sau mới đọc được lần
+    // đầu ở field thường thì không còn dấu chặn (retry 150/650ms
+    // + hiện bàn phím thường đọc được trong cửa sổ).
+    private var clipboardListenerRegistered = false
+    private var inputViewActive = false
+    private var clipboardStateLoaded = false
+    private var lastSeenClipKey: String? = null
+    private var suppressedClipKey: String? = null
+    private var clipboardPendingRefresh = false
+    private var clipboardPendingBlocked = false
+    private var clipboardPendingSinceMs = 0L
+    // Re-audit R3: xóa một ảnh cụ thể chỉ hủy ghi async của
+    // đúng ảnh đó, không giết ảnh khác đang đọc. Seq đơn điệu
+    // trong service: capture ghi seq lúc bắt đầu, xóa ảnh ghi
+    // seq lúc xóa theo hash nội dung; post bị hủy chỉ khi lần
+    // xóa xảy ra sau khi capture bắt đầu (copy lại sau xóa là
+    // capture mới, seq lớn hơn, vẫn ghi). Process chết thì
+    // luồng đọc async cũng chết theo nên không cần lưu prefs.
+    private var clipboardCaptureSeq = 0L
+    private val deletedImageSeqByHash = mutableMapOf<String, Long>()
+    // Re-audit vòng 4 S1/S3, vé thử lại ảnh duy nhất cho đúng
+    // clipKey + mốc seq + thế hệ Xóa tất cả:
+    // - S1 transient mà trong lúc đọc có lần xóa ảnh (chưa
+    //   biết hash clip vì đọc hỏng): KHÔNG xóa lastSeen
+    //   (passive thường sẽ hồi sinh ảnh vừa xóa nếu lần xóa
+    //   là đúng ảnh đó), gắn vé. Passive dùng vé đọc lại:
+    //   post kiểm hash thật với mốc seq cũ nên xóa đúng ảnh
+    //   vẫn hủy, xóa ảnh khác thì ảnh vẫn vào.
+    // - S3 post drop vì đang tắt: xóa lastSeen để bật lại
+    //   passive nạp clip hiện tại, đồng thời gắn vé theo thế
+    //   hệ hiện tại làm chốt: Xóa tất cả sau drop (thế hệ
+    //   đổi) thì passive bật lại bị chặn, không hồi sinh.
+    // Vé chỉ trong bộ nhớ: process chết ở S1 thì lastSeen còn
+    // nguyên, không hồi sinh (chỉ mất lần thử lại); ở S3
+    // lastSeen đã xóa trong prefs nên bật lại vẫn nạp.
+    private var pendingImageRetryClipKey: String? = null
+    private var pendingImageRetryBaselineSeq = 0L
+    private var pendingImageRetryGeneration = -1L
+    private var pendingImageRetryRefresh = false
+    // Capture ảnh mới nhất (clipKey + seq) để finally/post của
+    // bản đọc cũ bị thay thế (copy lại cùng ảnh) không xóa
+    // lastSeen/gắn vé đè lên bản mới.
+    private var latestImageCaptureClipKey: String? = null
+    private var latestImageCaptureSeq = 0L
+    private enum class ClipboardCaptureSource { LISTENER, PASSIVE }
+    private val clipboardSyncRetryRunnable = Runnable {
+        captureCurrentClip(ClipboardCaptureSource.PASSIVE)
+    }
+
+    private fun loadClipboardSyncState() {
+        if (clipboardStateLoaded) return
+        clipboardStateLoaded = true
+        lastSeenClipKey = prefs.getString(
+            KeyboardSettings.KEY_CLIPBOARD_LAST_SEEN_HASH, null,
+        )
+        suppressedClipKey = prefs.getString(
+            KeyboardSettings.KEY_CLIPBOARD_SUPPRESSED_HASH, null,
+        )
+        clipboardPendingRefresh = prefs.getBoolean(
+            KeyboardSettings.KEY_CLIPBOARD_PENDING_REFRESH, false,
+        )
+        clipboardPendingBlocked = prefs.getBoolean(
+            KeyboardSettings.KEY_CLIPBOARD_PENDING_BLOCKED, false,
+        )
+        clipboardPendingSinceMs = prefs.getLong(
+            KeyboardSettings.KEY_CLIPBOARD_PENDING_SINCE_MS, 0L,
+        )
+    }
+
+    /**
+     * Pending quá cửa sổ retry thì hết hiệu lực (R2). Đồng hồ
+     * máy lùi (tuổi âm) không làm pending hết hiệu lực ngay
+     * (vòng 4: pendingBlocked còn phải chặn clip mật khẩu đọc
+     * rỗng): kẹp tuổi âm bằng cách neo lại mốc về hiện tại,
+     * TTL tính tiếp từ đó nên pending cũng không khóa vô hạn
+     * khi đồng hồ bị lùi xa.
+     */
+    private fun expireStaleClipboardPending() {
+        if (!clipboardPendingRefresh && !clipboardPendingBlocked) {
+            return
+        }
+        val now = System.currentTimeMillis()
+        val age = now - clipboardPendingSinceMs
+        when {
+            clipboardPendingSinceMs <= 0L ||
+                age > CLIPBOARD_PENDING_TTL_MS -> {
+                clipboardPendingRefresh = false
+                clipboardPendingBlocked = false
+                clipboardPendingSinceMs = 0L
+                persistClipboardSyncState()
+            }
+            age < 0L -> {
+                clipboardPendingSinceMs = now
+                persistClipboardSyncState()
+            }
+        }
+    }
+
+    /** Đánh dấu pending từ sự kiện copy thật đọc rỗng. */
+    private fun markClipboardPending(fieldBlocked: Boolean) {
+        clipboardPendingRefresh = true
+        clipboardPendingBlocked = fieldBlocked
+        clipboardPendingSinceMs = System.currentTimeMillis()
+        persistClipboardSyncState()
+    }
+
+    private fun clearClipboardPending() {
+        clipboardPendingRefresh = false
+        clipboardPendingBlocked = false
+        clipboardPendingSinceMs = 0L
+    }
+
+    /** Bỏ vé thử lại ảnh (S1/S3): copy thật mới, clip khác
+     *  đã thay thế, clip bị chặn riêng tư, hoặc đã dùng xong. */
+    private fun clearPendingImageRetry() {
+        pendingImageRetryClipKey = null
+        pendingImageRetryBaselineSeq = 0L
+        pendingImageRetryGeneration = -1L
+        pendingImageRetryRefresh = false
+    }
+
+    /** Gắn vé thử lại ảnh cho passive kế tiếp (S1/S3). */
+    private fun armPendingImageRetry(
+        clipKey: String,
+        baselineSeq: Long,
+        generation: Long,
+        refreshExisting: Boolean,
+    ) {
+        pendingImageRetryClipKey = clipKey
+        pendingImageRetryBaselineSeq = baselineSeq
+        pendingImageRetryGeneration = generation
+        pendingImageRetryRefresh = refreshExisting
+    }
+
+    private fun persistClipboardSyncState() {
+        loadClipboardSyncState()
+        val editor = prefs.edit()
+        if (lastSeenClipKey == null) {
+            editor.remove(
+                KeyboardSettings.KEY_CLIPBOARD_LAST_SEEN_HASH,
+            )
+        } else {
+            editor.putString(
+                KeyboardSettings.KEY_CLIPBOARD_LAST_SEEN_HASH,
+                lastSeenClipKey,
+            )
+        }
+        if (suppressedClipKey == null) {
+            editor.remove(
+                KeyboardSettings.KEY_CLIPBOARD_SUPPRESSED_HASH,
+            )
+        } else {
+            editor.putString(
+                KeyboardSettings.KEY_CLIPBOARD_SUPPRESSED_HASH,
+                suppressedClipKey,
+            )
+        }
+        editor.putBoolean(
+            KeyboardSettings.KEY_CLIPBOARD_PENDING_REFRESH,
+            clipboardPendingRefresh,
+        )
+        editor.putBoolean(
+            KeyboardSettings.KEY_CLIPBOARD_PENDING_BLOCKED,
+            clipboardPendingBlocked,
+        )
+        editor.putLong(
+            KeyboardSettings.KEY_CLIPBOARD_PENDING_SINCE_MS,
+            clipboardPendingSinceMs,
+        )
+        // commit: dấu riêng tư/đã xóa phải sống qua process bị
+        // giết ngay sau copy/xóa; chỉ chạy theo sự kiện copy,
+        // không nằm trên hot path phím.
+        editor.commit()
+    }
+
+    /** Thế hệ Xóa tất cả (B4/R3). */
+    private fun clipboardGeneration(): Long = prefs.getLong(
+        KeyboardSettings.KEY_CLIPBOARD_GENERATION, 0L,
+    )
+
+    /** Thế hệ tắt lịch sử, tách khỏi Xóa tất cả (R3). */
+    private fun clipboardDisableGeneration(): Long =
+        prefs.getLong(
+            KeyboardSettings.KEY_CLIPBOARD_DISABLE_GENERATION, 0L,
+        )
+
+    /**
+     * Xóa tất cả: hủy ghi ảnh async bắt đầu trước lần xóa,
+     * kể cả bật/tắt sau đó (không hồi sinh mục vừa xóa).
+     */
+    private fun bumpClipboardGeneration() {
+        prefs.edit().putLong(
+            KeyboardSettings.KEY_CLIPBOARD_GENERATION,
+            clipboardGeneration() + 1,
+        ).commit()
+        // Không bỏ vé thử lại ở đây: vé mang thế hệ cũ làm
+        // chốt, passive kế tiếp thấy thế hệ đổi thì chặn clip
+        // đó (S3 drop do tắt đã xóa lastSeen, Xóa tất cả sau
+        // đó vẫn không hồi sinh). Xóa tất cả từ MainActivity
+        // cũng đổi thế hệ trong prefs nên cùng đường chặn.
+    }
+
+    /**
+     * Tắt lịch sử: ảnh async đang đọc không ghi khi còn tắt;
+     * bật lại nhanh thì post thấy đã bật + thế hệ xóa không
+     * đổi nên vẫn ghi clip hiện tại (R3, như passive bật lại).
+     */
+    private fun bumpClipboardDisableGeneration() {
+        prefs.edit().putLong(
+            KeyboardSettings.KEY_CLIPBOARD_DISABLE_GENERATION,
+            clipboardDisableGeneration() + 1,
+        ).commit()
+    }
 
     // --- Cài đặt tại bàn phím + Dịch (v2.9 hoàn thiện) ---
     private var imeSettingsPanel: LinearLayout? = null
@@ -374,6 +621,7 @@ class StickerKeyboardService : InputMethodService() {
     private val clipboardExpiryRunnable = object : Runnable {
         override fun run() {
             if (imeMode != ImeMode.CLIPBOARD) return
+            captureCurrentClip(ClipboardCaptureSource.PASSIVE)
             refreshClipboardPanel()
             mainHandler.postDelayed(this, 30_000L)
         }
@@ -389,17 +637,51 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     /**
-     * Nghe copy mới khi IME đang hiển thị. Android 10+ chặn app
-     * không focus đọc clipboard; bàn phím mặc định đang hiện thì đọc
-     * được qua listener này. Copy lúc bàn phím ẩn không đọc lén —
-     * đoạn đó được nạp khi user tự mở panel clipboard (hành động rõ
-     * ràng), giống cách Gboard chỉ hiện lịch sử trong panel.
+     * Nghe copy mới suốt đời service (v3.3). Bản cũ chỉ ghi khi
+     * imeWindowShown=true: copy lúc bàn phím vừa ẩn để chọn chữ,
+     * lúc mới chọn làm bàn phím mặc định, hoặc listener chạy trước
+     * onWindowShown đều bị bỏ mất, trong khi dán hệ thống vẫn ra
+     * nội dung. Android 10+ cho bàn phím mặc định đọc clipboard;
+     * nếu lần đọc đầu bị chặn/chưa focus thì đồng bộ thụ động khi
+     * cửa sổ hiện + retry ngắn bắt lại. Cổng riêng tư giữ nguyên:
+     * tắt lịch sử, field mật khẩu/riêng tư đang active, clip nhạy
+     * cảm đều không lưu.
      */
     private val clipChangedListener =
         ClipboardManager.OnPrimaryClipChangedListener {
             clipHasTextCache = null
-            if (imeWindowShown) captureCurrentClip()
+            captureCurrentClip(ClipboardCaptureSource.LISTENER)
+            scheduleClipboardSyncRetries()
         }
+
+    private fun registerClipboardListener() {
+        if (clipboardListenerRegistered) return
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE)
+            as? ClipboardManager ?: return
+        cm.addPrimaryClipChangedListener(clipChangedListener)
+        clipboardListenerRegistered = true
+    }
+
+    private fun unregisterClipboardListener() {
+        if (!clipboardListenerRegistered) return
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE)
+            as? ClipboardManager
+        cm?.removePrimaryClipChangedListener(clipChangedListener)
+        clipboardListenerRegistered = false
+    }
+
+    /**
+     * Retry đồng bộ thụ động sau 150/650ms: bắt race listener chạy
+     * trước khi cửa sổ IME focus thật (primaryClip rỗng/bị chặn
+     * thoáng qua) và race đổi bàn phím mặc định lần đầu. Cùng clip
+     * đã xử lý thì lastSeenClipKey chặn ghi trùng/hồi sinh mục đã
+     * xóa, nên retry không làm mới hạn mục cũ.
+     */
+    private fun scheduleClipboardSyncRetries() {
+        mainHandler.removeCallbacks(clipboardSyncRetryRunnable)
+        mainHandler.postDelayed(clipboardSyncRetryRunnable, 150L)
+        mainHandler.postDelayed(clipboardSyncRetryRunnable, 650L)
+    }
 
     // Vai trò màu phím cho nút panel/popup (phím bàn phím vẽ Canvas).
     private enum class KeyKind { NORMAL, FUNC, ENTER }
@@ -427,6 +709,14 @@ class StickerKeyboardService : InputMethodService() {
         /** Không ngón nào sở hữu cử chỉ Delete/space. */
         private const val NO_POINTER = -2
 
+        /**
+         * Cửa sổ sống của pending clipboard (R2): đủ cho retry
+         * 150/650ms + race focus/đổi field nhanh, đủ ngắn để
+         * pending cũ không khóa clip thường copy lúc đổi bàn
+         * phím hay hồi sinh mục đã xóa.
+         */
+        private const val CLIPBOARD_PENDING_TTL_MS = 10_000L
+
         /** Giữ nút xóa đủ số lần lặp này thì chuyển sang xóa cả từ (như Gboard). */
         private const val WORD_DELETE_AFTER = 10
 
@@ -449,9 +739,7 @@ class StickerKeyboardService : InputMethodService() {
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
         audioManager =
             getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE)
-            as? ClipboardManager
-        cm?.addPrimaryClipChangedListener(clipChangedListener)
+        registerClipboardListener()
         // Từ điển Anh hâm nóng ở luồng RIÊNG ngay từ đầu, không
         // xếp sau copy sticker: dựng HashSet 5.589 từ ngoài main
         // thread, phím gõ trước khi xong không chờ (contains trả
@@ -469,9 +757,8 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     override fun onDestroy() {
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE)
-            as? ClipboardManager
-        cm?.removePrimaryClipChangedListener(clipChangedListener)
+        unregisterClipboardListener()
+        mainHandler.removeCallbacks(clipboardSyncRetryRunnable)
         prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         flushLearnedWords()
         for (translator in translators.values) {
@@ -540,6 +827,7 @@ class StickerKeyboardService : InputMethodService() {
     override fun onWindowShown() {
         super.onWindowShown()
         imeWindowShown = true
+        registerClipboardListener()
         clipHasTextCache = null
         mineItemsCache = null
         // Bộ tải thêm vừa tải/xóa trong app: bỏ cache tab Sticker
@@ -556,12 +844,29 @@ class StickerKeyboardService : InputMethodService() {
         // ngay (applySettings tự bỏ qua nếu snapshot không đổi).
         if (rootView != null) {
             applySettings()
+        }
+        // Clip copy trước khi bàn phím hiện/chọn làm mặc định:
+        // đồng bộ ngay khi cửa sổ hiện, không chờ mở panel.
+        captureCurrentClip(ClipboardCaptureSource.PASSIVE)
+        scheduleClipboardSyncRetries()
+        // Panel clipboard còn mở qua ẩn/hiện cùng field (không
+        // qua onStartInputView): khởi động lại timer hết hạn đã
+        // dừng ở onWindowHidden + vẽ lại để mục quá hạn không
+        // nằm stale trên panel.
+        if (imeMode == ImeMode.CLIPBOARD) {
+            startClipboardExpiryTimer()
+            if (clipboardPanel != null) {
+                refreshClipboardPanel()
+            }
+        }
+        if (rootView != null) {
             refreshSuggestions()
         }
     }
 
     override fun onWindowHidden() {
         imeWindowShown = false
+        stopClipboardExpiryTimer()
         if (::keyboardContainer.isInitialized) {
             keyboardContainer.clearPressed()
         }
@@ -571,6 +876,8 @@ class StickerKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        inputViewActive = true
+        registerClipboardListener()
         applySettings()
         // Đổi field: tăng thế hệ để touch stream đang giữ (popup ký
         // tự phụ/Delete/space) không chèn/xóa vào field mới.
@@ -610,6 +917,9 @@ class StickerKeyboardService : InputMethodService() {
             )
         }
         maybeAutoCapitalize()
+        // Bắt clip đã copy trước khi field này mở (thứ tự
+        // onStartInputView/onWindowShown tùy ROM/app).
+        captureCurrentClip(ClipboardCaptureSource.PASSIVE)
         refreshSuggestions()
     }
 
@@ -778,6 +1088,8 @@ class StickerKeyboardService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        inputViewActive = false
+        imeWindowShown = false
         inputGeneration++
         resetSpaceGesture()
         stopClipboardExpiryTimer()
@@ -3187,61 +3499,418 @@ class StickerKeyboardService : InputMethodService() {
         clipboardSync.markSaved(raw)
     }
 
+    private fun clipKey(kind: String, value: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest("$kind:$value".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    /** Ứng viên clip đã trích xuất + xếp hạng (audit B3). */
+    private sealed class ClipCandidate {
+        abstract val key: String
+
+        data class Text(
+            val text: String,
+            override val key: String,
+        ) : ClipCandidate()
+
+        data class Image(
+            // Mọi URI ứng viên theo thứ tự item: URI đầu đọc ra
+            // không phải ảnh/lỗi thì thử URI kế (B3b), không để
+            // item hỏng che ảnh ở item sau.
+            val uris: List<Uri>,
+            override val key: String,
+            // Vòng 5 T4: caption chữ đi kèm clip ảnh (nếu có).
+            // Ảnh thắng nhất quán bất kể getType confirmed hay
+            // fallback; mọi URI hỏng cố định thì chữ này được
+            // cứu vào lịch sử chữ, không mất cả hai.
+            val fallbackText: String?,
+        ) : ClipCandidate()
+
+        data class Unsupported(
+            override val key: String,
+        ) : ClipCandidate()
+    }
+
     /**
-     * Nạp đoạn copy hiện tại vào lịch sử nếu được phép: công tắc
-     * đang bật, ô hiện tại không phải mật khẩu/riêng tư, clip không
-     * gắn cờ nhạy cảm (EXTRA_IS_SENSITIVE của Android 13+, vd mật
-     * khẩu/OTP từ trình quản lý mật khẩu), nội dung là chữ thật
-     * (không lấy URI ảnh sticker của chính bàn phím). Chỉ gọi khi
-     * IME đang hiển thị (listener) hoặc user tự mở panel clipboard.
+     * Trích xuất/xếp hạng mọi item của clip (audit B3 + vòng 5 T4):
+     * - Một quy tắc duy nhất cho clip ảnh+caption, không phụ thuộc
+     *   getType: có URI ứng viên ảnh (confirmed type ảnh thật
+     *   trước + fallback type-null sau, giữ mọi URI để thử lần
+     *   lượt B3b/S2) thì ảnh thắng, caption chữ đi kèm giữ làm
+     *   fallbackText. Mọi URI hỏng cố định (sai magic/quá trần)
+     *   thì caption được cứu vào lịch sử chữ; lỗi thoáng qua/cụt
+     *   thì vé thử lại đọc ảnh tiếp, chưa cứu chữ vội. Trước vòng
+     *   5 confirmed thắng ngay mất caption, fallback lại để chữ
+     *   thắng mất ảnh, confirmed hỏng + caption mất cả hai.
+     * - URI type rõ không phải ảnh không che ảnh item sau.
+     * - Không có ứng viên ảnh: chữ thật (uri-list, item.text,
+     *   htmlText) thắng URI/khoảng trắng; chữ vượt trần bị bỏ
+     *   qua khi còn item chữ khác vừa trần (B3c).
      */
-    private fun captureCurrentClip() {
-        if (!settings.clipboardEnabled) return
-        if (isPasswordField() || isNoPersonalizedLearning()) return
+    private fun extractClipCandidate(
+        clip: ClipData,
+        desc: ClipDescription,
+    ): ClipCandidate {
+        val items = (0 until clip.itemCount).map { clip.getItemAt(it) }
+        val mimeTypes = (0 until desc.mimeTypeCount).map {
+            desc.getMimeType(it)
+        }
+        val hasImageMime = mimeTypes.any {
+            it == "image/*" || it.startsWith("image/")
+        }
+        val hasUriListMime = mimeTypes.any {
+            it == "text/uri-list"
+        }
+        val hasTextMime = mimeTypes.any {
+            it == ClipDescription.MIMETYPE_TEXT_PLAIN ||
+                it == ClipDescription.MIMETYPE_TEXT_HTML ||
+                it == "text/uri-list" || it.startsWith("text/")
+        }
+        val confirmedImageUris = mutableListOf<Uri>()
+        val fallbackImageUris = mutableListOf<Uri>()
+        for (item in items) {
+            val uri = item.uri ?: continue
+            if (uri.authority == "$packageName.fileprovider") {
+                continue
+            }
+            val type = try {
+                contentResolver.getType(uri)
+            } catch (e: Exception) {
+                null
+            }
+            when {
+                type?.startsWith("image/") == true ->
+                    confirmedImageUris.add(uri)
+                type == null && hasImageMime ->
+                    fallbackImageUris.add(uri)
+            }
+        }
+        // Chữ vừa trần lịch sử mới là ứng viên (B3c): chữ quá
+        // dài item trước không che chữ ngắn item sau.
+        fun usableText(text: String?): String? =
+            text?.takeIf {
+                it.isNotBlank() &&
+                    it.length <= ClipboardHistory.MAX_TEXT_CHARS
+            }
+        // Xếp hạng chữ dùng chung cho caption fallback lẫn clip
+        // chỉ chữ: uri-list, chữ trực tiếp, HTML, coerce cuối.
+        fun extractText(): String? {
+            // Payload text/uri-list nằm trong item.text (có thể
+            // kèm dòng comment #): parse trước chữ trực tiếp kẻo
+            // lưu cả comment. Chỉ nhận khi mọi dòng không
+            // comment đều là URI.
+            if (hasUriListMime) {
+                for (item in items) {
+                    val lines = item.text?.toString()
+                        ?.lineSequence()
+                        ?.map { it.trim() }
+                        ?.filter {
+                            it.isNotEmpty() && !it.startsWith("#")
+                        }
+                        ?.toList()
+                        ?: continue
+                    if (lines.isNotEmpty() && lines.all {
+                            it.contains("://") ||
+                                it.startsWith("content:") ||
+                                it.startsWith("file:")
+                        }
+                    ) {
+                        lines.firstNotNullOfOrNull {
+                            usableText(it)
+                        }?.let { return it }
+                    }
+                }
+            }
+            for (item in items) {
+                usableText(item.text?.toString())?.let { return it }
+            }
+            for (item in items) {
+                if (!item.htmlText.isNullOrBlank()) {
+                    usableText(
+                        item.coerceToText(this)?.toString(),
+                    )?.let { return it }
+                }
+            }
+            if (hasUriListMime) {
+                for (item in items) {
+                    val raw = item.text?.toString()
+                    val fromList = raw?.lineSequence()
+                        ?.map { it.trim() }
+                        ?.firstOrNull {
+                            it.isNotEmpty() &&
+                                !it.startsWith("#") &&
+                                usableText(it) != null
+                        }
+                    usableText(
+                        fromList ?: item.uri?.toString(),
+                    )?.let { return it }
+                }
+            }
+            // Coerce cuối: chỉ item không URI hoặc clip khai
+            // text mime. URI-only không khai text/uri-list
+            // không lưu chuỗi URI.
+            if (hasTextMime) {
+                for (item in items) {
+                    if (item.uri != null && !hasUriListMime) {
+                        continue
+                    }
+                    usableText(
+                        item.coerceToText(this)?.toString(),
+                    )?.let { return it }
+                }
+            }
+            return null
+        }
+        val imageUris = (confirmedImageUris + fallbackImageUris)
+            .distinct()
+        if (imageUris.isNotEmpty()) {
+            val caption = extractText()
+            // Key ổn định theo tập URI (sắp xếp) + caption: cùng
+            // clip mà getType lật confirmed/fallback không đổi
+            // key; clip một URI không caption giữ nguyên key cũ.
+            val keyMaterial = imageUris.map { it.toString() }
+                .sorted().joinToString("|") +
+                if (caption != null) "|text:$caption" else ""
+            return ClipCandidate.Image(
+                imageUris,
+                clipKey("image", keyMaterial),
+                caption,
+            )
+        }
+        extractText()?.let { text ->
+            return ClipCandidate.Text(
+                text,
+                clipKey("text", text),
+            )
+        }
+        return ClipCandidate.Unsupported(
+            clipKey(
+                "unsupported",
+                mimeTypes.joinToString(",") + "|" +
+                    items.joinToString(",") {
+                        it.uri?.toString() ?: ""
+                    },
+            ),
+        )
+    }
+
+    /**
+     * Nạp clip hệ thống hiện tại vào lịch sử nếu được phép
+     * (v3.3, sửa audit B1–B3).
+     *
+     * - LISTENER: copy thật vừa xảy ra, ghi/làm mới hạn cả khi
+     *   cùng nội dung clip trước. Đọc rỗng thoáng qua thì đánh
+     *   dấu pendingRefresh (+pendingBlocked nếu field chặn) để
+     *   retry passive bắt đúng clip đó, không khóa clip khác.
+     * - PASSIVE: đồng bộ khi cửa sổ hiện/bắt đầu nhập/mở panel/
+     *   timer/retry. Cùng hash đã thấy thì bỏ qua (không hồi
+     *   sinh mục đã xóa/hết hạn, kể cả sau restart vì hash lưu
+     *   prefs); hash bị chặn riêng tư thì không nạp; clip mới
+     *   khác hash luôn được xét, không bị suppression cũ chặn.
+     * - Cổng riêng tư: clip nhạy cảm, copy thật trong field mật
+     *   khẩu/riêng tư (kể cả lúc lịch sử đang tắt) ghi suppressed
+     *   hash của đúng clip đó vào prefs; bật lại/chuyển field/
+     *   restart đều không nạp lén clip đó. Copy thật tiếp theo
+     *   ngoài field chặn, kể cả cùng nội dung, mở lại bình thường,
+     *   kể cả listener đọc rỗng thoáng qua: pendingRefresh trong
+     *   cửa sổ TTL + không pendingBlocked + clip không nhạy cảm
+     *   là copy thật ngoài field chặn nên thắng suppression (R1).
+     * - Pending hết hạn sau CLIPBOARD_PENDING_TTL_MS (R2):
+     *   pendingBlocked cũ không khóa clip thường copy lúc đổi
+     *   bàn phím, pendingRefresh cũ không hồi sinh mục đã xóa.
+     */
+    private fun captureCurrentClip(source: ClipboardCaptureSource) {
+        loadClipboardSyncState()
+        expireStaleClipboardPending()
+        if (settingsDirty) {
+            settings = KeyboardSettings.load(prefs)
+        }
+        val fieldContextActive = imeWindowShown || inputViewActive
+        val fieldBlocked = fieldContextActive &&
+            (isPasswordField() || isNoPersonalizedLearning())
+        if (source == ClipboardCaptureSource.LISTENER) {
+            // Sự kiện copy mới thay pending của sự kiện trước:
+            // pendingBlocked/pendingRefresh cũ không được áp lên
+            // clip mới này. Vé thử lại transient của clip cũ
+            // cũng hết hiệu lực: copy thật này tự nó là đường
+            // ghi (kể cả copy lại đúng ảnh vừa xóa).
+            clearClipboardPending()
+            clearPendingImageRetry()
+        }
         try {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE)
                 as? ClipboardManager ?: return
-            val clip = cm.primaryClip ?: return
-            if (clip.itemCount == 0) return
+            val clip = cm.primaryClip
+            if (clip == null || clip.itemCount == 0) {
+                if (source == ClipboardCaptureSource.LISTENER) {
+                    markClipboardPending(fieldBlocked)
+                }
+                return
+            }
             val desc = clip.description
             val sensitive = Build.VERSION.SDK_INT >=
                 Build.VERSION_CODES.TIRAMISU &&
                 desc.extras?.getBoolean(
                     ClipDescription.EXTRA_IS_SENSITIVE, false,
                 ) == true
-            if (sensitive) return
-            // Ảnh đã copy (v2.9): clip chứa URI ảnh thì lưu file
-            // vào lịch sử ảnh. Bỏ qua URI của chính bàn phím
-            // (sticker fallback clipboard) kẻo tự lưu vòng lặp.
-            val imageUri = clip.getItemAt(0).uri
-            val hasImageMime = desc.hasMimeType("image/*") ||
-                (0 until desc.mimeTypeCount).any {
-                    desc.getMimeType(it).startsWith("image/")
-                }
-            if (hasImageMime && imageUri != null &&
-                imageUri.authority != "$packageName.fileprovider"
-            ) {
-                captureImageClip(imageUri)
+            val candidate = extractClipCandidate(clip, desc)
+            val key = candidate.key
+            val blockedCopy = sensitive ||
+                (source == ClipboardCaptureSource.LISTENER &&
+                    fieldBlocked) ||
+                (source == ClipboardCaptureSource.PASSIVE &&
+                    clipboardPendingBlocked)
+            if (blockedCopy) {
+                suppressedClipKey = key
+                lastSeenClipKey = key
+                clearClipboardPending()
+                // Clip bị chặn riêng tư không được giữ vé thử
+                // lại transient để nạp lén sau đó (S1).
+                clearPendingImageRetry()
+                persistClipboardSyncState()
                 return
             }
-            val hasTextMime = desc.hasMimeType(
-                ClipDescription.MIMETYPE_TEXT_PLAIN,
-            ) || desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML)
-            if (!hasTextMime) return
-            // Chỉ lấy text trực tiếp, không coerce URI/nội dung lạ.
-            val text = clip.getItemAt(0).text?.toString() ?: return
-            // clipboardHistory() đã sync prefs: đoạn vừa xóa trong
-            // Settings không bị ghi ngược lại ở lần capture này.
-            val history = clipboardHistory()
-            if (history.add(text, System.currentTimeMillis())) {
-                saveClipboardHistory()
-                if (imeMode == ImeMode.CLIPBOARD) {
-                    refreshClipboardPanel()
+            if (source == ClipboardCaptureSource.PASSIVE &&
+                fieldBlocked
+            ) {
+                // Đang ở field mật khẩu/riêng tư: passive không
+                // nạp clip chưa rõ nguồn tại đây. Không ghi
+                // suppression cho clip này (có thể copy hợp lệ từ
+                // trước); clip copy thật trong field đã có
+                // suppressed hash riêng ở trên.
+                return
+            }
+            if (!settings.clipboardEnabled) {
+                if (source == ClipboardCaptureSource.LISTENER) {
+                    // Copy thường lúc tắt: quên dấu đã thấy để bật
+                    // lại nạp được clip hiện tại. Clip bị chặn ở
+                    // trên đã ghi suppressed hash nên không nạp.
+                    // Vé chốt thế hệ: Xóa tất cả sau copy này
+                    // thì bật lại không hồi sinh (S3).
+                    lastSeenClipKey = null
+                    clearClipboardPending()
+                    armPendingImageRetry(
+                        key,
+                        clipboardCaptureSeq,
+                        clipboardGeneration(),
+                        refreshExisting = false,
+                    )
+                    persistClipboardSyncState()
+                }
+                return
+            }
+            if (source == ClipboardCaptureSource.PASSIVE &&
+                key == suppressedClipKey &&
+                // R1: pendingRefresh còn hạn, không pendingBlocked
+                // và clip hiện tại không nhạy cảm (đã qua cổng
+                // blockedCopy ở trên) nghĩa là user vừa copy thật
+                // đúng nội dung này ngoài field chặn mà listener
+                // đọc rỗng thoáng qua: retry được ghi/refresh,
+                // suppression chỉ chặn passive không có sự kiện
+                // copy thật đi kèm.
+                !(clipboardPendingRefresh &&
+                    !clipboardPendingBlocked)
+            ) {
+                clearClipboardPending()
+                persistClipboardSyncState()
+                return
+            }
+            // Vé thử lại ảnh (S1/S3): chỉ passive, đúng
+            // clipKey, thế hệ Xóa tất cả chưa đổi, và không có
+            // pendingRefresh (pending là copy thật mới, mốc seq
+            // phải tính lại từ copy đó). Vé cho phép qua cổng
+            // lastSeen đúng một lần; post vẫn kiểm hash thật
+            // với mốc seq trước lần xóa nên ảnh đã xóa đúng
+            // không hồi sinh, xóa ảnh khác thì vẫn ghi. Thế hệ
+            // đã đổi (Xóa tất cả sau khi gắn vé) mà clip vẫn là
+            // clip của vé và không có copy thật mới: chặn hẳn,
+            // khôi phục lastSeen (S3 đã xóa lastSeen lúc drop
+            // do tắt) để passive sau cũng không hồi sinh.
+            var pendingRetryBaselineSeq: Long? = null
+            var pendingRetryRefresh = false
+            if (source == ClipboardCaptureSource.PASSIVE &&
+                pendingImageRetryClipKey != null
+            ) {
+                when {
+                    key != pendingImageRetryClipKey ->
+                        // Clip hiện tại đã khác: vé của clip cũ
+                        // bị thay thế, không giữ để hồi sinh sau.
+                        clearPendingImageRetry()
+                    pendingImageRetryGeneration !=
+                        clipboardGeneration() -> {
+                        clearPendingImageRetry()
+                        if (!clipboardPendingRefresh) {
+                            lastSeenClipKey = key
+                            clearClipboardPending()
+                            persistClipboardSyncState()
+                            return
+                        }
+                    }
+                    !clipboardPendingRefresh -> {
+                        pendingRetryBaselineSeq =
+                            pendingImageRetryBaselineSeq
+                        pendingRetryRefresh =
+                            pendingImageRetryRefresh
+                    }
                 }
             }
+            if (source == ClipboardCaptureSource.PASSIVE &&
+                key == lastSeenClipKey &&
+                !clipboardPendingRefresh &&
+                pendingRetryBaselineSeq == null
+            ) {
+                return
+            }
+            val refreshExisting =
+                source == ClipboardCaptureSource.LISTENER ||
+                    clipboardPendingRefresh ||
+                    pendingRetryRefresh
+            lastSeenClipKey = key
+            // Clip mới khác clip bị chặn, hoặc copy thật lại cùng
+            // nội dung ngoài field chặn: suppression cũ hết hiệu lực.
+            suppressedClipKey = null
+            clearClipboardPending()
+            // Vé đã dùng (hoặc bị copy thật/pending thay thế):
+            // lần đọc này transient tiếp thì finally gắn vé mới
+            // với cùng mốc seq cũ.
+            clearPendingImageRetry()
+            persistClipboardSyncState()
+            when (candidate) {
+                is ClipCandidate.Image -> captureImageClip(
+                    candidate.uris,
+                    refreshExisting = refreshExisting,
+                    clipKey = key,
+                    generation = clipboardGeneration(),
+                    disableGeneration =
+                        clipboardDisableGeneration(),
+                    deletedAfterSeq =
+                        pendingRetryBaselineSeq,
+                    fallbackText = candidate.fallbackText,
+                )
+                is ClipCandidate.Text -> {
+                    val history = clipboardHistory()
+                    val changed = history.add(
+                        candidate.text,
+                        System.currentTimeMillis(),
+                        refreshExisting = refreshExisting,
+                    )
+                    if (changed) saveClipboardHistory()
+                    clipHasTextCache = null
+                    if (imeMode == ImeMode.CLIPBOARD) {
+                        refreshClipboardPanel()
+                    } else if (imeMode == ImeMode.TEXT) {
+                        refreshSuggestions()
+                    }
+                }
+                is ClipCandidate.Unsupported -> Unit
+            }
         } catch (e: Exception) {
-            // Android 10+ có thể chặn đọc khi IME chưa focus thật:
-            // bỏ qua lần này, mở panel sẽ nạp lại.
+            // Android 10+ chặn đọc khi IME chưa focus: listener
+            // đánh dấu pending để retry passive bắt lại; passive
+            // lỗi giữ nguyên pending/suppressed/lastSeen.
+            if (source == ClipboardCaptureSource.LISTENER) {
+                markClipboardPending(fieldBlocked)
+            }
         }
     }
 
@@ -3254,8 +3923,10 @@ class StickerKeyboardService : InputMethodService() {
         commitComposing(learn = true)
         imeMode = ImeMode.CLIPBOARD
         startClipboardExpiryTimer()
-        // User tự mở panel: nạp đoạn vừa copy lúc bàn phím ẩn.
-        captureCurrentClip()
+        // User tự mở panel: đồng bộ clip hệ thống ngay + retry
+        // ngắn nếu lần đọc đầu trúng race focus.
+        captureCurrentClip(ClipboardCaptureSource.PASSIVE)
+        scheduleClipboardSyncRetries()
         val panel = clipboardPanel ?: buildClipboardPanel()
         refreshSuggestions()
         keyboardContainer.visibility = View.GONE
@@ -3322,6 +3993,7 @@ class StickerKeyboardService : InputMethodService() {
                 val images = clipboardImageHistory()
                 deleteClipboardImageFiles(images.clear())
                 saveClipboardImageHistory()
+                bumpClipboardGeneration()
                 refreshClipboardPanel()
             }
         }
@@ -3444,6 +4116,11 @@ class StickerKeyboardService : InputMethodService() {
                 history.remove(entry.hash)?.let { removed ->
                     deleteClipboardImageFiles(listOf(removed))
                     saveClipboardImageHistory()
+                    // R3: chỉ hủy ghi async của đúng ảnh vừa xóa
+                    // (theo hash + seq), không bump thế hệ toàn
+                    // cục giết ảnh khác đang đọc.
+                    deletedImageSeqByHash[entry.hash] =
+                        ++clipboardCaptureSeq
                     refreshClipboardPanel()
                 }
             },
@@ -5170,110 +5847,475 @@ class StickerKeyboardService : InputMethodService() {
      * Lưu ảnh vừa copy vào lịch sử (luồng nền: đọc URI, hash,
      * ghi file). Trần 10 MB/ảnh; mime/kích thước theo nội dung
      * thật; trùng hash thì chỉ làm mới hạn, không ghi file mới.
-     * Giới hạn Android: chỉ đọc được khi IME đang hiện hoặc user
-     * tự mở panel (captureCurrentClip đã cổng nhạy cảm/mật khẩu);
-     * app nguồn không cấp quyền đọc URI thì bỏ qua, không crash.
+     * captureCurrentClip đã cổng nhạy cảm/mật khẩu trước khi gọi.
+     * Thử lần lượt mọi URI ứng viên (B3b/S2: confirmed trước +
+     * fallback sau): URI đầu không phải ảnh/quá trần thì thử
+     * URI kế, không che ảnh item sau. Mime chỉ theo cấu trúc
+     * nội dung hoàn chỉnh (vòng 5 T5: header-only/cụt không
+     * thành entry hỏng; cụt nhận diện được là lỗi thoáng qua để
+     * passive đọc lại khi provider ghi xong, bytes rác sai cấu
+     * trúc là lỗi cố định). Mọi URI hỏng cố định mà clip có
+     * caption thì caption được cứu vào lịch sử chữ (T4).
+     *
+     * Hủy ghi theo từng mục (R3): Xóa tất cả (thế hệ xóa đổi)
+     * hoặc xóa đúng ảnh này sau mốc deletedAfterSeq (vé thử lại
+     * transient giữ mốc lần đọc đầu) thì không ghi và giữ dấu
+     * đã-thấy. Xóa ảnh KHÁC không ảnh hưởng. Lịch sử đang tắt ở
+     * post thì không ghi nhưng xóa dấu đã-thấy để bật lại
+     * passive nạp clip hiện tại (S3).
+     *
+     * Vòng 5 T2/T3: copiedAtMs theo mốc capture (không phải mốc
+     * post) nên ảnh đọc chậm không nhảy lên đầu trên ảnh copy
+     * sau đọc nhanh; thế hệ tắt đã đổi kể từ capture mà clip
+     * không còn là clip hiện tại thì post cũ bị hủy, ảnh trước
+     * khi tắt không hồi sinh sau khi clip khác đã thay thế
+     * (clip vẫn hiện tại thì tắt/bật vẫn ghi như S3). Capture
+     * trùng lúc đang đọc không bị guard nuốt: copy lại thật
+     * nâng refresh/mốc xóa/mốc thời gian của bản đang đọc.
      */
-    private fun captureImageClip(uri: Uri) {
-        val uriKey = uri.toString()
-        if (capturingImageUri == uriKey) return
-        capturingImageUri = uriKey
-        Thread {
-            try {
-                val bytes = contentResolver.openInputStream(uri)?.use {
-                    val out = java.io.ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
-                    var total = 0L
-                    while (true) {
-                        val n = it.read(buffer)
-                        if (n < 0) break
-                        total += n
-                        if (total > ClipboardImageHistory.MAX_IMAGE_BYTES) {
-                            return@Thread
-                        }
-                        out.write(buffer, 0, n)
-                    }
-                    out.toByteArray()
-                } ?: return@Thread
-                if (bytes.isEmpty()) return@Thread
-                val mime = AnimatedImage.mimeOf(bytes)
-                    ?: contentResolver.getType(uri)
-                    ?: return@Thread
-                if (!mime.startsWith("image/")) return@Thread
-                val hash = MessageDigest.getInstance("SHA-256")
-                    .digest(bytes)
-                    .joinToString("") { "%02x".format(it) }
-                val dims = AnimatedImage.dimensions(bytes)
-                mainHandler.post {
-                    val history = clipboardImageHistory()
-                    val now = System.currentTimeMillis()
-                    if (history.findByHash(hash) != null) {
-                        // Copy lại ảnh cũ: làm mới hạn, không file mới.
-                        history.add(
-                            ClipboardImageHistory.Entry(
-                                fileName = history.findByHash(hash)!!
-                                    .fileName,
-                                mimeType = mime,
-                                sizeBytes = bytes.size.toLong(),
-                                width = dims?.first ?: 0,
-                                height = dims?.second ?: 0,
-                                hash = hash,
-                                pinned = false,
-                                copiedAtMs = now,
-                            ),
-                            now,
-                        )
-                        saveClipboardImageHistory()
-                        if (imeMode == ImeMode.CLIPBOARD) {
-                            refreshClipboardPanel()
-                        }
-                        return@post
-                    }
-                    val ext = when (mime) {
-                        "image/png" -> "png"
-                        "image/jpeg" -> "jpg"
-                        "image/gif" -> "gif"
-                        "image/webp" -> "webp"
-                        else -> "img"
-                    }
-                    val fileName = "clip_${hash.take(24)}.$ext"
-                    val file = File(clipboardImageDir(), fileName)
-                    try {
-                        FileOutputStream(file).use { it.write(bytes) }
-                    } catch (e: Exception) {
-                        return@post
-                    }
-                    val removed = history.add(
-                        ClipboardImageHistory.Entry(
-                            fileName = fileName,
-                            mimeType = mime,
-                            sizeBytes = bytes.size.toLong(),
-                            width = dims?.first ?: 0,
-                            height = dims?.second ?: 0,
-                            hash = hash,
-                            pinned = false,
-                            copiedAtMs = now,
-                        ),
-                        now,
+    private fun captureImageClip(
+        uris: List<Uri>,
+        refreshExisting: Boolean,
+        clipKey: String,
+        generation: Long,
+        disableGeneration: Long,
+        deletedAfterSeq: Long? = null,
+        fallbackText: String? = null,
+    ) {
+        val capturedAtMs = System.currentTimeMillis()
+        // Guard theo clip + hai thế hệ + mốc xóa ảnh mới nhất:
+        // xóa tất cả/tắt/xóa một ảnh rồi copy lại cùng ảnh
+        // trong lúc bản đọc cũ còn chạy vẫn được đọc bản mới;
+        // bản cũ bị thế hệ/seq xóa chặn ở post (audit B4/R3).
+        val deletedSnapshot =
+            deletedImageSeqByHash.values.maxOrNull() ?: 0L
+        val captureKey = clipKey + "|" + generation + "|" +
+            disableGeneration + "|" + deletedSnapshot
+        val state = ImageCaptureState(
+            refreshExisting = refreshExisting,
+            deletedAfterSeq = deletedAfterSeq ?: Long.MAX_VALUE,
+            capturedAtMs = capturedAtMs,
+        )
+        synchronized(capturingImageKeys) {
+            val inFlight = capturingImageKeys[captureKey]
+            if (inFlight != null) {
+                // T3: bản đọc đang chạy nhận nâng cấp của lần
+                // capture trùng này thay vì nuốt mất. Copy thật
+                // mới (deletedAfterSeq == null, không phải vé
+                // thử lại) tính lại mốc xóa/thời gian từ lần
+                // copy này; vé/passive chỉ nâng refresh.
+                if (refreshExisting) {
+                    inFlight.refreshExisting = true
+                }
+                if (deletedAfterSeq == null) {
+                    inFlight.deletedAfterSeq = maxOf(
+                        inFlight.deletedAfterSeq,
+                        clipboardCaptureSeq,
                     )
-                    if (removed == null) {
-                        file.delete()
-                        return@post
+                    inFlight.capturedAtMs = maxOf(
+                        inFlight.capturedAtMs,
+                        capturedAtMs,
+                    )
+                }
+                return
+            }
+            capturingImageKeys[captureKey] = state
+        }
+        val captureSeq = ++clipboardCaptureSeq
+        if (deletedAfterSeq == null) {
+            state.deletedAfterSeq = captureSeq
+        }
+        latestImageCaptureClipKey = clipKey
+        latestImageCaptureSeq = captureSeq
+        Thread {
+            var transientFailure = false
+            var fixedFailure = false
+            try {
+                for (uri in uris) {
+                    var oversize = false
+                    val bytes = try {
+                        contentResolver.openInputStream(uri)?.use {
+                            val out =
+                                java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(8192)
+                            var total = 0L
+                            while (true) {
+                                val n = it.read(buffer)
+                                if (n < 0) break
+                                total += n
+                                if (total >
+                                    ClipboardImageHistory
+                                        .MAX_IMAGE_BYTES
+                                ) {
+                                    oversize = true
+                                    break
+                                }
+                                out.write(buffer, 0, n)
+                            }
+                            if (oversize) null
+                            else out.toByteArray()
+                        }
+                    } catch (e: Exception) {
+                        transientFailure = true
+                        continue
                     }
-                    deleteClipboardImageFiles(removed)
-                    saveClipboardImageHistory()
-                    if (imeMode == ImeMode.CLIPBOARD) {
-                        refreshClipboardPanel()
+                    if (bytes == null) {
+                        if (oversize) {
+                            fixedFailure = true
+                        } else {
+                            transientFailure = true
+                        }
+                        continue
                     }
+                    if (bytes.isEmpty()) {
+                        transientFailure = true
+                        continue
+                    }
+                    // Chỉ cấu trúc nội dung hoàn chỉnh quyết
+                    // định (T5): header-only/cụt nhận diện được
+                    // là transient để passive đọc lại khi file
+                    // hoàn chỉnh; bytes rác sai cấu trúc là lỗi
+                    // cố định của URI này, thử ứng viên kế.
+                    val mime = AnimatedImage.mimeOf(bytes)
+                    if (mime == null) {
+                        if (AnimatedImage.isTruncatedImage(bytes)) {
+                            transientFailure = true
+                        } else {
+                            fixedFailure = true
+                        }
+                        continue
+                    }
+                    val hash = MessageDigest
+                        .getInstance("SHA-256")
+                        .digest(bytes)
+                        .joinToString("") { "%02x".format(it) }
+                    val dims = AnimatedImage.dimensions(bytes)
+                    mainHandler.post {
+                        postCapturedImage(
+                            bytes = bytes,
+                            mime = mime,
+                            hash = hash,
+                            dims = dims,
+                            clipKey = clipKey,
+                            generation = generation,
+                            disableGeneration =
+                                disableGeneration,
+                            captureSeq = captureSeq,
+                            state = state,
+                        )
+                    }
+                    // Đã có ứng viên đọc thành công: không thử
+                    // URI còn lại, không coi là lỗi thoáng qua.
+                    transientFailure = false
+                    fixedFailure = false
+                    return@Thread
                 }
             } catch (e: Exception) {
-                // URI hết quyền/app nguồn chặn: bỏ qua lần copy này.
+                // Lỗi bất ngờ ngoài vòng đọc từng URI cũng là
+                // transient: finally xử lý như đọc hỏng, không
+                // mất ảnh im lặng/giữ lastSeen khóa passive.
+                transientFailure = true
             } finally {
-                if (capturingImageUri == uriKey) {
-                    capturingImageUri = null
+                synchronized(capturingImageKeys) {
+                    if (capturingImageKeys[captureKey] === state) {
+                        capturingImageKeys.remove(captureKey)
+                    }
+                }
+                if (transientFailure) {
+                    // Quyết định trên main thread (deletedImage
+                    // SeqByHash/lastSeen/vé đều do main sửa):
+                    // - Đã Xóa tất cả (thế hệ đổi): giữ dấu,
+                    //   không gắn vé, không hồi sinh.
+                    // - Có lần xóa ảnh sau mốc seq (S1): giữ
+                    //   dấu + gắn vé thử lại với mốc cũ; passive
+                    //   đọc lại, post kiểm hash thật nên xóa
+                    //   đúng ảnh vẫn hủy, xóa ảnh khác vẫn ghi.
+                    // - Không lần xóa nào: xóa dấu để passive
+                    //   đọc lại + gắn vé chốt thế hệ (Xóa tất
+                    //   cả sau đó vẫn chặn).
+                    // Bản đọc đã bị capture mới cùng clip thay
+                    // thế (copy lại) thì không đụng dấu/vé của
+                    // bản mới.
+                    mainHandler.post {
+                        if (generation !=
+                            clipboardGeneration() ||
+                            lastSeenClipKey != clipKey ||
+                            latestImageCaptureClipKey != clipKey ||
+                            latestImageCaptureSeq != captureSeq
+                        ) {
+                            return@post
+                        }
+                        val deletedAfterCapture =
+                            deletedImageSeqByHash.values
+                                .any {
+                                    it > state.deletedAfterSeq
+                                }
+                        if (!deletedAfterCapture) {
+                            lastSeenClipKey = null
+                            persistClipboardSyncState()
+                        }
+                        armPendingImageRetry(
+                            clipKey,
+                            state.deletedAfterSeq,
+                            generation,
+                            state.refreshExisting,
+                        )
+                    }
+                } else if (fixedFailure && fallbackText != null) {
+                    // T4: mọi URI hỏng cố định, cứu caption.
+                    mainHandler.post {
+                        rescueClipboardCaption(
+                            fallbackText = fallbackText,
+                            clipKey = clipKey,
+                            generation = generation,
+                            disableGeneration =
+                                disableGeneration,
+                            captureSeq = captureSeq,
+                            state = state,
+                        )
+                    }
                 }
             }
         }.start()
+    }
+
+    /**
+     * Post ảnh đọc xong trên main thread. Thứ tự kiểm:
+     * 1) Xóa tất cả/xóa đúng ảnh sau mốc seq: không ghi, giữ
+     *    dấu đã-thấy để passive/tắt-bật không hồi sinh.
+     * 2) Thế hệ tắt đã đổi mà clip không còn hiện tại (T2):
+     *    không ghi, không đụng dấu/vé của clip hiện tại.
+     * 3) Đang tắt và clip vẫn hiện tại: không ghi nhưng xóa
+     *    dấu + vé chốt thế hệ để bật lại nạp (S3).
+     * copiedAtMs = mốc capture (kẹp không vượt hiện tại khi
+     * đồng hồ lùi), không lùi hạn entry đã refresh mới hơn.
+     */
+    private fun postCapturedImage(
+        bytes: ByteArray,
+        mime: String,
+        hash: String,
+        dims: Pair<Int, Int>?,
+        clipKey: String,
+        generation: Long,
+        disableGeneration: Long,
+        captureSeq: Long,
+        state: ImageCaptureState,
+    ) {
+        val enabledNow = prefs.getBoolean(
+            KeyboardSettings.KEY_CLIPBOARD_ENABLED,
+            true,
+        )
+        val deletedSeq = deletedImageSeqByHash[hash]
+        if (generation != clipboardGeneration() ||
+            (deletedSeq != null &&
+                deletedSeq > state.deletedAfterSeq)
+        ) {
+            return
+        }
+        if (disableGeneration != clipboardDisableGeneration() &&
+            lastSeenClipKey != clipKey
+        ) {
+            return
+        }
+        if (!enabledNow) {
+            if (lastSeenClipKey == clipKey &&
+                latestImageCaptureSeq == captureSeq
+            ) {
+                lastSeenClipKey = null
+                persistClipboardSyncState()
+                armPendingImageRetry(
+                    clipKey,
+                    state.deletedAfterSeq,
+                    generation,
+                    state.refreshExisting,
+                )
+            }
+            return
+        }
+        val history = clipboardImageHistory()
+        val now = System.currentTimeMillis()
+        val copiedAtMs = minOf(state.capturedAtMs, now)
+        // Prune hết hạn theo hiện tại trước, xóa file của mọi
+        // entry bị loại (kể cả đường existing, lỗi nhỏ vòng 5:
+        // trước đây removed ở existing bị bỏ, file mồ côi).
+        val removed = history.prune(now).toMutableList()
+        val existing = history.findByHash(hash)
+        if (existing != null) {
+            if (state.refreshExisting &&
+                existing.copiedAtMs < copiedAtMs
+            ) {
+                val addRemoved = history.add(
+                    ClipboardImageHistory.Entry(
+                        fileName = existing.fileName,
+                        mimeType = mime,
+                        sizeBytes = bytes.size.toLong(),
+                        width = dims?.first ?: 0,
+                        height = dims?.second ?: 0,
+                        hash = hash,
+                        pinned = false,
+                        copiedAtMs = copiedAtMs,
+                    ),
+                    copiedAtMs,
+                    refreshExisting = true,
+                )
+                if (addRemoved != null) removed += addRemoved
+            }
+            deleteClipboardImageFiles(
+                removed.filter { it.fileName != existing.fileName },
+            )
+            saveClipboardImageHistory()
+            if (pendingImageRetryClipKey == clipKey) {
+                clearPendingImageRetry()
+            }
+            if (imeMode == ImeMode.CLIPBOARD) {
+                refreshClipboardPanel()
+            }
+            return
+        }
+        val ext = when (mime) {
+            "image/png" -> "png"
+            "image/jpeg" -> "jpg"
+            "image/gif" -> "gif"
+            "image/webp" -> "webp"
+            "image/bmp" -> "bmp"
+            "image/heic" -> "heic"
+            "image/heif" -> "heif"
+            "image/avif" -> "avif"
+            "image/tiff" -> "tiff"
+            "image/x-icon" -> "ico"
+            "image/jxl" -> "jxl"
+            "image/svg+xml" -> "svg"
+            else -> "img"
+        }
+        val fileName = "clip_${hash.take(24)}.$ext"
+        val file = File(clipboardImageDir(), fileName)
+        try {
+            FileOutputStream(file).use {
+                it.write(bytes)
+            }
+        } catch (e: Exception) {
+            // Ghi file lỗi là transient (S1): chỉ xóa dấu
+            // đã-thấy + gắn vé khi chưa Xóa tất cả/chưa xóa
+            // đúng ảnh và bản đọc này vẫn là capture mới nhất.
+            deleteClipboardImageFiles(removed)
+            saveClipboardImageHistory()
+            val deletedSeqNow = deletedImageSeqByHash[hash]
+            if (lastSeenClipKey == clipKey &&
+                latestImageCaptureSeq == captureSeq &&
+                generation == clipboardGeneration() &&
+                (deletedSeqNow == null ||
+                    deletedSeqNow <= state.deletedAfterSeq)
+            ) {
+                lastSeenClipKey = null
+                armPendingImageRetry(
+                    clipKey,
+                    state.deletedAfterSeq,
+                    generation,
+                    state.refreshExisting,
+                )
+                persistClipboardSyncState()
+            }
+            return
+        }
+        val addRemoved = history.add(
+            ClipboardImageHistory.Entry(
+                fileName = fileName,
+                mimeType = mime,
+                sizeBytes = bytes.size.toLong(),
+                width = dims?.first ?: 0,
+                height = dims?.second ?: 0,
+                hash = hash,
+                pinned = false,
+                copiedAtMs = copiedAtMs,
+            ),
+            copiedAtMs,
+            refreshExisting = state.refreshExisting,
+        )
+        if (addRemoved == null) {
+            file.delete()
+            deleteClipboardImageFiles(removed)
+            saveClipboardImageHistory()
+            return
+        }
+        removed += addRemoved
+        deleteClipboardImageFiles(
+            removed.filter { it.fileName != fileName },
+        )
+        saveClipboardImageHistory()
+        if (pendingImageRetryClipKey == clipKey) {
+            clearPendingImageRetry()
+        }
+        if (imeMode == ImeMode.CLIPBOARD) {
+            refreshClipboardPanel()
+        }
+    }
+
+    /**
+     * Cứu caption khi mọi URI ảnh hỏng cố định (T4). Cùng cổng
+     * thế hệ Xóa tất cả/tắt như post ảnh; mốc thời gian theo
+     * capture, không lùi hạn đoạn chữ đã refresh mới hơn.
+     * Đang tắt thì gắn vé để bật lại đọc lại clip (ảnh vẫn hỏng
+     * cố định thì caption cứu lúc đó), không lưu khi còn tắt.
+     */
+    private fun rescueClipboardCaption(
+        fallbackText: String,
+        clipKey: String,
+        generation: Long,
+        disableGeneration: Long,
+        captureSeq: Long,
+        state: ImageCaptureState,
+    ) {
+        if (generation != clipboardGeneration()) return
+        if (disableGeneration != clipboardDisableGeneration() &&
+            lastSeenClipKey != clipKey
+        ) {
+            return
+        }
+        val enabledNow = prefs.getBoolean(
+            KeyboardSettings.KEY_CLIPBOARD_ENABLED,
+            true,
+        )
+        if (!enabledNow) {
+            if (lastSeenClipKey == clipKey &&
+                latestImageCaptureSeq == captureSeq
+            ) {
+                lastSeenClipKey = null
+                persistClipboardSyncState()
+                armPendingImageRetry(
+                    clipKey,
+                    state.deletedAfterSeq,
+                    generation,
+                    state.refreshExisting,
+                )
+            }
+            return
+        }
+        val now = System.currentTimeMillis()
+        val copiedAtMs = minOf(state.capturedAtMs, now)
+        val history = clipboardHistory()
+        val existing = history.entries(now)
+            .firstOrNull { it.text == fallbackText }
+        val changed = if (existing != null &&
+            existing.copiedAtMs >= copiedAtMs
+        ) {
+            false
+        } else {
+            history.add(
+                fallbackText,
+                copiedAtMs,
+                refreshExisting = state.refreshExisting,
+            )
+        }
+        if (changed) saveClipboardHistory()
+        if (pendingImageRetryClipKey == clipKey) {
+            clearPendingImageRetry()
+        }
+        clipHasTextCache = null
+        if (imeMode == ImeMode.CLIPBOARD) {
+            refreshClipboardPanel()
+        } else if (imeMode == ImeMode.TEXT) {
+            refreshSuggestions()
+        }
     }
 
     /**
@@ -5802,6 +6844,17 @@ class StickerKeyboardService : InputMethodService() {
                 val images = clipboardImageHistory()
                 deleteClipboardImageFiles(images.clear())
                 saveClipboardImageHistory()
+                // Tắt lịch sử dùng thế hệ riêng (R3): còn tắt thì
+                // ảnh async không ghi; bật lại nhanh thì clip
+                // hiện tại vẫn nạp. Xóa tất cả mới dùng thế hệ
+                // xóa không hồi sinh.
+                bumpClipboardDisableGeneration()
+                // Giữ lastSeen/suppressed hash: bật lại không hồi
+                // sinh clip đã xóa/bị chặn riêng tư (audit B2).
+            } else {
+                // Bật lại: nạp clip hệ thống hiện tại ngay.
+                captureCurrentClip(ClipboardCaptureSource.PASSIVE)
+                scheduleClipboardSyncRetries()
             }
         }
 
@@ -5838,6 +6891,38 @@ class StickerKeyboardService : InputMethodService() {
             R.string.settings_sticker_key,
             KeyboardSettings.KEY_SHOW_STICKER_KEY, true,
         )
+
+        section(R.string.update_title)
+        body.addView(Button(this).apply {
+            text = getString(R.string.update_ime_open_app)
+            textSize = 14f
+            compactButton(this)
+            background = pillBackground(
+                pal.accent, pal.accentPressed, 2, 5, 17,
+            )
+            setTextColor(pal.onAccent)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44),
+            )
+            setOnClickListener { v ->
+                haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+                try {
+                    startActivity(
+                        Intent(
+                            this@StickerKeyboardService,
+                            MainActivity::class.java,
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            .putExtra("open_update", true),
+                    )
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        this@StickerKeyboardService,
+                        R.string.klipy_error,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        })
     }
 
     private fun applyImeSettingsTheme() {

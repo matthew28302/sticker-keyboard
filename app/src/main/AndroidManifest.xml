@@ -5,6 +5,10 @@
     <!-- KLIPY + tải sticker -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- OTA v3.3: mở trình cài Android cho APK đã tải từ GitHub.
+         User vẫn phải bật "cài ứng dụng không rõ nguồn" cho app
+         này trong Cài đặt hệ thống khi Android yêu cầu. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- allowBackup=false: không đưa từ đã học + KLIPY API key
          (SharedPreferences) vào Android Auto Backup / chuyển máy. -->
