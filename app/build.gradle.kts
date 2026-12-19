@@ -42,8 +42,8 @@ android {
         applicationId = "com.meowlish.stickerkeyboard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 31
-        versionName = "4.5"
+        versionCode = 32
+        versionName = "4.6"
     }
 
     signingConfigs {

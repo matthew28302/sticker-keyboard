@@ -1,4 +1,64 @@
-# Meowlish Keyboard v4.5 — Gộp giống nhau thành ít bộ lớn (chó mèo meme chung, AI một bộ) + khử trùng pose masked + import chỉ ở Của tôi + Gần đây (19/12/2026, CHƯA push/build/release, chờ tester + user duyệt)
+# Meowlish Keyboard v4.6 — Phím hủy dấu là phím chức năng, gõ tiếp nối thẳng (pussh=push) + audit s/f/r/x/j/mũ/móc/đ (19/12/2026, CHƯA push/build/release/máy thật)
+
+User gửi video máy thật v4.5: gõ p-u-s ra pú, bấm s nữa hủy
+dấu ra pus, bấm h thành **pussh** (2 chữ s) — "đúng pussh hai
+chữ s, lỗi gõ đó" — và chốt tìm trường hợp tương tự sửa rule
+tổng quát, không vá riêng push. Nguyên nhân: tester v4.5 chỉ
+compose("push") nguyên văn (đường viết đúng chính tả đã được
+guard cấu trúc cứu) nên báo đạt, còn đường thoát Telex chuẩn
+user thật sự gõ (đúp phím dấu hủy dấu rồi gõ tiếp) bị guard
+cấu trúc hồi phím hủy thành chữ thừa. Audit họ tương tự:
+hủy mũ/móc/đ + chữ tiếp đã collapse sẵn (beeefs, gooogle,
+dowwnload, powwer, dddosh), chỉ hủy dấu thanh s/f/r/x/j +
+chữ tiếp bị hồi chữ (pussh, tassk, worrk, serrver, ajjax,
+boxxes, offfice, hasssle...). Vòng v4.6 (versionCode 32 /
+versionName 4.6, KHÔNG push, KHÔNG build APK/CI, KHÔNG
+release, KHÔNG gửi user, không đụng workflow/khóa ký/secret/
+KLIPY key, `update.json` giữ nguyên v4.5 đã điền đầy đủ SHA
+6d95ddf84efef2316458484a015b0927106d6031689bf180f3939a7b709f5a53
+sizeBytes 89674961, manifest loại `update.json`):
+
+- **Rule tổng quát**: phím hủy dấu là phím chức năng, không
+  phải một chữ; chữ gõ tiếp nối thẳng vào chữ đã hủy dấu
+  (pussh=push, pusshing=pushing, tassk=task, worrking=
+  working, serrver=server, ajjax=ajax, boxxes=boxes,
+  offfice=office, hasssle=hassle, misssion=mission,
+  passsword=password). Chỉ collapse khi phần sau phím hủy
+  không thể là cách viết Anh của chính chữ đôi đó: gõ ba
+  phím dấu, đuôi toàn phụ âm, x/j đôi (Anh không viết xx/jj),
+  rr trước phụ âm (Anh chỉ viết rr trước nguyên âm/y), cụm
+  phụ âm lạ sau ss/ff (sh/sk/sm/sn/sr/sg..., ft/fk/fm...).
+  Âm tiết phải sạch chưa đóng coda, cụm chưa mũ/móc (trừ w
+  đầu token là phụ âm Anh: worrk=work, wassh=wash).
+- **Token Anh viết đúng chính tả giữ nguyên văn**: chữ đôi +
+  nguyên âm (mission/coffee/issue), ss+l/w/p/t (hassle/
+  password/passport/misstep), ff+l/r/h/s (baffle/saffron/
+  offhand/offset), forward/expressjs/discussion/discover/
+  software/profile không đổi. Corpus Anh 8.681 ca đạt,
+  hệ thống hủy dấu 77.478 ca (free_telex_v43) đạt.
+- **Telex Việt thả dấu tự do không phá**: choxo=chỗ,
+  casa=cấ, cassa=casa, sara=sẩ, tese=tế, lux=lũ, test=tét,
+  hoawjc=hoặc, dodori=đổi, nguyene=nguyên, luuwj=lựu,
+  casaa=cáaa, cheese=chếe, chusii=chúii, awss=ăs, wass=ưas.
+  Từng phím cả hai đường: push p→pu→pú→push và pussh
+  p→pu→pú→pus→push; xóa gõ lại + space trên đường thoát đạt.
+- **Đánh đổi hẹp/mơ hồ ghi rõ**: asshole=ashole (sh là
+  digraph s đơn như push/fish), exxon=exon (xx brand);
+  proffile/usser/datta/disscussion mơ hồ với office/mission/
+  gamma/discussion nên giữ nguyên văn — đường viết đúng
+  profile/discussion vẫn đúng, user/data vẫn đọc tiếng Việt
+  theo chốt chỉ tiếng Việt. dismiss/discuss vẫn dimis/dicus
+  như corpus cũ đã chốt, không đổi vòng này.
+- Test mới `tests/tone_cancel_v46_test.py` + harness Kotlin
+  thật `tests/kotlin/ToneCancelV46Harness.kt`; mirror Python
+  trong `tests/telex_test.py` sửa cùng rule. Test cũ pin
+  version v4.2/v4.3 (free_telex_v43/backspace_retype_v42)
+  vẫn fail 3 ca version/STATUS/update.json cũ như trước vòng
+  này, phần logic của chúng đạt.
+
+# Meowlish Keyboard v4.5 — Gộp giống nhau thành ít bộ lớn (chó mèo meme chung, AI một bộ) + khử trùng pose masked + import chỉ ở Của tôi + Gần đây (19/12/2026, ĐÃ PHÁT HÀNH: code 51e384e1, CI 50494887895, Release v4.5, OTA 834b9eb6, CHƯA máy thật)
+
+Phát hành v4.5 (19/12/2026): APK versionCode 31/4.5, 1.010 sticker, SHA-256 6d95ddf84efef2316458484a015b0927106d6031689bf180f3939a7b709f5a53, sizeBytes 89674961, CI 50494887895, Release https://github.com/matthew28302/sticker-keyboard/releases/tag/v4.5, OTA update.json đẩy riêng sau cùng commit 834b9eb6e502585d75d3704e2b55de0260c2f0a4, kiểm raw khớp. Chưa kiểm OTA cài đè/máy thật.
 
 User báo kèm ảnh panel v4.4 (chip 📌Peach Goma 📥·138 và
 📌Mochi Peach·110 riêng, Gấu Trúc 102...): "gom sao mà peach

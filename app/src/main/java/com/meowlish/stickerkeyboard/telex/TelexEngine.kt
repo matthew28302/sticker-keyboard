@@ -63,8 +63,11 @@ package com.meowlish.stickerkeyboard.telex
  *   (fish, cash), dấu chen trước nguyên âm không ghép cụm được là
  *   phụ âm đầu âm tiết sau (case, cafe, info).
  * - Đường thoát gõ Anh/literal khi chủ ý: bấm đúp phím dấu hủy dấu
- *   hiện chữ gốc (hass=has, tesst=test, luxx=lux, misss=miss,
- *   cassa=casa, choxxo=choxo), bấm
+ *   hiện chữ gốc rồi gõ tiếp nối thẳng, phím hủy không hồi
+ *   thành chữ thừa (hass=has, tesst=test, luxx=lux, misss=miss,
+ *   cassa=casa, choxxo=choxo, v4.6 pussh=push, tassk=task,
+ *   worrking=working, serrver=server, ajjax=ajax, offfice=
+ *   office; xem [isToneCancelLiteralTail]), bấm
  *   đúp phím mũ/móc hủy mũ (beeef=beef, dooor=door, dowwn=down,
  *   wwas=was), ddd hủy đ (dddos=ddos), z gỡ toàn bộ dấu thanh
  *   (casz=ca, test+z=tet). Không có công tắc cài đặt Anh/Việt.
@@ -159,12 +162,30 @@ object TelexEngine {
     )
 
     /**
-     * Đuôi sau khi bấm đúp phím dấu hủy dấu có sạch không: chỉ gồm
-     * chữ của phím dấu lặp lại (hass/misss/offf) và/hoặc một phụ âm
-     * cuối Việt đứng sau chữ dấu đầu tiên (tesst=test, lisst=list).
-     * Đây là đường thoát gõ Anh chủ ý; đuôi còn nguyên âm/phụ âm
-     * khác (coffee, hassle, horizon qua horrizon) không qua cổng
-     * này và vẫn literal theo cấu trúc ở [isImpossibleVietnamese].
+     * Đuôi sau khi bấm đúp phím dấu hủy dấu có phải đường thoát
+     * literal chủ ý không: phím hủy là phím chức năng, không
+     * phải một chữ, nên chữ gõ tiếp sau nó nối thẳng vào chữ
+     * đã hủy dấu (pussh=push, tassk=task, worrking=working,
+     * serrver=server, ajjax=ajax, boxxes=boxes, offfice=
+     * office, hasssle=hassle) — như hủy mũ/móc/đ đã collapse
+     * sẵn (beeefs, dowwnload, dddosh). Lỗi user video v4.5:
+     * gõ p-u-s ra pú, bấm s nữa hủy dấu ra pus, bấm h thành
+     * pussh vì guard cấu trúc hồi phím hủy thành chữ thừa;
+     * tester cũ chỉ compose("push") nguyên văn nên không thấy.
+     * Chỉ collapse khi phần sau phím hủy không thể là cách
+     * viết Anh của chính chữ đôi đó, để token Anh viết đúng
+     * chính tả vẫn giữ nguyên văn theo cấu trúc: chữ đôi +
+     * nguyên âm (mission/coffee/issue), ss+l/w/p/t
+     * (hassle/password/passport/misstep),
+     * ff+l/r/h/s (baffle/saffron/offhand/offset) không qua
+     * cổng này. Ngược lại gõ ba phím dấu (hasssle/offfice/
+     * errror), đuôi toàn phụ âm (pussh/tassk/worrk/urrl),
+     * x/j đôi (Anh không viết xx/jj, trừ brand kiểu exxon),
+     * rr trước phụ âm (Anh chỉ viết rr trước nguyên âm/y:
+     * error/mirror/hurry) và cụm phụ âm lạ sau ss/ff
+     * (sh/sk/sm/sn/sr/sg..., ft/fk/fm...) đều là phím hủy
+     * chủ ý. Đánh đổi hẹp: asshole thành ashole (sh là
+     * digraph s đơn như push/fish), exxon thành exon.
      */
     private fun isToneCancelLiteralTail(st: State): Boolean {
         val cancel = st.toneCancelledBy
@@ -176,8 +197,42 @@ object TelexEngine {
         var i = 0
         while (i < st.suffix.length && st.suffix[i] == cancel) i++
         if (i == st.suffix.length) return true
-        if (i != 1) return false
+        // Rule collapse mới chỉ cho âm tiết sạch chưa đóng coda
+        // và cụm chưa mũ/móc (trừ w đầu token là phụ âm Anh):
+        // forward (cụm owa, r thứ hai là chữ -ward) và
+        // expressjs (đã có coda p + đuôi e) giữ nguyên văn,
+        // không coi phím dấu lặp xa là phím hủy.
+        val effGate = effectiveCluster(st)
+        val cleanSyllable = st.coda.isEmpty() &&
+            (applyVowelMarks(effGate) == effGate ||
+                (st.onset.isEmpty() && st.vowel.startsWith("w")))
         val rest = st.suffix.substring(1)
+        if (cleanSyllable) {
+            // Gõ ba phím dấu trở lên rồi gõ tiếp (hasssle,
+            // offfice, errror, misssion): chính tả Anh không
+            // có chữ ba, phím thứ hai chắc chắn là phím hủy.
+            if (i >= 2) return true
+            // Đuôi toàn phụ âm sau phím hủy (pussh, tassk,
+            // worrk, urrl, porrt): chữ đôi Anh không đứng
+            // trước cụm phụ âm cuối token.
+            if (rest.all { !isVowel(it) }) return true
+            // x/j không bao giờ đôi trong chính tả Anh:
+            // ajjax, boxxes, nexxt là phím hủy rồi gõ tiếp.
+            if (cancel == 'x' || cancel == 'j') return true
+            if (!isVowel(rest[0])) {
+                // Cụm phụ âm sau chữ đôi: chỉ giữ nguyên văn
+                // khi là ngữ cảnh chữ đôi Anh thật (hassle,
+                // password, passport, misstep, baffle,
+                // saffron, offhand, offset); còn lại là phím
+                // hủy + cụm Anh của chữ đơn (sh/sk, ft, rk...).
+                return when (cancel) {
+                    's' -> rest[0] !in "lwpt"
+                    'f' -> rest[0] !in "lrhs"
+                    'r' -> rest[0] != 'h'
+                    else -> true
+                }
+            }
+        }
         // Chỉ một phụ âm cuối Việt sau đúng một chữ dấu hủy:
         // tesst (s+t) qua, tessst (ss+t) không phải dạng thoát.
         if (rest in VALID_CODAS) return true
@@ -1200,6 +1255,16 @@ object TelexEngine {
         } else {
             val cluster = if (st.clusterCancelled) {
                 // Cụm đã hủy mũ/móc hiện nguyên văn cặp gốc (aa/aw/w).
+                st.vowel
+            } else if (st.onset.isEmpty() && st.vowel.startsWith("w") &&
+                st.suffix.length >= 2 && isToneCancelLiteralTail(st)
+            ) {
+                // Cụm móc w đầu token + hủy dấu + chữ tiếp là
+                // token Anh w là phụ âm (worrk=work, wassh=wash,
+                // wissh=wish), hiện cụm nguyên văn thay vì
+                // ươ/ưa/ưi. Đuôi chỉ phím hủy (wass/wuss/woff/
+                // awss) vẫn là âm tiết Việt hủy dấu (ưas/ưus/
+                // ươf/ăs), thoát was/aws bằng wwas/awws.
                 st.vowel
             } else {
                 // "ie"/"ye" chỉ thành "iê"/"yê" khi có dấu, có phụ âm

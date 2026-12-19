@@ -496,9 +496,17 @@ def _replay(raw):
 
 
 def _is_tone_cancel_literal_tail(st):
-    """Đuôi sau đúp phím dấu hủy dấu sạch: chữ dấu lặp (hass/misss/
-    offf) và/hoặc một phụ âm cuối Việt sau một chữ dấu (tesst=test).
-    Đuôi trộn nguyên âm (coffee/hassle) không qua cổng này."""
+    """Mirror isToneCancelLiteralTail v4.6: phim huy dau la phim
+    chuc nang, chu go tiep noi thang (pussh=push, tassk=task,
+    worrking=working, serrver=server, ajjax=ajax, boxxes=boxes,
+    offfice=office, hasssle=hassle) khi phan sau khong the la
+    cach viet Anh cua chu doi do. Chu doi Anh that giu nguyen
+    van: chu doi+nguyen am (mission/coffee), ss+l/w/p/t
+    (hassle/password/passport/misstep), ff+l/r/h/s
+    (baffle/saffron/offhand/offset). Go ba phim dau, duoi toan
+    phu am, x/j doi, rr truoc phu am, cum la sau ss/ff
+    (sh/sk/ft/rk...) la phim huy chu y. Danh doi hep:
+    asshole=ashole, exxon=exon."""
     cancel = st.tone_cancelled_by
     if not cancel or not st.suffix or st.suffix[0] != cancel:
         return False
@@ -507,9 +515,29 @@ def _is_tone_cancel_literal_tail(st):
         i += 1
     if i == len(st.suffix):
         return True
-    if i != 1:
-        return False
+    # Rule collapse moi chi cho am tiet sach chua dong coda va
+    # cum chua mu/moc (tru w dau token): forward/expressjs giu
+    # nguyen van, khong coi phim dau lap xa la phim huy.
+    eff_gate = _eff_cluster(st)
+    clean = (not st.coda
+             and (_apply_vowel_marks(eff_gate) == eff_gate
+                  or (not st.onset and st.vowel.startswith("w"))))
     rest = st.suffix[1:]
+    if clean:
+        if i >= 2:
+            return True  # hasssle/offfice/errror: khong chu ba
+        if all(not _is_vowel(c) for c in rest):
+            return True  # pussh/tassk/worrk/urrl/porrt
+        if cancel in "xj":
+            return True  # ajjax/boxxes/nexxt
+        if not _is_vowel(rest[0]):
+            if cancel == "s":
+                return rest[0] not in "lwpt"
+            if cancel == "f":
+                return rest[0] not in "lrhs"
+            if cancel == "r":
+                return rest[0] != "h"
+            return True
     if rest in VALID_CODAS:
         return True
     # v4.3: dup phim dau thoat literal cho am tiet tha dau tu
@@ -794,6 +822,13 @@ def compose(raw):
         result = st.literal
     else:
         if st.cluster_cancelled:
+            cluster = st.vowel
+        elif (not st.onset and st.vowel.startswith("w")
+              and len(st.suffix) >= 2
+              and _is_tone_cancel_literal_tail(st)):
+            # worrk=work, wassh=wash: w dau token + huy dau +
+            # chu tiep la token Anh. wass/wuss/woff/awss van
+            # la am tiet Viet huy dau (uas/uus/uof/as).
             cluster = st.vowel
         else:
             allow_ie = bool(st.tone or st.coda)
