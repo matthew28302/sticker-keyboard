@@ -1,4 +1,132 @@
-# Meowlish Keyboard v4.0 — nhập nhiều file zip mỗi file một nhóm + bỏ chip cảm xúc, nhóm theo tên bộ sticker (19/12/2026, CHƯA push/build/release, chờ tester + user duyệt)
+# Meowlish Keyboard v4.1 — ghim bộ/nhóm sticker lên đầu hàng chip + xóa hẳn Basic Dog Meme và BoysClub (19/12/2026, CHƯA push/build/release, chờ tester + user duyệt)
+
+User 02:18 19/12/2026: "thêm ghim bộ sticker, cho ghim sticker
+ở đầu để dễ tìm". Bổ sung cùng đêm, gửi ảnh hai bộ Basic Dog
+Meme và BoysClub: "xoá 2 bộ này, xấu kinh". Vòng v4.1
+(versionCode 27 / versionName 4.1, KHÔNG push, KHÔNG build
+APK/CI, KHÔNG release, KHÔNG gửi user, không đụng
+workflow/khóa ký/secret/KLIPY key, `update.json` giữ nguyên
+v4.0 đã điền đầy đủ SHA/size, không ghi SHA rỗng v4.1):
+
+- **Ghim bộ/nhóm sticker (nhấn giữ chip)**: nhấn giữ chip tên
+  bộ ở tab Sticker (bộ đóng gói + bộ tải thêm đã cài) hoặc
+  chip nhóm ở tab Của tôi (Tự tạo + nhóm nhập) để ghim bộ/nhóm
+  đó lên đầu hàng chip; nhấn giữ lần nữa để bỏ ghim. Chip ghim
+  có dấu 📌 trước tên bộ, toast xác nhận "Đã ghim ... lên đầu.
+  Nhấn giữ chip lần nữa để bỏ ghim" / "Đã bỏ ghim ...", rung
+  LONG_PRESS, hàng chip cuộn về đầu để thấy ngay bộ vừa ghim.
+  Bộ đang chọn và lưới sticker giữ nguyên khi ghim/bỏ ghim
+  (nhấn giữ không kích hoạt luôn click chọn bộ). Mô tả trong
+  app (bộ tải thêm + nhập sticker) thêm hướng dẫn nhấn giữ
+  chip để ghim; chip có contentDescription nêu rõ nhấn giữ để
+  ghim/bỏ ghim.
+- **Thứ tự ghim**: ghim mới nhất đứng đầu hàng chip, các bộ
+  ghim trước giữ nguyên thứ tự tương đối phía sau; bỏ ghim thì
+  bộ quay về đúng vị trí tự nhiên theo tên bộ v4.0, ghim lại
+  thì lên đầu như ghim mới. Phần chưa ghim giữ nguyên thứ tự
+  v4.0 (bộ đóng gói theo tên bộ, bộ tải thêm theo tên, nhóm
+  nhập theo tên nhóm, chip "+ Bộ tải thêm"/"+ Nhập sticker"
+  vẫn cuối hàng, không ghim được). Chưa chọn bộ/nhóm (mở tab
+  lần đầu sau khởi động, bộ đang chọn vừa bị xóa) thì bộ đầu
+  hàng chip — ghim mới nhất nếu có — là bộ mặc định. Lõi thuần
+  Kotlin `stickers/PinnedStickerGroups.kt` (toggle/ordered/
+  encode/decode, trần 128 ghim mỗi tab, ghim cũ nhất bị đẩy ra
+  khi vượt trần).
+- **Nhớ qua khởi động lại**: danh sách ghim hai tab lưu riêng
+  SharedPreferences (`pinned_sticker_groups` cho tab Sticker
+  với id bộ đóng gói/"pack:<id>" bộ tải thêm,
+  `pinned_mine_groups` cho tab Của tôi với "mine"/id nhóm
+  nhập), ghi ngay khi nhấn giữ, nạp lười lần đầu mở panel.
+  Là dữ liệu của user như emoji gần đây: đặt lại mặc định
+  không xóa ghim. Bộ ghim bị xóa (bộ tải thêm bị gỡ, nhóm nhập
+  bị xóa) bị bỏ qua khi sắp xếp nhưng vẫn giữ trong danh sách
+  ghim: tải lại bộ/nhập lại nhóm cùng id thì ghim tự trở lại
+  đầu, không phải ghim lại. Dấu hiệu hàng chip hai tab gồm cả
+  thứ tự ghim nên ghim/bỏ ghim dựng lại hàng chip đúng thứ tự
+  + dấu 📌, chuyển tab qua lại vẫn dùng cache hàng chip v3.7
+  khi không đổi.
+- **Xóa hẳn Basic Dog Meme (30 sticker) + BoysClub (15)**:
+  xác minh lại số lượng trước khi xóa (30 + 15 = 45), đóng gói
+  còn **807 sticker / 25 bộ** (852 - 45, 0 sticker lạc bộ,
+  đếm từng bộ còn lại khớp v4.0). Đã xóa 45 file
+  `app/src/main/assets/stickers-b64/pack30_*_basicdogmeme-*` +
+  `*_boysclub-*`, 45 file nguồn `sticker-pack-v30/webp/`
+  tương ứng, 45 mục trong `sticker-pack-v30/manifest.json`
+  (807 mục khớp asset), hai bộ khỏi `PACKS` của generator
+  `make_pack_v30.py` (chạy lại không tạo lại), nhãn hai bộ khỏi
+  `StickerStore.BUNDLED_PACK_LABELS` (không còn chip tên hai
+  bộ), `bundledPackOf` trả "" cho file hai bộ. Gợi ý sticker
+  theo emoji lấy sticker từ danh sách đóng gói + tải thêm nên
+  không còn trả sticker hai bộ; EmojiCatalog/KLIPY mapping và
+  catalog bộ tải thêm không có ánh xạ riêng hai bộ (đã rà).
+  Sticker user tự nhập/tải thêm trùng tên nguồn không bị chặn
+  nhầm (chỉ file đóng gói `pack30_` thuộc diện xóa).
+- **Giới hạn snapshot push + cơ chế chặn hai lớp**: snapshot
+  push không xóa được file trên remote, nên 45 file `.b64`
+  (và 45 file webp nguồn) đã xóa ở local vẫn còn trên remote
+  sau khi push manifest text. Chặn ở cả hai lớp để app không
+  hiện nữa: `app/build.gradle.kts` denylist
+  `_basicdogmeme-`/`_boysclub-` không giải mã file sót trên
+  remote vào APK; `StickerStore.isBundledName`/
+  `isRemovedBundledName` loại file hai bộ khỏi danh sách đóng
+  gói kể cả khi asset còn sót, và file hai bộ đã copy trên máy
+  user từ bản cũ bị dọn ở lần nạp đóng gói đầu tiên (không nằm
+  trong nameSet). `manifest.json` nguồn ghi đè bản 807 mục.
+  Muốn remote sạch hẳn file thì cần xóa tay trên GitHub/git
+  thật, không bắt buộc cho APK/app đúng.
+- **Kiểm chứng**: test mới `tests/pinned_groups_v41_test.py`
+  + harness Kotlin thật `tests/kotlin/PinnedGroupsV41Harness.kt`
+  (ghim một/nhiều bộ mới nhất trước, bỏ ghim về vị trí tự
+  nhiên, ghim lại lên đầu, ghim nhóm import tab Của tôi, bộ
+  ghim bị xóa/tải lại, encode/decode prefs, trần 128; hai bộ
+  đã xóa không nhãn/không thuộc bộ/không bundled hợp lệ, bộ
+  khác nguyên vẹn) + assert asset/manifest 807 đếm từng bộ,
+  source nhấn giữ hai tab/dấu 📌/prefs/dấu hiệu hàng chip,
+  denylist gradle, version 27/4.1, update.json v4.0. Test cũ
+  cập nhật assert version 27/4.1, update.json giữ v4.0 đã điền
+  SHA, tổng đóng gói 807 + đếm biểu cảm sau xóa. Kết quả
+  chạy thật: pinned_groups_v41 24 pass/0 fail (harness Kotlin
+  24 ca), multi_zip_v40 31 pass, v30_packs 354, emoji_panel
+  54, settings_sections 159, sticker_tab_perf 48, ota_cache
+  38, settings 179, canvas 30, v30 143, animated 85, audit
+  v25/v26/v29 48/49/76, free_telex 166, gif_send 31,
+  gif_compact 157, clipboard_ota 223, sticker_alpha 33 —
+  0 fail; v30_audit_fix 4.769 pass/2 fail B6 có từ trước
+  (manifest v30 lịch sử vượt trần + EnglishWordlist.kt đã xóa
+  ở v3.4, không phải hồi quy v4.1). Biên dịch lẻ
+  StickerKeyboardService + PinnedStickerGroups +
+  KeyboardSettings với android.jar chỉ lỗi unresolved
+  dependency ngoài (R/StickerAdapter/Glide...), không lỗi cú
+  pháp ở vùng ghim. Chưa Gradle/APK/CI, **chưa máy thật**: nhấn giữ chip bộ đóng
+  gói/tải thêm/nhóm nhập/Tự tạo, ghim nhiều bộ thứ tự + dấu
+  📌, bỏ ghim, đóng/mở lại bàn phím + khởi động lại app xem
+  ghim còn nguyên, bộ mặc định khi mở tab là ghim mới nhất,
+  không còn chip Basic Dog Meme/BoysClub và gợi ý emoji không
+  trả sticker hai bộ, cảm giác nhấn giữ có vướng cuộn ngang
+  hàng chip không.
+- **OTA/manifest**: `update.json` giữ nguyên v4.0 đã điền đầy
+  đủ SHA/size; manifest (`make_manifest_v41.py`):
+  `~/workspace/sticker-keyboard-manifest-v41-lot1.txt` 1 lô
+  NUL-delimited ngoài source, text UTF-8, không workflow/
+  binary/key/token, **loại `update.json`**. File đã xóa (45
+  `.b64` + 45 webp nguồn) không nằm trong manifest vì không
+  còn tồn tại ở local và snapshot push không xóa được file
+  remote — cơ chế denylist hai lớp ở trên là phần manifest
+  phản ánh việc xóa (build.gradle.kts + StickerStore +
+  manifest.json 807 mục). Chờ tester audit + user duyệt mới
+  push/build/release theo `OTA_RELEASE.md`.
+
+# Meowlish Keyboard v4.0 — nhập nhiều file zip mỗi file một nhóm + bỏ chip cảm xúc, nhóm theo tên bộ sticker (19/12/2026, ĐÃ push/build/Release/OTA, chờ user test máy thật)
+
+**Phát hành v4.0 (19/12/2026):** user duyệt đẩy build; source commit
+`d3f7feecc071c3b5e72a0cb8d5aad84b17b986cd`, CI run 50365323230
+thành công ký cố định. APK `meowlish-keyboard-v4.0.apk`
+versionCode 26/4.0, 852 sticker, SHA-256
+`feda0781b5d2420b6446cbe76a5b9567d198b7331a364d6885b2d2c80fac007c`,
+85.707.732 byte, GitHub Release v4.0. OTA `update.json` đẩy riêng
+sau cùng commit `ba4649ea32b8ca45800b83641e18207802118cda`, kiểm
+raw chống cache khớp versionCode/SHA/size/apkUrl. Chưa kiểm chứng
+OTA tải/cài đè và tính năng v4.0 trên máy thật.
 
 User 01:37 19/12/2026: "import sticker cho nhập nhiều file zip
 mỗi file là 1 nhóm sticker". Bổ sung 01:39 cùng đêm (ảnh panel

@@ -60,17 +60,17 @@ check("B3 zip entry cap", "MAX_ZIP_ENTRIES = 1000" in IMPORTER
 check("B3 drain skipped counted", "drainCapped" in IMPORTER
       and "budgetHit" in IMPORTER)
 
-# --- B4: pack 852 sticker riêng thật (788 + 64 AI) ---
+# --- B4: pack 807 sticker riêng thật (852 - 45 xóa v4.1) ---
 man = json.loads((ROOT / "sticker-pack-v30/manifest.json").read_text())
 counts = Counter(x["emotion"] for x in man)
-check("B4 total 852", len(man) == 852)
+check("B4 total 807", len(man) == 807)
 check("B4 counts", counts == Counter({
-    "cuoi": 185, "dethuong": 109, "yeu": 78, "soc": 60, "ngu": 61,
-    "nghi": 57, "buon": 52, "ngau": 43, "chao": 41, "chu": 38,
-    "gian": 38, "anuong": 35, "chucmung": 30, "dilam": 25}))
+    "cuoi": 176, "dethuong": 108, "yeu": 77, "soc": 59, "ngu": 58,
+    "nghi": 54, "buon": 51, "ngau": 31, "chao": 37, "chu": 38,
+    "gian": 36, "anuong": 30, "chucmung": 28, "dilam": 24}))
 check("B4 weak emotions balanced",
-      counts["chu"] >= 38 and counts["chucmung"] >= 30
-      and counts["dilam"] >= 25 and counts["anuong"] >= 35)
+      counts["chu"] >= 38 and counts["chucmung"] >= 28
+      and counts["dilam"] >= 24 and counts["anuong"] >= 30)
 webp = sorted(p.name for p in
               (ROOT / "sticker-pack-v30/webp").glob("*.webp"))
 assets = sorted(p.name for p in
@@ -179,7 +179,14 @@ if lots:
         total = 0
         for rel in parts:
             f = ROOT / rel
-            check(f"B6 exists {rel}", f.is_file())
+            # v4.1 xoa han Basic Dog Meme/BoysClub: manifest
+            # v30 lich su con liet ke 45 file .b64 hai bo, file
+            # da xoa o local la dung chu dich (snapshot push
+            # khong xoa duoc remote, denylist chan o build/app).
+            removed_v41 = ("_basicdogmeme-" in rel
+                           or "_boysclub-" in rel)
+            check(f"B6 exists {rel}",
+                  f.is_file() or removed_v41)
             if f.is_file():
                 total += f.stat().st_size
                 try:

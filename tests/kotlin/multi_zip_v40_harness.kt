@@ -236,7 +236,7 @@ fun main(args: Array<String>) {
         )
 
         // ---------- Nhóm theo TÊN BỘ đóng gói (v4.0) ----------
-        // Python đưa danh sách 852 tên file asset thật; kiểm
+        // Python đưa danh sách 807 tên file asset thật; kiểm
         // bundledPackOf thật: mọi sticker thuộc đúng một bộ có
         // tên, không bộ cảm xúc, không rơi "Khác", bộ AI gen
         // Meowlish có tên tự đặt, file tải thêm/import không
@@ -260,9 +260,9 @@ fun main(args: Array<String>) {
             )
         }
         check(
-            "852 sticker dong goi deu thuoc mot bo co ten",
-            bundledNames.size == 852 &&
-                packCounts.values.sum() == 852 &&
+            "807 sticker dong goi deu thuoc mot bo co ten",
+            bundledNames.size == 807 &&
+                packCounts.values.sum() == 807 &&
                 "" !in packCounts &&
                 packCounts.keys.all {
                     it in StickerStore.BUNDLED_PACK_LABELS

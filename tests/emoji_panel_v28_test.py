@@ -115,7 +115,7 @@ check("không key KLIPY thì báo rõ, có key thì tìm GIF",
 # --- Pack v3.0 theo biểu cảm ---
 manifest30 = json.loads(
     (ROOT / "sticker-pack-v30/manifest.json").read_text())
-check("manifest v30 == 852 sticker (788 + 64 AI)", len(manifest30) == 852)
+check("manifest v30 == 807 sticker (852 - 45 hai bo da xoa v4.1)", len(manifest30) == 807)
 groups = Counter(m["emotion"] for m in manifest30)
 check("mọi biểu cảm có sticker riêng",
       all(groups[e] > 0 for e in
@@ -145,12 +145,12 @@ for m in manifest30:
     if im.size != (384, 384):
         bad += 1
 check("b64/hash/384 khớp hết", bad == 0)
-check("allowlist pack30_ build+store, bundled-v30, version 26/4.0",
+check("allowlist pack30_ build+store, bundled-v30, version 27/4.1",
       'startsWith("pack30_")' in GRADLE
       and 'startsWith("pack30_")' in STORE
       and "bundled-v30" in STORE
-      and "versionCode = 26" in GRADLE
-      and 'versionName = "4.0"' in GRADLE)
+      and "versionCode = 27" in GRADLE
+      and 'versionName = "4.1"' in GRADLE)
 check("contact sheet v30 tồn tại",
       (ROOT / "sticker-pack-v30/contact-sheet-v30.png").exists())
 

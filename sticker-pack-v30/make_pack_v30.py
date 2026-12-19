@@ -5,13 +5,18 @@
 (~19KB/cái thay 40KB ở 512) để tăng mạnh số lượng trong cùng dung
 lượng APK, cộng sticker mới tải từ sticked.app (nguồn nét 512 gốc
 Telegram: BrokenCats/Lovekittens/gatinhuus/miaww/EggYolk/
-capybaraandco/BoysClub/Pepetopanim/MemesWithCats/Qubylin/
+capybaraandco/Pepetopanim/MemesWithCats/Qubylin/
 HamstersTG/SillyGoofyHamster/DogeTheDog/cats_memes_tiktok),
 lọc trùng bằng perceptual hash với bộ cũ + trong bộ mới, bỏ ảnh
 chữ nước ngoài/nền đen bệt, phân loại mọi sticker theo biểu cảm
 (cuoi/dethuong/yeu/buon/gian/soc/ngu/nghi/ngau/chao/anuong/
 dilam/chucmung/chu). Một số meme mới vẽ chữ Việt đúng dấu.
 Xuất WebP 384 + .b64 vào assets (chỉ pack30_), manifest nguồn.
+v4.1 (19/12/2026): user yêu cầu xóa hẳn Basic Dog Meme +
+BoysClub khỏi bộ đóng gói — hai bộ đã gỡ khỏi PACKS dưới đây,
+chạy lại generator không tạo lại chúng; build.gradle.kts +
+StickerStore chặn file .b64 sót trên remote (snapshot push
+không xóa được file remote).
 """
 import base64, hashlib, io, json, pathlib, shutil
 from collections import Counter
@@ -96,14 +101,6 @@ PACKS = {
         36: "anuong", 37: "chao", 38: "ngau", 39: "cuoi",
         40: "cuoi", 41: "cuoi", 43: "cuoi", 44: "yeu", 45: "yeu",
     }, {42}),
-    "BoysClub": ("cuoi", {
-        2: "chao", 3: "soc", 7: "nghi", 9: "nghi", 10: "ngu",
-        11: "ngu", 12: "ngu", 13: "ngau", 15: "buon", 16: "yeu",
-        18: "ngau", 19: "gian", 20: "ngau", 21: "ngu", 23: "gian",
-        24: "dethuong", 25: "chao", 26: "dilam", 27: "dilam",
-        29: "cuoi", 30: "ngau", 31: "cuoi", 32: "yeu", 34: "cuoi",
-        35: "nghi",
-    }, {1, 4, 6, 14}),
     "Pepetopanim": ("cuoi", {
         1: "nghi", 2: "ngu", 3: "gian", 5: "ngau", 6: "chucmung",
         7: "buon", 8: "ngau", 11: "nghi", 12: "nghi", 14: "nghi",
@@ -199,15 +196,6 @@ PACKS = {
         53: "dethuong", 54: "cuoi", 55: "dethuong", 56: "ngu",
         59: "dethuong", 60: "dethuong", 61: "ngu", 62: "buon",
     }, {11, 12, 13, 22, 31, 38}),
-    "BasicDogMeme": ("ngau", {
-        0: "yeu", 2: "ngau", 4: "dethuong", 7: "yeu", 10: "cuoi",
-        11: "cuoi", 12: "soc", 13: "buon", 15: "chucmung",
-        17: "cuoi", 18: "nghi", 19: "chao", 20: "chao",
-        21: "dilam", 22: "ngau", 23: "chao", 24: "gian",
-        27: "anuong", 28: "anuong", 29: "anuong", 30: "anuong",
-        31: "anuong", 32: "cuoi", 33: "anuong", 35: "cuoi",
-        36: "ngu", 37: "nghi", 38: "ngau",
-    }, {8, 9, 34, 39}),
     "Goose_honk": ("cuoi", {
         1: "yeu", 2: "gian", 11: "gian", 14: "cuoi", 16: "nghi",
         17: "nghi", 19: "buon",
@@ -224,7 +212,7 @@ TEXT = {
     ("BrokenCats", 57): "Nhìn gì?", ("gatinhuus", 25): "Ủa alo?",
     ("gatinhuus", 42): "Cười xỉu", ("gatinhuus", 50): "Sốc ngang",
     ("Lovekittens", 45): "He he", ("miawwmiawwalsvaiyain_by_fStikBot", 9): "Khóc thét",
-    ("Pepetopanim", 30): "Buồn quá", ("BoysClub", 12): "Kệ đi",
+    ("Pepetopanim", 30): "Buồn quá",
     ("EggYolk", 13): "Khóc luôn", ("capybaraandco", 23): "Điên rồi",
 }
 

@@ -102,10 +102,10 @@ def zip_picker_is_multi():
 def source_contract():
     m_code = re.search(r"versionCode\s*=\s*(\d+)", GRADLE)
     m_name = re.search(r'versionName\s*=\s*"([^"]+)"', GRADLE)
-    check("versionCode 26 / versionName 4.0",
+    check("versionCode 27 / versionName 4.1",
           bool(m_code and m_name)
-          and m_code.group(1) == "26"
-          and m_name.group(1) == "4.0",
+          and m_code.group(1) == "27"
+          and m_name.group(1) == "4.1",
           f"hien tai code={m_code.group(1) if m_code else '?'} "
           f"name={m_name.group(1) if m_name else '?'}")
 
@@ -207,7 +207,8 @@ def grouping_contract():
           f"con={emotion_in_chips}")
     check("chip tab Sticker theo ten bo dong goi + bo tai them",
           "BUNDLED_PACK_LABELS" in chips
-          and "bundledPackLabel" in chips
+          and ("bundledPackLabel" in chips
+               or "bundledChipLabel" in chips)
           and "downloadedPackLabels" in chips)
     check("loc chon bo: dong goi theo bundledPackOf, "
           "tai them theo thu muc bo, khong lan bo khac",
@@ -273,8 +274,8 @@ def grouping_contract():
         p.name.removesuffix(".b64") for p in
         (ROOT / "app/src/main/assets/stickers-b64")
         .glob("pack30_*.webp.b64"))
-    check("852 asset dong goi khop manifest sticker-pack-v30",
-          len(asset_names) == 852
+    check("807 asset dong goi khop manifest (852-45 xoa v4.1)",
+          len(asset_names) == 807
           and asset_names == sorted(x["file"] for x in manifest),
           f"assets={len(asset_names)} manifest={len(manifest)}")
     ai_count = sum(1 for x in manifest
@@ -506,8 +507,8 @@ def harness(asset_names, ai_count):
             pid, label, count = line[10:].split("\t")
             pack_counts[pid] = (label, int(count))
     print("INFO phan bo bo dong goi:", pack_counts)
-    check("tong sticker theo bo = 852, moi bo co sticker",
-          sum(c for _, c in pack_counts.values()) == 852
+    check("tong sticker theo bo = 807, moi bo co sticker",
+          sum(c for _, c in pack_counts.values()) == 807
           and all(c > 0 for _, c in pack_counts.values()),
           f"packs={pack_counts}")
     check(f"bo Meowlish AI dung {ai_count} sticker AI gen "

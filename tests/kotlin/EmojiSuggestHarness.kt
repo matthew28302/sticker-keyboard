@@ -7,13 +7,13 @@ import java.util.zip.ZipInputStream
 /**
  * Harness audit v3.0 F1: gợi ý sticker theo emoji phải hiện cả
  * bộ tải thêm (packdl_) lẫn đóng gói (pack30_) trong 24 ô.
- * Dùng tên file thật: 852 đóng gói từ sticker-pack-v30/
+ * Dùng tên file thật: 807 đóng gói từ sticker-pack-v30/
  * manifest.json + 779 tải thêm (15 bộ, gồm Cinnamoroll) từ các zip.b64 trong sticker-packs,
  * xếp đóng gói trước đúng loadStickerTabItems(), lọc bằng
  * EmojiCatalog.matchesSticker thật cho emoji đại diện đủ 14
  * biểu cảm. Trước sửa take(24) cho 0 sticker tải thêm ở cả 14;
  * sau sửa xen kẽ phải ra 12 tải thêm + 12 đóng gói mỗi biểu cảm
- * (mọi biểu cảm đều khớp >=25 đóng gói và >=13 tải thêm).
+ * (mọi biểu cảm đều khớp >=24 đóng gói và >=13 tải thêm).
  * Biên dịch cùng EmojiCatalog.kt rồi chạy:
  *   java EmojiSuggestHarness <thư mục project>
  */
@@ -49,8 +49,14 @@ object EmojiSuggestHarness {
                 }
             }
         }
-        check("852 đóng gói thật", bundled.size == 852)
+        check("807 đóng gói thật", bundled.size == 807)
         check("779 tải thêm thật", downloaded.size == 779)
+        check(
+            "gợi ý không còn sticker Basic Dog Meme/BoysClub",
+            bundled.none {
+                "_basicdogmeme-" in it || "_boysclub-" in it
+            },
+        )
 
         // Emoji đại diện 14 biểu cảm (dethuong/chu đi qua từ khóa
         // danh mục animals/symbols, còn lại qua nhóm emoji riêng).

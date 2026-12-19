@@ -7,7 +7,7 @@ sticker-packs/<id>.zip.b64 (byte + SHA-256), zip giải nén đúng
 số sticker/pack.json/tên packdl_<biểu cảm>/WebP có alpha
 (14 bộ cũ 384x384, bộ Cinnamoroll 512x512), xem trước đóng
 gói khớp bản trên repo, bộ đóng gói
-788 + 64 AI = 852 cân biểu cảm yếu, cơ chế tải/cài/xóa trong
+807 đóng gói (852 - 45 xóa v4.1) cân biểu cảm yếu, cơ chế tải/cài/xóa trong
 code (GitHub raw HTTPS, SHA, cài nguyên tử, chip panel, danh
 sách bộ trong app) không phải UI giả.
 """
@@ -50,16 +50,16 @@ EMOTIONS = {"cuoi", "dethuong", "yeu", "buon", "gian", "soc",
             "ngu", "nghi", "ngau", "chao", "anuong", "dilam",
             "chucmung", "chu"}
 
-# --- Bộ đóng gói: 788 cũ + 64 AI = 852 ---
+# --- Bộ đóng gói: 807 (852 - 45 Basic Dog Meme/BoysClub v4.1) ---
 man = json.loads(
     (ROOT / "sticker-pack-v30/manifest.json").read_text())
 counts = Counter(x["emotion"] for x in man)
-check("bundled total 852", len(man) == 852)
+check("bundled total 807", len(man) == 807)
 check("bundled counts", counts == Counter({
-    "cuoi": 185, "dethuong": 109, "yeu": 78, "soc": 60,
-    "ngu": 61, "nghi": 57, "buon": 52, "ngau": 43,
-    "chao": 41, "chu": 38, "gian": 38, "anuong": 35,
-    "chucmung": 30, "dilam": 25}))
+    "cuoi": 176, "dethuong": 108, "yeu": 77, "soc": 59,
+    "ngu": 58, "nghi": 54, "buon": 51, "ngau": 31,
+    "chao": 37, "chu": 38, "gian": 36, "anuong": 30,
+    "chucmung": 28, "dilam": 24}))
 ai = [x for x in man if x["name"].startswith("ai-")]
 check("AI stickers 64", len(ai) == 64)
 check("AI weak emotions", Counter(x["emotion"] for x in ai)[
@@ -71,7 +71,7 @@ check("AI weak emotions", Counter(x["emotion"] for x in ai)[
     "chu"] >= 4)
 check("AI text stickers", sum(1 for x in ai if x["text"]) >= 14)
 check("every emotion has stickers",
-      set(counts) == EMOTIONS and min(counts.values()) >= 25)
+      set(counts) == EMOTIONS and min(counts.values()) >= 24)
 assets = sorted(p.name for p in
                 (ROOT / "app/src/main/assets/stickers-b64")
                 .glob("*.b64"))
@@ -275,8 +275,8 @@ for p in packs:
     with zipfile.ZipFile(io.BytesIO(zb)) as zf:
         dl_names += [n for n in zf.namelist()
                      if n.endswith(".webp")]
-check("F1 real names 852+779",
-      len(bundled_names) == 852 and len(dl_names) == 779)
+check("F1 real names 807+779",
+      len(bundled_names) == 807 and len(dl_names) == 779)
 
 
 def interleave(matched, limit=24):

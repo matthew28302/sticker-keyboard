@@ -15,7 +15,7 @@ nhưng GIF nguồn bị ăn + flood tách nền lọt khe viền vẫn
 phải sửa. Mirror tiêu chí StickerAlphaRepair.kt (lỗ kín
 0,35-60%, nhánh viền mờ sandwich trắng-viền tối-quầng,
 nhánh alpha nhị phân kề tối + sandwich vòng xa) trên 4 bộ
-thật + 852 sticker đóng gói, ca tổng hợp donut/khe tay, và
+thật + 807 sticker đóng gói, ca tổng hợp donut/khe tay, và
 assert source đường gửi (tĩnh/WebP/GIF/KLIPY/share/clipboard,
 cache v35, KLIPY lệch generation toast, Thread.start trong
 try, clipboard bắt Throwable).
@@ -155,7 +155,7 @@ if HAVE_SCIPY:
     else:
         print("SKIP 4 bộ thật: zip không còn trên đĩa")
 
-    # 852 sticker đóng gói: 0 dương tính giả.
+    # 807 sticker đóng gói: 0 dương tính giả.
     assets = sorted((ROOT / "app/src/main/assets/stickers-b64")
                     .glob("*.b64"))
     if assets:
@@ -167,7 +167,7 @@ if HAVE_SCIPY:
             if any(v for _, v in analyze(a)):
                 pos += 1
         print("packaged", len(assets), "positive", pos)
-        check("852 đóng gói: 0 dương tính giả", pos == 0)
+        check("807 đóng gói: 0 dương tính giả", pos == 0)
 else:
     print("SKIP mirror thật: thiếu scipy")
 

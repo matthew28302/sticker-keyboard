@@ -231,7 +231,7 @@
     <string name="settings_accent">Màu nhấn (Enter/Shift)</string>
     <string name="settings_accent_theme">Theo chủ đề</string>
     <string name="import_title">Nhập sticker của bạn</string>
-    <string name="import_desc">Nhập PNG trong suốt, WebP, GIF động, JPG — một file, nhiều file, hoặc nhiều file .zip cùng lúc (mỗi file zip thành một nhóm riêng, nhóm tự đặt tên theo tên file zip, vd mofusand.zip thành nhóm Mofusand). Sticker hiện ngay ở tab “Của tôi” trên bàn phím, giữ nguyên qua cập nhật app.</string>
+    <string name="import_desc">Nhập PNG trong suốt, WebP, GIF động, JPG — một file, nhiều file, hoặc nhiều file .zip cùng lúc (mỗi file zip thành một nhóm riêng, nhóm tự đặt tên theo tên file zip, vd mofusand.zip thành nhóm Mofusand). Sticker hiện ngay ở tab “Của tôi” trên bàn phím, giữ nguyên qua cập nhật app. Nhấn giữ chip tên nhóm trên bàn phím để ghim nhóm lên đầu cho dễ tìm.</string>
     <string name="import_files">Nhập sticker (chọn ảnh)</string>
     <string name="import_zip">Nhập từ file .zip (chọn nhiều file)</string>
     <string name="import_group_name_title">Tên nhóm sticker</string>
@@ -265,8 +265,13 @@
     <string name="import_deleted">Đã xóa nhóm sticker</string>
     <string name="import_renamed">Đã đổi tên nhóm</string>
     <string name="packs_title">Bộ sticker tải thêm</string>
-    <string name="packs_desc">Thích bộ nào ấn Tải về bộ đó: sticker hiện ngay ở tab Sticker trên bàn phím (chip tên bộ), giữ nguyên qua cập nhật app. Xóa bộ bất cứ lúc nào để giải phóng dung lượng.</string>
+    <string name="packs_desc">Thích bộ nào ấn Tải về bộ đó: sticker hiện ngay ở tab Sticker trên bàn phím (chip tên bộ), giữ nguyên qua cập nhật app. Nhấn giữ chip tên bộ trên bàn phím để ghim bộ lên đầu cho dễ tìm, nhấn giữ lần nữa để bỏ ghim. Xóa bộ bất cứ lúc nào để giải phóng dung lượng.</string>
     <string name="packs_chip">+ Bộ tải thêm</string>
+    <!-- Ghim bộ/nhóm sticker lên đầu hàng chip (v4.1): nhấn giữ chip -->
+    <string name="sticker_group_pinned">Đã ghim “%1$s” lên đầu. Nhấn giữ chip lần nữa để bỏ ghim.</string>
+    <string name="sticker_group_unpinned">Đã bỏ ghim “%1$s”.</string>
+    <string name="sticker_group_chip_desc">Bộ sticker %1$s. Nhấn giữ để ghim lên đầu.</string>
+    <string name="sticker_group_chip_desc_pinned">Bộ sticker %1$s, đang ghim ở đầu. Nhấn giữ để bỏ ghim.</string>
     <string name="packs_download">Tải về</string>
     <string name="packs_downloading">Đang tải %1$d%%</string>
     <string name="packs_installed">Đã tải • Xóa bộ</string>

@@ -49,6 +49,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
+import com.meowlish.stickerkeyboard.stickers.PinnedStickerGroups
 import com.meowlish.stickerkeyboard.stickers.StickerAdapter
 import com.meowlish.stickerkeyboard.stickers.StickerStore
 import com.meowlish.stickerkeyboard.stickers.AnimatedGifResizer
@@ -264,6 +265,15 @@ class StickerKeyboardService : InputMethodService() {
     private var downloadedPackLabels: Map<String, String> = emptyMap()
     private var lastPacksSignature: String? = null
     private val groupChipButtons = mutableListOf<Pair<Button, String>>()
+    // Ghim bộ/nhóm sticker lên đầu hàng chip (v4.1, user 02:18
+    // 19/12/2026): nhấn giữ chip tên bộ/nhóm để ghim/bỏ ghim,
+    // chip ghim có dấu 📌 và đứng đầu hàng (ghim mới nhất trước
+    // nhất, các ghim cũ giữ thứ tự tương đối). Danh sách ghim
+    // lưu SharedPreferences nên nhớ qua khởi động lại/cập nhật
+    // app; nạp lười lần đầu cần tới, sau đó bộ nhớ là nguồn sự
+    // thật trong phiên (chỉ chính panel này ghi). null = chưa nạp.
+    private var pinnedBundledGroups: List<String>? = null
+    private var pinnedMineGroups: List<String>? = null
 
     private var longPressPopup: PopupWindow? = null
     private val alternateButtons = mutableListOf<Button>()
@@ -5149,12 +5159,104 @@ class StickerKeyboardService : InputMethodService() {
         }
     }
 
+    /** Danh sách ghim của một tab ("bundled"/"mine"), nạp từ
+     *  prefs lần đầu rồi giữ trong bộ nhớ (v4.1). */
+    private fun pinnedGroups(kind: String): List<String> {
+        val cached = if (kind == "mine") {
+            pinnedMineGroups
+        } else {
+            pinnedBundledGroups
+        }
+        if (cached != null) return cached
+        val key = if (kind == "mine") {
+            KeyboardSettings.KEY_PINNED_MINE_GROUPS
+        } else {
+            KeyboardSettings.KEY_PINNED_STICKER_GROUPS
+        }
+        val loaded = PinnedStickerGroups.decode(
+            prefs.getString(key, null),
+        )
+        if (kind == "mine") {
+            pinnedMineGroups = loaded
+        } else {
+            pinnedBundledGroups = loaded
+        }
+        return loaded
+    }
+
+    /**
+     * Nhấn giữ chip: ghim bộ/nhóm lên đầu hàng chip hoặc bỏ
+     * ghim (v4.1). Lưu prefs ngay (apply), dựng lại hàng chip
+     * của tab đó với thứ tự mới và cuộn hàng chip về đầu để
+     * user thấy ngay bộ vừa ghim; bộ đang chọn/lưới sticker
+     * giữ nguyên, không nhảy bộ khi chỉ ghim/bỏ ghim.
+     */
+    private fun togglePinnedGroup(
+        kind: String,
+        group: String,
+        label: String,
+    ) {
+        val next = PinnedStickerGroups.toggle(
+            pinnedGroups(kind), group,
+        )
+        if (next == pinnedGroups(kind)) return
+        val key = if (kind == "mine") {
+            KeyboardSettings.KEY_PINNED_MINE_GROUPS
+        } else {
+            KeyboardSettings.KEY_PINNED_STICKER_GROUPS
+        }
+        if (kind == "mine") {
+            pinnedMineGroups = next
+        } else {
+            pinnedBundledGroups = next
+        }
+        prefs.edit()
+            .putString(key, PinnedStickerGroups.encode(next))
+            .apply()
+        Toast.makeText(
+            this,
+            getString(
+                if (PinnedStickerGroups.isPinned(next, group)) {
+                    R.string.sticker_group_pinned
+                } else {
+                    R.string.sticker_group_unpinned
+                },
+                label,
+            ),
+            Toast.LENGTH_SHORT,
+        ).show()
+        if (kind == "mine") {
+            mineItemsCache?.let { buildMineChips(it) }
+        } else {
+            bundledItemsCache?.let { buildGroupChips(it) }
+        }
+        groupChipsScroll?.scrollTo(0, 0)
+    }
+
+    /** Nhãn chip tab Sticker theo id bộ (không dấu ghim). */
+    private fun bundledChipLabel(group: String): String =
+        if (group.startsWith("pack:")) {
+            downloadedPackLabels[group.removePrefix("pack:")]
+                ?: group
+        } else {
+            StickerStore.bundledPackLabel(group)
+        }
+
+    /** Nhãn chip tab Của tôi theo id nhóm (không dấu ghim). */
+    private fun mineChipLabel(group: String): String =
+        if (group == "mine") {
+            getString(R.string.mine_created)
+        } else {
+            mineGroupLabels[group] ?: group
+        }
+
     /**
      * Bảo đảm bộ đang chọn hợp lệ với danh sách hiện tại: chưa
      * chọn hoặc bộ vừa bị xóa (bộ tải thêm bị gỡ) thì chọn bộ
      * đầu tiên hợp lệ (bộ đóng gói theo thứ tự chip, không có
      * mới tới bộ tải thêm), danh sách rỗng thì "". Không còn
-     * lọc gộp mọi bộ (v4.0).
+     * lọc gộp mọi bộ (v4.0). Bộ ghim đứng đầu hàng chip nên
+     * cũng là bộ mặc định khi chưa chọn (v4.1).
      */
     private fun ensureBundledGroup(
         items: List<StickerAdapter.Item>,
@@ -5181,19 +5283,23 @@ class StickerKeyboardService : InputMethodService() {
                     .ifEmpty { null }
             }
         }.toSet()
-        currentGroup = StickerStore.BUNDLED_PACK_LABELS.keys
-            .firstOrNull { it in present }
-            ?: present.sorted().firstOrNull()
-            ?: downloadedPackLabels.keys.sortedBy {
-                downloadedPackLabels[it]
-            }.firstOrNull { id ->
+        val bundledOrdered = StickerStore.BUNDLED_PACK_LABELS.keys
+            .filter { it in present } + present
+            .filter { it !in StickerStore.BUNDLED_PACK_LABELS }
+            .sorted()
+        val packOrdered = downloadedPackLabels.keys
+            .sortedBy { downloadedPackLabels[it] }
+            .filter { id ->
                 items.any {
                     it is StickerAdapter.Item.FileItem &&
                         it.file.parentFile?.name == id &&
                         it.file.name.startsWith("packdl_")
                 }
-            }?.let { "pack:$it" }
-            ?: ""
+            }.map { "pack:$it" }
+        currentGroup = PinnedStickerGroups.ordered(
+            bundledOrdered + packOrdered,
+            pinnedGroups("bundled"),
+        ).firstOrNull() ?: ""
     }
 
     /** Lọc tab Sticker theo chip tên bộ đang chọn (v4.0). */
@@ -5286,6 +5392,10 @@ class StickerKeyboardService : InputMethodService() {
      * tên từng bộ tải thêm đã cài. Không chip gộp mọi bộ, không
      * chip cảm xúc; chưa chọn/bộ đang chọn vừa bị xóa thì chọn
      * bộ đầu tiên hợp lệ. Lọc tại chỗ trên list đã cache.
+     * v4.1: bộ ghim (nhấn giữ chip) lên đầu hàng, mới nhất
+     * trước nhất, chip ghim có dấu 📌; phần còn lại giữ thứ tự
+     * tên bộ như trên. Chưa chọn thì bộ đầu hàng (ghim mới
+     * nhất nếu có) là bộ mặc định.
      */
     private fun buildGroupChips(items: List<StickerAdapter.Item>) {
         val container = groupChipsContainer ?: return
@@ -5297,25 +5407,31 @@ class StickerKeyboardService : InputMethodService() {
         } + present
             .filter { it !in StickerStore.BUNDLED_PACK_LABELS }
             .sorted()
-        // Chip riêng từng bộ tải thêm đã cài (sau chip bộ đóng gói).
+        // Chip riêng từng bộ tải thêm đã cài (sau chip bộ đóng gói,
+        // trừ bộ tải thêm đã ghim thì lên đầu cùng các bộ ghim).
         val packGroups = downloadedPackLabels.keys
             .sortedBy { downloadedPackLabels[it] }
             .map { "pack:$it" }
+        val pinned = pinnedGroups("bundled")
+        val groups = PinnedStickerGroups.ordered(
+            ordered + packGroups, pinned,
+        )
         if (currentGroup !in present &&
             currentGroup !in packGroups
         ) {
-            currentGroup = ordered.firstOrNull()
-                ?: packGroups.firstOrNull() ?: ""
+            currentGroup = groups.firstOrNull() ?: ""
         }
-        // Cùng bộ nhóm thì giữ nguyên hàng chip đã dựng (v2.9):
-        // chuyển tab qua lại không rebuild view.
+        // Cùng bộ nhóm + cùng thứ tự ghim thì giữ nguyên hàng chip
+        // đã dựng (v2.9): chuyển tab qua lại không rebuild view.
+        // Ghim/bỏ ghim đổi dấu hiệu nên hàng chip dựng lại đúng
+        // thứ tự mới + dấu 📌.
         val signature = "bundled:" + ordered.joinToString(",") +
             "|" + packGroups.joinToString(",") { group ->
                 group + "=" +
                     (downloadedPackLabels[
                         group.removePrefix("pack:"),
                     ] ?: "")
-            }
+            } + "|pin:" + pinned.joinToString(",")
         if (signature == builtGroupSignature &&
             container.childCount > 0
         ) {
@@ -5329,16 +5445,21 @@ class StickerKeyboardService : InputMethodService() {
         builtGroupSignature = signature
         container.removeAllViews()
         groupChipButtons.clear()
-        val groups = ordered + packGroups
         for (group in groups) {
+            val label = bundledChipLabel(group)
+            val isPinned = PinnedStickerGroups.isPinned(
+                pinned, group,
+            )
             val chip = Button(this).apply {
-                text = when {
-                    group.startsWith("pack:") ->
-                        downloadedPackLabels[
-                            group.removePrefix("pack:"),
-                        ] ?: group
-                    else -> StickerStore.bundledPackLabel(group)
-                }
+                text = if (isPinned) "📌 $label" else label
+                contentDescription = getString(
+                    if (isPinned) {
+                        R.string.sticker_group_chip_desc_pinned
+                    } else {
+                        R.string.sticker_group_chip_desc
+                    },
+                    label,
+                )
                 textSize = 13f
                 // Chạm 40dp, pill vẽ 28dp (inset dọc 6dp).
                 layoutParams = LinearLayout.LayoutParams(
@@ -5358,6 +5479,16 @@ class StickerKeyboardService : InputMethodService() {
                     }
                     packScrollPositions["bundled"] = 0 to 0
                     stickerGrid.scrollToPosition(0)
+                }
+                // Nhấn giữ: ghim/bỏ ghim bộ lên đầu (v4.1).
+                // Trả true để không kích hoạt luôn click chọn bộ.
+                setOnLongClickListener { v ->
+                    haptic(
+                        v,
+                        HapticFeedbackConstants.LONG_PRESS,
+                    )
+                    togglePinnedGroup("bundled", group, label)
+                    true
                 }
             }
             groupChipButtons.add(chip to group)
@@ -5430,7 +5561,8 @@ class StickerKeyboardService : InputMethodService() {
         items: List<StickerAdapter.Item>,
     ): List<StickerAdapter.Item> {
         // Chưa chọn/nhóm vừa bị xóa: chọn nhóm đầu tiên hợp lệ
-        // (Tự tạo trước, rồi nhóm nhập theo tên), rỗng thì "".
+        // (nhóm ghim mới nhất trước, rồi Tự tạo, rồi nhóm nhập
+        // theo tên), rỗng thì "".
         val stillValid = currentMineGroup.isNotEmpty() &&
             items.any {
                 it is StickerAdapter.Item.FileItem &&
@@ -5441,11 +5573,13 @@ class StickerKeyboardService : InputMethodService() {
                 (it as? StickerAdapter.Item.FileItem)
                     ?.let { item -> mineGroupOf(item.file) }
             }.toSet()
-            currentMineGroup = listOf("mine")
-                .firstOrNull { it in present }
-                ?: present.sortedBy { mineGroupLabels[it] ?: it }
-                    .firstOrNull()
-                ?: ""
+            val baseOrdered = listOf("mine")
+                .filter { it in present } +
+                present.filter { it != "mine" }
+                    .sortedBy { mineGroupLabels[it] ?: it }
+            currentMineGroup = PinnedStickerGroups.ordered(
+                baseOrdered, pinnedGroups("mine"),
+            ).firstOrNull() ?: ""
         }
         if (currentMineGroup.isEmpty()) return emptyList()
         // Cache theo danh sách như tab Sticker (v3.7): chuyển tab
@@ -5470,20 +5604,28 @@ class StickerKeyboardService : InputMethodService() {
      * còn chip nhập) + chip "+ Nhập sticker" mở app nhập.
      * Nhóm nhập hiện ngay sau khi nhập vì refreshMineCacheAsync
      * đối chiếu dấu hiệu thư mục ở luồng nền mỗi lần mở panel.
+     * v4.1: nhóm ghim (nhấn giữ chip, kể cả Tự tạo) lên đầu
+     * hàng, mới nhất trước nhất, chip ghim có dấu 📌; chưa
+     * chọn thì nhóm đầu hàng là nhóm mặc định.
      */
     private fun buildMineChips(items: List<StickerAdapter.Item>) {
         val container = groupChipsContainer ?: return
         val present = chipPresentGroups("mine", items) {
             mineGroupOf(it.file)
         }
-        val ordered = listOf("mine").filter { it in present } +
+        val baseOrdered = listOf("mine").filter { it in present } +
             present.filter { it != "mine" }
                 .sortedBy { mineGroupLabels[it] ?: it }
+        val pinned = pinnedGroups("mine")
+        val ordered = PinnedStickerGroups.ordered(
+            baseOrdered, pinned,
+        )
         if (currentMineGroup !in present) {
             currentMineGroup = ordered.firstOrNull() ?: ""
         }
-        val signature = "mine:" + ordered.joinToString(",") +
-            mineGroupLabels.values.joinToString(",")
+        val signature = "mine:" + baseOrdered.joinToString(",") +
+            mineGroupLabels.values.joinToString(",") +
+            "|pin:" + pinned.joinToString(",")
         if (signature == builtGroupSignature &&
             container.childCount > 0
         ) {
@@ -5498,11 +5640,20 @@ class StickerKeyboardService : InputMethodService() {
         container.removeAllViews()
         groupChipButtons.clear()
         for (group in ordered) {
+            val label = mineChipLabel(group)
+            val isPinned = PinnedStickerGroups.isPinned(
+                pinned, group,
+            )
             val chip = Button(this).apply {
-                text = when (group) {
-                    "mine" -> getString(R.string.mine_created)
-                    else -> mineGroupLabels[group] ?: group
-                }
+                text = if (isPinned) "📌 $label" else label
+                contentDescription = getString(
+                    if (isPinned) {
+                        R.string.sticker_group_chip_desc_pinned
+                    } else {
+                        R.string.sticker_group_chip_desc
+                    },
+                    label,
+                )
                 textSize = 13f
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -5521,6 +5672,15 @@ class StickerKeyboardService : InputMethodService() {
                     }
                     packScrollPositions["mine"] = 0 to 0
                     stickerGrid.scrollToPosition(0)
+                }
+                // Nhấn giữ: ghim/bỏ ghim nhóm lên đầu (v4.1).
+                setOnLongClickListener { v ->
+                    haptic(
+                        v,
+                        HapticFeedbackConstants.LONG_PRESS,
+                    )
+                    togglePinnedGroup("mine", group, label)
+                    true
                 }
             }
             groupChipButtons.add(chip to group)

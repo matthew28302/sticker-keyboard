@@ -4,7 +4,7 @@ Test v3.7: sửa lag chuyển tab Sticker <-> Của tôi.
 
 User báo 19:50 18/12/2026 chuyển từ sticker qua sticker của tôi
 bị lag. Nguyên nhân đo/mô phỏng:
-- Tab Sticker 852 đóng gói + 779 tải thêm = 1.631 mục, tab Của
+- Tab Sticker 807 đóng gói + 779 tải thêm = 1.586 mục, tab Của
   tôi vài trăm mục nhập (4 bộ crawl thật: 348 file/44MB, 74 GIF
   320-512px). Hai danh sách rời nhau nên DiffUtil Myers trên
   luồng chính chạy ~568 nghìn phép so areItemsSame, mỗi phép cũ
@@ -258,11 +258,11 @@ check("thumbnail chỉ hiển thị, không ghi đè file gốc",
       "preloadThumbs" in ADAPTER and "file.delete" not in ADAPTER)
 
 # ===== Version / OTA / manifest / STATUS =====
-check("version 26/4.0", "versionCode = 26" in GRADLE
-      and 'versionName = "4.0"' in GRADLE)
-check("update.json giữ v3.9 đã điền SHA/size, không SHA rỗng v4.0",
-      UPDATE_JSON["versionCode"] == 25
-      and UPDATE_JSON["versionName"] == "3.9"
+check("version 27/4.1", "versionCode = 27" in GRADLE
+      and 'versionName = "4.1"' in GRADLE)
+check("update.json giữ v4.0 đã điền SHA/size, không SHA rỗng v4.1",
+      UPDATE_JSON["versionCode"] == 26
+      and UPDATE_JSON["versionName"] == "4.0"
       and len(UPDATE_JSON["sha256"]) == 64
       and UPDATE_JSON["sizeBytes"] > 0)
 check("manifest v3.7 loại update.json, không workflow",

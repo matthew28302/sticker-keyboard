@@ -42,8 +42,8 @@ android {
         applicationId = "com.meowlish.stickerkeyboard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 26
-        versionName = "4.0"
+        versionCode = 27
+        versionName = "4.1"
     }
 
     signingConfigs {
@@ -157,9 +157,18 @@ val decodeBundledStickers by tasks.registering {
         // (255 sticker v2.8) + meo_*/pack_* cũ; tiền tố pack30_
         // riêng của v3.0 khiến mọi file cũ sót đó không khớp
         // allowlist, tuyệt đối không bị giải mã quay lại APK.
-        val files = src.listFiles()?.filter {
-            it.name.startsWith("pack30_") &&
-                it.name.endsWith(".webp.b64")
+        // v4.1 xóa hẳn Basic Dog Meme (30) + BoysClub (15) theo
+        // yêu cầu user: file .b64 của hai bộ đã xóa ở local nhưng
+        // snapshot push không xóa được bản trên remote, nên chặn
+        // thêm denylist nguồn ở đây (khớp
+        // StickerStore.REMOVED_BUNDLED_SOURCES) để file sót trên
+        // remote cũng không bao giờ giải mã vào APK.
+        val removedBundledSources =
+            listOf("_basicdogmeme-", "_boysclub-")
+        val files = src.listFiles()?.filter { f ->
+            f.name.startsWith("pack30_") &&
+                f.name.endsWith(".webp.b64") &&
+                removedBundledSources.none { it in f.name }
         } ?: emptyList()
         require(files.isNotEmpty()) {
             "Không tìm thấy sticker base64 ở ${src.path}"

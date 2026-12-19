@@ -165,15 +165,15 @@ import json as _json
 _manifest30 = _json.loads(
     (ROOT / "sticker-pack-v30/manifest.json").read_text())
 check("đóng gói v3.0: pack30_ theo biểu cảm, khớp manifest, không pack cũ",
-      len(_assets) == len(_manifest30) == 852
+      len(_assets) == len(_manifest30) == 807
       and all("/pack30_" in a for a in _assets)
       and not any("/pack28_" in a or "/meo_" in a for a in _assets)
       and all(any(f"/pack30_{e}_" in a for a in _assets)
               for e in ["cuoi", "dethuong", "yeu", "buon", "gian",
                         "soc", "ngu", "nghi", "ngau", "chao",
                         "anuong", "dilam", "chucmung", "chu"]))
-check("version 26/4.0", "versionCode = 26" in GRADLE
-      and 'versionName = "4.0"' in GRADLE)
+check("version 27/4.1", "versionCode = 27" in GRADLE
+      and 'versionName = "4.1"' in GRADLE)
 
 print(f"\ncanvas_v26_test: {passed} pass, {failed} fail")
 raise SystemExit(1 if failed else 0)

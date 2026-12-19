@@ -27,8 +27,8 @@ def check(name, cond):
         print("FAIL:", name)
 
 # --- version ---
-check("versionCode 26", "versionCode = 26" in GRADLE)
-check("versionName 4.0", 'versionName = "4.0"' in GRADLE)
+check("versionCode 27", "versionCode = 27" in GRADLE)
+check("versionName 4.1", 'versionName = "4.1"' in GRADLE)
 check("allowlist pack30", 'startsWith("pack30_")' in GRADLE)
 check("store pack30", 'startsWith("pack30_")' in STORE)
 check("bundled dir v30", "bundled-v30" in STORE)

@@ -96,6 +96,15 @@ object KeyboardSettings {
     // Sticker / KLIPY
     const val KEY_KLIPY_API_KEY = "klipy_api_key"
 
+    // Ghim bộ/nhóm sticker lên đầu hàng chip (v4.1): danh sách
+    // id bộ ghim, mới nhất trước, mã hóa bởi PinnedStickerGroups.
+    // Tab Sticker lưu id bộ đóng gói / "pack:<id>" bộ tải thêm,
+    // tab Của tôi lưu "mine" / id nhóm nhập. Là dữ liệu của user
+    // như emoji gần đây: không nằm trong RESETTABLE_KEYS, đặt lại
+    // mặc định không làm mất ghim.
+    const val KEY_PINNED_STICKER_GROUPS = "pinned_sticker_groups"
+    const val KEY_PINNED_MINE_GROUPS = "pinned_mine_groups"
+
     /** Mọi khóa Settings được phép xóa khi "Đặt lại mặc định".
      *  KHÔNG gồm KLIPY key và từ đã học (xóa riêng, có nút riêng). */
     val RESETTABLE_KEYS: List<String> = listOf(

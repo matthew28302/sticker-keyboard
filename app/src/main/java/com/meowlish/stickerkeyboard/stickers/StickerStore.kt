@@ -100,8 +100,10 @@ object StickerStore {
         } catch (e: Exception) {
             emptyList()
         }
-        // Dọn file lạ sót trong thư mục bundled trên máy. Set để
-        // kiểm tra O(1)/file thay vì quét list 852 tên mỗi file.
+        // Dọn file lạ sót trong thư mục bundled trên máy (gồm
+        // file của bộ đã xóa ở v4.1 còn copy từ bản cũ: không
+        // nằm trong nameSet nên bị xóa ở lần nạp đầu). Set để
+        // kiểm tra O(1)/file thay vì quét list 807 tên mỗi file.
         val nameSet = names.toHashSet()
         dir.listFiles()?.forEach { f ->
             if (f.isFile && f.name !in nameSet) f.delete()
@@ -119,7 +121,7 @@ object StickerStore {
             try {
                 val out = File(dir, name)
                 // Kiểm tra hợp lệ một lần/file (bản cũ mở đọc đầu
-                // file 2 lần cho mỗi sticker trong 852 sticker).
+                // file 2 lần cho mỗi sticker trong 807 sticker).
                 var valid = isValidWebP(out)
                 if (!valid) {
                     // Copy qua file tạm rồi rename: không để file cụt
@@ -150,9 +152,30 @@ object StickerStore {
         return result
     }
 
-    /** Tên file sticker đóng gói hợp lệ (khớp allowlist build). */
+    // Bộ đóng gói đã xóa hẳn theo yêu cầu user (v4.1 19/12/2026:
+    // Basic Dog Meme 30 sticker + BoysClub 15 sticker, "xấu
+    // kinh"). Snapshot push không xóa được file .b64 trên remote
+    // nên chặn ở cả hai lớp: build.gradle.kts không giải mã các
+    // file này vào APK, và isBundledName/bundledPackOf ở đây
+    // loại chúng khỏi danh sách/chip/gợi ý emoji kể cả khi asset
+    // còn sót. File đã copy trên máy user bị dọn ở
+    // getBundledStickersLocked (không nằm trong nameSet).
+    private val REMOVED_BUNDLED_SOURCES =
+        listOf("basicdogmeme-", "boysclub-")
+
+    /** File thuộc bộ đóng gói đã xóa (v4.1) hay không. */
+    fun isRemovedBundledName(name: String): Boolean {
+        if (!name.startsWith("pack30_")) return false
+        val rest = name.removePrefix("pack30_")
+            .substringAfter('_', "")
+        return REMOVED_BUNDLED_SOURCES.any { rest.startsWith(it) }
+    }
+
+    /** Tên file sticker đóng gói hợp lệ (khớp allowlist build,
+     *  trừ bộ đã xóa v4.1). */
     fun isBundledName(name: String): Boolean =
-        name.startsWith("pack30_") && name.endsWith(".webp")
+        name.startsWith("pack30_") && name.endsWith(".webp") &&
+            !isRemovedBundledName(name)
 
     /**
      * Tên bộ sticker đóng gói hiển thị trên chip (v4.0), đúng thứ
@@ -180,13 +203,11 @@ object StickerStore {
         "capybaraandco" to "Capybara & Co",
         "sillygoofyhamster" to "Silly Goofy Hamster",
         "eggyolk" to "EggYolk",
-        "basicdogmeme" to "Basic Dog Meme",
         "pepetopanim" to "Pepetopanim",
         "mochi" to "Mochi Peach",
         "bubu-dudu" to "Bubu & Dudu",
         "hamsterstg" to "HamstersTG",
         "memeswithcats" to "Memes With Cats",
-        "boysclub" to "BoysClub",
         "dogethedog" to "Doge The Dog",
         "goose-honk" to "Goose Honk",
         "cats-memes-tiktok" to "Cats Memes TikTok",
@@ -208,6 +229,8 @@ object StickerStore {
      */
     fun bundledPackOf(fileName: String): String {
         if (!fileName.startsWith("pack30_")) return ""
+        // Bộ đã xóa v4.1: không thuộc bộ nào, không chip/gợi ý.
+        if (isRemovedBundledName(fileName)) return ""
         val rest = fileName.removePrefix("pack30_")
             .substringAfter('_', "")
         if (rest.isEmpty()) return "khac"
@@ -247,13 +270,11 @@ object StickerStore {
             rest.startsWith("sillygoofyhamster-") ->
                 "sillygoofyhamster"
             rest.startsWith("eggyolk-") -> "eggyolk"
-            rest.startsWith("basicdogmeme-") -> "basicdogmeme"
             rest.startsWith("pepetopanim-") -> "pepetopanim"
             rest.startsWith("mochi-mochi-") -> "mochi"
             rest.startsWith("dudu-dudu-") -> "bubu-dudu"
             rest.startsWith("hamsterstg-") -> "hamsterstg"
             rest.startsWith("memeswithcats-") -> "memeswithcats"
-            rest.startsWith("boysclub-") -> "boysclub"
             rest.startsWith("dogethedog-") -> "dogethedog"
             rest.startsWith("goose_honk-") -> "goose-honk"
             rest.startsWith("cats_memes_tiktok-") ->
