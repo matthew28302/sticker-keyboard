@@ -22,8 +22,8 @@ Hai tầng kiểm:
    đếm theo bộ khớp STATUS v4.0 trừ hai bộ đã xóa, service nhấn
    giữ chip hai tab + dấu 📌 + lưu prefs + dấu hiệu hàng chip
    gồm thứ tự ghim, khóa prefs không bị reset, build.gradle.kts
-   denylist chặn file .b64 sót trên remote, version 27/4.1,
-   update.json giữ v4.0 đã điền SHA (không SHA rỗng v4.1),
+   denylist chặn file .b64 sót trên remote, version 28/4.2,
+   update.json giữ v4.1 đã điền SHA (không SHA rỗng v4.2),
    manifest v4.1 loại update.json.
 
 Chạy: python3 tests/pinned_groups_v41_test.py
@@ -147,15 +147,15 @@ check("tong theo bo = 807, 0 sticker lac bo khac",
       and counts.get("", 0) == 0)
 
 # ---------- Source: ghim bộ ----------
-check("version 27/4.1",
-      "versionCode = 27" in GRADLE
-      and 'versionName = "4.1"' in GRADLE)
+check("version 28/4.2",
+      "versionCode = 28" in GRADLE
+      and 'versionName = "4.2"' in GRADLE)
 check("update.json giu v4.0 da dien SHA, khong SHA rong v4.1",
-      UPDATE["versionCode"] == 26
-      and UPDATE["versionName"] == "4.0"
+      UPDATE["versionCode"] == 27
+      and UPDATE["versionName"] == "4.1"
       and UPDATE["sha256"] ==
-      "feda0781b5d2420b6446cbe76a5b9567d198b7331a364d6885b2d2c80fac007c"
-      and UPDATE["sizeBytes"] == 85707732)
+      "da24f30df626d950597ea5fb01e8e1d5712e0a47541a337b647eca0cdf820399"
+      and UPDATE["sizeBytes"] == 84206785)
 check("khoa prefs ghim hai tab",
       'KEY_PINNED_STICKER_GROUPS = "pinned_sticker_groups"'
       in SETTINGS

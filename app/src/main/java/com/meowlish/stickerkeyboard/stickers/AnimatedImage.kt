@@ -4158,13 +4158,34 @@ object AnimatedImage {
         else -> false
     }
 
-    /** Đọc file (sticker nhỏ; chặn trần 16MB) rồi nhận diện động/tĩnh. */
+    /**
+     * Nhận diện động/tĩnh của file. v4.2: file >16MB KHÔNG còn
+     * bị coi là tĩnh (GIF import lớn từng rơi xuống PNG tĩnh
+     * đơ): GIF quét block streaming tới frame thứ 2, WebP/APNG
+     * đọc 1MB đầu (chunk ANIM/acTL nằm sớm).
+     */
     fun isAnimatedFile(file: File): Boolean {
         return try {
-            if (!file.isFile || file.length() == 0L || file.length() > 16L * 1024 * 1024) {
+            if (!file.isFile || file.length() == 0L) {
                 false
-            } else {
+            } else if (file.length() <= 16L * 1024 * 1024) {
                 isAnimated(file.readBytes())
+            } else {
+                gifInfoFile(file)?.animated ?: run {
+                    val head = ByteArray(1024 * 1024)
+                    val read = file.inputStream().use { input ->
+                        var total = 0
+                        while (total < head.size) {
+                            val n = input.read(
+                                head, total, head.size - total,
+                            )
+                            if (n < 0) break
+                            total += n
+                        }
+                        total
+                    }
+                    read > 0 && isAnimated(head.copyOf(read))
+                }
             }
         } catch (e: Exception) {
             false
@@ -4195,15 +4216,89 @@ object AnimatedImage {
      */
     fun gifInfoFile(file: File): GifInfo? {
         return try {
-            if (!file.isFile || file.length() == 0L ||
-                file.length() > 16L * 1024 * 1024
-            ) {
+            if (!file.isFile || file.length() == 0L) {
                 null
-            } else {
+            } else if (file.length() <= 16L * 1024 * 1024) {
                 gifInfo(file.readBytes())
+            } else {
+                gifInfoLargeFile(file)
             }
         } catch (e: Exception) {
             null
+        }
+    }
+
+    /**
+     * gifInfo cho GIF >16MB (v4.2): quét block bằng
+     * RandomAccessFile, nhảy sub-block bằng seek, dừng ở frame
+     * thứ 2 — không đọc cả file vào RAM, không coi là tĩnh.
+     */
+    private fun gifInfoLargeFile(file: File): GifInfo? {
+        java.io.RandomAccessFile(file, "r").use { raf ->
+            val header = ByteArray(13)
+            if (raf.length() < 13) return null
+            raf.readFully(header)
+            if (detectFormatHead(header) != Format.GIF) return null
+            val width = le16(header, 6)
+            val height = le16(header, 8)
+            if (width <= 0 || height <= 0) return null
+            var pos = 13L
+            val packed = header[10].toInt() and 0xFF
+            if (packed and 0x80 != 0) {
+                pos += 3L * (1 shl ((packed and 0x07) + 1))
+            }
+            fun skipSubBlocks(from: Long): Long {
+                var p = from
+                while (p < raf.length()) {
+                    raf.seek(p)
+                    val len = raf.read()
+                    if (len < 0) return -1
+                    p++
+                    if (len == 0) return p
+                    p += len
+                    if (p > raf.length()) return -1
+                }
+                return -1
+            }
+            var frames = 0
+            while (pos < raf.length()) {
+                raf.seek(pos)
+                when (raf.read()) {
+                    0x3B -> return GifInfo(width, height, frames >= 2)
+                    0x21 -> {
+                        pos = skipSubBlocks(pos + 2)
+                        if (pos < 0) {
+                            return GifInfo(width, height, frames >= 2)
+                        }
+                    }
+                    0x2C -> {
+                        if (pos + 10 > raf.length()) {
+                            return GifInfo(width, height, frames >= 2)
+                        }
+                        frames++
+                        if (frames >= 2) {
+                            return GifInfo(width, height, true)
+                        }
+                        raf.seek(pos + 9)
+                        val imgPacked = raf.read()
+                        pos += 10
+                        if (imgPacked and 0x80 != 0) {
+                            pos += 3L *
+                                (1 shl ((imgPacked and 0x07) + 1))
+                        }
+                        if (pos >= raf.length()) {
+                            return GifInfo(width, height, false)
+                        }
+                        pos++
+                        pos = skipSubBlocks(pos)
+                        if (pos < 0) {
+                            return GifInfo(width, height, false)
+                        }
+                    }
+                    else -> return GifInfo(width, height, frames >= 2)
+                }
+            }
+            return GifInfo(width, height, frames >= 2)
         }
     }
 

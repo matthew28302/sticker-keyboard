@@ -243,6 +243,151 @@ object StickerAlphaRepair {
         return filled
     }
 
+    /**
+     * Tách nền đục đồng nhất của sticker TĨNH (v4.2): PNG/WebP/
+     * JPG nhập nền trắng/đen nguyên khối gửi đi thành ảnh vuông
+     * nền trắng/đen to chiếm tin nhắn, trong khi GIF động đã
+     * được tách nền ở AnimatedGifResizer từ v3.4. Cùng tiêu chí
+     * chặt như GIF: biên đục >=90%, >=85% biên gần màu trung vị
+     * biên (<=36), flood từ biên qua vùng nối thông + khử quầng
+     * 3 lớp, vùng xóa 3-95% canvas. Nền gradient/ảnh chụp biên
+     * không đồng nhất thì không đụng (trả 0, giữ nguyên gốc).
+     * Sửa tại chỗ, trả số pixel đã thành trong suốt.
+     */
+    fun removeUniformBackground(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+    ): Int {
+        if (width <= 0 || height <= 0 ||
+            pixels.size != width * height
+        ) {
+            return 0
+        }
+        val total = width * height
+        val borderSize = 2 * width + 2 * height
+        val histR = IntArray(256)
+        val histG = IntArray(256)
+        val histB = IntArray(256)
+        var opaqueBorder = 0
+        fun borderPixel(index: Int) {
+            val p = pixels[index]
+            if ((p ushr 24) >= ALPHA_THRESHOLD) {
+                opaqueBorder++
+                histR[(p shr 16) and 0xFF]++
+                histG[(p shr 8) and 0xFF]++
+                histB[p and 0xFF]++
+            }
+        }
+        for (x in 0 until width) {
+            borderPixel(x)
+            borderPixel((height - 1) * width + x)
+        }
+        for (y in 0 until height) {
+            borderPixel(y * width)
+            borderPixel(y * width + width - 1)
+        }
+        if (opaqueBorder < borderSize * 0.9) return 0
+        fun median(hist: IntArray): Int {
+            val target = opaqueBorder / 2
+            var cumulative = 0
+            for (v in 0..255) {
+                cumulative += hist[v]
+                if (cumulative > target) return v
+            }
+            return 255
+        }
+        val bgR = median(histR)
+        val bgG = median(histG)
+        val bgB = median(histB)
+        fun distSq(p: Int): Int {
+            val dr = ((p shr 16) and 0xFF) - bgR
+            val dg = ((p shr 8) and 0xFF) - bgG
+            val db = (p and 0xFF) - bgB
+            return dr * dr + dg * dg + db * db
+        }
+        var uniform = 0
+        fun borderUniform(index: Int) {
+            val p = pixels[index]
+            if ((p ushr 24) >= ALPHA_THRESHOLD &&
+                distSq(p) <= 36 * 36
+            ) {
+                uniform++
+            }
+        }
+        for (x in 0 until width) {
+            borderUniform(x)
+            borderUniform((height - 1) * width + x)
+        }
+        for (y in 0 until height) {
+            borderUniform(y * width)
+            borderUniform(y * width + width - 1)
+        }
+        if (uniform < opaqueBorder * 0.85) return 0
+
+        val visited = BooleanArray(total)
+        val stack = IntArray(total)
+        var stackSize = 0
+        var removed = 0
+        fun tryPush(index: Int) {
+            if (visited[index]) return
+            val p = pixels[index]
+            if ((p ushr 24) < ALPHA_THRESHOLD) return
+            if (distSq(p) > 36 * 36) return
+            visited[index] = true
+            stack[stackSize++] = index
+        }
+        for (x in 0 until width) {
+            tryPush(x)
+            tryPush((height - 1) * width + x)
+        }
+        for (y in 0 until height) {
+            tryPush(y * width)
+            tryPush(y * width + width - 1)
+        }
+        while (stackSize > 0) {
+            val index = stack[--stackSize]
+            removed++
+            val x = index % width
+            val y = index / width
+            if (x > 0) tryPush(index - 1)
+            if (x < width - 1) tryPush(index + 1)
+            if (y > 0) tryPush(index - width)
+            if (y < height - 1) tryPush(index + width)
+        }
+        // Khử quầng anti-alias sát vùng đã xóa, ngưỡng nới dần.
+        val fringe = IntArray(total)
+        for (threshold in intArrayOf(60, 92, 124)) {
+            var fringeSize = 0
+            for (y in 0 until height) {
+                for (x in 0 until width) {
+                    val index = y * width + x
+                    if (visited[index]) continue
+                    val p = pixels[index]
+                    if ((p ushr 24) < ALPHA_THRESHOLD) continue
+                    if (distSq(p) > threshold * threshold) continue
+                    val nearRemoved =
+                        (x > 0 && visited[index - 1]) ||
+                            (x < width - 1 && visited[index + 1]) ||
+                            (y > 0 && visited[index - width]) ||
+                            (y < height - 1 && visited[index + width])
+                    if (nearRemoved) fringe[fringeSize++] = index
+                }
+            }
+            if (fringeSize == 0) break
+            for (i in 0 until fringeSize) {
+                visited[fringe[i]] = true
+                removed++
+            }
+        }
+        val fraction = removed.toDouble() / total
+        if (fraction !in 0.03..0.95) return 0
+        for (i in 0 until total) {
+            if (visited[i]) pixels[i] = 0
+        }
+        return removed
+    }
+
     private fun isNearWhite(pixel: Int): Boolean =
         ((pixel shr 16) and 0xFF) >= 235 &&
             ((pixel shr 8) and 0xFF) >= 235 &&

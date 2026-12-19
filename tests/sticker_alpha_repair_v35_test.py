@@ -202,9 +202,9 @@ check("service: WebP động thân bị ăn hạ tĩnh + toast",
       "staticFallback = true" in SVC
       and "WebP động thân bị ăn" in SVC)
 check("service: cache sửa ở thư mục png đã khai file_paths",
-      '"png", srcFile, "_repair_v35", "png"' in SVC)
-check("service: cache GIF đổi khóa v35repair",
-      "_v35repair" in SVC and "_v34\"" not in SVC)
+      '"png", srcFile, "_repair_v42bg", "png"' in SVC)
+check("service: cache GIF đổi khóa v42loop",
+      "_v42loop" in SVC and "_v35repair" not in SVC)
 check("service: không lọt GIF tĩnh gốc đen thân",
       "sourceFile == file" in SVC)
 

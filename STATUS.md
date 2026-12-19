@@ -1,4 +1,188 @@
-# Meowlish Keyboard v4.1 — ghim bộ/nhóm sticker lên đầu hàng chip + xóa hẳn Basic Dog Meme và BoysClub (19/12/2026, CHƯA push/build/release, chờ tester + user duyệt)
+# Meowlish Keyboard v4.2 — sửa hàng loạt GIF/sticker gửi đơ, nền trắng/đen, to chiếm tin nhắn + xóa ký tự xong gõ lại vướng tiếng Việt (19/12/2026, CHƯA push/build/release/gửi user)
+
+User gửi ảnh Telegram sticker gửi thành ảnh tĩnh vuông to nền
+trắng, nói "sticker này đơ quá", rồi bổ sung "sửa lại hàng
+loạt". Vòng v4.2 (versionCode 28 / versionName 4.2, KHÔNG
+push, KHÔNG build APK/CI, KHÔNG release, KHÔNG gửi user,
+không đụng workflow/khóa ký/secret/KLIPY key, `update.json`
+giữ nguyên v4.1 đã điền đầy đủ SHA/size, manifest loại
+`update.json`):
+
+- **Xóa ký tự xong gõ lại vướng tiếng Việt (video user 08:45
+  19/12/2026, Telegram "nhà nhawsc" nguyên văn; user: "xoá ký
+  tự xong gõ lại k được, bị vướng tiếng việt. rất hay bị,phải
+  xoá hết từ đang gõ dở để gõ lại")**: nguyên nhân tái hiện
+  đúng chuỗi bằng KeyboardSim trước khi sửa — nhắc xóa c còn
+  nhắ, gõ nhầm e/h/i thành nhawse/nhawsh/nhawsi nguyên văn
+  (token cấu trúc lạ), xóa ký tự nhầm thì `onBackspace` đặt
+  khóa `composingLiteralTail` (để xóa lùi token lạ nguyên văn
+  từng ký tự) nhưng khóa không bao giờ mở lại khi buffer đã
+  về nhaws (âm tiết Việt), nên gõ lại c ra nhawsc nguyên văn,
+  xóa vài ký tự gõ lại vẫn vướng, chỉ xóa hết từ về khoảng
+  trắng mới tắt khóa. Cùng họ tiếng xóa g, gõ nhầm c, xóa c,
+  gõ lại g ra tieensg. Sửa: phân biệt khóa literal do
+  backspace đặt trên toàn bộ buffer (`*LiteralTailFromBackspace`,
+  cả ô chính/tìm KLIPY/dịch, tự tắt theo setter khi đuôi
+  literal tắt, hoàn tác nhấn giữ chụp/khôi phục cả cờ nguồn)
+  với đuôi literal tràn trần 48/số (buffer chỉ là mảnh đuôi
+  token dài, đầu đã chốt — không mở khóa). Khóa backspace mở
+  lại Telex khi gõ lại mà buffer đã về âm tiết/prefix Việt
+  hoặc phím mới khép thành âm tiết Việt
+  (`TelexEngine.shouldResumeTelexAfterBackspace`: nhaws + c =
+  nhắc, casa + n = cấn, mọi dấu thả tự do, z gỡ dấu, không
+  autocorrect); chốt space/Enter/dấu câu/số cũng mở khóa nếu
+  buffer đã là âm tiết Việt (nhaws chốt nhắ). Token cấu trúc
+  lạ gõ tiếp nguyên văn vẫn giữ khóa (server + e, coffee + e,
+  casa + e, access + i), xóa lùi token lạ vẫn nguyên văn
+  từng ký tự không nhấp nháy dấu (different/congratulations),
+  token dài tràn trần/số (accessibilities...tions,
+  username123tions) xóa/gõ lại vẫn literal. Xóa hết buffer
+  khóa backspace hoặc vuốt xóa cả từ thì tắt khóa ngay, gõ
+  tiếp là từ mới kể cả sát chữ trước không khoảng trắng; số
+  sau khóa backspace không còn bị coi là token dài. Echo
+  selection trễ sau backspace/gõ lại (vùng composing co/giãn)
+  vẫn trong vùng kỳ vọng của ComposingEchoGuard, không chốt
+  giữa âm tiết; nhảy con trỏ thật vẫn chốt.
+- **Test xóa/gõ lại**: `tests/backspace_retype_v42_test.py`
+  (chuỗi video mọi phím nhầm e/h/i/o/u/y, xóa lui tới nha gõ
+  lại wsc, lặp 50 vòng xóa/gõ nhầm/xóa/gõ lại nhắc, corpus
+  detour gõ nhầm inert + xóa + gõ lại mọi dấu/phụ âm cuối/z/
+  mũ/móc/đ so oracle xóa thẳng, corpus dài 420 từ chen
+  xóa/gõ lại từng từ nhanh hơn mốc 80 từ/phút, rollover dấu
+  trước/sau phụ âm cuối, token lạ + token dài/số giữ literal,
+  echo trễ, assert source/version/update.json/manifest) +
+  harness Kotlin thật `tests/kotlin/BackspaceRetypeV42Harness.kt`
+  (shouldResume mọi phím, compose/backspace chuỗi video,
+  echo guard) + mirror KeyboardSim trong `tests/telex_test.py`.
+  Kết quả chạy thật: backspace_retype_v42 76 pass/0 fail
+  (harness Kotlin checks=105 failures=0); hồi quy telex
+  673/673, free_telex 166, readopt 151, english_corpus
+  8.680, vietnamese_lock 897, elongation 142, tone_coda
+  63.231, tone_before_coda 127.010, settings 179,
+  settings_sections 159, clipboard_ota 223, pinned 24,
+  ota_cache 38 — 0 fail. Biên dịch lẻ
+  StickerKeyboardService + TelexEngine + ComposingEchoGuard
+  với android.jar: chỉ lỗi unresolved dependency ngoài
+  (R/KeyboardSettings/StickerAdapter/ML Kit...), không lỗi ở
+  vùng sửa; biên dịch lẻ toàn bộ file Kotlin timeout 270s
+  trên máy trợ lý nên chưa kết luận, chờ CI khi push.
+  Chưa máy thật: gõ nhắc xóa c gõ nhầm e xóa e gõ lại c trên
+  Telegram/Zalo/Messenger, xóa/gõ lại nhanh rollover, ô tìm
+  KLIPY/dịch cùng chuỗi, token Anh xóa/gõ tiếp.
+
+- **Rà dữ liệu hàng loạt**: kiểm 4.721 file từ 61 nguồn (807
+  sticker đóng gói, 779 sticker tải thêm trong 15 zip, 3.135
+  file trong các zip import đã gửi gồm Donut/Capoo/16 bộ mới/
+  10 bộ 1.111, có trùng lặp giữa các zip). Định dạng thật:
+  PNG 2.659, WebP 1.586, GIF 461, JSON 15 (`pack.json`).
+  Đuôi khớp nội dung mọi ảnh; 461/461 file động là GIF (không
+  WebP động/APNG trong dữ liệu đã rà), đều loop vô hạn, delay
+  bình thường, không biên đục đồng nhất; 461 GIF đều >240px
+  (288: 313, 320: 58, 384: 56, 512: 34). Chỉ 1 GIF frame đầu
+  trống hoàn toàn (`nghi_donut-018.gif`, frame đầu 100% trong
+  suốt). Chạy `AnimatedGifResizer` Kotlin thật trên toàn bộ
+  461 GIF: 461/461 resize OK; kiểm PIL độc lập bản gửi:
+  461 checked, 0 bad (240x240, đủ frame, delay giữ nguyên,
+  loop 0, alpha frame đầu lệch <=0,08). Donut 31 GIF thật:
+  31/31 ra 240x240 đủ frame/delay 140ms/loop 0/frame đầu
+  không trống. **Kết luận: dữ liệu đóng gói/import đã gửi
+  không lỗi, không sửa file dữ liệu nào; lỗi đơ nằm ở các
+  nhánh dự phòng của đường gửi và các định dạng/nguồn ngoài
+  tập dữ liệu sạch này.** Sticker chó ngồi bàn trong ảnh user
+  không thấy trong 31 GIF Donut đã gửi nên chưa xác định được
+  file nguồn/nhánh lỗi cụ thể trên máy user; v4.2 sửa mọi
+  nhánh có thể gây đúng triệu chứng đó.
+- **Nguyên nhân các nhánh đơ đã sửa gốc**: (1) GIF resize lỗi/
+  >200 frame/>16MB từng bị coi tĩnh hoặc hạ tĩnh PNG vuông
+  512/384 + toast — đúng dạng ảnh tĩnh to, alpha bệt trắng/
+  đen; (2) WebP động/APNG gửi nguyên bị Telegram/Messenger/
+  Zalo hiện 1 khung tĩnh, thân bị ăn còn bị hạ tĩnh khung
+  đầu; (3) GIF không loop/loop hữu hạn phát hết rồi đơ frame
+  cuối, frame đầu trống làm poster trắng, delay 0/10ms bị
+  trình phát kẹp/bỏ frame — bản <=240 cũ giữ nguyên byte gốc;
+  (4) app đích không khai nhận MIME động từng commit PNG tĩnh
+  512; (5) clipboard ảnh động commit nguyên file to/đục/1
+  khung; (6) KLIPY tiny tĩnh dừng sớm, không thử bản thường
+  có thể động; (7) sticker tĩnh PNG/WebP/JPG nền đục đồng
+  nhất chưa tách nền, JPG còn dùng file gốc chưa sửa; (8)
+  share dự phòng thiếu `ClipData` kèm URI cấp quyền đọc; (9)
+  cache compact cũ `_240_v35repair` có thể chứa bản loop hữu
+  hạn/frame đầu trống/delay 0.
+- **Đường gửi GIF động mọi nguồn** (import/đóng gói/tải thêm/
+  KLIPY/clipboard/share): bản gửi cạnh dài tối đa 240px trong
+  suốt, giữ frame/delay/loop/alpha. Resize 240 lỗi thử 160,
+  vẫn lỗi gửi GIF gốc động vượt trần ứng viên — tuyệt đối
+  không hạ tĩnh PNG. Re-encode luôn loop vô hạn; chỉ giữ
+  nguyên byte gốc khi <=240 + không tách nền/sửa thân + loop
+  0 + frame đầu không trống + delay >=20ms. Frame đầu >=95%
+  trong suốt xoay vòng bắt đầu từ frame rõ nhất (giữ thứ tự
+  vòng + delay từng frame). Delay sàn 20ms. GIF nhiều frame
+  subsample đều giữ tối đa 160 frame, gộp delay frame bị bỏ
+  (trần nguồn 4.000 frame, vẫn composite mọi frame cho
+  disposal đúng). GIF >16MB quét block streaming nhận diện
+  động, không còn coi là tĩnh. Cache compact khóa mới
+  `_240_v42loop`, hâm nóng nền v3.9 giữ nguyên (prewarm trúng
+  cache nhanh hơn resize, test đạt).
+- **WebP động/APNG -> GIF** (file mới `stickers/
+  AnimatedToGif.kt`, parser thuần Kotlin): tách frame WebP
+  (RIFF/VP8X/ANIM/ANMF, ALPH/VP8/VP8L) và APNG (acTL/fcTL/
+  IDAT/fdAT) thành ảnh tĩnh độc lập, Service composite đúng
+  offset/disposal/blend rồi `AnimatedGifResizer.encodeFrames`
+  tách nền đục + sửa thân mọi frame + scale 240 + loop vô
+  hạn. WhatsApp + WebP động <=512 giữ nguyên sticker gốc
+  (thân bị ăn thì hạ tĩnh bản đã lấp + toast như cũ). Chuyển
+  đổi lỗi giữ file động gốc, không hạ tĩnh. Trần 400 frame,
+  canvas <=4.194.304px, file >16MB giữ gốc động.
+- **Tĩnh/clipboard/share/KLIPY**: sticker tĩnh nền đục đồng
+  nhất trắng/đen tách nền trong suốt (flood từ biên, khử
+  quầng; gradient/đã trong suốt không đụng), cache
+  `_repair_v42bg`, JPG dùng bản đã sửa. App không nhận MIME
+  động: candidates rỗng để copy chính file động vào clipboard
+  + toast dán, không commit PNG tĩnh. Clipboard ảnh động đi
+  cùng `prepareSendPlan`/`commitSendPlan` như sticker. Share
+  intent kèm `ClipData` URI + grant. KLIPY tiny tĩnh không
+  dừng sớm, thử tiếp format thường tìm bản động.
+- **Test bằng chứng**: `tests/gif_mass_v42_test.py` 29 pass/
+  0 fail, harness Kotlin thật 192 pass/0 fail (31 Donut thật
+  + synthetic no-loop/loop 3/frame đầu trống delay xoay
+  [200,300,100]/delay 0-10 thành [20,20,100]/nền trắng đục
+  tách nền/250 frame 288px subsample 125 frame delay 80ms
+  tổng giữ nguyên/WebP+APNG động tách frame đúng pixel
+  (0,255,0,128) encode GIF 3 frame loop 0 delay
+  [100,200,300]/tách nền tĩnh trắng-gradient-trong suốt) +
+  PIL kiểm độc lập Donut 31/31. Regression: gif_compact_v34
+  157/0, gif_send_v35 31/0, animated_sticker 85/85,
+  sticker_alpha_repair_v35 33/0, sticker_send_plan 35/0,
+  ota_cache_v36 38/0, pinned_groups_v41 24/0, gif_prewarm_v39
+  20/0 (harness 39/0, cache hâm nóng trúng nhanh hơn resize),
+  clipboard_ota_v33 223/0, settings 179/0. Compile lẻ toàn bộ
+  34 file Kotlin với android.jar: file thuần đã sửa
+  (AnimatedGifResizer/AnimatedImage/AnimatedToGif/
+  StickerAlphaRepair/KlipyClient) 0 lỗi; Service chỉ lỗi
+  unresolved R/androidx/FileProvider/Glide do thiếu
+  classpath Gradle, không lỗi cú pháp/API ở vùng sửa.
+- **Giới hạn chưa kiểm**: chưa kiểm Telegram/Zalo/Messenger/
+  WhatsApp thật, KLIPY thật, clipboard/share trên máy,
+  BitmapFactory decode frame WebP/APNG trên Android thật,
+  tốc độ/cache hâm nóng trên Realme; tester độc lập kiểm
+  toàn bộ sau coder. Chưa push/build/release/gửi user;
+  `update.json` giữ v4.1 SHA
+  `da24f30df626d950597ea5fb01e8e1d5712e0a47541a337b647eca0cdf820399`
+  size 84.206.785; manifest
+  `~/workspace/sticker-keyboard-manifest-v42-lot1.txt` loại
+  `update.json`.
+
+# Meowlish Keyboard v4.1 — ghim bộ/nhóm sticker lên đầu hàng chip + xóa hẳn Basic Dog Meme và BoysClub (19/12/2026, ĐÃ push/build/Release/OTA, chờ user test máy thật)
+
+**Phát hành v4.1 (19/12/2026):** user duyệt đẩy build; source commit
+`e1cf3f5bfb19ae991fde6cb27c46a95f16df433c`, CI run 50422796462
+thành công ký cố định. APK `meowlish-keyboard-v4.1.apk`
+versionCode 27/4.1, 807 sticker, SHA-256
+`da24f30df626d950597ea5fb01e8e1d5712e0a47541a337b647eca0cdf820399`,
+84.206.785 byte, GitHub Release v4.1. OTA `update.json` đẩy riêng
+sau cùng commit `243f7d94e8920d7f65db2ab6bb8dadf1c68bd5cf`, kiểm
+raw chống cache khớp versionCode/SHA/size/apkUrl. Chưa kiểm chứng
+OTA tải/cài đè và tính năng v4.1 trên máy thật.
 
 User 02:18 19/12/2026: "thêm ghim bộ sticker, cho ghim sticker
 ở đầu để dễ tìm". Bổ sung cùng đêm, gửi ảnh hai bộ Basic Dog

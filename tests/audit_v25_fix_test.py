@@ -289,9 +289,9 @@ check("MainActivity cache quét nền + reset suppress",
       "refreshingBindings" in MAIN
       and "Thread {" in MAIN.split("fun refreshCacheSize")[1]
       .split("fun clearStickerCache")[0])
-check("version 27/4.1",
-      "versionCode = 27" in (ROOT / "app/build.gradle.kts").read_text()
-      and 'versionName = "4.1"' in (ROOT / "app/build.gradle.kts").read_text())
+check("version 28/4.2",
+      "versionCode = 28" in (ROOT / "app/build.gradle.kts").read_text()
+      and 'versionName = "4.2"' in (ROOT / "app/build.gradle.kts").read_text())
 
 print(f"\naudit_v25_fix_test: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

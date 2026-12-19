@@ -70,7 +70,11 @@ object AnimatedGifResizer {
 
     private const val MAX_INPUT_BYTES = 16 * 1024 * 1024
     private const val MAX_CANVAS_PIXELS = 4_194_304
-    private const val MAX_FRAMES = 200
+    /** Trần frame GIỮ LẠI sau subsample (v4.2): GIF >200 frame
+     *  trước đây trả null -> Service hạ tĩnh PNG đơ; nay lấy mẫu
+     *  đều, gộp delay, vẫn động. */
+    private const val MAX_FRAMES = 160
+    private const val MAX_SOURCE_FRAMES = 4000
     private const val MAX_SCALED_PIXELS = 20_000_000L
     private const val MAX_DECODED_PIXELS = 32_000_000L
     private const val ALPHA_THRESHOLD = 128
@@ -96,6 +100,12 @@ object AnimatedGifResizer {
 
     private class Frame(
         val pixels: IntArray,
+        var delayMs: Int,
+    )
+
+    /** Frame ARGB đã composite cho đường WebP/APNG -> GIF (v4.2). */
+    data class FrameInput(
+        val pixels: IntArray,
         val delayMs: Int,
     )
 
@@ -106,6 +116,9 @@ object AnimatedGifResizer {
         val loopCount: Int?,
         val backgroundRemoved: Boolean,
         val alphaRepaired: Boolean,
+        /** true khi đã xoay frame đầu trống (v4.2): byte gốc
+         *  không còn dùng được, bắt buộc re-encode. */
+        val rotatedBlankFirst: Boolean = false,
     )
 
     /**
@@ -124,8 +137,18 @@ object AnimatedGifResizer {
             if (decoded.frames.size < 2) return null
             val srcMax = max(decoded.width, decoded.height)
             val firstTransparent = transparentFraction(decoded.frames[0].pixels)
+            // v4.2: chỉ giữ nguyên byte gốc khi file gốc đã đúng
+            // dáng sticker động: <= đích, trong suốt/thân nguyên,
+            // LẶP VÔ HẠN (loop null/hữu hạn phát hết là đơ ở frame
+            // cuối), frame đầu không trống (app lấy frame đầu làm
+            // poster/thumbnail -> trắng/đơ), delay không 0/10ms
+            // (nhiều trình phát kẹp/bỏ frame). Thiếu một điều kiện
+            // là re-encode sửa đúng điểm đó, giữ frame còn lại.
             if (srcMax <= targetMaxPx && !decoded.backgroundRemoved &&
-                !decoded.alphaRepaired
+                !decoded.alphaRepaired && decoded.loopCount == 0 &&
+                !decoded.rotatedBlankFirst &&
+                firstTransparent < 0.95 &&
+                decoded.frames.all { it.delayMs >= 20 }
             ) {
                 // Đã nhỏ gọn, không tách được nền (đã trong suốt,
                 // hoặc nền đục gradient không đồng nhất) và thân
@@ -148,47 +171,107 @@ object AnimatedGifResizer {
                     unchanged = true,
                 )
             }
-            val scale = min(1.0, targetMaxPx.toDouble() / srcMax)
-            val dstW = max(1, Math.round(decoded.width * scale).toInt())
-            val dstH = max(1, Math.round(decoded.height * scale).toInt())
-            if (dstW.toLong() * dstH * decoded.frames.size >
-                MAX_SCALED_PIXELS
-            ) {
-                return null
-            }
-            val scaled = decoded.frames.map { frame ->
-                Frame(
-                    scaleFrame(
-                        frame.pixels, decoded.width, decoded.height,
-                        dstW, dstH,
-                    ),
-                    frame.delayMs,
-                )
-            }
-            var best: ByteArray? = null
-            for (maxColors in intArrayOf(255, 160, 96)) {
-                val encoded = encode(scaled, dstW, dstH, decoded.loopCount, maxColors)
-                if (best == null || encoded.size < best.size) best = encoded
-                if (encoded.size <= maxOutputBytes) break
-            }
-            val out = best ?: return null
-            Result(
-                bytes = out,
-                width = dstW,
-                height = dstH,
-                frameCount = scaled.size,
-                loopCount = decoded.loopCount,
-                delaysMs = scaled.map { it.delayMs },
-                transparentFraction = transparentFraction(scaled[0].pixels),
-                backgroundRemoved = decoded.backgroundRemoved,
-                alphaRepaired = decoded.alphaRepaired,
-                sourceWidth = decoded.width,
-                sourceHeight = decoded.height,
-                unchanged = false,
-            )
+            encodeDecoded(decoded, targetMaxPx, maxOutputBytes)
         } catch (e: Exception) {
             null
         }
+    }
+
+    /**
+     * Encode frame ARGB đã composite (WebP động/APNG decode ở
+     * Service, v4.2) thành GIF sticker <= [targetMaxPx]: cùng
+     * pipeline tách nền đục + sửa thân + xoay frame đầu trống +
+     * scale premultiplied + loop vô hạn như GIF nguồn, để
+     * Telegram/Messenger/Zalo (WebP động chỉ hiện 1 khung) vẫn
+     * thấy chuyển động thay vì ảnh tĩnh to nền trắng/đen.
+     */
+    fun encodeFrames(
+        frames: List<FrameInput>,
+        width: Int,
+        height: Int,
+        targetMaxPx: Int = DEFAULT_TARGET_MAX_PX,
+        maxOutputBytes: Int = MAX_OUTPUT_BYTES,
+    ): Result? {
+        if (frames.size < 2 || width <= 0 || height <= 0 ||
+            width.toLong() * height > MAX_CANVAS_PIXELS ||
+            targetMaxPx !in 16..1024
+        ) {
+            return null
+        }
+        return try {
+            // Subsample đều khi quá nhiều frame, gộp delay.
+            val stride = max(
+                1,
+                (frames.size + MAX_FRAMES - 1) / MAX_FRAMES,
+            )
+            val kept = ArrayList<Frame>()
+            var index = 0
+            while (index < frames.size) {
+                var delay = 0
+                for (j in index until min(frames.size, index + stride)) {
+                    delay += frames[j].delayMs
+                }
+                val src = frames[index]
+                if (src.pixels.size != width * height) return null
+                kept.add(Frame(src.pixels.copyOf(), delay))
+                index += stride
+            }
+            if (kept.size < 2) return null
+            val decoded = finishDecoded(width, height, kept, 0)
+                ?: return null
+            encodeDecoded(decoded, targetMaxPx, maxOutputBytes)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Scale + quantize + encode bản đã decode; loop luôn vô hạn. */
+    private fun encodeDecoded(
+        decoded: Decoded,
+        targetMaxPx: Int,
+        maxOutputBytes: Int,
+    ): Result? {
+        val srcMax = max(decoded.width, decoded.height)
+        val scale = min(1.0, targetMaxPx.toDouble() / srcMax)
+        val dstW = max(1, Math.round(decoded.width * scale).toInt())
+        val dstH = max(1, Math.round(decoded.height * scale).toInt())
+        if (dstW.toLong() * dstH * decoded.frames.size >
+            MAX_SCALED_PIXELS
+        ) {
+            return null
+        }
+        val scaled = decoded.frames.map { frame ->
+            Frame(
+                scaleFrame(
+                    frame.pixels, decoded.width, decoded.height,
+                    dstW, dstH,
+                ),
+                max(20, frame.delayMs),
+            )
+        }
+        var best: ByteArray? = null
+        for (maxColors in intArrayOf(255, 160, 96)) {
+            // Sticker phải lặp vô hạn: loop null (phát 1 lần) hay
+            // hữu hạn đều thành đơ ở frame cuối (v4.2).
+            val encoded = encode(scaled, dstW, dstH, 0, maxColors)
+            if (best == null || encoded.size < best.size) best = encoded
+            if (encoded.size <= maxOutputBytes) break
+        }
+        val out = best ?: return null
+        return Result(
+            bytes = out,
+            width = dstW,
+            height = dstH,
+            frameCount = scaled.size,
+            loopCount = 0,
+            delaysMs = scaled.map { it.delayMs },
+            transparentFraction = transparentFraction(scaled[0].pixels),
+            backgroundRemoved = decoded.backgroundRemoved,
+            alphaRepaired = decoded.alphaRepaired,
+            sourceWidth = decoded.width,
+            sourceHeight = decoded.height,
+            unchanged = false,
+        )
     }
 
     private fun transparentFraction(pixels: IntArray): Double {
@@ -268,6 +351,24 @@ object AnimatedGifResizer {
             globalPalette = readPalette(reader, 1 shl ((packed and 0x07) + 1))
         }
 
+        // v4.2 subsample: đếm frame trước (quét block nhẹ) để
+        // GIF nhiều frame/canvas lớn vẫn giữ được bản động thay
+        // vì null -> hạ tĩnh. Stride giữ <=MAX_FRAMES frame và
+        // tổng pixel decode trong trần bộ nhớ.
+        val sourceFrames = countSourceFrames(bytes)
+        if (sourceFrames > MAX_SOURCE_FRAMES) return null
+        var stride = max(
+            1,
+            (sourceFrames + MAX_FRAMES - 1) / MAX_FRAMES,
+        )
+        while (stride < sourceFrames &&
+            (sourceFrames / stride).toLong() * width * height >
+            MAX_DECODED_PIXELS
+        ) {
+            stride++
+        }
+        var sourceFrameIndex = 0
+
         val canvas = IntArray(width * height)
         val frames = ArrayList<Frame>()
         var loopCount: Int? = null
@@ -319,7 +420,9 @@ object AnimatedGifResizer {
                     }
                 }
                 0x2C -> {
-                    if (frames.size >= MAX_FRAMES) return null
+                    if (sourceFrameIndex >= MAX_SOURCE_FRAMES) {
+                        return null
+                    }
                     val x = reader.u16()
                     val y = reader.u16()
                     val w = reader.u16()
@@ -359,7 +462,15 @@ object AnimatedGifResizer {
                     // nhìn mọi frame (đa số frame, nhân vật chạm
                     // biên, nền đổi màu) nên làm ở finishDecoded,
                     // không chốt ở frame đầu như bản cũ (R1).
-                    frames.add(Frame(canvas.copyOf(), delayMs))
+                    // Subsample (v4.2): chỉ snapshot mỗi stride
+                    // frame, delay các frame bị bỏ gộp vào frame
+                    // giữ trước đó để tổng thời lượng không đổi.
+                    if (sourceFrameIndex % stride == 0) {
+                        frames.add(Frame(canvas.copyOf(), delayMs))
+                    } else if (frames.isNotEmpty()) {
+                        frames.last().delayMs += delayMs
+                    }
+                    sourceFrameIndex++
                     if (frames.size.toLong() * width * height >
                         MAX_DECODED_PIXELS
                     ) {
@@ -391,6 +502,52 @@ object AnimatedGifResizer {
             }
         }
         return finishDecoded(width, height, frames, loopCount)
+    }
+
+    /** Đếm frame GIF bằng quét block (không decode pixel). */
+    private fun countSourceFrames(bytes: ByteArray): Int {
+        if (bytes.size < 13) return 0
+        var pos = 13
+        val packed = bytes[10].toInt() and 0xFF
+        if (packed and 0x80 != 0) {
+            pos += 3 * (1 shl ((packed and 0x07) + 1))
+        }
+        fun skipSub(from: Int): Int {
+            var p = from
+            while (p < bytes.size) {
+                val len = bytes[p].toInt() and 0xFF
+                p++
+                if (len == 0) return p
+                p += len
+                if (p > bytes.size) return -1
+            }
+            return -1
+        }
+        var frames = 0
+        while (pos < bytes.size) {
+            when (bytes[pos].toInt() and 0xFF) {
+                0x3B -> return frames
+                0x21 -> {
+                    pos = skipSub(pos + 2)
+                    if (pos < 0) return frames
+                }
+                0x2C -> {
+                    if (pos + 10 > bytes.size) return frames
+                    frames++
+                    val imgPacked = bytes[pos + 9].toInt() and 0xFF
+                    pos += 10
+                    if (imgPacked and 0x80 != 0) {
+                        pos += 3 * (1 shl ((imgPacked and 0x07) + 1))
+                    }
+                    if (pos >= bytes.size) return frames
+                    pos++
+                    pos = skipSub(pos)
+                    if (pos < 0) return frames
+                }
+                else -> return frames
+            }
+        }
+        return frames
     }
 
     private fun finishDecoded(
@@ -426,9 +583,38 @@ object AnimatedGifResizer {
             if (filled > 0) alphaRepaired = true
             frame
         }
+        // v4.2 frame đầu trống (>=95% trong suốt, vd
+        // nghi_donut-018 frame đầu 100% trống): app đích lấy
+        // frame đầu làm poster/thumbnail nên hiện trắng/đơ dù
+        // file động. Xoay vòng frame bắt đầu từ frame rõ nhất;
+        // thứ tự vòng + delay từng frame giữ nguyên, chỉ điểm
+        // bắt đầu vòng lặp đổi.
+        val ordered = if (processed.size >= 2 &&
+            transparentFraction(processed[0].pixels) >= 0.95
+        ) {
+            var bestIndex = 0
+            var bestFraction = Double.MAX_VALUE
+            for (i in processed.indices) {
+                val fraction =
+                    transparentFraction(processed[i].pixels)
+                if (fraction < bestFraction) {
+                    bestFraction = fraction
+                    bestIndex = i
+                }
+            }
+            if (bestIndex > 0 && bestFraction < 0.95) {
+                processed.drop(bestIndex) +
+                    processed.take(bestIndex)
+            } else {
+                processed
+            }
+        } else {
+            processed
+        }
         return Decoded(
-            width, height, processed, loopCount,
+            width, height, ordered, loopCount,
             backgroundRemoved, alphaRepaired,
+            rotatedBlankFirst = ordered !== processed,
         )
     }
 
@@ -1262,7 +1448,9 @@ object AnimatedGifResizer {
             // suốt frame cuối tụt 58,8% -> 32,2% ở GIF crawl thật).
             out.write(0x21); out.write(0xF9); out.write(4)
             out.write((2 shl 2) or 0x01) // disposal 2 + có trong suốt
-            writeU16(out, frame.delayMs / 10)
+            // Delay 0/10ms bị nhiều trình phát kẹp 100ms/bỏ
+            // frame (đơ/nhảy); sàn 20ms giữ chuyển động (v4.2).
+            writeU16(out, max(2, frame.delayMs / 10))
             out.write(0) // transparent index
             out.write(0)
             out.write(0x2C)

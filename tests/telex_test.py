@@ -634,6 +634,24 @@ def compose(raw):
     return _apply_case(result, capitalized, all_caps)
 
 
+def should_resume_telex_after_backspace(raw, key):
+    # Port TelexEngine.shouldResumeTelexAfterBackspace (v4.2,
+    # loi user 19/12: nhawse xoa e con nhaws van khoa literal
+    # nen go lai c ra nhawsc, phai xoa het tu). Mo lai Telex
+    # khi buffer da ve am tiet/prefix Viet hoac phim moi khep
+    # thanh am tiet Viet (casa + n = can sac); chi giu khoa
+    # khi token cau truc la go tiep nguyen van (server + e).
+    if not raw:
+        return True
+    if not is_literal_token(raw):
+        return True
+    if key in ("z", "Z"):
+        candidate = remove_tone(raw) or (raw + key)
+    else:
+        candidate = raw + key
+    return compose(candidate) != candidate
+
+
 def backspace(raw):
     if not raw:
         return raw
@@ -697,6 +715,9 @@ class KeyboardSim:
         self.composing = ""
         self.committed = ""
         self.literal_tail = False
+        # Khoa literal do backspace dat (toan bo buffer) khac
+        # duoi literal tran tran/so (manh duoi token dai).
+        self.literal_tail_from_backspace = False
 
     def _composed(self):
         return self.composing if self.literal_tail else compose(self.composing)
@@ -704,28 +725,49 @@ class KeyboardSim:
     def display(self):
         return self.committed + (self._composed() if self.composing else "")
 
+    def _set_literal_tail(self, value):
+        self.literal_tail = value
+        if not value:
+            self.literal_tail_from_backspace = False
+
     def _commit(self):
         if self.composing:
+            # Xoa ky tu go nham roi chot luon: buffer da ve am
+            # tiet Viet thi chot dang co dau (nhaws -> nha sac).
+            if self.literal_tail and \
+                    self.literal_tail_from_backspace and \
+                    not is_literal_token(self.composing):
+                self._set_literal_tail(False)
             self.committed += self._composed()
             self.composing = ""
-        self.literal_tail = False
+        self._set_literal_tail(False)
 
     def press(self, key):
         ch = key
         if ch.isdigit():
             # Số giữa token dài literal: đuôi chữ sau vẫn literal.
-            in_long = self.literal_tail or (
+            in_long = (self.literal_tail and
+                       not self.literal_tail_from_backspace) or (
                 len(self.composing) > 12
                 and compose(self.composing) == self.composing)
             self._commit()
             self.committed += ch
-            self.literal_tail = in_long
+            self._set_literal_tail(in_long)
             return self.display()
         # Đuôi literal đã xóa hết buffer: chỉ còn literal khi ký tự
         # trước con trỏ vẫn là chữ/số của token dài.
         if not self.composing and self.literal_tail:
-            if not self.committed or not self.committed[-1].isalnum():
-                self.literal_tail = False
+            if self.literal_tail_from_backspace or \
+                    not self.committed or \
+                    not self.committed[-1].isalnum():
+                self._set_literal_tail(False)
+        # Go lai sau xoa ky tu: mo khoa literal backspace khi
+        # buffer/phim moi da la tieng Viet (nhaws + c = nhac).
+        if self.composing and self.literal_tail and \
+                self.literal_tail_from_backspace and \
+                should_resume_telex_after_backspace(
+                    self.composing, ch):
+            self._set_literal_tail(False)
         # Nap lai chu da chot truoc con tro de them dau (v3.9):
         # buffer trong, chu ngay truoc con tro + phim bien doi
         # Telex thi chu vao lai composing, dau an nhu dang go do.
@@ -749,7 +791,7 @@ class KeyboardSim:
                     return self.display()
         if len(self.composing) >= MAX_COMPOSING_RAW:
             self._commit()
-            self.literal_tail = True
+            self._set_literal_tail(True)
         if self.literal_tail:
             self.composing += ch
         elif ch in ("z", "Z"):
@@ -771,9 +813,13 @@ class KeyboardSim:
         if self.composing:
             # Xoa lui tu token cau truc la/literal: tien to giu literal
             if not self.literal_tail and is_literal_token(self.composing):
-                self.literal_tail = True
+                self._set_literal_tail(True)
+                self.literal_tail_from_backspace = True
             self.composing = (self.composing[:-1] if self.literal_tail
                               else backspace(self.composing))
+            if not self.composing and \
+                    self.literal_tail_from_backspace:
+                self._set_literal_tail(False)
         elif self.committed:
             self.committed = self.committed[:-1]
         return self.display()

@@ -21,8 +21,8 @@ v3.5 đã điền SHA, không ghi SHA rỗng cho v3.6.
 Test này: rà mọi đường đọc update.json trong source (chỉ
 UpdateManager.checkForUpdate, tự kiểm tra + bấm tay đều qua
 đây), assert chống cache qua source, mirror tính duy nhất của
-URL, update.json giữ v4.0 đã điền SHA, quy trình OTA_RELEASE,
-manifest v3.6 một lô loại update.json, version 27/4.1.
+URL, update.json giữ v4.1 đã điền SHA, quy trình OTA_RELEASE,
+manifest v3.6 một lô loại update.json, version 28/4.2.
 Chạy: python3 tests/ota_cache_v36_test.py
 """
 import itertools
@@ -43,8 +43,8 @@ UPDATE_JSON = json.loads((ROOT / "update.json").read_text())
 KT_FILES = {p.relative_to(BASE).as_posix(): p.read_text()
             for p in sorted(BASE.rglob("*.kt"))}
 
-SHA_V40 = ("feda0781b5d2420b6446cbe76a5b9567d198b7331a364d6885b2d2c80"
-           "fac007c")
+SHA_V40 = ("da24f30df626d950597ea5fb01e8e1d5712e0a47541a337b647eca0c"
+           "df820399")
 
 passed = failed = 0
 
@@ -58,19 +58,19 @@ def check(name, cond, extra=""):
         print(f"FAIL {name} {extra}")
 
 
-# ===== Version + update.json giữ v4.0 đã điền SHA =====
-check("version 27/4.1", "versionCode = 27" in GRADLE
-      and 'versionName = "4.1"' in GRADLE)
-check("update.json giữ nguyên v4.0 đã điền SHA/size (v4.1 chưa release)",
-      UPDATE_JSON["versionCode"] == 26
-      and UPDATE_JSON["versionName"] == "4.0"
+# ===== Version + update.json giữ v4.1 đã điền SHA =====
+check("version 28/4.2", "versionCode = 28" in GRADLE
+      and 'versionName = "4.2"' in GRADLE)
+check("update.json giữ nguyên v4.1 đã điền SHA/size (v4.2 chưa release)",
+      UPDATE_JSON["versionCode"] == 27
+      and UPDATE_JSON["versionName"] == "4.1"
       and UPDATE_JSON["sha256"] == SHA_V40
-      and UPDATE_JSON["sizeBytes"] == 85707732
-      and "/v4.0/meowlish-keyboard-v4.0.apk"
+      and UPDATE_JSON["sizeBytes"] == 84206785
+      and "/v4.1/meowlish-keyboard-v4.1.apk"
       in UPDATE_JSON["apkUrl"]
-      and UPDATE_JSON["releaseUrl"].endswith("/tag/v4.0"))
-check("update.json không phải bản v4.1 SHA rỗng",
-      UPDATE_JSON["versionName"] != "4.1"
+      and UPDATE_JSON["releaseUrl"].endswith("/tag/v4.1"))
+check("update.json không phải bản v4.2 SHA rỗng",
+      UPDATE_JSON["versionName"] != "4.2"
       and UPDATE_JSON["sha256"] != ""
       and UPDATE_JSON["sizeBytes"] != 0)
 
@@ -188,8 +188,8 @@ check("OTA_RELEASE: giải thích max-age=300 + app chống cache",
       "Cache-Control: max-age=300" in OTA_DOC
       and "useCaches = false" in OTA_DOC
       and "Pragma: no-cache" in OTA_DOC)
-check("OTA_RELEASE: update.json hiện tại v4.0 đã điền, v4.1 giữ nguyên",
-      "update.json` trên `main`/trên đĩa hiện tại là bản v4.0"
+check("OTA_RELEASE: update.json hiện tại v4.1 đã điền, v4.2 giữ nguyên",
+      "update.json` trên `main`/trên đĩa hiện tại là bản v4.1"
       in OTA_DOC
       and "không ghi SHA rỗng cho bản mới" in OTA_DOC)
 check("OTA_RELEASE: bỏ quy trình mẫu SHA rỗng cũ",

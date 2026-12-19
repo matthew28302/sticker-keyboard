@@ -609,9 +609,10 @@ check("Service GIF động qua AnimatedGifResizer",
       "AnimatedGifResizer.resize(" in SVC and "toCompactGifFile" in SVC)
 check("Service cache gif-compact theo nguồn",
       '"gif-compact"' in SVC and "transcodeCacheFile(" in SVC)
-check("Service resize lỗi + gốc to -> hạ tĩnh toast, không gửi to",
-      "oversizeStaticFallback = true" in SVC
-      and "maxDim in 1..StickerSendPlanner.GIF_MAX_PX" in SVC)
+check("Service resize lỗi -> thử 160 rồi gửi GIF gốc động, không hạ tĩnh (v4.2)",
+      "toCompactGifFile(file, 160)" in SVC
+      and "allowOversizeAnimated" in SVC
+      and "oversizeStaticFallback = true" not in SVC)
 check("Service ứng viên GIF động trần 240",
       "StickerSendPlanner.animatedMaxPx(mime)" in SVC)
 check("Service share qua prepareSendPlan (không lọt gốc to)",
@@ -637,16 +638,16 @@ check("B1 frame đầy canvas disposal 2, không delta/disposal 1",
       and "(1 shl 2) or 0x01" not in RESIZER_KT
       and "delta" not in RESIZER_KT.split("fun encode")[1]
       .split("lzwEncode")[0].replace("Delta", ""))
-check("delay giữ nguyên 0/10ms không nâng",
+check("delay sàn 20ms, delay thường giữ nguyên (v4.2)",
       "delayMs = delayHundredths * 10" in RESIZER_KT
-      and "writeU16(out, frame.delayMs / 10)" in RESIZER_KT)
+      and "max(2, frame.delayMs / 10)" in RESIZER_KT)
 check("nền đục có sẵn ít alpha vẫn tách nền",
       "beforeFractions[it] < 0.85" in RESIZER_KT
       and "fraction - beforeFractions[index] >= 0.03" in RESIZER_KT)
 check("share hạ tĩnh có toast",
       SVC.count("sticker_animated_oversize_static") >= 2)
-check("KLIPY tiny tĩnh dự phòng gắn cờ toast",
-      "staticIsFallback" in KLIPY_KT
+check("KLIPY tiny tĩnh không dừng sớm, thử bản thường tìm động (v4.2)",
+      "tiny tĩnh KHÔNG dừng sớm" in KLIPY_KT
       and "animatedUnavailable" in KLIPY_KT
       and "klipy_static_fallback" in SVC)
 check("Resizer giảm màu khi vượt trần byte",
@@ -656,7 +657,8 @@ check("Resizer giảm màu khi vượt trần byte",
 check("tĩnh Messenger vuông 512 giữ nguyên", "toSquareWebPFile" in SVC)
 check("GIF tĩnh mọi app sang PNG trong suốt",
       "isGif -> {" in SVC
-      and 'toResizedTransparentFile(file, "image/png")' in SVC)
+      and 'toResizedTransparentFile(' in SVC
+      and 'sourceFile, "image/png"' in SVC)
 check("tĩnh >512 thu nhỏ trong suốt",
       "toResizedTransparentFile" in SVC and "STICKER_MAX_PX" in SVC)
 check("fallback tĩnh/clipboard toast rõ",
@@ -667,13 +669,13 @@ check("clipboard ảnh user không bị thu nhỏ (không qua resizer)",
       "toCompactGifFile" not in _paste
       and "AnimatedGifResizer" not in _paste)
 
-check("version 27/4.1", "versionCode = 27" in GRADLE
-      and 'versionName = "4.1"' in GRADLE)
-check("update.json giữ v4.0 đã điền sha/size (v4.1 chưa release)",
-      UPDATE_JSON["versionCode"] == 26
-      and UPDATE_JSON["versionName"] == "4.0"
-      and UPDATE_JSON["sha256"] == "feda0781b5d2420b6446cbe76a5b9567d198b7331a364d6885b2d2c80fac007c"
-      and UPDATE_JSON["sizeBytes"] == 85707732)
+check("version 28/4.2", "versionCode = 28" in GRADLE
+      and 'versionName = "4.2"' in GRADLE)
+check("update.json giữ v4.1 đã điền sha/size (v4.2 chưa release)",
+      UPDATE_JSON["versionCode"] == 27
+      and UPDATE_JSON["versionName"] == "4.1"
+      and UPDATE_JSON["sha256"] == "da24f30df626d950597ea5fb01e8e1d5712e0a47541a337b647eca0cdf820399"
+      and UPDATE_JSON["sizeBytes"] == 84206785)
 
 print(f"\ngif_compact_v34_test: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

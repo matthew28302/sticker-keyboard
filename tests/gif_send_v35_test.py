@@ -183,25 +183,26 @@ plan = SVC.split("fun prepareSendPlan")[1].split("fun commitSendPlan")[0]
 check("nhánh GIF động trước tĩnh Messenger/Zalo trong plan",
       plan.index("if (animated && isGif)")
       < plan.index("MediaMime.isMessenger"))
-check("resize lỗi + gốc to: hạ tĩnh kèm cờ toast, không gửi to",
-      "oversizeStaticFallback = true" in plan
-      and "sticker_animated_oversize_static" in SVC)
-check("app chỉ nhận PNG: hạ tĩnh kèm staticFallback toast",
-      "animated && candidates.isEmpty()" in plan
-      and "staticFallback = true" in plan)
+check("resize lỗi: thử 160 + gửi gốc động, không hạ tĩnh (v4.2)",
+      "toCompactGifFile(file, 160)" in plan
+      and "allowOversizeAnimated" in plan
+      and "oversizeStaticFallback = true" not in plan)
+check("app không nhận động: clipboard GIF động, không commit PNG tĩnh (v4.2)",
+      "KHÔNG" in plan and "commit PNG tĩnh" in plan
+      and "animated && candidates.isEmpty()" not in plan)
 check("fallback clipboard giữ file động + toast",
       "sticker_animated_clipboard_fallback" in SVC
       and "copyStickerToClipboard(plan.file, plan.mimeType)" in SVC)
 
 # ===== Version / OTA =====
-check("version 27/4.1", "versionCode = 27" in GRADLE
-      and 'versionName = "4.1"' in GRADLE)
-check("update.json giữ v4.0 đã điền sha/size (v4.1 chưa release)",
-      UPDATE_JSON["versionCode"] == 26
-      and UPDATE_JSON["versionName"] == "4.0"
-      and UPDATE_JSON["sha256"] == "feda0781b5d2420b6446cbe76a5b9567d198b7331a364d6885b2d2c80fac007c"
-      and UPDATE_JSON["sizeBytes"] == 85707732
-      and "/v4.0/meowlish-keyboard-v4.0.apk" in UPDATE_JSON["apkUrl"])
+check("version 28/4.2", "versionCode = 28" in GRADLE
+      and 'versionName = "4.2"' in GRADLE)
+check("update.json giữ v4.1 đã điền sha/size (v4.2 chưa release)",
+      UPDATE_JSON["versionCode"] == 27
+      and UPDATE_JSON["versionName"] == "4.1"
+      and UPDATE_JSON["sha256"] == "da24f30df626d950597ea5fb01e8e1d5712e0a47541a337b647eca0cdf820399"
+      and UPDATE_JSON["sizeBytes"] == 84206785
+      and "/v4.1/meowlish-keyboard-v4.1.apk" in UPDATE_JSON["apkUrl"])
 
 print(f"gif_send_v35_test: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

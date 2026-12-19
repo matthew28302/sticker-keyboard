@@ -246,7 +246,6 @@ object KlipyClient {
                 mimeSupported(result.mimeForFormatKey(key))
         }
         var staticFallback: PreparedSticker? = null
-        var staticIsFallback = false
         // Có format (có thể động) tải/đọc lỗi: nếu cuối cùng phải
         // gửi tiny tĩnh thì đó là dự phòng, phải toast, không im
         // lặng; mọi format thử hết đều tĩnh thật mới không báo.
@@ -414,20 +413,11 @@ object KlipyClient {
                 ) {
                     staticFallback = prepared
                 }
-                // Đã có tiny tĩnh mà format kế là bản thường:
-                // dừng, không tải file to chỉ để tìm bản động
-                // (bản động thường vẫn phải thu nhỏ/hạ tĩnh).
-                val nextKey = keys.getOrNull(index + 1)
-                if (staticFallback != null && key.startsWith("tiny") &&
-                    nextKey != null && !nextKey.startsWith("tiny") &&
-                    deferredAnimated == null && oversizeAnimated == null
-                ) {
-                    // Dừng trước bản thường: chưa biết bản động có
-                    // sẵn không nên bản tĩnh này là dự phòng, phải
-                    // báo user thay vì gửi tĩnh im lặng.
-                    staticIsFallback = true
-                    break
-                }
+                // v4.2: tiny tĩnh KHÔNG dừng sớm nữa — bản thường
+                // (gif/webp) có thể động và Service thu/chuyển
+                // về GIF 240 giữ chuyển động. Dừng sớm từng gửi
+                // tĩnh đơ dù KLIPY có bản động. Tĩnh tiny chỉ là
+                // dự phòng cuối, gắn cờ toast khi phải dùng.
             } catch (e: Exception) {
                 if (urlPresent) animatedUnavailable = true
                 continue
@@ -454,8 +444,7 @@ object KlipyClient {
         val static = staticFallback
         if (static != null) {
             return static.copy(
-                staticFallback = staticIsFallback ||
-                    animatedUnavailable ||
+                staticFallback = animatedUnavailable ||
                     unsupportedAnimated != null,
             )
         }

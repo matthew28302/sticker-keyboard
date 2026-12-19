@@ -320,6 +320,37 @@ object TelexEngine {
         return isLiteralToken(raw.lowercase(), replay(raw))
     }
 
+    /**
+     * Gõ lại một phím chữ sau khi backspace đã khóa buffer ở chế
+     * độ literal (Service literalTail đặt lúc xóa lùi từ token
+     * cấu trúc lạ) thì có mở lại Telex không. Lỗi user 08:45
+     * 19/12/2026 (video Telegram): nhắc xóa c, gõ nhầm e thành
+     * nhawse nguyên văn, xóa e thì buffer còn nhaws nhưng cờ
+     * literal vẫn khóa nên gõ lại c ra nhawsc nguyên văn, xóa
+     * vài ký tự gõ lại vẫn vướng, phải xóa hết từ mới gõ được.
+     * Mở lại Telex khi buffer còn lại đã là âm tiết/prefix Việt
+     * (nhaws, nha, dif, congr) hoặc phím gõ lại làm buffer
+     * thành âm tiết Việt (casa + n = cấn, casa + c = cấc) —
+     * đúng như gõ chuỗi đó từ đầu, không autocorrect. Chỉ giữ
+     * khóa literal khi buffer vẫn là token cấu trúc lạ và phím
+     * mới vẫn nguyên văn (server + e, coffee + e, casa + e,
+     * access + i) để xóa/gõ tiếp token Anh/lạ không nhấp nháy
+     * dấu. 'z' xét theo buffer sau gỡ dấu như appendTelexKey.
+     * Chỉ áp cho khóa literal đặt bởi backspace trên toàn bộ
+     * buffer; đuôi literal của token dài tràn trần/số (buffer
+     * chỉ là mảnh đuôi, phần đầu đã chốt) không qua đây.
+     */
+    fun shouldResumeTelexAfterBackspace(raw: String, key: Char): Boolean {
+        if (raw.isEmpty()) return true
+        if (!isLiteralToken(raw)) return true
+        val candidate = if (key == 'z' || key == 'Z') {
+            removeTone(raw) ?: (raw + key)
+        } else {
+            raw + key
+        }
+        return compose(candidate) != candidate
+    }
+
     private fun toneIndex(key: Char): Int = when (key) {
         's' -> TONE_SAC
         'f' -> TONE_HUYEN

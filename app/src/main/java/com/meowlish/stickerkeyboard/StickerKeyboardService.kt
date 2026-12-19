@@ -53,6 +53,7 @@ import com.meowlish.stickerkeyboard.stickers.PinnedStickerGroups
 import com.meowlish.stickerkeyboard.stickers.StickerAdapter
 import com.meowlish.stickerkeyboard.stickers.StickerStore
 import com.meowlish.stickerkeyboard.stickers.AnimatedGifResizer
+import com.meowlish.stickerkeyboard.stickers.AnimatedToGif
 import com.meowlish.stickerkeyboard.stickers.AnimatedImage
 import com.meowlish.stickerkeyboard.stickers.KlipyClient
 import com.meowlish.stickerkeyboard.stickers.MediaMime
@@ -120,7 +121,19 @@ class StickerKeyboardService : InputMethodService() {
     // Cờ tắt ở mọi biên token: space/dấu câu/số thường/Enter/
     // gợi ý/đổi field/ẩn bàn phím (commitComposing/
     // finishComposingKeepText/acceptSuggestion).
+    // Khóa literal đặt bởi backspace xóa lùi từ token cấu trúc
+    // lạ (toàn bộ buffer là token đó) khác đuôi literal tràn
+    // trần/số (buffer chỉ là mảnh đuôi, đầu đã chốt): khóa
+    // backspace phải mở lại Telex khi gõ lại/chốt mà buffer đã
+    // về âm tiết Việt (lỗi user 19/12: nhawse xóa e còn nhaws
+    // vẫn khóa nên gõ lại c ra nhawsc, phải xóa hết từ). Cờ
+    // nguồn tự tắt mỗi khi đuôi literal tắt (setter dưới).
+    private var composingLiteralTailFromBackspace = false
     private var composingLiteralTail = false
+        set(value) {
+            field = value
+            if (!value) composingLiteralTailFromBackspace = false
+        }
     // Điểm bắt đầu vùng composing trong editor, học từ candidates
     // của onUpdateSelection (-1 = chưa biết). ComposingEchoGuard
     // dùng để phân biệt echo app báo trễ lúc gõ nhanh với nhảy
@@ -306,7 +319,12 @@ class StickerKeyboardService : InputMethodService() {
     // không gõ được tiếng Việt có dấu, "mèo" thành "meof").
     private val searchComposing = StringBuilder()
     // Đuôi token dài literal trong ô tìm KLIPY, như composing chính.
+    private var searchLiteralTailFromBackspace = false
     private var searchLiteralTail = false
+        set(value) {
+            field = value
+            if (!value) searchLiteralTailFromBackspace = false
+        }
     private var stickerAdapter: StickerAdapter? = null
     private var packLoadSeq = 0
     private var klipySearchSeq = 0
@@ -719,7 +737,12 @@ class StickerKeyboardService : InputMethodService() {
     private var translateChipsRow: LinearLayout? = null
     private val translateQuery = StringBuilder()
     private val translateComposing = StringBuilder()
+    private var translateLiteralTailFromBackspace = false
     private var translateLiteralTail = false
+        set(value) {
+            field = value
+            if (!value) translateLiteralTailFromBackspace = false
+        }
     private var translateResult: String = ""
     // Input/ngôn ngữ mà translateResult thuộc về (audit cuối
     // v2.9): sửa/xóa chữ nguồn là bản dịch cũ bị vô hiệu ngay,
@@ -2054,7 +2077,9 @@ class StickerKeyboardService : InputMethodService() {
             // Số nằm giữa token dài literal (username123tions) thì
             // đuôi chữ sau số vẫn literal; số sau âm tiết Việt
             // thường thì biên token như cũ.
-            val digitInLongToken = composingLiteralTail ||
+            val digitInLongToken =
+                (composingLiteralTail &&
+                    !composingLiteralTailFromBackspace) ||
                 (composing.length > 12 &&
                     composedText() == composing.toString())
             commitComposing(learn = true)
@@ -2082,12 +2107,33 @@ class StickerKeyboardService : InputMethodService() {
         // hoặc con trỏ nhảy chỗ khác thì tắt cờ, gõ Việt bình
         // thường. Chỉ đọc IPC ở trạng thái hiếm này.
         if (composing.isEmpty() && composingLiteralTail) {
-            val before = ic.getTextBeforeCursor(1, 0)?.toString()
-            if (before.isNullOrEmpty() ||
-                !before[before.length - 1].isLetterOrDigit()
-            ) {
+            if (composingLiteralTailFromBackspace) {
+                // Buffer khóa literal bởi backspace đã xóa hết:
+                // từ đó không còn, gõ tiếp là từ mới kể cả khi
+                // sát chữ trước không có khoảng trắng.
                 composingLiteralTail = false
+            } else {
+                val before = ic.getTextBeforeCursor(1, 0)?.toString()
+                if (before.isNullOrEmpty() ||
+                    !before[before.length - 1].isLetterOrDigit()
+                ) {
+                    composingLiteralTail = false
+                }
             }
+        }
+        // Gõ lại sau xóa ký tự: khóa literal do backspace đặt
+        // phải mở lại Telex khi buffer đã về âm tiết Việt hoặc
+        // phím mới khép thành âm tiết Việt (nhaws + c = nhắc,
+        // casa + n = cấn), không vướng nguyên văn tới khi xóa
+        // hết từ (video user 19/12). Token cấu trúc lạ gõ tiếp
+        // nguyên văn (server + e) vẫn giữ khóa.
+        if (composing.isNotEmpty() && composingLiteralTail &&
+            composingLiteralTailFromBackspace && ch.length == 1 &&
+            TelexEngine.shouldResumeTelexAfterBackspace(
+                composing.toString(), ch[0],
+            )
+        ) {
+            composingLiteralTail = false
         }
         // Thêm dấu thoải mái vào chữ đã chốt trước con trỏ
         // (lỗi user 23:23 18/12: "gi" + cách + xóa cách + f
@@ -2256,6 +2302,14 @@ class StickerKeyboardService : InputMethodService() {
             searchLiteralTail = false
             return
         }
+        // Xóa ký tự gõ nhầm rồi chốt luôn (space/Enter): buffer
+        // đã về âm tiết Việt thì chốt dạng có dấu như gõ từ đầu
+        // (nhaws -> nhắ), không chốt nguyên văn khóa literal.
+        if (searchLiteralTail && searchLiteralTailFromBackspace &&
+            !TelexEngine.isLiteralToken(searchComposing.toString())
+        ) {
+            searchLiteralTail = false
+        }
         searchQuery.append(searchComposedText())
         searchComposing.clear()
         searchLiteralTail = false
@@ -2289,8 +2343,17 @@ class StickerKeyboardService : InputMethodService() {
             // Đuôi literal đã xóa hết buffer: chỉ còn literal khi
             // query đã chốt vẫn kết thúc bằng chữ/số của token dài.
             if (searchComposing.isEmpty() && searchLiteralTail &&
-                (searchQuery.isEmpty() ||
+                (searchLiteralTailFromBackspace ||
+                    searchQuery.isEmpty() ||
                     !searchQuery[searchQuery.length - 1].isLetterOrDigit())
+            ) {
+                searchLiteralTail = false
+            }
+            if (searchComposing.isNotEmpty() && searchLiteralTail &&
+                searchLiteralTailFromBackspace && ch.length == 1 &&
+                TelexEngine.shouldResumeTelexAfterBackspace(
+                    searchComposing.toString(), ch[0],
+                )
             ) {
                 searchLiteralTail = false
             }
@@ -2308,9 +2371,10 @@ class StickerKeyboardService : InputMethodService() {
             return 0
         }
         // Số/ký tự giữa token dài literal: đuôi chữ sau vẫn literal.
-        val keyInLongToken = c.isDigit() && (searchLiteralTail ||
-            (searchComposing.length > 12 &&
-                searchComposedText() == searchComposing.toString()))
+        val keyInLongToken = c.isDigit() &&
+            ((searchLiteralTail && !searchLiteralTailFromBackspace) ||
+                (searchComposing.length > 12 &&
+                    searchComposedText() == searchComposing.toString()))
         commitSearchComposing()
         consumeShiftOnce()
         searchQuery.append(key)
@@ -2331,12 +2395,15 @@ class StickerKeyboardService : InputMethodService() {
         var mode: ImeMode = ImeMode.TEXT
         var composingBefore: String = ""
         var composingLiteralTailBefore: Boolean = false
+        var composingLiteralTailFromBackspaceBefore: Boolean = false
         var searchQueryLenBefore: Int = 0
         var searchComposingBefore: String = ""
         var searchLiteralTailBefore: Boolean = false
+        var searchLiteralTailFromBackspaceBefore: Boolean = false
         var translateQueryLenBefore: Int = 0
         var translateComposingBefore: String = ""
         var translateLiteralTailBefore: Boolean = false
+        var translateLiteralTailFromBackspaceBefore: Boolean = false
         var shiftBefore: ShiftState = ShiftState.OFF
         // Chữ đã chốt được nạp lại vào composing bởi phím chạm
         // xuống này (thêm dấu sau xóa cách): hoàn tác khôi phục
@@ -2356,12 +2423,18 @@ class StickerKeyboardService : InputMethodService() {
         st.mode = imeMode
         st.composingBefore = composing.toString()
         st.composingLiteralTailBefore = composingLiteralTail
+        st.composingLiteralTailFromBackspaceBefore =
+            composingLiteralTailFromBackspace
         st.searchQueryLenBefore = searchQuery.length
         st.searchComposingBefore = searchComposing.toString()
         st.searchLiteralTailBefore = searchLiteralTail
+        st.searchLiteralTailFromBackspaceBefore =
+            searchLiteralTailFromBackspace
         st.translateQueryLenBefore = translateQuery.length
         st.translateComposingBefore = translateComposing.toString()
         st.translateLiteralTailBefore = translateLiteralTail
+        st.translateLiteralTailFromBackspaceBefore =
+            translateLiteralTailFromBackspace
         st.shiftBefore = shiftState
         st.adoptedWordBefore = ""
         st.committedChars = 0
@@ -2392,6 +2465,8 @@ class StickerKeyboardService : InputMethodService() {
                 searchComposing.clear()
                 searchComposing.append(st.searchComposingBefore)
                 searchLiteralTail = st.searchLiteralTailBefore
+                searchLiteralTailFromBackspace =
+                    st.searchLiteralTailFromBackspaceBefore
                 updateSearchQueryView()
             }
             st.mode == ImeMode.TRANSLATE -> {
@@ -2412,6 +2487,8 @@ class StickerKeyboardService : InputMethodService() {
                 translateComposing.clear()
                 translateComposing.append(st.translateComposingBefore)
                 translateLiteralTail = st.translateLiteralTailBefore
+                translateLiteralTailFromBackspace =
+                    st.translateLiteralTailFromBackspaceBefore
                 invalidateTranslateResult()
                 updateTranslateViews()
             }
@@ -2430,6 +2507,8 @@ class StickerKeyboardService : InputMethodService() {
                 composing.clear()
                 composing.append(st.composingBefore)
                 composingLiteralTail = st.composingLiteralTailBefore
+                composingLiteralTailFromBackspace =
+                    st.composingLiteralTailFromBackspaceBefore
                 val ic = currentInputConnection
                 if (ic != null) {
                     if (composing.isEmpty() &&
@@ -2512,6 +2591,12 @@ class StickerKeyboardService : InputMethodService() {
             composingLiteralTail = false
             composingRegionStart = -1
             return
+        }
+        if (composingLiteralTail &&
+            composingLiteralTailFromBackspace &&
+            !TelexEngine.isLiteralToken(composing.toString())
+        ) {
+            composingLiteralTail = false
         }
         val word = composedText()
         val wasLiteralTail = composingLiteralTail
@@ -2607,6 +2692,7 @@ class StickerKeyboardService : InputMethodService() {
                     TelexEngine.isLiteralToken(searchComposing.toString())
                 ) {
                     searchLiteralTail = true
+                    searchLiteralTailFromBackspace = true
                 }
                 val next = if (searchLiteralTail) {
                     searchComposing.toString().dropLast(1)
@@ -2615,6 +2701,9 @@ class StickerKeyboardService : InputMethodService() {
                 }
                 searchComposing.clear()
                 searchComposing.append(next)
+                if (next.isEmpty() && searchLiteralTailFromBackspace) {
+                    searchLiteralTail = false
+                }
                 updateSearchQueryView()
                 val count = maxOf(
                     0,
@@ -2653,6 +2742,7 @@ class StickerKeyboardService : InputMethodService() {
                 TelexEngine.isLiteralToken(composing.toString())
             ) {
                 composingLiteralTail = true
+                composingLiteralTailFromBackspace = true
             }
             // Đuôi literal xóa thẳng ký tự cuối, nhanh và đúng
             // (backspace Telex trên mảnh đuôi "tions" có thể bỏ
@@ -2664,6 +2754,9 @@ class StickerKeyboardService : InputMethodService() {
             }
             composing.clear()
             composing.append(next)
+            if (next.isEmpty() && composingLiteralTailFromBackspace) {
+                composingLiteralTail = false
+            }
             updateComposing()
             val afterLen = if (next.isEmpty()) 0
                 else composedText().length
@@ -2961,6 +3054,9 @@ class StickerKeyboardService : InputMethodService() {
             if (searchComposing.isNotEmpty()) {
                 val count = searchComposedText().length
                 searchComposing.clear()
+                if (searchLiteralTailFromBackspace) {
+                    searchLiteralTail = false
+                }
                 updateSearchQueryView()
                 noteGestureDeleted(count)
                 return count
@@ -2988,6 +3084,9 @@ class StickerKeyboardService : InputMethodService() {
             // setComposingText("", 1), KHÔNG finish (finish chốt chữ).
             val count = composedText().length
             deleteComposingFromEditor(ic)
+            if (composingLiteralTailFromBackspace) {
+                composingLiteralTail = false
+            }
             noteGestureDeleted(count)
             refreshSuggestions()
             return count
@@ -6681,21 +6780,28 @@ class StickerKeyboardService : InputMethodService() {
      *   thành trong suốt; đã <=240 + trong suốt thì giữ nguyên
      *   byte gốc. App chat xếp GIF vào animation nên GIF 512
      *   phóng hết chiều ngang + bệt alpha trắng/đen, còn 240 cho
-     *   bong bóng tương đương sticker tĩnh/sticker gốc. Resize
-     *   thất bại mà bản gốc >240: hạ tĩnh PNG + toast rõ, không
-     *   gửi bản to trong im lặng.
-     * - WebP động/APNG <=512: giữ file gốc (WhatsApp phát dạng
-     *   sticker; Telegram/Messenger chỉ hiện một khung — KLIPY
-     *   đã ưu tiên tinygif cho các app đó). >512/không rõ cỡ:
-     *   hạ tĩnh PNG vuông 384 (Zalo) / 512 (app khác) + toast.
+     *   bong bóng tương đương sticker tĩnh/sticker gốc. v4.2:
+     *   resize 240 lỗi thì thử 160, vẫn lỗi thì gửi GIF GỐC
+     *   động (to hơn nhưng còn chuyển động) — tuyệt đối không
+     *   hạ tĩnh PNG đơ nền trắng như cũ.
+     * - WebP động/APNG (v4.2): WhatsApp + WebP <=512 giữ gốc
+     *   (sticker thật); mọi app khác chuyển thành GIF <=240
+     *   trong suốt lặp vô hạn (AnimatedToGif tách frame +
+     *   AnimatedGifResizer.encodeFrames) vì Telegram/
+     *   Messenger/Zalo hiện WebP động/APNG thành 1 khung tĩnh
+     *   to nền trắng/đen. Chuyển đổi lỗi thì gửi file động gốc,
+     *   không hạ tĩnh.
      * - Thân sáng bị ăn thành lỗ trong suốt kín (v3.5, thỏ 7
      *   màu đen thân trên Telegram nền tối): sticker tĩnh/
      *   GIF tĩnh/WebP khung đầu qua StickerAlphaRepair trước
      *   mọi transcode, bản đã lấp là nguồn cho vuông hóa/
      *   WebP/PNG/Zalo/Messenger/clipboard/share; WebP động
-     *   thân bị ăn hạ tĩnh bản đã lấp + toast (màu đúng hơn
-     *   giữ động đen thân). GIF động sửa mọi frame trong
-     *   AnimatedGifResizer. Không lỗ thì giữ nguyên file gốc.
+     *   thân bị ăn được sửa mọi frame khi chuyển GIF (v4.2,
+     *   không hạ tĩnh nữa; riêng WhatsApp giữ WebP sticker thì
+     *   hạ tĩnh bản đã lấp + toast như cũ). GIF động sửa mọi
+     *   frame trong AnimatedGifResizer. Sticker tĩnh nền đục
+     *   đồng nhất (trắng/đen) cũng tách nền trong suốt (v4.2).
+     *   Không lỗ/nền không đồng nhất thì giữ nguyên file gốc.
      * Ứng viên MIME theo MediaMime, file từng ứng viên chuẩn bị sẵn.
      */
     private fun prepareSendPlan(
@@ -6740,7 +6846,14 @@ class StickerKeyboardService : InputMethodService() {
         // thân im lặng.
         var sourceFile = file
         var sourceMime = contentMime
-        if (!animated || !isGif) {
+        // v4.2: WebP/APNG động không qua khung đầu nữa (chuyển
+        // GIF sửa mọi frame); chỉ tĩnh + WhatsApp WebP sticker
+        // (giữ nguyên định dạng) mới sửa khung đầu ở đây.
+        val repairFirstFrame = !animated ||
+            (MediaMime.isWhatsApp(targetPkg) &&
+                contentMime == "image/webp" &&
+                maxDim in 1..StickerSendPlanner.STICKER_MAX_PX)
+        if (repairFirstFrame) {
             repairedStaticSourceFile(file, contentMime)?.let {
                 sourceFile = it
                 sourceMime = "image/png"
@@ -6752,47 +6865,55 @@ class StickerKeyboardService : InputMethodService() {
         }
         var sendFile = sourceFile
         var sendMime = sourceMime
+        // v4.2: bản động gốc được phép vượt trần ứng viên khi
+        // mọi đường thu nhỏ/chuyển đổi đều lỗi — động to còn
+        // hơn tĩnh đơ nền trắng chiếm tin nhắn.
+        var allowOversizeAnimated = false
         if (animated && isGif) {
-            // GIF động mọi nguồn (import/bộ tải thêm/KLIPY): thu
-            // về <=240 giữ động + alpha, cache theo nguồn nên
-            // gửi lại không re-encode, không khựng bàn phím.
+            // GIF động mọi nguồn (import/bộ tải thêm/KLIPY/
+            // clipboard/share): thu về <=240 giữ động + alpha +
+            // loop vô hạn, cache hâm nóng theo nguồn.
             val compact = toCompactGifFile(file)
+                ?: toCompactGifFile(file, 160)
             if (compact != null) {
                 sendFile = compact
                 sendMime = "image/gif"
-            } else if (maxDim in 1..StickerSendPlanner.GIF_MAX_PX) {
-                // Đã nhỏ mà re-encode lỗi: gửi gốc nhỏ, không to.
+            } else {
+                // Resize lỗi (canvas quá khổ/OOM/file lạ): gửi
+                // GIF gốc động, không hạ tĩnh PNG như cũ (đúng
+                // lỗi user báo: ảnh tĩnh to nền trắng).
                 sendFile = file
                 sendMime = "image/gif"
-            } else {
-                // Resize lỗi + bản gốc to: hạ tĩnh + toast rõ,
-                // tuyệt đối không gửi GIF to nguyên bản.
-                val png = toSquareWebPFile(
-                    file, "image/png", side, upscale = false,
-                ) ?: toResizedTransparentFile(file, "image/png")
-                if (png == null) return null
-                sendFile = png
-                sendMime = "image/png"
-                animated = false
-                staticFallback = true
-                oversizeStaticFallback = true
+                allowOversizeAnimated =
+                    maxDim > StickerSendPlanner.GIF_MAX_PX ||
+                        maxDim == 0
             }
         } else if (animated) {
-            val needsResize = maxDim !in
-                1..StickerSendPlanner.STICKER_MAX_PX
-            if (needsResize) {
-                // WebP động/APNG quá khổ không re-encode được:
-                // hạ tĩnh khung đầu PNG vuông trong suốt 384/512
-                // kèm toast, không gửi nguyên bản to.
-                val png = toSquareWebPFile(
-                    file, "image/png", side, upscale = false,
-                ) ?: toResizedTransparentFile(file, "image/png")
-                if (png == null) return null
-                sendFile = png
-                sendMime = "image/png"
-                animated = false
-                staticFallback = true
-                oversizeStaticFallback = true
+            val keepWhatsAppWebP =
+                MediaMime.isWhatsApp(targetPkg) &&
+                    contentMime == "image/webp" &&
+                    maxDim in 1..StickerSendPlanner.STICKER_MAX_PX &&
+                    sourceFile == file
+            if (!keepWhatsAppWebP) {
+                // WebP động/APNG -> GIF <=240 (v4.2): Telegram/
+                // Messenger/Zalo hiện WebP động thành 1 khung
+                // tĩnh; GIF giữ chuyển động + trong suốt.
+                val gif = toCompactGifFromAnimatedFile(
+                    file, contentMime,
+                )
+                if (gif != null) {
+                    sendFile = gif
+                    sendMime = "image/gif"
+                } else {
+                    // Chuyển đổi lỗi: giữ file động gốc (app nào
+                    // phát được vẫn động), không hạ tĩnh.
+                    sendFile = file
+                    sendMime = contentMime
+                    allowOversizeAnimated = maxDim !in
+                        1..StickerSendPlanner.animatedMaxPx(
+                            contentMime,
+                        )
+                }
             }
         }
         if (!animated && !oversizeStaticFallback) {
@@ -6869,12 +6990,12 @@ class StickerKeyboardService : InputMethodService() {
                         else -> null
                     }
                     if (targetMime == "image/webp") {
-                        toWebPFile(file)?.let {
+                        toWebPFile(sourceFile)?.let {
                             sendFile = it
                             sendMime = "image/webp"
                         }
                     } else if (targetMime == "image/png") {
-                        toPngFile(file)?.let {
+                        toPngFile(sourceFile)?.let {
                             sendFile = it
                             sendMime = "image/png"
                         }
@@ -6895,7 +7016,7 @@ class StickerKeyboardService : InputMethodService() {
         // vẫn đo thật như cũ.
         val knownMaxDim = HashMap<String, Int>()
         if (maxDim > 0) knownMaxDim[file.absolutePath] = maxDim
-        if (animated && isGif && sendFile != file) {
+        if (animated && sendMime == "image/gif" && sendFile != file) {
             knownMaxDim[sendFile.absolutePath] =
                 StickerSendPlanner.GIF_MAX_PX
         }
@@ -6913,7 +7034,9 @@ class StickerKeyboardService : InputMethodService() {
             } else {
                 StickerSendPlanner.STICKER_MAX_PX
             }
-            if (tryMax !in 1..tryCap) {
+            if (tryMax !in 1..tryCap &&
+                !(allowOversizeAnimated && tryFile == sendFile)
+            ) {
                 continue
             }
             candidates.add(tryFile to mime)
@@ -6931,21 +7054,11 @@ class StickerKeyboardService : InputMethodService() {
         ) {
             candidates.add(file to "image/gif")
         }
-        // Sticker động mà app đích chỉ nhận ảnh tĩnh PNG (không
-        // nhận webp/gif động): gửi khung đầu PNG vuông trong suốt
-        // <=512 kèm cờ staticFallback để toast rõ, thay vì rơi
-        // clipboard khi app thật ra nhận được ảnh tĩnh.
-        if (animated && candidates.isEmpty() &&
-            isMimeSupported(supported, "image/png")
-        ) {
-            val png = toSquareWebPFile(
-                sendFile, "image/png", side, upscale = false,
-            ) ?: toResizedTransparentFile(sendFile, "image/png")
-            if (png != null) {
-                candidates.add(png to "image/png")
-                staticFallback = true
-            }
-        }
+        // v4.2: app đích không nhận MIME động nào thì KHÔNG
+        // commit PNG tĩnh 512 đơ nền trắng nữa; candidates rỗng
+        // để commitSendPlan copy chính file ĐỘNG (GIF <=240)
+        // vào clipboard + toast dán vào khung chat — dán GIF
+        // vào Telegram/Zalo vẫn động, nhỏ, trong suốt.
         return SendPlan(
             sendFile, sendMime, animated, candidates, staticFallback,
             oversizeStaticFallback,
@@ -7249,22 +7362,29 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     /** File cache bản GIF gửi 240px của [srcFile]. */
-    private fun compactGifCacheFile(srcFile: File): File =
+    private fun compactGifCacheFile(
+        srcFile: File,
+        targetPx: Int = StickerSendPlanner.GIF_MAX_PX,
+    ): File =
         transcodeCacheFile(
             "gif-compact", srcFile,
-            // v35: cache v34 có thể chứa bản thân bị ăn
-            // chưa lấp, đổi khóa để re-encode bản đã sửa.
-            "_${StickerSendPlanner.GIF_MAX_PX}_v35repair", "gif",
+            // v42: đổi khóa cache để bỏ bản compact cũ có thể
+            // loop hữu hạn/frame đầu trống/delay 0 (đơ/poster
+            // trắng) — re-encode bản đã sửa loop vô hạn + xoay
+            // frame đầu + sàn delay 20ms.
+            "_${targetPx}_v42loop", "gif",
         )
 
-    /** Cache compact dùng được: GIF động thật, cạnh dài <=240.
+    /** Cache compact dùng được: GIF động thật, cạnh dài <= đích.
      *  Một lần quét gifInfoFile (v3.9) thay dimensions+isAnimated
      *  đọc file hai lần như cũ. */
-    private fun usableCompactGif(file: File): Boolean {
+    private fun usableCompactGif(
+        file: File,
+        targetPx: Int = StickerSendPlanner.GIF_MAX_PX,
+    ): Boolean {
         val info = AnimatedImage.gifInfoFile(file) ?: return false
         return info.animated &&
-            maxOf(info.width, info.height) in
-            1..StickerSendPlanner.GIF_MAX_PX
+            maxOf(info.width, info.height) in 1..targetPx
     }
 
     /**
@@ -7278,12 +7398,15 @@ class StickerKeyboardService : InputMethodService() {
      * v3.9: hâm nóng nền và bấm gửi cùng một GIF thì chỉ một
      * luồng resize, luồng còn lại chờ chung kết quả (kể cả ca
      * unchanged trả file gốc) thay vì encode trùng tranh CPU làm
-     * cả hai cùng chậm. Lỗi vẫn trả null để caller hạ tĩnh +
-     * toast rõ như cũ.
+     * cả hai cùng chậm. Lỗi vẫn trả null để caller thử đích
+     * 160 rồi gửi GIF gốc động (v4.2, không hạ tĩnh).
      */
-    private fun toCompactGifFile(srcFile: File): File? {
-        val out = compactGifCacheFile(srcFile)
-        if (usableCompactGif(out)) return out
+    private fun toCompactGifFile(
+        srcFile: File,
+        targetPx: Int = StickerSendPlanner.GIF_MAX_PX,
+    ): File? {
+        val out = compactGifCacheFile(srcFile, targetPx)
+        if (usableCompactGif(out, targetPx)) return out
         val key = out.absolutePath
         val myTask = CompactGifTask()
         val existing = gifCompactInFlight.putIfAbsent(key, myTask)
@@ -7297,7 +7420,7 @@ class StickerKeyboardService : InputMethodService() {
             return existing.result
         }
         try {
-            val result = computeCompactGifFile(srcFile, out)
+            val result = computeCompactGifFile(srcFile, out, targetPx)
             myTask.result = result
             return result
         } finally {
@@ -7310,18 +7433,19 @@ class StickerKeyboardService : InputMethodService() {
     private fun computeCompactGifFile(
         srcFile: File,
         out: File,
+        targetPx: Int = StickerSendPlanner.GIF_MAX_PX,
     ): File? {
         return try {
-            if (usableCompactGif(out)) return out
+            if (usableCompactGif(out, targetPx)) return out
             if (srcFile.length() > 16L * 1024 * 1024) return null
             val result = AnimatedGifResizer.resize(
                 srcFile.readBytes(),
-                StickerSendPlanner.GIF_MAX_PX,
+                targetPx,
             ) ?: return null
             if (result.unchanged) return srcFile
             val tmp = File(out.parentFile, out.name + ".tmp")
             FileOutputStream(tmp).use { it.write(result.bytes) }
-            if (!usableCompactGif(tmp)) {
+            if (!usableCompactGif(tmp, targetPx)) {
                 tmp.delete()
                 return null
             }
@@ -7335,7 +7459,7 @@ class StickerKeyboardService : InputMethodService() {
                 val copiedLength = tmp.length()
                 tmp.delete()
                 if (out.length() == copiedLength &&
-                    usableCompactGif(out)
+                    usableCompactGif(out, targetPx)
                 ) {
                     out
                 } else {
@@ -7343,10 +7467,152 @@ class StickerKeyboardService : InputMethodService() {
                 }
             }
         } catch (e: Throwable) {
-            // Kể cả OOM (Error) khi decode GIF nhiều frame: trả null
-            // để prepareSendPlan hạ tĩnh + toast rõ, không giết
-            // thread gửi làm kẹt cờ/im lặng (v3.5).
+            // Kể cả OOM (Error) khi decode GIF nhiều frame: trả
+            // null để prepareSendPlan thử 160/gửi gốc động,
+            // không giết thread gửi làm kẹt cờ/im lặng (v3.5).
             Log.w("MeowlishKeyboard", "compact gif failed", e)
+            null
+        }
+    }
+
+    /**
+     * WebP động/APNG -> GIF compact <=240 (v4.2): AnimatedToGif
+     * tách frame thành ảnh tĩnh độc lập, BitmapFactory decode
+     * từng frame, composite lên canvas đúng offset/disposal/
+     * blend, AnimatedGifResizer.encodeFrames tách nền đục +
+     * sửa thân + scale + loop vô hạn. Cache gif-compact cùng
+     * khóa v42, hâm nóng/gửi lại không decode lại. Trả null khi
+     * parse/decode/encode lỗi để caller giữ file động gốc.
+     */
+    private fun toCompactGifFromAnimatedFile(
+        srcFile: File,
+        contentMime: String,
+    ): File? {
+        val out = compactGifCacheFile(srcFile)
+        if (usableCompactGif(out)) return out
+        return try {
+            if (srcFile.length() > 16L * 1024 * 1024) return null
+            val animation = AnimatedToGif.extract(
+                srcFile.readBytes(), contentMime,
+            ) ?: return null
+            val canvas = Bitmap.createBitmap(
+                animation.width, animation.height,
+                Bitmap.Config.ARGB_8888,
+            )
+            val canvas2d = android.graphics.Canvas(canvas)
+            val paint = android.graphics.Paint().apply {
+                isFilterBitmap = true
+            }
+            var previousSnapshot: Bitmap? = null
+            var previousFrame: AnimatedToGif.Frame? = null
+            val frames = ArrayList<AnimatedGifResizer.FrameInput>()
+            for (frame in animation.frames) {
+                // Disposal của frame TRƯỚC áp trước khi vẽ frame này.
+                val prev = previousFrame
+                if (prev != null) {
+                    when (prev.disposeOp) {
+                        1 -> {
+                            val clearPaint =
+                                android.graphics.Paint().apply {
+                                    xfermode = android.graphics
+                                        .PorterDuffXfermode(
+                                            android.graphics
+                                                .PorterDuff.Mode.CLEAR,
+                                        )
+                                }
+                            canvas2d.drawRect(
+                                prev.x.toFloat(), prev.y.toFloat(),
+                                (prev.x + prev.width).toFloat(),
+                                (prev.y + prev.height).toFloat(),
+                                clearPaint,
+                            )
+                        }
+                        2 -> {
+                            previousSnapshot?.let { snapshot ->
+                                canvas2d.drawBitmap(
+                                    snapshot, 0f, 0f,
+                                    android.graphics.Paint().apply {
+                                        xfermode = android.graphics
+                                            .PorterDuffXfermode(
+                                                android.graphics
+                                                    .PorterDuff.Mode.SRC,
+                                            )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                if (frame.disposeOp == 2) {
+                    previousSnapshot?.recycle()
+                    previousSnapshot = canvas.copy(
+                        Bitmap.Config.ARGB_8888, false,
+                    )
+                }
+                val bitmap = BitmapFactory.decodeByteArray(
+                    frame.imageBytes, 0, frame.imageBytes.size,
+                ) ?: run {
+                    canvas.recycle()
+                    previousSnapshot?.recycle()
+                    return null
+                }
+                if (frame.blendOp == 0) {
+                    // Ghi đè: xóa vùng frame rồi vẽ (alpha frame
+                    // thay thế alpha canvas, không trộn).
+                    val clearPaint = android.graphics.Paint().apply {
+                        xfermode = android.graphics
+                            .PorterDuffXfermode(
+                                android.graphics.PorterDuff.Mode.CLEAR,
+                            )
+                    }
+                    canvas2d.drawRect(
+                        frame.x.toFloat(), frame.y.toFloat(),
+                        (frame.x + frame.width).toFloat(),
+                        (frame.y + frame.height).toFloat(),
+                        clearPaint,
+                    )
+                }
+                canvas2d.drawBitmap(
+                    bitmap, frame.x.toFloat(), frame.y.toFloat(),
+                    paint,
+                )
+                bitmap.recycle()
+                val pixels = IntArray(
+                    animation.width * animation.height,
+                )
+                canvas.getPixels(
+                    pixels, 0, animation.width, 0, 0,
+                    animation.width, animation.height,
+                )
+                frames.add(
+                    AnimatedGifResizer.FrameInput(
+                        pixels, frame.delayMs,
+                    ),
+                )
+                previousFrame = frame
+            }
+            canvas.recycle()
+            previousSnapshot?.recycle()
+            val result = AnimatedGifResizer.encodeFrames(
+                frames, animation.width, animation.height,
+                StickerSendPlanner.GIF_MAX_PX,
+            ) ?: return null
+            val tmp = File(out.parentFile, out.name + ".tmp")
+            FileOutputStream(tmp).use { it.write(result.bytes) }
+            if (!usableCompactGif(tmp)) {
+                tmp.delete()
+                return null
+            }
+            if (out.exists()) out.delete()
+            if (tmp.renameTo(out)) {
+                out
+            } else {
+                tmp.copyTo(out, overwrite = true)
+                tmp.delete()
+                if (usableCompactGif(out)) out else null
+            }
+        } catch (e: Throwable) {
+            Log.w("MeowlishKeyboard", "animated to gif failed", e)
             null
         }
     }
@@ -7369,13 +7635,15 @@ class StickerKeyboardService : InputMethodService() {
     ): File? {
         if (contentMime != "image/png" &&
             contentMime != "image/webp" &&
-            contentMime != "image/gif"
+            contentMime != "image/gif" &&
+            contentMime != "image/jpeg"
         ) {
             return null
         }
         return try {
             val out = transcodeCacheFile(
-                "png", srcFile, "_repair_v35", "png",
+                // v42: thêm tách nền đục tĩnh, đổi khóa cache.
+                "png", srcFile, "_repair_v42bg", "png",
             )
             if (out.exists() && out.length() > 0) return out
             val bounds = BitmapFactory.Options().apply {
@@ -7405,7 +7673,17 @@ class StickerKeyboardService : InputMethodService() {
             val filled = StickerAlphaRepair.repair(
                 pixels, bitmap.width, bitmap.height,
             )
-            if (filled <= 0) {
+            // v4.2 nền đục đồng nhất tĩnh (trắng/đen nguyên
+            // khối): tách thành trong suốt như GIF động, không
+            // gửi ảnh vuông nền trắng/đen to chiếm tin nhắn.
+            val bgRemoved = if (filled <= 0) {
+                StickerAlphaRepair.removeUniformBackground(
+                    pixels, bitmap.width, bitmap.height,
+                )
+            } else {
+                0
+            }
+            if (filled <= 0 && bgRemoved <= 0) {
                 bitmap.recycle()
                 return null
             }
@@ -7505,6 +7783,16 @@ class StickerKeyboardService : InputMethodService() {
                     val intent = Intent(Intent.ACTION_SEND).apply {
                         type = shareMime
                         putExtra(Intent.EXTRA_STREAM, uri)
+                        // ClipData kèm URI (v4.2): một số app đích
+                        // chỉ nhận quyền đọc qua ClipData của
+                        // intent, thiếu nó share GIF thành lỗi/
+                        // ảnh tĩnh không đọc được file.
+                        clipData = ClipData(
+                            ClipDescription(
+                                "sticker", arrayOf(shareMime),
+                            ),
+                            ClipData.Item(uri),
+                        )
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
@@ -8087,6 +8375,64 @@ class StickerKeyboardService : InputMethodService() {
         }
         val supported = EditorInfoCompat.getContentMimeTypes(info)
         commitComposing(learn = true)
+        // v4.2: ảnh clipboard ĐỘNG (GIF/WebP/APNG copy từ app
+        // khác) đi cùng đường sticker: GIF thu 240 trong suốt
+        // loop vô hạn, WebP/APNG chuyển GIF — không commit
+        // nguyên bản to/đục/1 khung như cũ.
+        if (AnimatedImage.isAnimatedFile(file)) {
+            val targetPkg = info.packageName ?: ""
+            val generation = inputGeneration
+            try {
+                Thread {
+                    val plan = try {
+                        prepareSendPlan(
+                            file, entry.mimeType, targetPkg,
+                            supported,
+                        )
+                    } catch (e: Throwable) {
+                        Log.w(
+                            "MeowlishKeyboard",
+                            "prepare clipboard animated failed", e,
+                        )
+                        null
+                    }
+                    mainHandler.post {
+                        if (plan != null &&
+                            generation == inputGeneration
+                        ) {
+                            commitSendPlan(plan)
+                            showKeyboard()
+                        } else if (copyStickerToClipboard(
+                                file, entry.mimeType,
+                            )
+                        ) {
+                            Toast.makeText(
+                                this,
+                                R.string
+                                    .clipboard_image_unsupported,
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        } else {
+                            Toast.makeText(
+                                this,
+                                R.string.sticker_send_failed,
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    }
+                }.start()
+            } catch (e: Throwable) {
+                Log.w(
+                    "MeowlishKeyboard",
+                    "start clipboard animated thread failed", e,
+                )
+                Toast.makeText(
+                    this, R.string.sticker_send_failed,
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+            return
+        }
         if (isMimeSupported(supported, entry.mimeType) &&
             commitContentFile(ic, info, file, entry.mimeType) ==
             CommitResult.SENT
@@ -9031,6 +9377,12 @@ class StickerKeyboardService : InputMethodService() {
             translateLiteralTail = false
             return
         }
+        if (translateLiteralTail &&
+            translateLiteralTailFromBackspace &&
+            !TelexEngine.isLiteralToken(translateComposing.toString())
+        ) {
+            translateLiteralTail = false
+        }
         translateQuery.append(translateComposedText())
         translateComposing.clear()
         translateLiteralTail = false
@@ -9113,9 +9465,19 @@ class StickerKeyboardService : InputMethodService() {
                 consumeShiftOnce()
             }
             if (translateComposing.isEmpty() && translateLiteralTail &&
-                (translateQuery.isEmpty() ||
+                (translateLiteralTailFromBackspace ||
+                    translateQuery.isEmpty() ||
                     !translateQuery[translateQuery.length - 1]
                         .isLetterOrDigit())
+            ) {
+                translateLiteralTail = false
+            }
+            if (translateComposing.isNotEmpty() &&
+                translateLiteralTail &&
+                translateLiteralTailFromBackspace && ch.length == 1 &&
+                TelexEngine.shouldResumeTelexAfterBackspace(
+                    translateComposing.toString(), ch[0],
+                )
             ) {
                 translateLiteralTail = false
             }
@@ -9150,6 +9512,7 @@ class StickerKeyboardService : InputMethodService() {
                 TelexEngine.isLiteralToken(translateComposing.toString())
             ) {
                 translateLiteralTail = true
+                translateLiteralTailFromBackspace = true
             }
             val next = if (translateLiteralTail) {
                 translateComposing.toString().dropLast(1)
@@ -9158,6 +9521,9 @@ class StickerKeyboardService : InputMethodService() {
             }
             translateComposing.clear()
             translateComposing.append(next)
+            if (next.isEmpty() && translateLiteralTailFromBackspace) {
+                translateLiteralTail = false
+            }
             updateTranslateViews()
             scheduleAutoTranslate()
             val count = maxOf(

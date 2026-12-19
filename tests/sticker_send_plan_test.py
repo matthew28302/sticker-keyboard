@@ -221,7 +221,8 @@ check("tĩnh >512 thu nhỏ trong suốt",
       and "STICKER_MAX_PX" in SVC)
 check("GIF tĩnh mọi app sang PNG trong suốt",
       "isGif -> {" in SVC
-      and 'toResizedTransparentFile(file, "image/png")' in SVC)
+      and 'toResizedTransparentFile(' in SVC
+      and 'sourceFile, "image/png"' in SVC)
 # Audit cuối v2.9: trần cứng 512 trước MIME (bản nhỏ khác MIME
 # thắng bản >512 đúng MIME, không gửi to đùng vào Zalo)
 r = choose(ZALO, ["image/webp", "image/gif"], [
