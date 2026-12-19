@@ -20,7 +20,7 @@ Sua: phan biet khoa literal do backspace dat (toan bo buffer)
 voi duoi literal tran tran/so (manh duoi token dai). Khoa
 backspace mo lai Telex khi go lai ma buffer da ve am tiet Viet
 hoac phim moi khep thanh am tiet Viet (nhaws + c = nhac,
-casa + n = can sac), chot space/Enter cung mo khoa; token cau
+buffer ve am tiet Viet), chot space/Enter cung mo khoa; token cau
 truc la go tiep nguyen van (server + e) van giu khoa, xoa lui
 token la van nguyen van tung ky tu. Khong autocorrect.
 
@@ -173,14 +173,16 @@ for word in ("server", "coffee", "access", "different",
     kb, out = run(word + "BeB" + word[-1])
     check(f"token la {word} xoa/go nham/xoa/go lai nguyen van",
           out[-1] == word, str(out[-4:]))
-# casa/sara: go tiep nguyen van giu khoa, khép am tiet thi mo
+# casa v4.3 la am tiet Viet (ca sac mu): xoa/go lai khong
+# vuong, should_resume moi phim; token la server giu khoa.
 kb, out = run("casaeBe")
-check("casa + e nguyen van", out[-1] == "casae", str(out))
+check("casa + e xoa go lai e", out[-1] == "cấe", str(out))
 kb, out = run("casaeBn")
 check("casa xoa e go n = can sac (tha dau tu do)",
       out[-1] == "cấn", str(out))
-check("should_resume casa+n",
-      should_resume_telex_after_backspace("casa", "n"))
+check("should_resume casa moi phim v4.3",
+      all(should_resume_telex_after_backspace("casa", k)
+          for k in "abcdefghijklmnopqrstuvwxyz"))
 check("should_resume server+e giu khoa",
       not should_resume_telex_after_backspace("server", "e"))
 check("should_resume nhaws moi phim",
@@ -300,13 +302,13 @@ check("so khong coi khoa backspace la token dai",
 check("undo chup/khoi phuc co nguon khoa",
       SVC.count("LiteralTailFromBackspaceBefore") >= 9)
 GRADLE = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
-check("version giu 28/4.2",
-      "versionCode = 28" in GRADLE
-      and 'versionName = "4.2"' in GRADLE)
+check("version 29/4.3",
+      "versionCode = 29" in GRADLE
+      and 'versionName = "4.3"' in GRADLE)
 UPDATE = json.loads((ROOT / "update.json").read_text(encoding="utf-8"))
-check("update.json giu v4.1 da dien SHA",
-      UPDATE.get("versionCode") == 27
-      and UPDATE.get("sha256", "").startswith("da24f30d"))
+check("update.json giu v4.2 da dien SHA",
+      UPDATE.get("versionCode") == 28
+      and UPDATE.get("sha256", "").startswith("7a2731bc"))
 MANIFEST = (ROOT / "make_manifest_v42.py").read_text(encoding="utf-8")
 check("manifest gom test + harness backspace retype, loai update.json",
       "tests/backspace_retype_v42_test.py" in MANIFEST

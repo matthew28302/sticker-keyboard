@@ -27,8 +27,8 @@ def check(name, cond):
         print("FAIL:", name)
 
 # --- version ---
-check("versionCode 28", "versionCode = 28" in GRADLE)
-check("versionName 4.2", 'versionName = "4.2"' in GRADLE)
+check("versionCode 28", "versionCode = 29" in GRADLE)
+check("versionName 4.2", 'versionName = "4.3"' in GRADLE)
 check("allowlist pack30", 'startsWith("pack30_")' in GRADLE)
 check("store pack30", 'startsWith("pack30_")' in STORE)
 check("bundled dir v30", "bundled-v30" in STORE)
@@ -47,8 +47,8 @@ check("gif re-encode 240 in service (v3.4)",
       "AnimatedGifResizer.resize(" in SERVICE)
 check("resizer file exists (v3.4)",
       (KT / "stickers/AnimatedGifResizer.kt").exists())
-check("oversize static first frame",
-      "hạ tĩnh khung đầu" in SERVICE and "oversizeStaticFallback = true" in SERVICE)
+check("oversize khong ha tinh v4.2",
+      "không hạ tĩnh" in SERVICE and "oversizeStaticFallback" in SERVICE)
 check("no heavy byte resize trigger",
       "SOFT_MAX_BYTES && maxDim > side" not in SERVICE)
 

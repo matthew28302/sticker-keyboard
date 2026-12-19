@@ -24,9 +24,18 @@ package com.meowlish.stickerkeyboard.telex
  *   (dodod = ddô). Phím gấp đôi mũ a/e/o đặt sau phụ âm cuối hoặc
  *   sau đuôi lướt cũng ghép mũ (cana = cân, tene = tên, cono = côn,
  *   casna/cansa = cấn, caia = câi, coio = côi, ceue = cêu) thay vì
- *   vướng thành chữ thừa/literal như bản cũ (cana/coso/tese từng là
- *   giới hạn ghi rõ; nay chỉ còn casa/coso/tese mở không phụ âm
- *   cuối/đuôi lướt giữ literal cấu trúc hai âm tiết). Đây là thả
+ *   vướng thành chữ thừa/literal như bản cũ. v4.3 (user báo
+ *   chõ + o thành choxo thay vì chỗ, nhấn mạnh nhiều trường
+ *   hợp tương tự, sửa theo rule tổng quát âm tiết Việt):
+ *   phím biến đổi đến muộn/xen kẽ ở mọi vị trí thứ tự phím —
+ *   dấu thanh trước/sau gấp đôi mũ, móc w, đ, đuôi lướt, phụ
+ *   âm cuối; gấp đôi mũ sau dấu/đuôi lướt/phụ âm cuối
+ *   (choxo = chỗ, casa = cấ, tese = tế, coso = cố,
+ *   casai = cấi, ceuse = cếu, tieue = tiêu, tiene/tieneg/
+ *   tiengse = tiên/tiếng, muono/muonos = muôn/muốn,
+ *   nguyene/ngueye = nguyên, luuw/luujw = lựu) — đều ghép
+ *   vào cùng âm tiết khi cụm kết quả là cụm Việt hợp lệ,
+ *   kể cả âm tiết mở. Đây là thả
  *   dấu tự do thuần Telex, KHÔNG autocorrect/tự sửa từ: chỉ phím
  *   biến đổi user thật sự gõ mới đổi chất chữ, chữ khác giữ nguyên
  *   thứ tự/nội dung (user chốt thêm 18/12).
@@ -52,9 +61,10 @@ package com.meowlish.stickerkeyboard.telex
  *   coffee), phụ âm đôi không phải hủy dấu (success, different),
  *   đã đóng âm tiết mà thừa phụ âm khác (bank, send), sh cuối
  *   (fish, cash), dấu chen trước nguyên âm không ghép cụm được là
- *   phụ âm đầu âm tiết sau (casa, sara, info).
+ *   phụ âm đầu âm tiết sau (case, cafe, info).
  * - Đường thoát gõ Anh/literal khi chủ ý: bấm đúp phím dấu hủy dấu
- *   hiện chữ gốc (hass=has, tesst=test, luxx=lux, misss=miss), bấm
+ *   hiện chữ gốc (hass=has, tesst=test, luxx=lux, misss=miss,
+ *   cassa=casa, choxxo=choxo), bấm
  *   đúp phím mũ/móc hủy mũ (beeef=beef, dooor=door, dowwn=down,
  *   wwas=was), ddd hủy đ (dddos=ddos), z gỡ toàn bộ dấu thanh
  *   (casz=ca, test+z=tet). Không có công tắc cài đặt Anh/Việt.
@@ -68,12 +78,12 @@ package com.meowlish.stickerkeyboard.telex
  *
  * Hạn chế biết trước: cụm "iu" đặt dấu lên "i" (chịu, dịu, líu đúng);
  * dấu thanh phải đặt từ sau nguyên âm đầu tiên trở đi (trước nguyên
- * âm phím s/f/r/x/j là phụ âm đầu, không phải dấu chờ), gấp đôi mũ
- * ở âm tiết mở không đuôi lướt vẫn literal hai âm tiết
- * (casa/sara/coso/tese giữ nguyên; cấ/cố/tế gõ caas/coos/tees hoặc
- * đóng âm tiết casna/cosno). Từ Anh có z sau âm tiết có dấu (horizon, maximize)
- * không gõ nguyên văn được vì z luôn gỡ dấu; casa/sara giữ nguyên
- * theo cấu trúc hai âm tiết nên cas=cá rồi thêm a thành casa.
+ * âm phím s/f/r/x/j là phụ âm đầu, không phải dấu chờ). Từ Anh có
+ * z sau âm tiết có dấu (horizon, maximize) không gõ nguyên văn
+ * được vì z luôn gỡ dấu. Chuỗi trùng âm tiết Việt thả dấu tự do
+ * (casa = cấ, sara = sẩ, choxo = chỗ) ra tiếng Việt theo rule
+ * chỉ tiếng Việt; muốn literal thì đúp phím dấu (cassa, sarra,
+ * choxxo).
  */
 object TelexEngine {
 
@@ -121,7 +131,8 @@ object TelexEngine {
         "aa", "ee", "oo", "aw", "ow", "uw", "wa", "wo", "wi", "wu",
         "ai", "ao", "au", "ay", "eo", "eu", "ia", "ie", "iu", "oa", "oe", "oi",
         "ua", "ue", "ui", "uo", "uy", "ye",
-        "aau", "aay", "eeu", "iee", "yee", "ieu", "yeu", "uye", "uyee",
+        "aai", "aao", "aau", "aay", "eeo", "eeu", "iee", "yee", "ieu", "yeu",
+        "uye", "uyee",
         "uoi", "oai", "oay", "uay", "uya", "oeo", "ooi", "ieeu", "yeeu",
         // Nguyên âm đệm u + gấp đôi, vòng sửa 2: uee thành uê như
         // thuế/Huế, uoo thành uô như luôn/muốn, uooi thành uôi như
@@ -165,9 +176,24 @@ object TelexEngine {
         var i = 0
         while (i < st.suffix.length && st.suffix[i] == cancel) i++
         if (i == st.suffix.length) return true
+        if (i != 1) return false
+        val rest = st.suffix.substring(1)
         // Chỉ một phụ âm cuối Việt sau đúng một chữ dấu hủy:
         // tesst (s+t) qua, tessst (ss+t) không phải dạng thoát.
-        return i == 1 && st.suffix.substring(1) in VALID_CODAS
+        if (rest in VALID_CODAS) return true
+        // v4.3: đúp phím dấu là đường thoát literal cho chính
+        // âm tiết thả dấu tự do (cassa = casa, choxxo = choxo,
+        // cassai = casai, cassan = casan): sau chữ dấu hủy là
+        // nguyên âm/đuôi lướt (+ phụ âm cuối) hiện nguyên văn.
+        // Đuôi trộn phụ âm lạ (hassle, coffee) không qua cổng.
+        val eff = effectiveCluster(st)
+        if (rest.all { isVowel(it) }) {
+            return (rest.length == 1 && rest[0] in "aeo") ||
+                (eff.isNotEmpty() && rest[0] == eff[eff.length - 1])
+        }
+        return rest.length >= 2 && eff.isNotEmpty() &&
+            rest[0] == eff[eff.length - 1] &&
+            rest.substring(1) in VALID_CODAS
     }
 
     /**
@@ -299,7 +325,7 @@ object TelexEngine {
 
     /**
      * Token giữ nguyên văn theo CẤU TRÚC (không từ điển Anh):
-     * replay đã vào chế độ chữ thường (class/blog/sara/casa/
+     * replay đã vào chế độ chữ thường (class/blog/case/cafe/
      * banana) hoặc token không thể là một âm tiết Việt
      * (access/server/coffee). Chuỗi Telex hợp lệ không bao giờ
      * literal: test/has/down/beef đều ra tiếng Việt.
@@ -321,6 +347,26 @@ object TelexEngine {
     }
 
     /**
+     * Buffer thô có phải đúng một âm tiết Việt sạch không
+     * (không đuôi thừa, không hủy dấu/mũ/đ, không literal):
+     * nhaws/ceuse/ngueyens/luuwj/hoawjc sạch; coffe (đuôi
+     * fe), serve, acces, aaa (hủy mũ) không sạch. Dùng để
+     * phân biệt buffer đã về đúng một âm tiết Việt (xóa ký tự
+     * gõ nhầm ceuseq -> ceuse, nhawse -> nhaws) với token cấu
+     * trúc lạ/đuôi thừa; khóa literal backspace vẫn giữ để
+     * xóa tiếp/gõ lại phần còn lại và xóa lui token lạ nguyên
+     * văn, chỉ mở khi gõ lại hoặc chốt (v4.2).
+     */
+    fun isCleanSyllable(raw: String): Boolean {
+        if (raw.isEmpty()) return false
+        val st = replay(raw)
+        return st.literal == null && st.suffix.isEmpty() &&
+            st.vowel.isNotEmpty() && !st.clusterCancelled &&
+            !st.onsetCancelled &&
+            !isImpossibleVietnamese(raw.lowercase(), st)
+    }
+
+    /**
      * Gõ lại một phím chữ sau khi backspace đã khóa buffer ở chế
      * độ literal (Service literalTail đặt lúc xóa lùi từ token
      * cấu trúc lạ) thì có mở lại Telex không. Lỗi user 08:45
@@ -330,10 +376,10 @@ object TelexEngine {
      * vài ký tự gõ lại vẫn vướng, phải xóa hết từ mới gõ được.
      * Mở lại Telex khi buffer còn lại đã là âm tiết/prefix Việt
      * (nhaws, nha, dif, congr) hoặc phím gõ lại làm buffer
-     * thành âm tiết Việt (casa + n = cấn, casa + c = cấc) —
-     * đúng như gõ chuỗi đó từ đầu, không autocorrect. Chỉ giữ
+     * thành âm tiết Việt — đúng như gõ chuỗi đó từ đầu,
+     * không autocorrect. Chỉ giữ
      * khóa literal khi buffer vẫn là token cấu trúc lạ và phím
-     * mới vẫn nguyên văn (server + e, coffee + e, casa + e,
+     * mới vẫn nguyên văn (server + e, coffee + e, case + e,
      * access + i) để xóa/gõ tiếp token Anh/lạ không nhấp nháy
      * dấu. 'z' xét theo buffer sau gỡ dấu như appendTelexKey.
      * Chỉ áp cho khóa literal đặt bởi backspace trên toàn bộ
@@ -392,15 +438,162 @@ object TelexEngine {
         return st.onset
     }
 
+    /**
+     * Rule tổng quát v4.3 (user: chõ + o phải thành chỗ, không
+     * thành choxo; nhiều trường hợp tương tự): phím biến đổi
+     * đến muộn/xen kẽ — gấp đôi mũ a/e/o sau dấu thanh, sau
+     * đuôi lướt, sau phụ âm cuối, trước/sau dấu — vẫn ghép
+     * vào cụm nguyên âm nếu cụm kết quả là cụm Việt hợp lệ.
+     * Chèn phím gấp đôi cạnh nguyên âm gốc trong cụm hiệu
+     * dụng: a->aa, ai->aai, au->aau, ay->aay, eo->eeo,
+     * eu->eeu, ie->iee, ieu->ieeu, ye->yee, yeu->yeeu,
+     * uye->uyee, ue->uee, o->oo, oi->ooi, uo->uoo,
+     * uoi->uooi, uay->uaay. Cụm không thành cụm Việt
+     * (ao+a, oa+a, ia+a, ua+a) trả null, chữ giữ ở đuôi/
+     * literal cấu trúc như cũ, không autocorrect.
+     */
+    private fun lateDoublingCluster(eff: String, ch: Char): String? {
+        if (ch !in "aeo" || ch !in eff) return null
+        for (i in eff.indices) {
+            if (eff[i] != ch) continue
+            for (pos in listOf(i, i + 1)) {
+                val cand = eff.substring(0, pos) + ch +
+                    eff.substring(pos)
+                if (cand in VOWEL_CLUSTERS) return cand
+            }
+        }
+        return null
+    }
 
     /**
-     * Phần phím còn lại sau một phím gấp đôi mũ đặt muộn (sau phụ
-     * âm cuối/đuôi lướt, v3.8) có khép đúng âm tiết này không:
-     * hết token, kéo dài nguyên âm, một phím dấu (+ đúp hủy), phím
-     * d của đ muộn, phụ âm cuối (khi chưa có) hoặc mở rộng phụ âm
-     * cuối n->ng, c/n->ch/nh rồi dấu/d. Còn chữ của âm tiết/từ
-     * khác (manage: mũ a sau n rồi còn "ge"; casual: mũ a sau au
-     * rồi còn "l") thì phím gấp đôi không phải mũ của âm tiết này
+     * Cụm đệm "eu" của êu khi phím gấp đôi e đến muộn sau
+     * dấu/phụ âm cuối (ceuse/ceufe/ceune/ceusne = cếu/cều/
+     * cêun/cếu n): chỉ nhận eu làm cụm khi chưa có dấu trước
+     * u và phím e gấp đôi thật sự đến sau dấu/phụ âm cuối
+     * xen kẽ. Resume/refuse/versus đã có dấu trước u nên
+     * eu vẫn là chữ thừa, token giữ literal cấu trúc như cũ.
+     */
+    private fun euDoublingAhead(text: String, idx: Int, tone: Int): Boolean {
+        if (tone != 0) return false
+        var i = idx + 1
+        var pendingCoda = ""
+        while (i < text.length) {
+            val ch = text[i]
+            when {
+                ch == 'e' -> return true
+                ch in TONE_KEYS || ch == 'd' -> i++
+                pendingCoda.isEmpty() &&
+                    ch.toString() in VALID_CODAS -> {
+                    pendingCoda = ch.toString()
+                    i++
+                }
+                (pendingCoda == "n" && ch in "gh") ||
+                    (pendingCoda == "c" && ch == 'h') -> {
+                    pendingCoda += ch
+                    i++
+                }
+                else -> return false
+            }
+        }
+        return false
+    }
+
+    /**
+     * Cụm Việt hợp lệ hoán vị từ đúng các chữ đã gõ, cùng chữ
+     * đầu, khác thứ tự hiện tại (uey -> uye của uyê khi dấu/
+     * đuôi lướt đua phím: chuesyen/nguefy = chuyến/nguyề).
+     * Đuôi kéo dài thuần không hoán vị thành cụm khác nên
+     * không bị hấp thụ nhầm.
+     */
+    private fun permutedCluster(letters: String): String? {
+        if (letters.length > 5) return null
+        val sorted = letters.toList().sorted()
+        return VOWEL_CLUSTERS.firstOrNull {
+            it.length == letters.length && it[0] == letters[0] &&
+                it != letters && it.toList().sorted() == sorted
+        }
+    }
+
+    /**
+     * Hấp thụ đuôi nguyên âm đang chờ phím biến đổi vào cụm:
+     * nguyên âm thứ hai của ưu/ơu/ươu đến trước móc w
+     * (luuw/luujw = lựu, louw = lơu, cuouw = cươu) và đuôi
+     * lướt y của uyê đến trước gấp đôi e/dấu/phụ âm cuối
+     * (ngueye/ngueys/ngueyn = nguyê/nguyế/nguyên) đều là
+     * cùng một âm tiết, chỉ thứ tự phím đua nhau khi gõ
+     * nhanh. Chỉ hấp thụ khi toàn bộ chữ (cụm + đuôi + phím
+     * biến đổi mới) hoán vị thành đúng một cụm Việt hợp lệ
+     * cùng chữ đầu; đuôi kéo dài thuần (casaa/cheese/chusii)
+     * không thành cụm nên không bị hấp thụ, dấu thay/hủy sau
+     * đuôi kéo dài giữ nguyên đường cũ.
+     */
+    private fun absorbSuffixCluster(
+        st: State,
+        ch: Char,
+        wAhead: Boolean = false,
+    ): Boolean {
+        if (st.suffix.isEmpty() || st.clusterCancelled ||
+            st.onsetCancelled || st.coda.isNotEmpty()
+        ) {
+            return false
+        }
+        if (!st.suffix.all { isVowel(it) }) return false
+        val eff = effectiveCluster(st)
+        if (eff.isEmpty()) return false
+        if (isVowel(ch) && ch !in eff) return false
+        val letters = when {
+            isVowel(ch) || ch == 'w' -> eff + st.suffix + ch
+            ch in TONE_KEYS || ch.toString() in VALID_CODAS ||
+                (ch == 'd' && st.onset in setOf("d", "dd")) ->
+                eff + st.suffix
+            else -> return false
+        }
+        if (letters.length > 5) return false
+        if (ch in TONE_KEYS &&
+            (st.tone != 0 || st.suffix.all { it in eff })
+        ) {
+            return false
+        }
+        val sorted = letters.toList().sorted()
+        // Đệm qu/gi: cụm hiệu dụng mất chữ đệm nên letters có
+        // thể khác chữ đầu ứng viên (queye: eff e + đuôi ye,
+        // ứng viên yee -> vowel uyee = quyê; gieye -> giyê).
+        val dem = st.vowel.dropLast(eff.length)
+        val cand = VOWEL_CLUSTERS.firstOrNull {
+            it.length == letters.length &&
+                (it[0] == letters[0] || dem.isNotEmpty()) &&
+                it != letters && it.toList().sorted() == sorted
+        }
+        if (cand == null) {
+            // Dấu đến trước móc w của ơu/ưu/ươu (bousw = bớu):
+            // giữ đuôi nguyên âm chờ w, chỉ đặt dấu, w đến sau
+            // sẽ hấp thụ vào cụm. Không có w phía sau (bous)
+            // thì giữ nguyên đường cũ.
+            if ((ch in TONE_KEYS || ch == 'd') && wAhead) {
+                val withW = letters + 'w'
+                val sortedW = withW.toList().sorted()
+                return VOWEL_CLUSTERS.any {
+                    it.length == withW.length && it[0] == withW[0] &&
+                        it != withW && it.toList().sorted() == sortedW
+                }
+            }
+            return false
+        }
+        st.vowel = dem + cand
+        st.suffix = ""
+        return true
+    }
+
+
+    /**
+     * Phần phím còn lại sau một phím gấp đôi mũ đặt muộn (sau
+     * phụ âm cuối/đuôi lướt) có khép đúng âm tiết này không:
+     * hết token, kéo dài nguyên âm, hoặc chỉ gồm phím dấu
+     * (đặt/thay/đúp hủy), phím d của đ muộn, phụ âm cuối
+     * (khi chưa có) và mở rộng phụ âm cuối n->ng, c/n->ch/nh
+     * theo mọi thứ tự xen kẽ (danagsd/danadgs = đấng). Còn
+     * chữ của âm tiết/từ khác (manage: mũ a sau n rồi còn
+     * "ge") thì phím gấp đôi không phải mũ của âm tiết này
      * — giữ literal cấu trúc, không autocorrect nuốt chữ lạ.
      */
     private fun modifierRestCompletesSyllable(
@@ -412,54 +605,20 @@ object TelexEngine {
         val rest = text.substring(idx + 1)
         if (rest.isEmpty()) return true
         if (rest.all { it == text[idx] }) return true
-        var i = 0
-        fun toneTail(): Boolean {
-            if (i >= rest.length) return true
-            if (rest[i] in TONE_KEYS) {
-                val key = rest[i]
-                i++
-                if (i < rest.length && rest[i] == key) i++
-                return i == rest.length
-            }
-            if (rest[i] == 'd') {
-                i++
-                if (i < rest.length && rest[i] in TONE_KEYS) i++
-                return i == rest.length
-            }
-            return false
-        }
-        if (rest[0] == 'd') return toneTail()
-        // Dấu thanh ngay sau phím mũ rồi hết/hủy dấu.
-        if (rest[0] in TONE_KEYS) {
-            val key = rest[0]
-            if (rest.length == 1) return true
-            if (rest.length == 2 && rest[1] == key) return true
-            // Dấu rồi phụ âm cuối (caia + s + n) vẫn một âm tiết.
-            i = 1
-        }
-        if (allowCoda && i < rest.length) {
-            val two = if (i + 2 <= rest.length) {
-                rest.substring(i, i + 2)
-            } else {
-                ""
-            }
-            if (two in setOf("ch", "ng", "nh")) {
-                i += 2
-                return toneTail()
-            }
-            if (rest[i].toString() in VALID_CODAS) {
-                i++
-                return toneTail()
+        var pendingCoda = coda
+        for (ch in rest) {
+            when {
+                ch in TONE_KEYS || ch == 'd' -> Unit
+                allowCoda && pendingCoda.isEmpty() &&
+                    ch.toString() in VALID_CODAS ->
+                    pendingCoda = ch.toString()
+                (pendingCoda == "n" && ch in "gh") ||
+                    (pendingCoda == "c" && ch == 'h') ->
+                    pendingCoda += ch
+                else -> return false
             }
         }
-        if (!allowCoda && i < rest.length &&
-            ((coda == "n" && rest[i] in "gh") ||
-                (coda == "c" && rest[i] == 'h'))
-        ) {
-            i++
-            return toneTail()
-        }
-        return i > 0 && toneTail()
+        return true
     }
 
     private fun replay(raw: String): State {
@@ -476,6 +635,33 @@ object TelexEngine {
             // dấu và chưa có chữ thừa thì khôi phục nguyên văn (casz).
             if (ch == 'z' && st.tone != 0 && st.suffix.isEmpty()) {
                 st.literal = text.substring(0, idx + 1)
+                continue
+            }
+            // v4.3: đuôi nguyên âm chờ phím biến đổi (luuw,
+            // ngueye/ngueys/ngueyn) hấp thụ vào cụm trước khi
+            // xử lý phím mới, để thay/hủy dấu, z, backspace
+            // sau đó vẫn đi đường thường của âm tiết đã ghép.
+            if (st.suffix.isNotEmpty() &&
+                absorbSuffixCluster(
+                    st, ch, text.substring(idx + 1).contains('w'),
+                )
+            ) {
+                when {
+                    ch in TONE_KEYS -> {
+                        st.tone = toneIndex(ch)
+                        st.toneKey = ch
+                        st.toneIndices.add(idx)
+                    }
+                    isVowel(ch) || ch == 'w' -> Unit
+                    ch == 'd' -> {
+                        if (st.onset == "d") {
+                            st.onset = "dd"
+                        } else {
+                            st.onsetCancelled = true
+                        }
+                    }
+                    else -> st.coda = ch.toString()
+                }
                 continue
             }
             // Phím dấu thanh: chỉ là dấu khi âm tiết đã có nguyên âm.
@@ -527,11 +713,13 @@ object TelexEngine {
                     }
                     continue
                 }
-                // Phím dấu đứng trước nguyên âm không ghép được thành
-                // nguyên âm đôi (aa/ee/oo là gấp đôi mũ, không phải đôi)
-                // thì nó là chữ thường của âm tiết sau: sara/casa giữ
-                // nguyên. Ghép được thì dấu giữ nguyên, đặt lại vị trí:
-                // chus+i = chúi, cas+i = cái.
+                // Phím dấu đứng trước nguyên âm không ghép được
+                // thành cụm Việt thì nó là chữ thường của âm
+                // tiết sau (case/cafe/cesi giữ nguyên). Ghép
+                // được — nguyên âm đôi/ba, đuôi lướt, hoặc phím
+                // gấp đôi mũ đến sau dấu (v4.3: choxo = chỗ,
+                // casa = cấ, ceuse = cếu, casai = cấi) — thì
+                // dấu giữ nguyên, đặt lại đúng vị trí.
                 val next = if (idx + 1 < text.length) text[idx + 1] else '\u0000'
                 if (next != '\u0000' && isVowel(next) && st.coda.isEmpty()) {
                     val cand = st.vowel + next
@@ -542,53 +730,35 @@ object TelexEngine {
                     }
                     // Kéo dài sau dấu (lỗi user v2.7: mèo + oo ra
                     // meofooo): cụm nguyên âm đã đủ đôi/ba (eo/oa/
-                    // uoi/oai...) thì nguyên âm thêm sau phím dấu là
-                    // chữ kéo dài ở đuôi, phím dấu vẫn là dấu — không
-                    // được literal hóa cả token như casa/sara (cụm
-                    // đơn, phím dấu là phụ âm đầu âm tiết sau). Cụm
-                    // đơn mà nguyên âm lặp >=2 lần sau phím dấu
-                    // (casaa=cáaa, chusuu=chúuu) cũng là kéo dài;
-                    // lặp đúng 1 lần giữ literal casa/sara/jojo.
+                    // uoi/oai...) thì nguyên âm thêm sau phím dấu
+                    // là chữ kéo dài ở đuôi, phím dấu vẫn là dấu.
+                    // Cụm đơn mà nguyên âm lặp >=2 lần sau phím
+                    // dấu (casaa=cáaa, chusuu=chúuu) cũng là kéo
+                    // dài; lặp đúng 1 lần là phím gấp đôi mũ
+                    // (v4.3, user báo chõ + o thành choxo thay
+                    // vì chỗ): rule tổng quát âm tiết Việt —
+                    // dấu đặt sớm rồi gõ thêm nguyên âm gấp đôi
+                    // mũ/đuôi lướt vẫn ghép vào cùng âm tiết ở
+                    // mọi vị trí, kể cả âm tiết mở không phụ âm
+                    // cuối (choxo/casa/tese/coso, gafan/casan
+                    // đóng âm tiết, cafau/casai/ceuse đuôi lướt,
+                    // đệm gi/qu giafa/quoso). Chỉ nguyên âm sau
+                    // dấu không ghép được cụm Việt (case/cafe/
+                    // cesi/cosu) mới là chữ của âm tiết sau.
                     val effClusterNow = effectiveCluster(st)
                     val elongation = (effClusterNow.length >= 2 && next in effClusterNow) ||
                         (idx + 2 < text.length && text[idx + 2] == next &&
                             next in effClusterNow)
-                    // Phím dấu chen giữa nguyên âm và chữ gấp đôi
-                    // của nó (lỗi user v3.0 gõ nhanh trên Telegram:
-                    // gafan giữ nguyên thay vì gần; lafm đúng ở
-                    // engine nhưng cùng họ đua phím): gõ gaafn mà
-                    // ngón f xuống trước ngón a thứ hai thì buffer
-                    // thành gafan. Guard casa/sara cũ literal hóa
-                    // mọi ca eff là cặp gấp đôi, kể cả khi phần sau
-                    // đóng âm tiết bằng phụ âm cuối (gafan/casan/
-                    // tefen/tofon/gafach/gafanh/gafang...) hoặc đuôi
-                    // lướt của cụm âu/ây/êu/ôi (cafau/cafay/tefeu/
-                    // tofoi) — các dạng đó chỉ đọc được thành âm
-                    // tiết Việt hoàn chỉnh nên phím dấu vẫn là dấu,
-                    // chữ gấp đôi vẫn ghép mũ (asap=ấp, exec=ễc,
-                    // param=pẩm, masan=mấn, saran=sẩn, reset=rết
-                    // theo quy tắc chỉ tiếng Việt). Âm tiết mở không
-                    // đóng (casa/sara/gafa) giữ literal cấu trúc hai
-                    // âm tiết như cũ.
-                    val afterDouble = if (idx + 2 < text.length) {
-                        text[idx + 2]
-                    } else {
-                        '\u0000'
-                    }
-                    // Đệm gi/qu (giese=giế, giafa=giầ, quoso=quố):
-                    // cand dài hơn eff nghĩa là đã có đệm i/u của
-                    // phụ âm đầu, dấu chen trước gấp đôi không mơ
-                    // hồ với âm tiết sau nên mở cũng qua.
-                    val closedSyllable = eff in CANCEL_PAIRS &&
-                        (cand.length > eff.length ||
-                            (afterDouble != '\u0000' &&
-                                (afterDouble in "cmnpt" ||
-                                    (eff + afterDouble) in
-                                    setOf("aau", "aay", "eeu", "ooi"))))
-                    if (!elongation && !closedSyllable &&
-                        (eff in CANCEL_PAIRS ||
-                            (eff !in VOWEL_CLUSTERS &&
-                                eff !in CLUSTER_PREFIXES))
+                    val lateDoubling =
+                        lateDoublingCluster(effClusterNow, next) != null ||
+                            permutedCluster(effClusterNow + next) != null ||
+                            (text.substring(idx + 2).contains('w') &&
+                                permutedCluster(
+                                    effClusterNow + next + 'w',
+                                ) != null)
+                    if (!elongation && !lateDoubling &&
+                        eff !in VOWEL_CLUSTERS &&
+                        eff !in CLUSTER_PREFIXES
                     ) {
                         st.literal = text.substring(0, idx + 1)
                         continue
@@ -649,28 +819,24 @@ object TelexEngine {
                     continue
                 }
                 if (st.coda.isNotEmpty()) {
-                    // v3.8: phím gấp đôi mũ a/e/o sau phụ âm cuối vẫn
-                    // ghép mũ (cana = cân, tene = tên, cono = côn,
-                    // casna/cansa = cấn, cach a = câch): phím biến
-                    // đổi đặt muộn/xen phụ âm cuối không vướng thành
-                    // chữ thừa. Chỉ khi cụm hiệu dụng đang là đúng
-                    // một nguyên âm a/e/o (đệm gi/qu: gian + a =
-                    // giân); cụm đã có mũ/đuôi lướt thì chữ lặp là
-                    // kéo dài ở đuôi như cũ (caana = câna).
-                    val candAfterCoda = st.vowel + ch
-                    val effAfterCoda = when {
-                        st.onset == "g" && candAfterCoda.startsWith("i") &&
-                            candAfterCoda.length >= 2 -> candAfterCoda.drop(1)
-                        st.onset == "q" && candAfterCoda.startsWith("u") &&
-                            candAfterCoda.length >= 2 -> candAfterCoda.drop(1)
-                        else -> candAfterCoda
-                    }
-                    if (effAfterCoda in setOf("aa", "ee", "oo") &&
+                    // Phím gấp đôi mũ a/e/o sau phụ âm cuối vẫn
+                    // ghép mũ theo rule tổng quát v4.3: cụm đơn
+                    // (cana = cân, casna/cansa = cấn, đệm gi/qu
+                    // gian + a = giân) lẫn cụm đôi/ba (tiene/
+                    // tieneg/tiengse = tiên/tiếng, muono/muonos
+                    // = muôn/muốn, nguyene/nguyenes = nguyên/
+                    // nguyến). Phần phím còn lại phải khép đúng
+                    // âm tiết (manage/casual giữ literal), cụm
+                    // đã có mũ thì chữ lặp là kéo dài (caana).
+                    val effCoda = effectiveCluster(st)
+                    val lateCluster = lateDoublingCluster(effCoda, ch)
+                    if (lateCluster != null &&
                         modifierRestCompletesSyllable(
                             text, idx, st.coda, allowCoda = false,
                         )
                     ) {
-                        st.vowel = candAfterCoda
+                        val dem = st.vowel.dropLast(effCoda.length)
+                        st.vowel = dem + lateCluster
                         continue
                     }
                     // w biến đổi sau phụ âm cuối vẫn ghép: vuonw→vươn,
@@ -713,7 +879,7 @@ object TelexEngine {
                 if (st.tone != 0 && effNow in setOf("aa", "ee", "oo") &&
                     ch == effNow[1] && idx + 1 < text.length &&
                     (effNow + text[idx + 1]) in
-                    setOf("aau", "aay", "eeu", "ooi")
+                    setOf("aai", "aau", "aay", "eeo", "eeu", "ooi")
                 ) {
                     continue
                 }
@@ -743,23 +909,43 @@ object TelexEngine {
                     st.clusterCancelled = true
                     continue
                 }
-                // v3.8: phím gấp đôi mũ đặt sau đuôi lướt vẫn ghép
-                // mũ (caia = câi, caua = câu, caya = cây, coio =
-                // côi, ceue = cêu, ceoe = cêo, casia = cấi): dời
-                // phím gấp đôi về cạnh nguyên âm gốc trong cụm.
-                // Chỉ các cụm mũ + đuôi lướt có thật trong tiếng
-                // Việt (âi/âu/ây/ôi/êu/êo); oa/oe/ia/ua/uy/iu/ui
-                // gấp đôi nguyên âm đầu không thành cụm Việt nên
-                // chữ lặp vẫn là chữ thừa như cũ.
+                // Phím gấp đôi mũ đặt sau đuôi lướt vẫn ghép mũ
+                // theo rule tổng quát v4.3 (caia = câi, caua =
+                // câu, caya = cây, coio = côi, ceue = cêu,
+                // ceoe = cêo, casia = cấi, tieue = tiêu,
+                // yeue = yêu, cuaya = cuây, quoio = quôi):
+                // dời phím gấp đôi về cạnh nguyên âm gốc nếu
+                // cụm kết quả là cụm Việt hợp lệ. Cụm gấp đôi
+                // không thành cụm Việt (oa/oe/ia/ua/uy/iu/ui)
+                // thì chữ lặp vẫn là chữ thừa như cũ.
                 val effGlide = effectiveCluster(st)
-                if (effGlide in setOf("ai", "ao", "au", "ay", "oi", "eu", "eo") &&
-                    ch == effGlide[0] &&
+                val lateGlide = if (effGlide.length >= 2) {
+                    lateDoublingCluster(effGlide, ch)
+                } else {
+                    null
+                }
+                if (lateGlide != null &&
                     modifierRestCompletesSyllable(
                         text, idx, st.coda, allowCoda = true,
                     )
                 ) {
                     val dem = st.vowel.dropLast(effGlide.length)
-                    st.vowel = dem + effGlide[0] + effGlide
+                    st.vowel = dem + lateGlide
+                    continue
+                }
+                // w đáp sớm ngay sau đệm gi/qu, trước nguyên âm
+                // nhân (giwof = giờ, giwux = giữ, quwanj = quặn,
+                // quwots = quớt): w gắn vào nguyên âm nhân sau
+                // (o->ơ, u->ư, a->ă), không gắn vào i/u đệm
+                // thành giư/quư rồi nhân thành đuôi ươ/ưa.
+                // Dời w về sau nhân: iw+o -> iow, uw+a -> uaw;
+                // đuôi lướt/phụ âm cuối/dấu sau đó đi đường
+                // thường (giwon = giơn, giwfo = giờ).
+                if (((st.onset == "g" && st.vowel == "iw") ||
+                        (st.onset == "q" && st.vowel == "uw")) &&
+                    ch in "aou"
+                ) {
+                    st.vowel = st.vowel[0].toString() + ch + 'w'
                     continue
                 }
                 val cand = st.vowel + ch
@@ -770,25 +956,24 @@ object TelexEngine {
                 }
                 if (st.tone != 0 && eff in setOf("aa", "ee", "oo") &&
                     cand.length == eff.length &&
-                    !(idx + 1 < text.length &&
-                        (text[idx + 1] in "cmnpt" ||
-                            (eff + text[idx + 1]) in
-                            setOf("aau", "aay", "eeu", "ooi")))
+                    idx + 1 < text.length && text[idx + 1] == ch
                 ) {
-                    // Đã có dấu mà gấp đôi nguyên âm (casaa=cáaa,
-                    // tosoo=tóoo): chữ lặp là kéo dài ở đuôi, không
-                    // đổi chất nguyên âm thành â/ê/ô rồi hủy mất dấu.
-                    // Trừ khi phần sau đóng âm tiết (gafan=gần,
-                    // cafau=cầu, v3.1): chữ gấp đôi đến sau phím dấu
-                    // do đua phím vẫn ghép mũ như gaafn/caauf.
+                    // Đã có dấu mà nguyên âm lặp >=2 lần
+                    // (casaa=cáaa, tosoo=tóoo, choxoo=chõoo):
+                    // kéo dài ở đuôi, không đổi chất nguyên âm.
+                    // Lặp đúng 1 lần là phím gấp đôi mũ đến sau
+                    // dấu (v4.3: choxo=chỗ, casa=cấ, gafan=gần,
+                    // cafau=cầu, casai=cấi) nên ghép mũ ở nhánh
+                    // cụm hợp lệ ngay dưới, dấu giữ nguyên.
                     st.suffix += ch
                 } else if (eff == "eu" &&
-                    !(idx + 1 < text.length && text[idx + 1] == 'e')
+                    !(idx + 1 < text.length && text[idx + 1] == 'e') &&
+                    !euDoublingAhead(text, idx, st.tone)
                 ) {
-                    // "eu" chỉ là bước đệm của cêu gõ ceue (e thứ hai
-                    // ghép mũ sau đuôi lướt); eu đứng một mình hoặc
-                    // trước phụ âm/dấu là chữ thừa như cũ (resume,
-                    // refuse, versus giữ literal cấu trúc).
+                    // "eu" chỉ là bước đệm của êu khi phím gấp đôi
+                    // e đến sau đuôi lướt/dấu/phụ âm cuối (ceue,
+                    // ceuse, ceune); eu đứng một mình là chữ thừa
+                    // như cũ (resume, refuse, versus literal).
                     st.suffix += ch
                 } else if (eff in VOWEL_CLUSTERS || eff in CLUSTER_PREFIXES) {
                     st.vowel = cand
@@ -834,6 +1019,26 @@ object TelexEngine {
                 }
             }
             st.suffix += ch
+        }
+        // Đuôi lướt đến lệch thứ tự ở cuối buffer (nguey/
+        // nguefy/chuesy = nguyê/nguyề/chuyế): hấp thụ vào cụm
+        // nếu hoán vị thành cụm Việt hợp lệ. Đuôi kéo dài
+        // thuần (casaa/cheese/chusii) không thành cụm khác.
+        if (st.literal == null && st.suffix == "y" &&
+            st.coda.isEmpty() && !st.clusterCancelled &&
+            !st.onsetCancelled
+        ) {
+            val eff = effectiveCluster(st)
+            val cand = if (eff.isNotEmpty()) {
+                permutedCluster(eff + st.suffix)
+            } else {
+                null
+            }
+            if (cand != null) {
+                val dem = st.vowel.dropLast(eff.length)
+                st.vowel = dem + cand
+                st.suffix = ""
+            }
         }
         return st
     }
@@ -1025,10 +1230,11 @@ object TelexEngine {
         }
         // Âm tiết đóng gõ đua phím (gafan=gần, cafau=cầu, v3.1;
         // saran=sẩn, reset=rết theo quy tắc chỉ tiếng Việt): bỏ
-        // phụ âm cuối/đuôi lướt để lại dạng mở mơ hồ với literal
-        // (gafa/cafa/sara/rese) nên không tổ hợp bỏ phím nào ra
-        // gầ/cầ/sẩ/rế. Dời phím dấu xuống cuối buffer sau khi bỏ
-        // ký tự cuối cho dạng chuẩn (gaaf/caaf/saar/rees) compose
+        // phụ âm cuối/đuôi lướt: từ v4.3 dạng mở gafa/cafa/
+        // sara/rese đã tự compose gầ/cầ/sẩ/rế nên bỏ phím thẳng
+        // thường đã khớp; đoạn dời phím dấu này giữ cho các
+        // dạng đua phím còn lại. Dời phím dấu xuống cuối buffer
+        // sau khi bỏ ký tự cuối cho dạng chuẩn compose
         // đúng mục tiêu. Thử MỌI vị trí phím dấu: phụ âm đầu
         // s/r/f/x/j cũng là phím dấu nên vị trí đầu tiên chưa
         // chắc là phím đặt dấu (saran/reset).
@@ -1039,17 +1245,41 @@ object TelexEngine {
                 trimmed[toneAt]
             if (compose(moved) == target) return moved
         }
-        // v3.8 thả dấu tự do: bỏ ký tự hiển thị cuối có thể để lại
-        // dạng mở mơ hồ literal (casna = cấn bỏ n còn casa literal,
-        // casia = cấi bỏ i còn casa) mà không tổ hợp bỏ phím nào ra
-        // cấ. Thử bỏ 1-2 phím rồi dời một phím bất kỳ sang vị trí
-        // khác (casa -> caas = cấ): buffer âm tiết ngắn nên trần
+        // Thả dấu tự do: bỏ ký tự hiển thị cuối có thể để lại
+        // dạng mở mơ hồ mà không tổ hợp bỏ phím thẳng nào ra
+        // đúng mục tiêu. Thử bỏ 1-2 phím rồi dời một phím bất
+        // kỳ sang vị trí khác: buffer âm tiết ngắn nên trần
         // 16 phím thô, chỉ chạy khi mọi cách bỏ phím thẳng đều
         // trượt (hiếm), giữ Delete lặp không khựng ở ca thường.
         if (raw.length <= 16) {
             for (removeCount in 1..2) {
                 val found = findRemovalPermuted(raw, target, removeCount)
                 if (found != null) return found
+            }
+        }
+        // Gấp đôi mũ đến sau phụ âm cuối (uyep = uyêp,
+        // biec = biêc): bỏ coda để lại dạng mở ie/ye/uye
+        // hiển thị e thay ê. Chèn lại phím gấp đôi vào buffer
+        // sau khi bỏ 1-2 phím để hiển thị đúng mục tiêu
+        // (uyee = uyê, biee = biê); chỉ chạy khi mọi cách
+        // bỏ/dời phím đều trượt.
+        if (raw.length <= 16) {
+            val drops = mutableListOf<Set<Int>>()
+            for (i in raw.indices) drops.add(setOf(i))
+            for (i in raw.indices) {
+                for (j in i + 1 until raw.length) {
+                    drops.add(setOf(i, j))
+                }
+            }
+            for (drop in drops) {
+                val base = raw.filterIndexed { i, _ -> i !in drop }
+                for (ins in "aeo") {
+                    for (at in 0..base.length) {
+                        val cand = base.substring(0, at) + ins +
+                            base.substring(at)
+                        if (compose(cand) == target) return cand
+                    }
+                }
             }
         }
         return raw.dropLast(1)

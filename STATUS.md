@@ -1,4 +1,98 @@
-# Meowlish Keyboard v4.2 — sửa hàng loạt GIF/sticker gửi đơ, nền trắng/đen, to chiếm tin nhắn + xóa ký tự xong gõ lại vướng tiếng Việt (19/12/2026, CHƯA push/build/release/gửi user)
+# Meowlish Keyboard v4.3 — Telex thả dấu tự do theo rule tổng quát âm tiết Việt: chõ + o = chỗ (choxo), không còn choxo (19/12/2026, chưa push/build/Release, chờ duyệt)
+
+User báo nguyên văn: "có vấn đề, chưa gọi là thả dấu tự do.
+ví dụ chữ chỗ. khi gõ nhanh, chõ -> gõ thêm o vốn sẽ thành
+chỗ. nhưng này lại thành choxo." Rồi nhấn mạnh nhiều trường
+hợp tương tự, sửa theo RULE TỔNG QUÁT âm tiết tiếng Việt,
+không vá riêng chữ chỗ. Vòng v4.3 (versionCode 29 /
+versionName 4.3, chưa push, KHÔNG build APK/CI, KHÔNG
+release, KHÔNG gửi user, không đụng workflow/khóa ký/secret/
+KLIPY key, `update.json` giữ nguyên v4.2 đã điền đầy đủ
+SHA/size/URL, manifest loại `update.json`):
+
+- **Nguyên nhân gốc**: guard cũ trong `TelexEngine.replay`
+  coi phím dấu thanh đứng trước nguyên âm gấp đôi mũ
+  aa/ee/oo ở âm tiết mở (không phụ âm cuối/đuôi lướt) là phụ
+  âm đầu âm tiết sau rồi literal hóa token — giới hạn cũ ghi
+  rõ casa/sara/coso/tese giữ literal hai âm tiết. Probe hoán
+  vị phím biến đổi trên canonical syllables còn lộ các họ
+  cùng rule: cụm aai/eeo thiếu trong bảng (casai/teseo),
+  gấp đôi mũ đến muộn sau đuôi lướt (ceuse/tieue/yeue) và
+  sau phụ âm cuối/dấu với cụm đôi/ba (tiene/tiengse/muono/
+  nguyene), móc w đến muộn (luuw/luujw/bousw), đuôi lướt y
+  của uyê lệch thứ tự (ngueye/ngueyens/nguefy), đệm qu/gi +
+  yee lệch (queye/gieye), hai phím biến đổi cùng lệch vị trí
+  rollover (danagsd/danadgs/deusde/chosuw/doudws). Tester
+  độc lập bắt thêm một lớp cùng họ: w đáp sớm ngay sau đệm
+  gi/qu bị gắn vào i/u đệm thay vì nguyên âm nhân sau
+  (giwof ra giườ thay vì giờ, giwux ra giữu, quwanj ra
+  quựan, quwots ra quướt, quwa ra quưa) — đã sửa rule: w
+  ngay sau gi/qu trước nguyên âm nhân gắn vào nhân
+  (o->ơ, u->ư, a->ă), dời w về sau nhân khi nhân đến
+  (iw+o -> iow, uw+a -> uaw), đuôi lướt/phụ âm cuối/dấu sau
+  đó đi đường thường.
+- **Rule v4.3 tổng quát**: phím biến đổi đến muộn/xen kẽ —
+  dấu thanh, gấp đôi mũ a/e/o, móc w, d thứ hai của đ — vẫn
+  ghép vào cùng âm tiết nếu cụm kết quả là cụm nguyên âm
+  Việt hợp lệ, kể cả âm tiết mở. choxo = chỗ, casa = cấ,
+  sara = sẩ, tese = tế, coso = cố, casai = cấi, teseo = tếo,
+  ceuse = cếu, tieue = tiêu, tiene/tiengse = tiên/tiếng,
+  ngueyens = nguyến, luuwj = lựu, queye = quyê. Chuỗi Anh
+  trùng âm tiết Việt thả dấu tự do ra tiếng Việt theo rule
+  chỉ tiếng Việt đã chốt (there = thể, these = thế, here =
+  hể, như reset = rết/saran = sẩn trước đó); lux = lũ,
+  test = tét giữ nguyên. Muốn literal dùng đúp phím dấu
+  thoát: cassa = casa, choxxo = choxo, sarra = sara (escape
+  cũ hass/tesst/luxx/beeef/dowwn/dddos giữ nguyên). Kéo dài
+  giữ nguyên: casaa = cáaa, choxoo = chõoo, cheese = chếe,
+  chusii = chúii. Literal cấu trúc thật giữ nguyên: case,
+  cafe, info, manage, casual, banana, canada, server,
+  coffee, access, resume, refuse, carry, royal. Không
+  autocorrect/tự sửa từ, không từ điển Anh.
+- **Xóa ký tự gõ lại (không hồi quy v4.2)**: thêm
+  `TelexEngine.isCleanSyllable` phân biệt buffer đã về đúng
+  một âm tiết Việt sạch; khóa literal backspace giữ nguyên
+  semantics v4.2 (xóa tiếp/gõ lại phần còn lại, xóa lui
+  token lạ dài giữ literal tiền tố congratulations -> congr,
+  coffee -> coffe, info xóa lui nguyên văn), gõ lại hoặc
+  chốt space mở khóa đúng dạng có dấu cho cả họ dấu sớm
+  (ceuseq xóa q rồi space chốt cếu; video nhawse xóa e gõ
+  lại c ra nhắc). Backspace dạng gấp đôi mũ sau
+  phụ âm cuối (uyep/biec) chèn lại phím gấp đôi vào buffer
+  để hiển thị đúng uyê/biê. Bôi đen xóa giữ nguyên.
+- **Kiểm chứng corpus sinh hệ thống** (`tests/
+  free_telex_v43_test.py` + harness Kotlin thật `tests/
+  kotlin/FreeTelexV43Harness.kt`, mirror Python
+  `tests/telex_test.py`): sinh canonical từ cấu trúc âm
+  tiết Việt onset x cụm nguyên âm đơn/đôi/ba + đuôi lướt x
+  phụ âm cuối tương thích x dấu thanh (đệm gi/qu riêng, loại
+  tổ hợp mơ hồ đệm g+i/q+u và gi+ư), oracle canonical, di
+  chuyển từng phím biến đổi tới mọi vị trí sau nguyên âm
+  đầu: 34.581 canonical, 104.444 hoán vị, 0 fail. Hai phím
+  biến đổi cùng lệch vị trí mẫu ch/dd: 243 canonical, 5.046
+  hoán vị, 0 fail. Backspace/z gỡ dấu/thay dấu/đúp hủy dấu
+  trên dạng hoán vị: 77.478 ca, 0 fail. Detour gõ nhầm q +
+  xóa + gõ tiếp mọi vị trí, xóa nhầm cuối từ hiển thị ngay
+  dạng có dấu + space chốt, rollover đoạn dài dạng dấu sớm
+  300 từ mô phỏng nhanh hơn mốc 80 từ/phút. Harness Kotlin
+  tự sinh hoán vị: 147 canonical representative, 498 hoán
+  vị, 1.290 checks, failures=0. Corpus gi/qu cụm móc sinh
+  hệ thống bổ sung sau tester bắt lớp w sớm: 1.188
+  canonical, 7.168 hoán vị (w dời về sau đệm, dấu sớm mọi
+  vị trí, hai phím w/dấu cùng lệch), 0 fail; test v4.3
+  tổng 283 pass. Kỳ vọng test cũ cập nhật
+  theo rule mới (casa/sara/choxo ra tiếng Việt, corpus Anh
+  khóa cách đọc mới, assert version 29/4.3 + update.json
+  giữ v4.2 đầy đủ SHA).
+- **Chưa kiểm chứng**: máy thật Realme (cảm giác gõ nhanh
+  rollover thật, phím dấu ăn ngay), Telegram/Zalo/Messenger,
+  bôi đen xóa trên app thật, CI/Gradle/APK ký cố định, OTA
+  tải/cài đè. Chưa push/build/release/gửi user; chờ tester
+  độc lập và user duyệt mới đẩy build.
+
+# Meowlish Keyboard v4.2 — sửa hàng loạt GIF/sticker gửi đơ, nền trắng/đen, to chiếm tin nhắn + xóa ký tự xong gõ lại vướng tiếng Việt (19/12/2026, ĐÃ push/build/Release/OTA, chờ user test máy thật)
+
+**Phát hành v4.2 (19/12/2026):** user duyệt đẩy build; source commit `5dfacd33e553eab16d110b2d8d571e514e5b5050`, CI run 50430577952 thành công ký cố định. APK `meowlish-keyboard-v4.2.apk` versionCode 28/4.2, 807 sticker, SHA-256 `7a2731bc0289b4a3c347f3c9c1d20af6373c813630c7c703f7d1c2cc51054060`, 84.223.164 byte, GitHub Release v4.2. OTA `update.json` đẩy riêng sau cùng commit `4b2b32df6678a72638f19fa17d2583cbbee4fa5b`, kiểm raw chống cache khớp versionCode/SHA/size/apkUrl. Chưa kiểm chứng OTA tải/cài đè và tính năng v4.2 trên máy thật.
 
 User gửi ảnh Telegram sticker gửi thành ảnh tĩnh vuông to nền
 trắng, nói "sticker này đơ quá", rồi bổ sung "sửa lại hàng

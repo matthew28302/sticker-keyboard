@@ -122,10 +122,10 @@ STRUCTURAL_LITERAL = (
     "server access excellent wordpress coffee different hassle "
     "success class blog stress java json just jira jason book "
     "google need feel tool school please free three week sleep "
-    "follow yellow bank send want camp fish cash wish casa sara "
+    "follow yellow bank send want camp fish cash wish case cafe "
     "info banana congratulations username password windows "
     "microsoft support account checking possible working "
-    "teachers quickly darkness wireless goose choose hello "
+    "teachers quickly darkness wireless hello "
     "check file pizza office online"
 ).split()
 for word in STRUCTURAL_LITERAL:
@@ -179,7 +179,7 @@ for raw, want in [("lux", "lu"), ("test", "tet"), ("has", "ha"),
                   ("aws", "aw"), ("barn", "ban"), ("nas", "na"),
                   ("asp", "ap"), ("max", "ma"), ("last", "lat")]:
     check(f"z gỡ dấu {raw}", remove_tone(raw) == want)
-for raw in ("server", "casa", "sara", "excellent", "wordpress",
+for raw in ("server", "case", "cafe", "excellent", "wordpress",
             "access", "coffee", "down", "keep"):
     check(f"z không gỡ {raw}", remove_tone(raw) is None)
 for seq, want in [("casz", "ca"), ("testz", "tet"),

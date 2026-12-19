@@ -12,8 +12,9 @@ Nguyên nhân gốc (2 lớp):
    lướt âu/ây/êu/ôi (cafau/cafay/tefeu/tofoi). Gõ gaafn mà ngón
    f xuống trước ngón a thứ hai (đua phím/rollover) là buffer
    thành gafan và vỡ literal. Sửa: âm tiết đóng thì phím dấu vẫn
-   là dấu, chữ gấp đôi vẫn ghép mũ; âm tiết mở casa/sara/gafa/
-   jojo giữ literal cấu trúc; mẫu đóng asap/exec/param/masan/
+   là dấu, chữ gấp đôi vẫn ghép mũ; từ v4.3 âm tiết mở
+   casa/sara/gafa cũng ra cấ/sẩ/gầ như choxo = chỗ; mẫu đóng
+   asap/exec/param/masan/
    saran/reset ra tiếng Việt ấp/ễc/pẩm/mấn/sẩn/rết (chỉ tiếng
    Việt, không từ điển Anh).
 2. Service: onUpdateSelection so con trỏ với candidatesEnd cũ
@@ -30,8 +31,8 @@ phím dấu trong cụm nguyên âm + phụ âm cuối (dấu trước/sau phụ
 âm cuối, dấu chen giữa nguyên âm và chữ gấp đôi/biến đổi,
 dấu giữa hai chữ của phụ âm cuối ch/nh/ng). Kỳ vọng là dạng
 chuẩn dấu-cuối compose(onset+cụm+cuối+dấu) khi dạng chuẩn ra
-tiếng Việt; ngoại lệ duy nhất là âm tiết mở dấu chen trước chữ
-gấp đôi (casa/sara) literal cấu trúc, đếm riêng.
+tiếng Việt; từ v4.3 không còn ngoại lệ âm tiết mở dấu chen
+trước chữ gấp đôi (casa/sara ra cấ/sẩ).
 
 Chạy: python3 tests/tone_before_coda_v31_test.py
 """
@@ -79,9 +80,9 @@ HARD = {
     "cufown": "cườn", "cuofwn": "cườn", "cuowfn": "cườn",
     "vieft": "viềt", "xiefn": "xiền", "phism": "phím",
     "soos": "số", "mays": "máy",
-    # Âm tiết mở không đóng/cấu trúc lạ literal; mẫu đóng và
-    # homograph chỉ dấu thanh ra tiếng Việt theo quy tắc chung.
-    "casa": "casa", "sara": "sara", "gafa": "gafa", "jojo": "jojo",
+    # Âm tiết mở thả dấu tự do v4.3 (casa/sara/gafa ra
+    # cấ/sẩ/gầ như choxo = chỗ); cấu trúc lạ literal.
+    "casa": "cấ", "sara": "sẩ", "gafa": "gầ", "jojo": "jojo",
     "info": "info", "tourism": "tourism", "artist": "artist",
     "chest": "chét", "list": "lít", "beef": "bề",
     "door": "dổ", "java": "java", "asap": "ấp",
@@ -104,7 +105,7 @@ check("bs cafau -> cầ", compose(backspace("cafau")) == "cầ",
 check("bs lafm -> là", compose(backspace("lafm")) == "là")
 check("z gafan -> gân", compose(remove_tone("gafan") or "") == "gân")
 check("z asap gỡ dấu", remove_tone("asap") == "aap")
-check("z casa literal", remove_tone("casa") is None)
+check("z casa gỡ dấu v4.3", remove_tone("casa") == "caa")
 
 # --- Corpus toàn tổ hợp: mọi vị trí chèn phím dấu ---
 ONSETS = ["", "b", "c", "ch", "d", "dd", "g", "gh", "h", "k",
@@ -122,6 +123,10 @@ open_literal_exceptions = 0
 variants = 0
 for onset in ONSETS:
     for cluster in CLUSTERS:
+        # g+ieu mo ho dem gi (gieus doc giue, dang dau som
+        # giseu doc gieu): ca dem gi that o onset gi rieng.
+        if onset == "g" and cluster == "ieu":
+            continue
         for coda in CODAS:
             for tone in TONES:
                 canon_raw = onset + cluster + coda + tone
@@ -139,10 +144,9 @@ for onset in ONSETS:
                         passed += 1
                     elif cluster in ("aa", "ee", "oo") and not coda \
                             and pos == 1 and got == var:
-                        # Âm tiết mở dấu chen trước chữ gấp đôi
-                        # (casa/sara/gafa): literal có chủ đích,
-                        # không đóng âm tiết thì không phân biệt
-                        # được với phụ âm đầu âm tiết sau.
+                        # Ngoại lệ cũ trước v4.3; nay âm tiết mở
+                        # casa/sara/gafa phải ra cấ/sẩ/gầ nên
+                        # nhánh này không còn được trúng.
                         open_literal_exceptions += 1
                         passed += 1
                     else:

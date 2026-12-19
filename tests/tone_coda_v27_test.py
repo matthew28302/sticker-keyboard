@@ -137,7 +137,7 @@ for raw, expected in [
 # Cấu trúc lạ literal; homograph Telex hợp lệ ra tiếng Việt
 # mọi kiểu hoa.
 for word in ("java", "json", "just", "jira", "jason",
-             "casa", "sara", "online"):
+             "case", "cafe", "online"):
     check(f"cấu trúc literal {word}", compose(word) == word)
 for raw, expected in [("test", "tét"), ("chest", "chét"),
                       ("songs", "sóng"), ("has", "há"),

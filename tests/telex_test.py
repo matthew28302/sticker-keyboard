@@ -20,7 +20,7 @@ tiếng việt thôi"): KHÔNG từ điển tiếng Anh, không khóa từng t�
 không kiểu hoa là tín hiệu Anh. Chuỗi Telex hợp lệ luôn ra tiếng
 Việt ổn định (ddos=đó, lux=lũ, beef=bề, door=dổ, test=tét, has=há,
 down=dơn, DDOS=ĐÓ); chỉ cấu trúc không thể là một âm tiết Việt mới
-literal (access/server/coffee/casa/sara/class/book). Đường thoát
+literal (access/server/coffee/case/cafe/class/book). Đường thoát
 Anh chủ ý: đúp phím dấu hủy dấu (hass=has, tesst=test, luxx=lux),
 đúp phím mũ/móc hủy mũ (beeef=beef, dowwn=down, wwas=was), ddd hủy
 đ (dddos=ddos), z gỡ dấu (casz=ca). Không công tắc cài đặt Anh/Việt.
@@ -45,7 +45,8 @@ VOWEL_CLUSTERS = {
     "aa", "ee", "oo", "aw", "ow", "uw", "wa", "wo", "wi", "wu",
     "ai", "ao", "au", "ay", "eo", "eu", "ia", "ie", "iu", "oa", "oe", "oi",
     "ua", "ue", "ui", "uo", "uy", "ye",
-    "aau", "aay", "eeu", "iee", "yee", "ieu", "yeu", "uye", "uyee",
+    "aai", "aao", "aau", "aay", "eeo", "eeu", "iee", "yee", "ieu", "yeu",
+    "uye", "uyee",
     "uoi", "oai", "oay", "uay", "uya", "oeo", "ooi", "ieeu", "yeeu",
     "uee", "uoo", "uooi", "uaay",  # đệm u + gấp đôi: thuế/luôn/tuổi/khuấy
     "uau", "oau",
@@ -110,49 +111,140 @@ def _eff_of(onset, cand):
 
 
 def _modifier_rest_completes(text, idx, coda, allow_coda):
-    """Mirror modifierRestCompletesSyllable: phần còn lại sau phím
-    gấp đôi mũ đặt muộn phải khép đúng âm tiết (hết token/kéo dài/
-    dấu/hủy dấu/d muộn/phụ âm cuối/mở rộng coda), còn chữ âm tiết
-    khác (manage/casual) thì không ghép mũ."""
+    """Mirror modifierRestCompletesSyllable (v4.3): phan con
+    lai sau phim gap doi muon chi gom phim dau (dat/thay/dup
+    huy), phim d cua d muon, phu am cuoi va mo rong phu am
+    cuoi theo moi thu tu xen ke (danagsd/danadgs = dang sac);
+    con chu am tiet khac (manage: ge) thi khong ghep mu."""
     rest = text[idx + 1:]
     if not rest or all(c == text[idx] for c in rest):
         return True
-
-    def tone_tail(i):
-        if i >= len(rest):
-            return True
-        if rest[i] in TONE_KEYS:
-            key = rest[i]
-            i += 1
-            if i < len(rest) and rest[i] == key:
-                i += 1
-            return i == len(rest)
-        if rest[i] == 'd':
-            i += 1
-            if i < len(rest) and rest[i] in TONE_KEYS:
-                i += 1
-            return i == len(rest)
+    pending = coda
+    for ch in rest:
+        if ch in TONE_KEYS or ch == 'd':
+            continue
+        if allow_coda and not pending and ch in VALID_CODAS:
+            pending = ch
+            continue
+        if (pending == "n" and ch in "gh") or \
+                (pending == "c" and ch == 'h'):
+            pending += ch
+            continue
         return False
+    return True
 
-    i = 0
-    if rest[0] == 'd':
-        return tone_tail(0)
-    if rest[0] in TONE_KEYS:
-        if len(rest) == 1:
+
+def _late_doubling_cluster(eff, ch):
+    """Mirror lateDoublingCluster (v4.3 rule tong quat): phim
+    gap doi mu a/e/o den muon/xen ke (sau dau, duoi luot, phu
+    am cuoi) ghep vao cum neu cum ket qua la cum Viet hop le:
+    a->aa, ai->aai, au->aau, eo->eeo, eu->eeu, ie->iee,
+    ieu->ieeu, uye->uyee, o->oo, oi->ooi, uo->uoo, uay->uaay.
+    Khong thanh cum Viet (ao+a, oa+a, ia+a) tra None."""
+    if ch not in "aeo" or ch not in eff:
+        return None
+    for i, c in enumerate(eff):
+        if c != ch:
+            continue
+        for pos in (i, i + 1):
+            cand = eff[:pos] + ch + eff[pos:]
+            if cand in VOWEL_CLUSTERS:
+                return cand
+    return None
+
+
+def _eu_doubling_ahead(text, idx, tone):
+    """Mirror euDoublingAhead: cum dem eu cua eu khi phim gap
+    doi e den muon sau dau/d/phu am cuoi theo moi thu tu
+    (ceuse/ceune/deusde), chi khi chua co dau truoc u;
+    resume/refuse/versus giu literal."""
+    if tone:
+        return False
+    i = idx + 1
+    pending = ""
+    while i < len(text):
+        ch = text[i]
+        if ch == 'e':
             return True
-        if len(rest) == 2 and rest[1] == rest[0]:
-            return True
-        i = 1
-    if allow_coda and i < len(rest):
-        if rest[i:i + 2] in ("ch", "ng", "nh"):
-            return tone_tail(i + 2)
-        if rest[i] in VALID_CODAS:
-            return tone_tail(i + 1)
-    if not allow_coda and i < len(rest) and (
-            (coda == "n" and rest[i] in "gh")
-            or (coda == "c" and rest[i] == 'h')):
-        return tone_tail(i + 1)
-    return i > 0 and tone_tail(i)
+        if ch in TONE_KEYS or ch == 'd':
+            i += 1
+        elif not pending and ch in VALID_CODAS:
+            pending = ch
+            i += 1
+        elif (pending == "n" and ch in "gh") or \
+                (pending == "c" and ch == 'h'):
+            pending += ch
+            i += 1
+        else:
+            return False
+    return False
+
+
+def _permuted_cluster(letters):
+    """Mirror permutedCluster: cum Viet hop le hoan vi tu dung
+    cac chu da go, cung chu dau, khac thu tu (uey -> uye)."""
+    if len(letters) > 5:
+        return None
+    for cluster in sorted(VOWEL_CLUSTERS):
+        if len(cluster) == len(letters) and cluster[0] == letters[0] \
+                and cluster != letters \
+                and sorted(cluster) == sorted(letters):
+            return cluster
+    return None
+
+
+def _absorb_suffix_cluster(st, ch, w_ahead=False):
+    """Mirror absorbSuffixCluster (v4.3): duoi nguyen am cho
+    phim bien doi (luuw/luujw = luu, ngueye/ngueys/ngueyn =
+    nguyen) hap thu vao cum khi toan bo chu hoan vi thanh
+    dung mot cum Viet hop le cung chu dau va khac thu tu
+    hien tai. Duoi keo dai thuan (casaa/cheese/chusii)
+    khong thanh cum nen khong bi hap thu."""
+    if not st.suffix or st.cluster_cancelled or st.onset_cancelled \
+            or st.coda:
+        return False
+    if not all(_is_vowel(c) for c in st.suffix):
+        return False
+    eff = _eff_cluster(st)
+    if not eff:
+        return False
+    if _is_vowel(ch) and ch not in eff:
+        return False
+    if _is_vowel(ch) or ch == 'w':
+        letters = eff + st.suffix + ch
+    elif ch in TONE_KEYS or ch in VALID_CODAS or \
+            (ch == 'd' and st.onset in ('d', 'dd')):
+        letters = eff + st.suffix
+    else:
+        return False
+    if len(letters) > 5:
+        return False
+    if ch in TONE_KEYS and (st.tone or all(c in eff for c in st.suffix)):
+        return False
+    dem = st.vowel[:len(st.vowel) - len(eff)]
+    cand = None
+    for cluster in sorted(VOWEL_CLUSTERS):
+        if len(cluster) == len(letters) \
+                and (cluster[0] == letters[0] or dem) \
+                and cluster != letters \
+                and sorted(cluster) == sorted(letters):
+            cand = cluster
+            break
+    if cand is None:
+        # Dau den truoc moc w cua ou/uu/uou (bousw = bou sac):
+        # giu duoi cho w, chi dat dau; khong co w phia sau
+        # (bous) thi giu duong cu.
+        if (ch in TONE_KEYS or ch == 'd') and w_ahead:
+            with_w = letters + 'w'
+            return any(
+                len(cluster) == len(with_w)
+                and cluster[0] == with_w[0] and cluster != with_w
+                and sorted(cluster) == sorted(with_w)
+                for cluster in VOWEL_CLUSTERS)
+        return False
+    st.vowel = dem + cand
+    st.suffix = ""
+    return True
 
 
 def _replay(raw):
@@ -164,6 +256,25 @@ def _replay(raw):
             continue
         if ch == 'z' and st.tone and not st.suffix:
             st.literal = text[:idx + 1]
+            continue
+        # v4.3: hap thu duoi nguyen am cho phim bien doi
+        # (luuw, ngueye/ngueys/ngueyn) vao cum truoc khi xu
+        # ly phim moi (mirror absorbSuffixCluster).
+        if st.suffix and _absorb_suffix_cluster(
+                st, ch, 'w' in text[idx + 1:]):
+            if ch in TONE_KEYS:
+                st.tone = _tone_index(ch)
+                st.tone_key = ch
+                st.tone_indices.append(idx)
+            elif _is_vowel(ch) or ch == 'w':
+                pass
+            elif ch == 'd':
+                if st.onset == 'd':
+                    st.onset = 'dd'
+                else:
+                    st.onset_cancelled = True
+            else:
+                st.coda = ch
             continue
         if ch in TONE_KEYS and st.vowel and not st.cluster_cancelled \
                 and not st.onset_cancelled:
@@ -197,26 +308,26 @@ def _replay(raw):
             nxt = text[idx + 1] if idx + 1 < len(text) else ''
             if nxt and _is_vowel(nxt) and not st.coda:
                 eff = _eff_of(st.onset, st.vowel + nxt)
-                # Kéo dài sau dấu (meof+oo=mèooo): cụm đôi/ba hoặc
-                # nguyên âm lặp >=2 sau phím dấu (casaa/chusuu) thì
-                # phím dấu vẫn là dấu; casa/sara giữ literal.
+                # Keo dai sau dau (meof+oo=meooo): cum doi/ba hoac
+                # nguyen am lap >=2 sau phim dau (casaa/chusuu)
+                # thi phim dau van la dau. Lap dung 1 lan la phim
+                # gap doi mu den sau dau (v4.3: choxo=cho,
+                # casa=ca, ceuse=ceu, casai=cai) nen van la dau
+                # theo rule tong quat am tiet Viet; chi nguyen am
+                # sau dau khong ghep duoc cum Viet (case/cafe/
+                # cesi/cosu) moi la chu cua am tiet sau.
                 _eff_now = _eff_cluster(st)
                 _elong = (len(_eff_now) >= 2 and nxt in _eff_now) or (
                     idx + 2 < len(text) and text[idx + 2] == nxt
                     and nxt in _eff_now)
-                # Phím dấu chen giữa nguyên âm và chữ gấp đôi mà
-                # phần sau đóng âm tiết (gafan=gần, cafau=cầu,
-                # mirror v3.1): vẫn là dấu (asap=ấp, exec=ễc,
-                # param=pẩm, reset=rết); casa/sara mở giữ literal
-                # cấu trúc hai âm tiết.
-                _after = text[idx + 2] if idx + 2 < len(text) else ''
-                _closed = eff in CANCEL_PAIRS and (
-                    len(st.vowel) + 1 > len(eff) or
-                    (bool(_after) and (
-                        _after in "cmnpt" or
-                        eff + _after in ("aau", "aay", "eeu", "ooi"))))
-                if not _elong and not _closed and (eff in CANCEL_PAIRS or (
-                        eff not in VOWEL_CLUSTERS and eff not in CLUSTER_PREFIXES)):
+                _late = _late_doubling_cluster(_eff_now, nxt) is not None \
+                    or _permuted_cluster(_eff_now + nxt) is not None \
+                    or ('w' in text[idx + 2:]
+                        and _permuted_cluster(_eff_now + nxt + 'w')
+                        is not None)
+                if not _elong and not _late and (
+                        eff not in VOWEL_CLUSTERS
+                        and eff not in CLUSTER_PREFIXES):
                     st.literal = text[:idx + 1]
                     continue
             if st.tone and ch == st.tone_key:
@@ -257,12 +368,17 @@ def _replay(raw):
                 st.vowel = ch
                 continue
             if st.coda:
-                # v3.8: gấp đôi mũ a/e/o sau phụ âm cuối ghép mũ
-                # (cana = cân, tene = tên, cono = côn, casna = cấn).
-                if _eff_of(st.onset, st.vowel + ch) in ("aa", "ee", "oo") \
+                # Gap doi mu sau phu am cuoi ghep theo rule tong
+                # quat v4.3: cana=can, casna=can, tiene/tieneg/
+                # tiengse=tien/tieng, muono/muonos=muon/muon,
+                # nguyene/nguyenes=nguyen/nguyen.
+                _eff_coda = _eff_cluster(st)
+                _late_cluster = _late_doubling_cluster(_eff_coda, ch)
+                if _late_cluster is not None \
                         and _modifier_rest_completes(
                             text, idx, st.coda, False):
-                    st.vowel += ch
+                    dem = st.vowel[:len(st.vowel) - len(_eff_coda)]
+                    st.vowel = dem + _late_cluster
                     continue
                 if ch == 'w' and 'w' in st.vowel and len(_eff_cluster(st)) >= 3:
                     continue
@@ -279,7 +395,7 @@ def _replay(raw):
             if st.tone and _eff_now in ("aa", "ee", "oo") \
                     and ch == _eff_now[1] and idx + 1 < len(text) \
                     and _eff_now + text[idx + 1] in \
-                    ("aau", "aay", "eeu", "ooi"):
+                    ("aai", "aau", "aay", "eeo", "eeu", "ooi"):
                 continue
             if st.tone and ((st.vowel == 'w' and ch == 'w') or (
                     len(st.vowel) == 2 and st.vowel in CANCEL_PAIRS
@@ -298,29 +414,41 @@ def _replay(raw):
                     ch == st.vowel[1]:
                 st.cluster_cancelled = True
                 continue
-            # v3.8: gấp đôi mũ sau đuôi lướt ghép mũ (caia = câi,
-            # coio = côi, ceue = cêu, casia = cấi).
+            # Gap doi mu sau duoi luot ghep theo rule tong quat
+            # v4.3 (caia=cai, coio=coi, ceue=ceu, casia=cai,
+            # tieue=tieu, yeue=yeu, cuaya=cuay, quoio=quoi).
             _eff_glide = _eff_cluster(st)
-            if _eff_glide in ("ai", "ao", "au", "ay", "oi", "eu", "eo") \
-                    and ch == _eff_glide[0] \
+            _late_glide = (_late_doubling_cluster(_eff_glide, ch)
+                           if len(_eff_glide) >= 2 else None)
+            if _late_glide is not None \
                     and _modifier_rest_completes(text, idx, st.coda, True):
                 dem = st.vowel[:len(st.vowel) - len(_eff_glide)]
-                st.vowel = dem + _eff_glide[0] + _eff_glide
+                st.vowel = dem + _late_glide
+                continue
+            # w dap som sau dem gi/qu (giwof=gio, quwanj=quan):
+            # w gan vao nguyen am nhan sau (o/u/a), doi w ve
+            # sau nhan iw+o->iow, uw+a->uaw (mirror Kotlin).
+            if ((st.onset == "g" and st.vowel == "iw")
+                    or (st.onset == "q" and st.vowel == "uw")) \
+                    and ch in "aou":
+                st.vowel = st.vowel[0] + ch + "w"
                 continue
             cand = st.vowel + ch
             eff = _eff_of(st.onset, cand)
             if st.tone and eff in ("aa", "ee", "oo") \
-                    and len(cand) == len(eff) and not (
-                    idx + 1 < len(text) and (
-                        text[idx + 1] in "cmnpt" or
-                        eff + text[idx + 1] in
-                        ("aau", "aay", "eeu", "ooi"))):
-                # casaa=cáaa: gấp đôi sau dấu là kéo dài ở đuôi,
-                # trừ đóng âm tiết gafan=gần/cafau=cầu (v3.1).
+                    and len(cand) == len(eff) \
+                    and idx + 1 < len(text) and text[idx + 1] == ch:
+                # casaa=caaa/choxoo=chooo: nguyen am lap >=2 sau
+                # dau la keo dai o duoi; lap dung 1 lan la gap
+                # doi mu den sau dau (v4.3 choxo=cho, casa=ca)
+                # ghep o nhanh cum hop le ngay duoi.
                 st.suffix += ch
             elif eff == "eu" and not (
-                    idx + 1 < len(text) and text[idx + 1] == 'e'):
-                # eu chỉ đệm của ceue = cêu; resume/refuse literal.
+                    idx + 1 < len(text) and text[idx + 1] == 'e') \
+                    and not _eu_doubling_ahead(text, idx, st.tone):
+                # eu chi dem cua eu khi e gap doi den sau duoi
+                # luot/dau/phu am cuoi (ceue/ceuse/ceune);
+                # resume/refuse/versus giu literal.
                 st.suffix += ch
             elif eff in VOWEL_CLUSTERS or eff in CLUSTER_PREFIXES:
                 st.vowel = cand
@@ -352,6 +480,17 @@ def _replay(raw):
                 st.literal = text[:idx + 1]
                 continue
         st.suffix += ch
+    # Duoi luot den lech thu tu o cuoi buffer (nguey/nguefy/
+    # chuesy = nguye/nguye/chuye): hap thu vao cum neu hoan
+    # vi thanh cum Viet hop le; duoi keo dai thuan khong.
+    if st.literal is None and st.suffix == "y" and not st.coda \
+            and not st.cluster_cancelled and not st.onset_cancelled:
+        eff = _eff_cluster(st)
+        cand = _permuted_cluster(eff + st.suffix) if eff else None
+        if cand is not None:
+            dem = st.vowel[:len(st.vowel) - len(eff)]
+            st.vowel = dem + cand
+            st.suffix = ""
     return st
 
 
@@ -368,7 +507,19 @@ def _is_tone_cancel_literal_tail(st):
         i += 1
     if i == len(st.suffix):
         return True
-    return i == 1 and st.suffix[1:] in VALID_CODAS
+    if i != 1:
+        return False
+    rest = st.suffix[1:]
+    if rest in VALID_CODAS:
+        return True
+    # v4.3: dup phim dau thoat literal cho am tiet tha dau tu
+    # do (cassa=casa, choxxo=choxo, cassai=casai, cassan=casan).
+    eff = _eff_cluster(st)
+    if all(_is_vowel(c) for c in rest):
+        return (len(rest) == 1 and rest[0] in "aeo") or \
+            (bool(eff) and rest[0] == eff[-1])
+    return len(rest) >= 2 and bool(eff) and rest[0] == eff[-1] \
+        and rest[1:] in VALID_CODAS
 
 
 def _is_impossible_vietnamese(text, st):
@@ -434,7 +585,7 @@ MODIFIED_OPEN_CLUSTERS = {"aa", "ee", "oo", "aw", "ow", "uw",
 
 
 def _is_literal_token(raw, text, st):
-    # Chỉ cấu trúc: replay literal (class/casa) hoặc không thể là
+    # Chỉ cấu trúc: replay literal (class/case) hoặc không thể là
     # một âm tiết Việt (access/server/coffee). Telex hợp lệ
     # (test/has/down/beef) không bao giờ literal.
     return (st.literal is not None
@@ -445,6 +596,16 @@ def is_literal_token(raw):
     if not raw:
         return False
     return _is_literal_token(raw, raw.lower(), _replay(raw))
+
+
+def is_clean_syllable(raw):
+    """Mirror TelexEngine.isCleanSyllable: mot am tiet Viet sach."""
+    if not raw:
+        return False
+    st = _replay(raw)
+    return (st.literal is None and not st.suffix and st.vowel
+            and not st.cluster_cancelled and not st.onset_cancelled
+            and not _is_impossible_vietnamese(raw.lower(), st))
 
 
 def find_tone_key_index(raw):
@@ -639,7 +800,7 @@ def should_resume_telex_after_backspace(raw, key):
     # loi user 19/12: nhawse xoa e con nhaws van khoa literal
     # nen go lai c ra nhawsc, phai xoa het tu). Mo lai Telex
     # khi buffer da ve am tiet/prefix Viet hoac phim moi khep
-    # thanh am tiet Viet (casa + n = can sac); chi giu khoa
+    # thanh am tiet Viet; chi giu khoa
     # khi token cau truc la go tiep nguyen van (server + e).
     if not raw:
         return True
@@ -685,8 +846,8 @@ def backspace(raw):
             moved = trimmed[:i] + trimmed[i + 1:] + ch
             if compose(moved) == target:
                 return moved
-    # v3.8: bỏ 1-2 phím rồi dời một phím (casna -> casa -> caas
-    # = cấ), trần 16 phím thô, chỉ khi bỏ thẳng đều trượt.
+    # Bỏ 1-2 phím rồi dời một phím, trần 16 phím thô, chỉ
+    # khi bỏ thẳng đều trượt.
     if len(raw) <= 16:
         import itertools as _it
         for remove_count in (1, 2):
@@ -700,6 +861,18 @@ def backspace(raw):
                         if to == frm:
                             continue
                         cand = rest[:to] + base[frm] + rest[to:]
+                        if compose(cand) == target:
+                            return cand
+        # Gap doi mu sau phu am cuoi (uyep/biec): chen lai
+        # phim gap doi sau khi bo 1-2 phim (uyee/biee).
+        for remove_count in (1, 2):
+            for drop in _it.combinations(
+                    range(len(raw) - 1, -1, -1), remove_count):
+                base = "".join(
+                    ch for i, ch in enumerate(raw) if i not in drop)
+                for ins in "aeo":
+                    for at in range(len(base) + 1):
+                        cand = base[:at] + ins + base[at:]
                         if compose(cand) == target:
                             return cand
     return raw[:-1]
@@ -880,7 +1053,7 @@ COMPOSE_CASES = [
     ("w", "ư"), ("tw", "tư"),
     ("class", "class"), ("book", "book"), ("web", "web"),
     ("hello", "hello"), ("test", "tét"), ("tests", "tets"),
-    ("chats", "chát"), ("sara", "sara"),
+    ("chats", "chát"), ("sara", "sẩ"),
     ("ddd", "dd"), ("dd", "đ"), ("ddi", "đi"),
     # ddos = đó mọi kiểu hoa (DDoS=Đó, DDOS=ĐÓ): không từ điển
     # Anh, hoa không còn là tín hiệu Anh. Thoát: dddos=ddos.
@@ -912,7 +1085,7 @@ COMPOSE_CASES = [
     ("masan", "mấn"), ("saran", "sẩn"), ("reset", "rết"),
     ("aaps", "ấp"), ("reets", "rết"), ("paarm", "pẩm"),
     ("cheese", "chếe"), ("choosing", "chốing"),
-    ("casa", "casa"), ("sara", "sara"),
+    ("casa", "cấ"), ("sara", "sẩ"), ("choxo", "chỗ"),
     ("been", "bên"), ("teen", "tên"), ("moon", "môn"),
     ("lafm", "làm"), ("gafan", "gần"),
     # lux=lũ và mọi homograph chỉ dấu thanh cùng quy tắc chung,
@@ -959,7 +1132,7 @@ COMPOSE_CASES = [
     ("cosw", "cớ"), ("cawn", "căn"), ("canw", "căn"), ("caswn", "cắn"),
     ("cansw", "cắn"), ("caan", "cân"), ("cana", "cân"),
     ("caas", "cấ"), ("ceen", "cên"), ("tees", "tế"),
-    ("tese", "tese"), ("coon", "côn"), ("coos", "cố"), ("coso", "coso"),
+    ("tese", "tế"), ("coon", "côn"), ("coos", "cố"), ("coso", "cố"),
     ("giups", "giúp"), ("gias", "giá"), ("giuwx", "giữ"), ("quys", "quý"),
     ("gif", "gì"), ("gis", "gí"), ("chuyeenj", "chuyện"),
     ("nguyeenx", "nguyễn"), ("dduowcj", "được"), ("ruowuj", "rượu"),
@@ -1154,7 +1327,8 @@ def main():
                 failures.append(f"step {seq!r} phím {ch!r} = {got!r}, muốn {expected!r}")
             print(f"  {'PASS' if ok else 'FAIL'}  bước {seq!r} +{ch!r} -> {got!r}  (muốn {expected!r})")
     # literal/z chỉ theo cấu trúc: Telex hợp lệ mọi kiểu hoa
-    # không literal, z gỡ dấu; casa/sara/server cấu trúc literal.
+    # không literal, z gỡ dấu; server cấu trúc literal;
+    # casa/sara thả dấu tự do v4.3 ra cấ/sẩ, z gỡ dấu.
     for raw, exp_literal, exp_remove in (
             ("ddos", False, "ddo"), ("Ddos", False, "Ddo"),
             ("DDoS", False, "DDo"), ("DDOS", False, "DDO"),
@@ -1165,7 +1339,7 @@ def main():
             ("keep", False, None), ("test", False, "tet"),
             ("has", False, "ha"), ("asap", False, "aap"),
             ("down", False, None), ("server", True, None),
-            ("casa", True, None), ("sara", True, None),
+            ("casa", False, "caa"), ("sara", False, "saa"),
             ("lux", False, "lu"), ("Lux", False, "Lu"),
             ("LUX", False, "LU"), ("rex", False, "re"),
             ("barn", False, "ban"), ("nas", False, "na"),

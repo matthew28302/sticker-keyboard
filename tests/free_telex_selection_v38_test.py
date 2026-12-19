@@ -77,7 +77,7 @@ for raw, want in [
 for raw in [
     "manage", "casual", "energy", "papaya", "chotot", "resume",
     "refuse", "lexus", "class", "server", "coffee", "access",
-    "casa", "sara", "coso", "tese", "info", "banana", "canada",
+    "case", "cafe", "info", "banana", "canada",
     "tenet", "dodge", "google", "book",
 ]:
     check(f"không autocorrect {raw} nguyên văn", compose(raw) == raw)
@@ -97,7 +97,8 @@ check("z dodori -> đôi", typed("dodori") == "đổi"
           KeyboardSim()) == "đôi")
 check("remove_tone dodori", remove_tone("dodori") == "dodoi")
 check("remove_tone casna", remove_tone("casna") == "cana")
-check("literal casa", is_literal_token("casa"))
+check("không literal casa v4.3", not is_literal_token("casa"))
+check("literal case", is_literal_token("case"))
 check("không literal dodori", not is_literal_token("dodori"))
 
 # ===== 4. Backspace xóa đúng 1 ký tự hiển thị, dạng tự do =====
@@ -188,11 +189,11 @@ check("composing dở chốt giữ chữ trước khi xóa vùng chọn",
 
 # ===== 6. Version / update.json / manifest / STATUS =====
 GRADLE = (ROOT / "app/build.gradle.kts").read_text()
-check("version 28/4.2", "versionCode = 28" in GRADLE
-      and 'versionName = "4.2"' in GRADLE)
+check("version 29/4.3", "versionCode = 29" in GRADLE
+      and 'versionName = "4.3"' in GRADLE)
 UPDATE = json.loads((ROOT / "update.json").read_text())
-check("update.json giữ v4.1 đầy đủ SHA, không SHA rỗng v4.2",
-      UPDATE["versionCode"] == 27 and UPDATE["versionName"] == "4.1"
+check("update.json giữ v4.2 đầy đủ SHA, không SHA rỗng v4.3",
+      UPDATE["versionCode"] == 28 and UPDATE["versionName"] == "4.2"
       and len(UPDATE["sha256"]) == 64 and UPDATE["sizeBytes"] > 0)
 MANIFEST_PY = (ROOT / "make_manifest_v38.py").read_text()
 check("manifest v3.8 loại update.json, không workflow",

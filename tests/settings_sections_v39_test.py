@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Test v3.9: Realme "Developer identity not verified" + cài đặt
-chia từng phần (app 7 mục, tại bàn phím 5 tab), version 28/4.2,
-update.json giữ v4.1 đã điền SHA, manifest loại update.json.
+chia từng phần (app 7 mục, tại bàn phím 5 tab), version 29/4.3,
+update.json giữ v4.2 đã điền SHA, manifest loại update.json.
 Chạy: python3 tests/settings_sections_v39_test.py
 """
 import json
@@ -37,8 +37,8 @@ def check(name, cond):
 
 
 # --- Version + danh tính app không đổi ---
-check("version 28/4.2", "versionCode = 28" in GRADLE
-      and 'versionName = "4.2"' in GRADLE)
+check("version 29/4.3", "versionCode = 29" in GRADLE
+      and 'versionName = "4.3"' in GRADLE)
 check("applicationId giữ nguyên",
       'applicationId = "com.meowlish.stickerkeyboard"' in GRADLE
       and 'namespace = "com.meowlish.stickerkeyboard"' in GRADLE)
@@ -305,9 +305,9 @@ check("xếp biểu cảm chính trước phụ ở dải gợi ý",
       and "sortedBy" in SVC)
 
 # --- OTA/manifest/STATUS ---
-check("update.json giữ v4.1 đầy đủ SHA, không SHA rỗng v4.2",
-      UPDATE["versionCode"] == 27
-      and UPDATE["versionName"] == "4.1"
+check("update.json giữ v4.2 đầy đủ SHA, không SHA rỗng v4.3",
+      UPDATE["versionCode"] == 28
+      and UPDATE["versionName"] == "4.2"
       and len(UPDATE["sha256"]) == 64
       and UPDATE["sizeBytes"] > 0)
 check("manifest v3.9 loại update.json, không workflow",

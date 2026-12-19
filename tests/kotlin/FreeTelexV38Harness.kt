@@ -52,7 +52,8 @@ fun main() {
     // không autocorrect / chỉ tiếng Việt / thoát literal
     expect("manage", "manage")
     expect("casual", "casual")
-    expect("casa", "casa")
+    expect("casa", "cấ")
+    expect("choxo", "chỗ")
     expect("server", "server")
     expect("lux", "lũ")
     expect("ddos", "đó")

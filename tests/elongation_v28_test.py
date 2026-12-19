@@ -10,7 +10,7 @@ phím dấu và chữ kéo dài đua nhau nên lúc đúng lúc sai. Corpus này
 khóa: MỌI hoán vị của phím dấu + chữ kéo dài cho cùng một kết quả,
 họ lỗi tương tự (cườiii/đẹppp/támmm/cáaa/chúuu...), thêm chữ sau
 dấu, thay/hủy dấu sau kéo dài, backspace, z, hoa, và guard tiếng
-Anh (tourism/artist/chest/list/casa/sara/info...; v3.8
+Anh (tourism/artist/chest/list/case/cafe/info...; v3.8
 laura/vertex/hermes là chuỗi Telex thả tự do ra Việt).
 """
 import itertools
@@ -57,7 +57,7 @@ for base, tone_key, elong, display, n in PERM_BASES:
     for perm in perms:
         raw = base + "".join(perm)
         check(f"perm {raw}", compose(raw), display + elong * n)
-    # Kéo dài 1 chữ (trừ cụm đơn ca/chu: casa/chusu giữ literal).
+    # Kéo dài 1 chữ (cụm đơn lặp >=2: casaa/chusuu kéo dài).
     if base not in ("ca", "chu"):
         check(f"elong1 {base}{tone_key}{elong}",
               compose(base + tone_key + elong), display + elong)
@@ -108,10 +108,10 @@ for raw, want in [
 # --- Cấu trúc lạ literal; homograph Telex hợp lệ ra Việt ---
 for word in [
     "tourism", "artist", "schism",
-    "casa", "sara", "info",
+    "case", "cafe", "info",
     "cheesy", "theorize", "uefi", "class", "book",
     "access", "excellent", "wordpress", "error", "horror",
-    "bonus", "banana", "sarah", "jojo",
+    "bonus", "banana", "jojo",
 ]:
     check(f"cấu trúc literal {word}", compose(word), word)
 for raw, want in [("chest", "chét"), ("list", "lít"),

@@ -54,6 +54,16 @@ def typed_ok(word):
 # nguyên văn). Bảng khóa hồi quy quy tắc chỉ tiếng Việt: đổi
 # hành vi bất kỳ token nào là test đỏ, phải chủ ý cập nhật.
 VIET_READINGS = {
+    # v4.3 rule tổng quát thả dấu tự do (choxo = chỗ): token
+    # Anh trùng chuỗi âm tiết Việt dấu/gấp đôi xen kẽ ra tiếng
+    # Việt như reset/saran đã chốt; literal cấu trúc giữ nguyên.
+    'there': 'thể', 'choose': 'chốe', 'afraid': 'ẩid',
+    'aaron': 'ẩon',
+    'ajazz': 'aaz', 'array': 'aray', 'desert': 'dểt',
+    'here': 'hể', 'loose': 'lốe', 'mere': 'mể',
+    'refer': 'rể', 'refers': 'rế', 'reuse': 'rếu',
+    'safari': 'sẩi', 'sara': 'sẩ', 'sarah': 'sẩh',
+    'therefore': 'thểoe', 'these': 'thế',
     # v3.9 oa + w móc thành oă (hoawjc = hoặc): toward trùng
     # chuỗi Telex tự do owa + r hỏi ra tiếng Việt như photo/theme.
     'toward': 'toẳd',
@@ -159,7 +169,7 @@ VIET_READINGS = {
     'exo': 'ẽo', 'exp': 'ẽp', 'expo': 'ẽpo', 'ext': 'ẽt',
     'faff': 'faf', 'fair': 'fải', 'far': 'fả', 'farm': 'fảm',
     'fast': 'fát', 'fax': 'fã', 'fee': 'fê', 'feet': 'fêt',
-    'fierce': 'fiểce', 'fifa': 'fìa', 'fifty': 'fìty', 'fir': 'fỉ',
+    'fierce': 'fiểc', 'fifa': 'fìa', 'fifty': 'fìty', 'fir': 'fỉ',
     'fira': 'fỉa', 'fire': 'fiể', 'fires': 'fiế', 'firm': 'fỉm',
     'first': 'fít', 'fist': 'fít', 'fits': 'fít', 'fix': 'fĩ',
     'fixed': 'fiễd', 'fixes': 'fiế', 'foo': 'fô', 'foot': 'fôt',
@@ -167,7 +177,7 @@ VIET_READINGS = {
     'fork': 'fỏk', 'form': 'fỏm', 'former': 'fomer', 'forms': 'fóm',
     'fort': 'fỏt', 'forty': 'fỏty', 'fox': 'fõ', 'fur': 'fủ',
     'fuss': 'fus', 'gaps': 'gáp', 'garp': 'gảp', 'gary': 'gảy',
-    'gas': 'gá', 'gasp': 'gáp', 'geforce': 'gẻoce', 'gets': 'gét',
+    'gas': 'gá', 'gasp': 'gáp', 'geforce': 'gểoc', 'gets': 'gét',
     'ghost': 'ghót', 'gift': 'gìt', 'girl': 'gỉl', 'girona': 'giỏna',
     'goes': 'goé', 'gojek': 'goẹk', 'gore': 'goẻ', 'guard': 'gủad',
     'guess': 'gues', 'guest': 'guét', 'guff': 'guf', 'guys': 'guý',
@@ -199,7 +209,7 @@ VIET_READINGS = {
     'muff': 'muf', 'muji': 'mụi', 'murmur': 'mumur', 'muse': 'mué',
     'music': 'múic', 'musk': 'múk', 'must': 'mút', 'nars': 'ná',
     'naruto': 'nảuto', 'narzo': 'nao', 'nest': 'nét', 'nestjs': 'nét',
-    'next': 'nẽt', 'nextjs': 'nét', 'nginx': 'ngĩn', 'niece': 'niêce',
+    'next': 'nẽt', 'nextjs': 'nét', 'nginx': 'ngĩn', 'niece': 'niêc',
     'noon': 'nôn', 'nor': 'nỏ', 'norm': 'nỏm', 'norma': 'nỏma',
     'nose': 'noé', 'nurse': 'nué', 'nuxt': 'nũt', 'nuxtjs': 'nút',
     'oasis': 'oais', 'of': 'ò', 'ofc': 'òc', 'off': 'of',
@@ -214,7 +224,7 @@ VIET_READINGS = {
     'paw': 'pă', 'pawmi': 'pămi', 'paxos': 'páo', 'payoff': 'payof',
     'per': 'pẻ', 'perf': 'pè', 'perform': 'pẻom', 'perk': 'pẻk',
     'person': 'péon', 'persona': 'péona', 'pes': 'pé', 'pest': 'pét',
-    'pharynx': 'phãyn', 'piece': 'piêce', 'pins': 'pín', 'piss': 'pis',
+    'pharynx': 'phãyn', 'piece': 'piêc', 'pins': 'pín', 'piss': 'pis',
     'pix': 'pĩ', 'pixel': 'piễl', 'please check your account has expired as soon as possible': 'please check your account há expired á sôn á possible', 'please reset your password and try again': 'please rết your password and try again',
     'porco': 'pổc', 'pore': 'poẻ', 'pork': 'pỏk', 'porsche': 'póche',
     'port': 'pỏt', 'pos': 'pó', 'pose': 'poé', 'post': 'pót',
@@ -249,7 +259,7 @@ VIET_READINGS = {
     'thorax': 'thoã', 'thorn': 'thỏn', 'those': 'thoé', 'thus': 'thú',
     'tier': 'tiể', 'tierney': 'tiểney', 'tiers': 'tiế', 'tiff': 'tif',
     'tire': 'tiể', 'tired': 'tiểd', 'toasts': 'toats', 'torch': 'tỏch',
-    'tore': 'toẻ', 'torino': 'tỏino', 'torn': 'tỏn', 'tort': 'tỏt',
+    'tore': 'toẻ', 'torino': 'tổin', 'torn': 'tỏn', 'tort': 'tỏt',
     'toss': 'tos', 'town': 'tơn', 'traps': 'tráp', 'tree': 'trê',
     'tress': 'tres', 'trojan': 'troạn', 'troop': 'trôp', 'truss': 'trus',
     'trust': 'trút', 'tuff': 'tuf', 'tuft': 'tùt', 'turk': 'tủk',
@@ -282,7 +292,7 @@ VIET_READINGS = {
 SENTENCE_READINGS = {
     'a murmur of mercy': 'a mumur ò mẻcy', 'add basil and garlic to the soup': 'add báil and garlic to the soup', 'as soon as possible': 'á sôn á possible', 'check the pos and ops logs': 'check the pó and óp logs',
     'cisco asus wix suse bosch corsair': 'cíco aus ữi sué bóch coải', 'copy and paste the link': 'copy and páte the link', 'have mercy on us': 'have mẻcy on ú', 'if you need help contact us we will reply within one hour': 'ì you need help contact ú ưe will reply within one hour',
-    'it is working': 'it í working', 'let us know if the problem still exists': 'let ú know ì the problem still exists', 'maximize the window': 'maimie the window', 'move the cursor here': 'move the cuổ here',
+    'it is working': 'it í working', 'let us know if the problem still exists': 'let ú know ì the problem still exists', 'maximize the window': 'maimie the window', 'move the cursor here': 'move the cuổ hể',
     'on the basis of this report': 'on the bais ò thí report', 'please check your account has expired as soon as possible': 'please check your account há expired á sôn á possible', 'please paste the url and move the cursor': 'please páte the ủl and move the cuổ', 'please reset your password and try again': 'please rết your password and try again',
     'please send the url': 'please send the ủl', 'plug in the usb': 'plug in the úb', 'quench your thirst': 'quench your thít', 'sorry for the delay this issue has been fixed': 'sorry fỏ the delay thí issue há bên fiễd',
     'the casino is near the hotel': 'the cáino í near the hotel', 'the census and oasis haste chaste': 'the cenus and oais háte cháte', 'the horizon looks clear today': 'the hôin looks clear today', 'the mason and the basin': 'the máon and the báin',
@@ -425,8 +435,8 @@ VN_CASES = {
     "casn": "cán", "cansw": "cắn", "canw": "căn", "cawn": "căn",
     "hoaf": "hoà", "xoaif": "xoài", "ngooif": "ngồi",
     "soongs": "sống", "meof": "mèo", "casb": "cáb",
-    "chusii": "chúii", "cana": "cân", "sara": "sara",
-    "casa": "casa", "banana": "banana",
+    "chusii": "chúii", "cana": "cân", "sara": "sẩ",
+    "casa": "cấ", "choxo": "chỗ", "banana": "banana",
 }
 for raw, want in VN_CASES.items():
     check(f"VN {raw}->{want}", compose(raw) == want)
@@ -616,8 +626,8 @@ check("z gỡ dấu casf", remove_tone("casf") == "ca")
 check("z token Anh excellent không gỡ x", remove_tone("excellent") is None)
 check("z token Anh wordpress không gỡ r", remove_tone("wordpress") is None)
 check("z token Anh access không gỡ s", remove_tone("access") is None)
-check("z token literal sara không gỡ r", remove_tone("sara") is None)
-check("z token literal casa không gỡ s", remove_tone("casa") is None)
+check("z sara gỡ dấu v4.3", remove_tone("sara") == "saa")
+check("z casa gỡ dấu v4.3", remove_tone("casa") == "caa")
 check("z token literal banana không gỡ", remove_tone("banana") is None)
 # Backspace token Anh/lạ xóa thẳng ký tự cuối.
 check("backspace access", backspace("access") == "acces")
@@ -1546,7 +1556,7 @@ check("trần buffer 48 + đuôi literal",
 check("Service không hâm nóng từ điển",
       "TelexEngine.warmUp" not in SERVICE_KT)
 check("corpus cách đọc Việt khóa đếm",
-      len(VIET_READINGS) == 787)  # v3.8: +30, v3.9: +1 toward (owa)
+      len(VIET_READINGS) == 805)  # v3.8: +30, v3.9: +1, v4.3: +18
 
 print(f"\nenglish_corpus_test: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

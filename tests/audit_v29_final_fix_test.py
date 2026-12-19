@@ -53,7 +53,7 @@ for raw, expected in [
         ("beef", "bề"), ("door", "dổ"), ("bees", "bế"),
         ("aws", "ắ"), ("AWS", "Ắ"), ("ddos", "đó"),
         ("DDoS", "Đó"), ("keep", "kêp"), ("test", "tét"),
-        ("java", "java"), ("casa", "casa"), ("casaa", "cáaa"),
+        ("java", "java"), ("casa", "cấ"), ("casaa", "cáaa"),
         # Chỉ tiếng Việt: mays/trais/vias/chaos/hair/days cùng
         # quy tắc chung; may/via không dấu nguyên văn.
         ("mays", "máy"), ("Mays", "Máy"), ("trais", "trái"),
@@ -160,9 +160,9 @@ check("planner sizeBytes + trần mềm + needsResize",
 check("KLIPY sizeBytes từ file thật + dừng tải chỉ khi ideal",
       "sizeBytes = file.length()" in KLIPY
       and "animatedSmallSupported" not in KLIPY)
-check("v3.4 re-encode GIF 240 giữ động, WebP quá khổ hạ tĩnh",
+check("v3.4/v4.2 re-encode GIF 240 giữ động, không hạ tĩnh",
       "AnimatedGifResizer.resize(" in SVC
-      and "hạ tĩnh khung đầu" in SVC)
+      and "không hạ tĩnh" in SVC)
 check("service quá khổ: hạ tĩnh PNG + toast riêng",
       "oversizeStaticFallback" in SVC
       and "sticker_animated_oversize_static" in SVC
@@ -265,9 +265,9 @@ check("accent Hồng #C2255C trên panel #F7E8EE tương phản >=4.5",
       "#C2255C" in SETTINGS
       and contrast("#C2255C", "#F7E8EE") >= 4.5
       and contrast("#FFFFFF", "#C2255C") >= 4.5)
-check("version 28/4.2",
-      "versionCode = 28" in (ROOT / "app/build.gradle.kts").read_text()
-      and 'versionName = "4.2"' in (ROOT / "app/build.gradle.kts").read_text())
+check("version 29/4.3",
+      "versionCode = 29" in (ROOT / "app/build.gradle.kts").read_text()
+      and 'versionName = "4.3"' in (ROOT / "app/build.gradle.kts").read_text())
 
 print(f"\naudit_v29_final_fix: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

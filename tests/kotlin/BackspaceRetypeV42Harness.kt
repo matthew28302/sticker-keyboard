@@ -49,8 +49,8 @@ fun main() {
         !TelexEngine.shouldResumeTelexAfterBackspace("coffee", 'e'))
     check("access+i keep",
         !TelexEngine.shouldResumeTelexAfterBackspace("access", 'i'))
-    check("casa+e keep",
-        !TelexEngine.shouldResumeTelexAfterBackspace("casa", 'e'))
+    check("casa+e resume v4.3",
+        TelexEngine.shouldResumeTelexAfterBackspace("casa", 'e'))
     check("username+s keep",
         !TelexEngine.shouldResumeTelexAfterBackspace("username", 's'))
     check("different keep",
@@ -59,8 +59,8 @@ fun main() {
         TelexEngine.shouldResumeTelexAfterBackspace("", 'c'))
     check("nhaws+z resume",
         TelexEngine.shouldResumeTelexAfterBackspace("nhaws", 'z'))
-    check("casa+z keep",
-        !TelexEngine.shouldResumeTelexAfterBackspace("casa", 'z'))
+    check("casa+z resume v4.3",
+        TelexEngine.shouldResumeTelexAfterBackspace("casa", 'z'))
     check("Nhaws+C resume",
         TelexEngine.shouldResumeTelexAfterBackspace("Nhaws", 'C'))
 
