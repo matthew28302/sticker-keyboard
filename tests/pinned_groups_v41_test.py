@@ -74,10 +74,10 @@ asset_names = [n.removesuffix(".b64") for n in assets]
 manifest = json.loads(
     (ROOT / "sticker-pack-v30/manifest.json").read_text())
 manifest_files = sorted(e["file"] for e in manifest)
-check("asset dong goi 807 (852-45)",
-      len(assets) == 807, f"assets={len(assets)}")
-check("manifest nguon 807 khop asset",
-      len(manifest) == 807
+check("asset dong goi 1010 (807+203 AI v4.4)",
+      len(assets) == 1010, f"assets={len(assets)}")
+check("manifest nguon 1010 khop asset",
+      len(manifest) == 1010
       and manifest_files == sorted(asset_names))
 check("0 file basicdogmeme/boysclub trong asset+manifest",
       not any("basicdogmeme" in n or "boysclub" in n
@@ -92,6 +92,11 @@ def pack_of(file_name):
     if rest.startswith(("basicdogmeme-", "boysclub-")):
         return ""
     rules = [
+        (("aicapybara-",), "ai-capybara-chill"),
+        (("aishibacorgi-",), "ai-shiba-corgi"),
+        (("aimeovanphong-",), "ai-meo-van-phong"),
+        (("aidongvat-",), "ai-dong-vat"),
+        (("aidaiduong-",), "ai-dai-duong"),
         (("ai-", "dilam-", "nguoiyeu-", "chu-", "genz-",
           "dongvat-", "hoatdong-", "anuong-", "chucmung-"),
          "meowlish-ai"),
@@ -129,7 +134,9 @@ def pack_of(file_name):
 counts = Counter(pack_of(n) for n in asset_names)
 # Đếm theo bộ ở STATUS v4.0, trừ Basic Dog Meme 30 + BoysClub 15.
 expected = {
-    "meowlish-ai": 108, "meme-pepe": 68, "meme-meo": 40,
+    "meowlish-ai": 108, "ai-capybara-chill": 25,
+    "ai-shiba-corgi": 25, "ai-meo-van-phong": 25,
+    "ai-dong-vat": 64, "ai-dai-duong": 64, "meme-pepe": 68, "meme-meo": 40,
     "meme-apu": 18, "meme-wojak": 7, "meme-doge": 7,
     "meme-khac": 3, "lolanimals": 54, "raccoonreactions": 51,
     "brokencats": 48, "lovekittens": 47, "gatinhuus": 46,
@@ -139,23 +146,23 @@ expected = {
     "dogethedog": 15, "goose-honk": 9, "cats-memes-tiktok": 9,
     "qubylin": 8,
 }
-check("25 bo dong goi, dem tung bo khop v4.0 tru hai bo da xoa",
+check("30 bo dong goi, dem tung bo (25 cu + 5 AI v4.4)",
       dict(counts) == expected,
       f"counts={dict(sorted(counts.items()))}")
-check("tong theo bo = 807, 0 sticker lac bo khac",
-      sum(counts.values()) == 807 and counts.get("khac", 0) == 0
+check("tong theo bo = 1010, 0 sticker lac bo khac",
+      sum(counts.values()) == 1010 and counts.get("khac", 0) == 0
       and counts.get("", 0) == 0)
 
 # ---------- Source: ghim bộ ----------
-check("version 29/4.3",
-      "versionCode = 29" in GRADLE
-      and 'versionName = "4.3"' in GRADLE)
-check("update.json giu v4.2 da dien SHA, khong SHA rong v4.3",
-      UPDATE["versionCode"] == 28
-      and UPDATE["versionName"] == "4.2"
+check("version 30/4.4",
+      "versionCode = 30" in GRADLE
+      and 'versionName = "4.4"' in GRADLE)
+check("update.json giu v4.3 da dien SHA, khong SHA rong v4.4",
+      UPDATE["versionCode"] == 29
+      and UPDATE["versionName"] == "4.3"
       and UPDATE["sha256"] ==
-      "7a2731bc0289b4a3c347f3c9c1d20af6373c813630c7c703f7d1c2cc51054060"
-      and UPDATE["sizeBytes"] == 84223164)
+      "8d6621ea4760503c5624faef1fa062605556294a73e5b2e750a03d8916c386ab"
+      and UPDATE["sizeBytes"] == 84223174)
 check("khoa prefs ghim hai tab",
       'KEY_PINNED_STICKER_GROUPS = "pinned_sticker_groups"'
       in SETTINGS
@@ -165,30 +172,32 @@ resettable = SETTINGS.split(
     "val RESETTABLE_KEYS: List<String> = listOf(")[1].split(")")[0]
 check("ghim khong bi dat lai mac dinh xoa",
       "PINNED" not in resettable)
-check("service nhan giu chip hai tab ghim/bo ghim",
-      SERVICE.count("setOnLongClickListener") >= 2
-      and 'togglePinnedGroup("bundled", group, label)' in SERVICE
-      and 'togglePinnedGroup("mine", group, label)' in SERVICE
+# v4.4: ghim hợp nhất một danh sách canonical cho cả catalog,
+# nhấn giữ chip bộ con, nhóm Ghim ở đầu; hai khóa prefs cũ
+# vẫn đọc/ghi để không mất ghim và rollback được.
+check("service nhan giu chip bo con ghim/bo ghim hop nhat",
+      "togglePinnedPack(pack)" in SERVICE
+      and "unifiedPinned" in SERVICE
       and "HapticFeedbackConstants.LONG_PRESS" in SERVICE)
 check("chip ghim co dau pin + mo ta tro nang",
-      SERVICE.count('"📌 $label"') == 2
+      '"📌 "' in SERVICE
       and "sticker_group_chip_desc_pinned" in SERVICE
       and "sticker_group_chip_desc" in SERVICE)
-check("thu tu chip qua PinnedStickerGroups.ordered hai tab",
-      SERVICE.count("PinnedStickerGroups.ordered(") >= 4
-      and 'pinnedGroups("bundled")' in SERVICE
-      and 'pinnedGroups("mine")' in SERVICE)
+check("thu tu bo ghim dau nhom qua unifiedPinned",
+      "pinned.indexOf(it.id)" in SERVICE
+      and "KEY_PINNED_STICKER_GROUPS" in SERVICE
+      and "KEY_PINNED_MINE_GROUPS" in SERVICE)
 check("dau hieu hang chip gom thu tu ghim (dung lai khi ghim)",
-      SERVICE.count('"|pin:" + pinned.joinToString(",")') == 2)
+      '"|pin:" + pinned.joinToString(",")' in SERVICE)
 check("luu ghim prefs ngay khi nhan giu + toast huong dan",
-      "PinnedStickerGroups.encode(next)" in SERVICE
+      "PinnedStickerGroups.encode(pinned)" in SERVICE
+      and "persistPinned(next)" in SERVICE
       and ".apply()" in SERVICE
       and "R.string.sticker_group_pinned" in SERVICE
       and "R.string.sticker_group_unpinned" in SERVICE)
 check("chuoi huong dan nhan giu ghim trong app",
       "Nhấn giữ chip tên bộ trên bàn phím để ghim" in STRINGS
-      and "Nhấn giữ chip tên nhóm trên bàn phím để ghim"
-      in STRINGS
+      and "nhóm Ghim ở đầu" in STRINGS
       and 'name="sticker_group_pinned"' in STRINGS
       and 'name="sticker_group_unpinned"' in STRINGS)
 check("loi ghim: moi nhat truoc, bo ghim ve vi tri tu nhien",

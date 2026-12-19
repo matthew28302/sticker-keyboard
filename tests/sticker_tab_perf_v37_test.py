@@ -208,11 +208,13 @@ check("nhớ vị trí cuộn riêng từng tab",
       "packScrollPositions" in SVC and "savePackScroll" in SVC
       and "restorePackScroll" in SVC
       and "scrollToPositionWithOffset" in SVC)
-check("chip click reset cuộn tab về đầu",
-      'packScrollPositions["bundled"] = 0 to 0' in SVC
-      and 'packScrollPositions["mine"] = 0 to 0' in SVC)
+# v4.4: catalog hợp nhất, khóa cuộn theo bộ đang chọn
+# (currentPack) thay hai khóa tab cũ; chọn bộ mới reset cuộn.
+check("chip click reset cuộn bộ về đầu",
+      "packScrollPositions[currentPack] = 0 to 0" in SVC)
+# v4.4: một hàng chip drill-down thay hai hàng tab cũ.
 check("style chip/tab bỏ qua khi trạng thái+palette không đổi",
-      SVC.count("if (chip.tag == styleKey) continue") == 2
+      SVC.count("if (chip.tag == styleKey) continue") == 1
       and "if (btn.tag == styleKey) continue" in SVC)
 check("pool holder 24, chuyển tab không inflate lại ô",
       "setMaxRecycledViews(0, 24)" in SVC)
@@ -258,11 +260,11 @@ check("thumbnail chỉ hiển thị, không ghi đè file gốc",
       "preloadThumbs" in ADAPTER and "file.delete" not in ADAPTER)
 
 # ===== Version / OTA / manifest / STATUS =====
-check("version 29/4.3", "versionCode = 29" in GRADLE
-      and 'versionName = "4.3"' in GRADLE)
-check("update.json giữ v4.2 đã điền SHA/size, không SHA rỗng v4.3",
-      UPDATE_JSON["versionCode"] == 28
-      and UPDATE_JSON["versionName"] == "4.2"
+check("version 30/4.4", "versionCode = 30" in GRADLE
+      and 'versionName = "4.4"' in GRADLE)
+check("update.json giữ v4.3 đã điền SHA/size, không SHA rỗng v4.4",
+      UPDATE_JSON["versionCode"] == 29
+      and UPDATE_JSON["versionName"] == "4.3"
       and len(UPDATE_JSON["sha256"]) == 64
       and UPDATE_JSON["sizeBytes"] > 0)
 check("manifest v3.7 loại update.json, không workflow",

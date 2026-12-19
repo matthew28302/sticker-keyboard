@@ -1,4 +1,194 @@
-# Meowlish Keyboard v4.3 — Telex thả dấu tự do theo rule tổng quát âm tiết Việt: chõ + o = chỗ (choxo), không còn choxo (19/12/2026, chưa push/build/Release, chờ duyệt)
+# Meowlish Keyboard v4.4 — Gom nhóm sticker cha/con + Bubu/Mochi gộp một + AI đóng gói mặc định + dedupe toàn nguồn (19/12/2026, CHƯA push/build, CHƯA máy thật)
+
+User chốt 19/12/2026: "gom nhóm các sticker cũ trong app và
+sticker import tay lại. cho dễ tìm, chứ add nhiều quá. mỗi
+cái 1 mục, lướt quá trời luôn" + "bubududu gom chung lại" +
+bổ sung: mọi sticker AI đóng gói mặc định trong app, Mochi
+Peach gộp một như Bubu, dedupe trùng hệt + gần trùng toàn bộ
+đóng gói/tải thêm/import/AI, panel gọn như Gboard ít lướt
+chạm nhanh. Vòng v4.4 (versionCode 30 / versionName 4.4,
+CHƯA push, KHÔNG build APK/CI, KHÔNG release, KHÔNG gửi
+user, không đụng workflow/khóa ký/secret/KLIPY key,
+`update.json` giữ nguyên v4.3 đã điền đầy đủ SHA
+8d6621ea4760503c5624faef1fa062605556294a73e5b2e750a03d8916c386ab
+sizeBytes 84223174, manifest loại `update.json`):
+
+- **Vòng 2 sửa tester độc lập FAIL (19/12/2026)**: (1) biến
+  thể dính chữ bubududu/BubuDudu/DuduBubu/Bubu2 ->
+  Bubu & Dudu, mochipeach/MochiPeach/Mochi2 -> Mochi Peach
+  (nhóm Cute), CapybaraChill/DongVatBieuCam/
+  DaiDuongBieuCam/MeoVanPhongLuoi/ShibaCorgiMeme/
+  MeowlishAI -> bộ AI đóng gói (nhóm AI), so trên chuỗi bỏ
+  khoảng trắng/dấu phân cách + tách camelCase + tách trọn
+  token thành mảnh đã biết nên ca âm Milk Mocha/Peach Goma
+  giữ riêng, mochila/bubur/dudung và Capybara/DongVat/
+  Shiba/Meowlish một mình không gộp nhầm; tìm
+  bubududu/mochipeach ra bộ gộp. (2) Tìm "ai" khớp token
+  rời nên chỉ ra 6 bộ AI thật, không dính 15 bộ tải thêm vì
+  "tai them" chứa "ai"; "tai them"/bubu/mochi peach/meo/
+  capy vẫn đúng. (3) Dedupe nhận diện động WebP/APNG/GIF
+  theo nội dung file (AnimatedImage.animationInfoFile:
+  frameCount thật + chữ ký delay ms từng frame), GIF không
+  còn frameCount=0; hai bản động gần trùng chỉ gộp khi
+  cùng frameCount thật + cùng delay, khác frame/delay hoặc
+  chưa biết (file >16MB/cụt) thì giữ cả hai, bản động
+  thắng bản tĩnh trùng; cache fingerprint đổi magic MLD5
+  (cache cũ bỏ, tính lại nền một lần). (4) Back từ màn tìm
+  không kết quả submit lại lưới bộ đang chọn + ẩn ô tìm/xóa
+  trạng thái, dedupe xong cũng không đổ lưới cũ vào màn
+  tìm rỗng. (5) Hàng cha vừa 390dp: 🔍 Tìm ở đầu hàng,
+  chip cha tên ngắn Ghim/Mèo/Chó/Meme/Cute/Thú/AI/Của, chip
+  chữ 12/padding ngang 6/lề 1 (chạm cao vẫn 40dp), ước
+  lượng + mock hàng cha+tìm ~355–360/390dp thấy hết không lướt,
+  chip tải thêm/nhập ở cuối lướt nhẹ; hàng con chip gọn
+  hơn, 🔍 cố định sau chip quay lại, thấy 3 bộ đầu + bộ
+  thứ tư ló ở mép trong mock 390dp. (6) Ghim remap qua
+  sourceIds luôn kể cả hai khóa prefs bằng nhau (slug mờ
+  bubududu ở cả hai khóa vẫn thành merged:bubu-dudu);
+  rollback bản cũ: ghim id bộ gộp merged:/bộ AI mới ai-
+  không hiện ở bản cũ (id lạ bị bỏ qua khi sắp xếp, vẫn
+  trong danh sách trừ khi bản cũ ghi đè danh sách ghim),
+  ghim bộ thường vẫn hiện — không claim rollback giữ hết
+  ghim như vòng 1.
+- **Vòng 3 sửa tester vòng 2 FAIL hẹp 2 lỗi (19/12/2026)**:
+  (1) Tìm đảo dính chữ: searchText hai bộ gộp thêm alias cả
+  hai chiều bubududu/dudububu + mochipeach/peachmochi, gắn
+  theo id bộ logic canonical nên dudububu/DuduBubu/"dudu
+  bubu" chỉ ra Bubu & Dudu, peachmochi/PeachMochi/"peach
+  mochi" chỉ ra Mochi Peach, không dính chéo/Milk Mocha/
+  Peach Goma/30 bộ đóng gói còn lại/15 bộ tải thêm/6 bộ
+  AI. (2) File động cụt không claim chắc frame/delay:
+  webpAnimationInfo phát hiện chunk khai dài hơn phần còn
+  lại, header chunk dở, RIFF khai dài hơn file (cắt đúng
+  ranh giới mất trọn ANMF cuối), ANMF payload < 16 ->
+  AnimationInfo(true, 0, "") như GIF cụt (WebP 3 frame cắt
+  10 byte cuối ANMF không còn claim 2 frame delay 80,120);
+  nhất quán GIF thiếu trailer 0x3B/separator frame tiếp
+  theo cụt và APNG chunk cụt/thiếu IEND/số fcTL không khớp
+  acTL đều (true, 0, ""), dedupe giữ cả hai bản động.
+  File trọn vẹn vẫn claim frame+delay thật như cũ.
+- **8 nhóm cha, drill-down một hàng chip**: Ghim / Mèo /
+  Chó / Meme (Meme & chữ Việt) / Cute (Cute & nhân vật) /
+  Thú (Động vật khác) / AI / Của (Của tôi & khác), tên đầy
+  đủ giữ cho TalkBack/tìm kiếm. Hàng chip đầu 🔍 Tìm +
+  8 nhóm cha thấy hết trong 390dp, chip hành động tải
+  thêm/nhập ở cuối; chọn
+  nhóm cha hàng chip thành ‹ Tên nhóm (quay lại 1 chạm) +
+  chip bộ con tên ngắn + badge nguồn ⬇ tải thêm/📥 import/
+  📌 ghim + ·số sticker; chọn bộ con hiện lưới như cũ.
+  Một hàng chip 40dp như v4.3 nên lưới giữ 3 hàng, panel
+  không nhảy chiều cao khi chuyển nhóm/tab (panel_geometry
+  giữ nguyên + hằng 8 nhóm cha/1 hàng chip). Nhớ nhóm cha +
+  bộ lần trước qua restart (khóa prefs mới, đặt lại mặc định
+  không xóa), mở panel lưới bộ đang chọn gửi ngay, ghim đầu
+  1 chạm, sticker thường dùng ≤2 chạm. Tab Sticker và tab
+  Của tôi dùng chung catalog hợp nhất đóng gói + tải thêm +
+  import + tự tạo; tab Của tôi là lối tắt vào nhóm Của
+  (Của tôi & khác). Bộ tải thêm hiện trong nhóm chủ đề (badge ⬇, tìm
+  "tai them" cũng ra) thay vì nhóm cha Tải thêm riêng; bộ
+  import khớp chủ đề hiện cả ở nhóm chủ đề lẫn Của tôi (hai
+  lối vào cùng một bộ logic, không nhân đôi sticker); bộ lạ
+  không khớp rule vào Của tôi, không bộ nào biến mất. Phân
+  loại bằng rule tên tổng quát bỏ dấu (StickerGroups):
+  AI đã biết/token ai trước, Bubu/Mochi -> Cute, mèo/chó
+  trước meme (Meme mèo -> Mèo, Meme Doge -> Chó), rồi Meme,
+  Cute/nhân vật, Động vật, còn lại Của tôi; bảng đầy đủ 30
+  bộ đóng gói + 15 bộ tải thêm + 37 tên import trong harness.
+- **Bubu & Dudu một bộ, Mochi Peach một bộ**: mọi bộ tên/id
+  chứa bubu/dudu (đóng gói 24 + import 86 gồm 22 GIF + tải
+  thêm/biến thể nếu có) hiển thị một bộ duy nhất "Bubu &
+  Dudu"; mochi tương tự "Mochi Peach" (Milk Mocha/Peach
+  Goma giữ riêng). Đo dữ liệu thật: Bubu 24+86=110, Mochi
+  24+86=110, trùng hệt 0, gần trùng 0 ở ngưỡng chặt, hiển
+  thị 110/bộ, GIF vẫn động gửi 240px trong suốt như v4.2.
+  Chỉ gộp tầng hiển thị/danh mục, không xóa file gốc trên
+  máy, rollback được; gợi ý emoji lấy pool từ catalog đã
+  gộp/dedupe nên vẫn tìm thấy.
+- **AI đóng gói mặc định +203**: Meowlish AI 108 sẵn có +
+  Capybara Chill 25 + Shiba Corgi Meme 25 + Mèo Văn Phòng
+  Lười 25 + Động vật biểu cảm 64 + Đại dương biểu cảm 64
+  (hai bộ AI-gen v3.1/v3.2 từng gửi dạng import, kiểm thêm
+  trong your_files; Trứng bắc thảo nguồn Internet và Vịt
+  trắng heo hồng không xác minh AI nên không đóng gói như
+  AI). PNG nguồn -> WebP 384 q80 nền trong suốt vào assets
+  stickers-b64 như bộ cũ (sticker-pack-v44/
+  make_ai_bundled_v44.py, idempotent). Tổng đóng gói
+  807 -> 1.010, 25 -> 30 bộ, nhóm 🤖 AI chứa 6 bộ AI
+  311 sticker, mở app là có không cần import/tải. User đã
+  import tay bộ AI thì canonical gộp về bộ AI đóng gói +
+  dedupe gần trùng nên không hiện đôi, ghim cũ giữ.
+- **Dedupe toàn nguồn**: trùng hệt SHA-256 hiện một lần;
+  gần trùng fingerprint ảnh chuẩn hóa 16x16 RGBA, chỉ gộp
+  khi MAE < 2,0 (tổng chênh < 2048) — đo thật cặp khác hình
+  gần nhất Bubu MAE16 5,29 và Hamster meme khác hình từ 4,8
+  nên ngưỡng chặt không mất sticker duy nhất, trong khi AI
+  import PNG vs AI đóng gói WebP cùng hình MAE16 tối đa
+  ~1,0 gộp hết 203/203. Ưu tiên giữ GIF động > nhiều pixel
+  > file lớn > đóng gói > tải thêm > import; hai bản động
+  GIF/WebP/APNG chỉ gộp khi chắc cùng số frame thật + cùng
+  delay, thiếu fingerprint/frame/delay thì giữ hết. Tính ở thread nền sau khi catalog hiện, cache binary
+  dedupe-cache-v44.bin khóa path+cỡ+mtime nên mở panel sau
+  không hash/decode lại; sticker tự tạo không đưa vào
+  dedupe để không gộp mất sáng tạo của user; không xóa file
+  gốc. Số trên máy user chưa đo được (chưa máy thật): mẫu
+  test Bubu/Mochi trùng 0/gần 0, AI đóng gói+import trùng
+  trước 406 -> sau 203 (gần trùng 203, hệt 0).
+- **Ghim hợp nhất, tìm bộ local**: đọc cả hai khóa ghim cũ
+  pinned_sticker_groups + pinned_mine_groups, canonical hóa
+  (ghim Bubu/Mochi/AI cũ chuyển sang bộ gộp), ghi cùng danh
+  sách hợp nhất vào cả hai khóa (rollback: ghim merged:/ai-
+  không hiện ở bản cũ như ghi ở vòng 2, ghim thường vẫn
+  hiện); nhấn giữ chip bộ con ghim/bỏ ghim, bộ ghim hiện
+  trong nhóm Ghim đầu tiên và đứng trước trong nhóm chủ
+  đề/Của tôi. Chip 🔍 Tìm dùng chung ô tìm + bàn phím
+  Telex nhưng cờ searchLocalPack phân biệt rõ với KLIPY
+  (hint "Tìm bộ trong máy: bubu, meo, capy…", nút "Tìm
+  bộ"), tìm không dấu mọi token (bubu/meo/capy/mochi
+  peach/tai them/ai capybara), kết quả ở hàng chip tìm kiếm
+  + lưới bộ khớp đầu, không kết quả báo rõ; KLIPY không đổi.
+- **Render panel mock**: panel-v44-parent/child/grid/
+  pinned/search.png 390x272dp trong thư mục project, mock
+  PIL theo đúng dp/màu/layout code vòng 2 (tab 44, chip
+  chạm 40/pill 28, chữ 12, padding ngang 6, lề 1, 🔍 Tìm
+  đầu hàng cha, chip cha tên ngắn, hàng cha+tìm đo
+  ~355–360/390dp thấy hết, lưới 5 cột 3 hàng đầy, thumbnail
+  sticker thật; nhãn bỏ emoji vì font PIL thiếu glyph,
+  riêng 🔍 tính 16dp, Android thật hiện emoji như code)
+  cho tester độc lập so Gboard — chưa phải Android/máy
+  thật.
+- **Test**: sticker_groups_v44 39 pass/0 fail (harness
+  Kotlin thật 134 ca: bảng phân loại 30+15+37, Bubu/Mochi/AI
+  gộp một + ghim chuyển, dính chữ + ca âm, tìm ai/tai them/
+  bubududu + đảo dudububu/peachmochi không dính bộ khác,
+  dedupe hệt/gần/động frame+delay + bản cụt giữ cả hai,
+  animationInfo GIF/WebP/APNG synthetic trọn vẹn và cụt
+  (WebP cắt 10 byte/mất trọn ANMF cuối, GIF cắt/thiếu
+  trailer, APNG cắt IEND/fcTL đều 0/rỗng); dữ liệu thật
+  1.010 đóng gói đếm
+  từng bộ, Bubu/Mochi 110/bộ, AI import trùng dedupe
+  406->203; ước lượng hàng cha+tìm ~360/390dp (mock 355)).
+  Hồi quy 0 fail: pinned_groups_v41 24/0, multi_zip_v40
+  31/0 (harness 71 ca), import_zip_name_v39 8/0 + 1 skip
+  harness thiếu JDK theo đường tìm của test đó,
+  sticker_tab_perf_v37 48/0, gif_mass_v42 29/0 (harness
+  192 ca), panel_geometry_v29 138/0 — assert version/update/
+  tổng đóng gói/cấu trúc chip cập nhật đúng hành vi v4.4
+  (30/4.4, update.json giữ v4.3, 1.010 sticker, chip cha/con
+  thay chip phẳng, ghim hợp nhất thay hai tab riêng), ghi rõ
+  trong từng test, không nới lỏng âm thầm.
+- **Chưa kiểm chứng**: Gradle/CI/APK (VM không Gradle; biên
+  dịch lẻ kotlinc chỉ lọc lỗi thật vùng v4.4, còn lỗi thiếu
+  dependency AndroidX/Glide/ML Kit), máy thật cảm giác
+  panel/ghim/tìm/dedupe lần đầu trên dữ liệu import thật của
+  user, OTA cài đè. Manifest v4.4 5 lô ngoài source
+  (~/workspace/sticker-keyboard-manifest-v44-lot1..5.txt,
+  225 file: 44+60+49+52+20, mỗi lô <=1,95 MB, gồm 203 file
+  b64 AI), loại update.json/workflow/binary/secret, PNG
+  render không vào manifest.
+
+# Meowlish Keyboard v4.3 — Telex thả dấu tự do theo rule tổng quát âm tiết Việt: chõ + o = chỗ (choxo), không còn choxo (19/12/2026, ĐÃ PHÁT HÀNH: code 07dbaae6, CI 50459546707, Release v4.3, OTA 8289cc47)
+
+Phát hành v4.3 (19/12/2026): APK versionCode 29/4.3, 807 sticker, SHA-256 8d6621ea4760503c5624faef1fa062605556294a73e5b2e750a03d8916c386ab, sizeBytes 84223174, CI 50459546707, Release https://github.com/matthew28302/sticker-keyboard/releases/tag/v4.3, OTA update.json đẩy riêng sau cùng commit 8289cc47bb3b9a20b1083842bab905377e24f8e0, kiểm raw khớp. Chưa kiểm OTA cài đè/máy thật.
 
 User báo nguyên văn: "có vấn đề, chưa gọi là thả dấu tự do.
 ví dụ chữ chỗ. khi gõ nhanh, chõ -> gõ thêm o vốn sẽ thành

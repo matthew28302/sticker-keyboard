@@ -28,9 +28,14 @@ object PanelGeometry {
      *  (audit v2.9: bản đầu hụt đúng 1dp mọi tab). */
     const val DIVIDER_DP = 1
 
-    /** Hàng chip nhóm sticker: chạm 40dp, pill vẽ cao 28dp. */
+    /** Hàng chip nhóm sticker: chạm 40dp, pill vẽ cao 28dp.
+     *  v4.4 một hàng drill-down cha -> con (8 nhóm cha) nên
+     *  lưới giữ nguyên chiều cao/số hàng như v4.3, panel
+     *  không nhảy khi chuyển nhóm/tab. */
     const val CHIP_ROW_DP = 40
     const val CHIP_VISUAL_DP = 28
+    const val STICKER_PARENT_COUNT = 8
+    const val STICKER_CHIP_ROWS = 1
 
     /** Hàng danh mục emoji: chạm 40dp, pill vẽ cao 28dp, 11 mục
      *  (10 danh mục + xóa) chia đều bề ngang, không cuộn ngang. */

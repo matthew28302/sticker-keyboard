@@ -105,6 +105,13 @@ object KeyboardSettings {
     const val KEY_PINNED_STICKER_GROUPS = "pinned_sticker_groups"
     const val KEY_PINNED_MINE_GROUPS = "pinned_mine_groups"
 
+    // Nhóm cha/bộ sticker đang chọn (v4.4): nhớ qua đóng/mở
+    // panel và khởi động lại, mở panel là sticker thường dùng
+    // hiện ngay (<=1 chạm). Dữ liệu user, không reset cùng
+    // Settings như ghim.
+    const val KEY_STICKER_PARENT = "sticker_parent_v44"
+    const val KEY_STICKER_PACK = "sticker_pack_v44"
+
     /** Mọi khóa Settings được phép xóa khi "Đặt lại mặc định".
      *  KHÔNG gồm KLIPY key và từ đã học (xóa riêng, có nút riêng). */
     val RESETTABLE_KEYS: List<String> = listOf(

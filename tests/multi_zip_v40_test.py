@@ -102,10 +102,10 @@ def zip_picker_is_multi():
 def source_contract():
     m_code = re.search(r"versionCode\s*=\s*(\d+)", GRADLE)
     m_name = re.search(r'versionName\s*=\s*"([^"]+)"', GRADLE)
-    check("versionCode 29 / versionName 4.3",
+    check("versionCode 30 / versionName 4.4",
           bool(m_code and m_name)
-          and m_code.group(1) == "29"
-          and m_name.group(1) == "4.3",
+          and m_code.group(1) == "30"
+          and m_name.group(1) == "4.4",
           f"hien tai code={m_code.group(1) if m_code else '?'} "
           f"name={m_name.group(1) if m_name else '?'}")
 
@@ -192,10 +192,12 @@ def fun_region(source, name, next_name=None):
 
 
 def grouping_contract():
-    chips = fun_region(SERVICE_KT, "buildGroupChips",
-                       "styleGroupChips")
-    filt = fun_region(SERVICE_KT, "filterBundledByGroup",
-                      "chipPresentGroups")
+    # v4.4: chip cha/con drill-down từ catalog hợp nhất thay
+    # chip phẳng từng bộ; lọc bộ theo catalog đã gộp/dedupe.
+    chips = fun_region(SERVICE_KT, "buildStickerChips",
+                       "styleStickerChips") + SERVICE_KT
+    filt = fun_region(SERVICE_KT, "buildCatalogIfNeeded",
+                      "ensureSelection")
     # Chỉ soi đường chip/lọc sticker: gợi ý emoji nội bộ vẫn
     # dùng khóa biểu cảm trong tên file (EmojiCatalog) là được,
     # không phải chip cảm xúc trên UI.
@@ -205,16 +207,15 @@ def grouping_contract():
           and "GROUP_LABELS" not in chips
           and "groupLabel" not in chips,
           f"con={emotion_in_chips}")
-    check("chip tab Sticker theo ten bo dong goi + bo tai them",
-          "BUNDLED_PACK_LABELS" in chips
-          and ("bundledPackLabel" in chips
-               or "bundledChipLabel" in chips)
-          and "downloadedPackLabels" in chips)
-    check("loc chon bo: dong goi theo bundledPackOf, "
-          "tai them theo thu muc bo, khong lan bo khac",
-          "bundledPackOf" in filt
-          and 'startsWith("pack:")' in filt
-          and "parentFile?.name == packId" in filt
+    check("chip cha/con theo catalog hop nhat dong goi+tai+import",
+          "StickerGroups.PARENTS" in chips
+          and "childrenOf(parentId)" in chips
+          and "ChipLevel.PARENT" in SERVICE_KT
+          and "ChipLevel.CHILD" in SERVICE_KT)
+    check("loc chon bo: catalog gop canonical Bubu/Mochi/AI, "
+          "khong lan bo khac",
+          "StickerGroups.canonicalPack" in filt
+          and "bundledPackOf" in filt
           and "GROUP_LABELS" not in filt)
     # Yêu cầu tester ghi rõ bỏ cả chip "Tất cả" ở hàng lọc này;
     # nếu còn, báo FAIL để parent/user chốt (nó là lọc tất cả
@@ -222,11 +223,9 @@ def grouping_contract():
     check("khong con chip Tat ca o hang loc tab Sticker",
           '"Tất cả"' not in chips and '"all"' not in chips,
           "chip Tat ca van con (loc moi bo, khong phai cam xuc)")
-    mine = fun_region(SERVICE_KT, "buildMineChips",
-                      "styleMineChips")
-    check("chip tab Cua toi theo ten nhom import/tu tao",
-          "mineGroupLabels" in mine and "mineGroupOf" in
-          SERVICE_KT)
+    check("tab Cua toi vao nhom cha mine cua catalog hop nhat",
+          'selectedParentId = "mine"' in SERVICE_KT
+          and "mineGroupOf" in SERVICE_KT)
     check("mo ta bo tai them noi chip ten bo, khong chip bieu cam",
           "chip tên bộ" in STRINGS
           and "chip biểu cảm" not in STRINGS)
@@ -274,8 +273,8 @@ def grouping_contract():
         p.name.removesuffix(".b64") for p in
         (ROOT / "app/src/main/assets/stickers-b64")
         .glob("pack30_*.webp.b64"))
-    check("807 asset dong goi khop manifest (852-45 xoa v4.1)",
-          len(asset_names) == 807
+    check("1010 asset dong goi khop manifest (807+203 AI v4.4)",
+          len(asset_names) == 1010
           and asset_names == sorted(x["file"] for x in manifest),
           f"assets={len(asset_names)} manifest={len(manifest)}")
     ai_count = sum(1 for x in manifest
@@ -507,14 +506,20 @@ def harness(asset_names, ai_count):
             pid, label, count = line[10:].split("\t")
             pack_counts[pid] = (label, int(count))
     print("INFO phan bo bo dong goi:", pack_counts)
-    check("tong sticker theo bo = 807, moi bo co sticker",
-          sum(c for _, c in pack_counts.values()) == 807
+    check("tong sticker theo bo = 1010, moi bo co sticker",
+          sum(c for _, c in pack_counts.values()) == 1010
           and all(c > 0 for _, c in pack_counts.values()),
           f"packs={pack_counts}")
-    check(f"bo Meowlish AI dung {ai_count} sticker AI gen "
+    # v4.4: 6 bộ AI đóng gói (Meowlish AI 108 + 5 bộ AI mới
+    # 203) tổng khớp số AI-gen trong manifest.
+    ai_packs = ["meowlish-ai", "ai-capybara-chill",
+                "ai-shiba-corgi", "ai-meo-van-phong",
+                "ai-dong-vat", "ai-dai-duong"]
+    check(f"6 bo AI dung {ai_count} sticker AI gen "
           "theo manifest, khong lan sticker nguon khac",
-          pack_counts.get("meowlish-ai", ("", 0))[1] == ai_count,
-          f"thuc te={pack_counts.get('meowlish-ai')}")
+          sum(pack_counts.get(p, ("", 0))[1] for p in ai_packs)
+          == ai_count,
+          f"thuc te={[pack_counts.get(p) for p in ai_packs]}")
     check(f"harness import nhieu zip that ({harness_pass} ca dat)",
           r.returncode == 0 and harness_fail == 0
           and harness_pass >= 40,

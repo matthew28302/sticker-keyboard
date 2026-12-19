@@ -4370,6 +4370,292 @@ object AnimatedImage {
         return null
     }
 
+    /**
+     * Thông tin chuyển động đầy đủ cho dedupe v4.4: động/tĩnh
+     * theo nội dung file (GIF/WebP/APNG), số frame thật và
+     * chữ ký delay từng frame (ms, nối bằng dấu phẩy) nếu
+     * đọc được. frameCount = 0 nghĩa là động nhưng chưa biết
+     * chắc số frame (file >16MB/cụt) — dedupe giữ cả hai bản
+     * động thay vì gộp nhầm hai chuyển động khác nhau cùng
+     * khung đầu. delaySignature rỗng = chưa biết delay.
+     */
+    data class AnimationInfo(
+        val animated: Boolean,
+        val frameCount: Int,
+        val delaySignature: String,
+    )
+
+    /** Như [animationInfo] nhưng đọc từ file; file >16MB chỉ
+     *  nhận diện động/tĩnh như [isAnimatedFile], không đếm
+     *  frame để tránh đọc cả file lớn vào RAM. */
+    fun animationInfoFile(file: File): AnimationInfo {
+        return try {
+            if (!file.isFile || file.length() == 0L) {
+                AnimationInfo(false, 1, "")
+            } else if (file.length() <= 16L * 1024 * 1024) {
+                animationInfo(file.readBytes())
+            } else {
+                val animated = isAnimatedFile(file)
+                AnimationInfo(animated, if (animated) 0 else 1, "")
+            }
+        } catch (e: Exception) {
+            AnimationInfo(false, 1, "")
+        }
+    }
+
+    /** Đếm frame + delay thật của GIF/WebP động/APNG theo
+     *  cấu trúc block/chunk, không giải mã pixel. */
+    fun animationInfo(bytes: ByteArray): AnimationInfo =
+        when (detectFormatHead(bytes)) {
+            Format.GIF -> gifAnimationInfo(bytes)
+            Format.WEBP -> webpAnimationInfo(bytes)
+            Format.PNG -> pngAnimationInfo(bytes)
+            else -> AnimationInfo(false, 1, "")
+        }
+
+    private fun gifAnimationInfo(bytes: ByteArray): AnimationInfo {
+        if (bytes.size < 13) return AnimationInfo(false, 1, "")
+        var pos = 13
+        val packed = bytes[10].toInt() and 0xFF
+        if (packed and 0x80 != 0) {
+            pos += 3 * (1 shl ((packed and 0x07) + 1))
+        }
+        var frames = 0
+        val delaysMs = mutableListOf<Int>()
+        var pendingDelayMs: Int? = null
+        var sawTrailer = false
+        while (pos < bytes.size) {
+            when (bytes[pos].toInt() and 0xFF) {
+                0x3B -> {
+                    sawTrailer = true
+                    break
+                }
+                0x21 -> {
+                    // Graphic Control Extension: 21 F9 04 packed
+                    // delayLo delayHi transIdx 00; delay tính
+                    // bằng phần trăm giây.
+                    if (pos + 6 < bytes.size &&
+                        (bytes[pos + 1].toInt() and 0xFF) == 0xF9 &&
+                        (bytes[pos + 2].toInt() and 0xFF) == 4
+                    ) {
+                        pendingDelayMs = le16(bytes, pos + 4) * 10
+                    }
+                    pos += 2
+                    pos = skipSubBlocks(bytes, pos)
+                        ?: return AnimationInfo(
+                            frames >= 2,
+                            if (frames >= 2) 0 else 1,
+                            "",
+                        )
+                }
+                0x2C -> {
+                    if (pos + 10 > bytes.size) {
+                        // Separator này là frame tiếp theo đang
+                        // cụt: đã có >= 1 frame trọn thì chắc
+                        // chắn động nhưng chưa biết tổng số.
+                        return AnimationInfo(
+                            frames >= 1,
+                            if (frames >= 1) 0 else 1,
+                            "",
+                        )
+                    }
+                    frames++
+                    delaysMs.add(pendingDelayMs ?: 0)
+                    pendingDelayMs = null
+                    val imgPacked = bytes[pos + 9].toInt() and 0xFF
+                    pos += 10
+                    if (imgPacked and 0x80 != 0) {
+                        pos += 3 * (1 shl ((imgPacked and 0x07) + 1))
+                    }
+                    if (pos >= bytes.size) {
+                        return AnimationInfo(
+                            frames >= 2,
+                            if (frames >= 2) 0 else 1,
+                            "",
+                        )
+                    }
+                    pos += 1
+                    pos = skipSubBlocks(bytes, pos)
+                        ?: return AnimationInfo(
+                            frames >= 2,
+                            if (frames >= 2) 0 else 1,
+                            "",
+                        )
+                }
+                else -> return AnimationInfo(
+                    frames >= 2,
+                    if (frames >= 2) 0 else 1,
+                    "",
+                )
+            }
+        }
+        // Thiếu trailer 0x3B là file cụt (kể cả cắt đúng ranh
+        // giới frame): không claim chắc số frame/delay đã đếm,
+        // dedupe giữ cả hai bản động như GIF cụt giữa chừng.
+        return when {
+            frames >= 2 && sawTrailer -> AnimationInfo(
+                true, frames, delaysMs.joinToString(","),
+            )
+            frames >= 2 -> AnimationInfo(true, 0, "")
+            else -> AnimationInfo(false, 1, "")
+        }
+    }
+
+    private fun webpAnimationInfo(bytes: ByteArray): AnimationInfo {
+        // RIFF size khai tổng độ dài file - 8: khai dài hơn
+        // phần còn lại là file cụt kể cả cắt đúng ranh giới
+        // chunk (vd mất trọn ANMF cuối). Chỉ quét trong phạm
+        // vi RIFF khai, rác đuôi ngoài RIFF không tính cụt.
+        val riffEnd = le32(bytes, 4) + 8
+        val limit = minOf(bytes.size.toLong(), riffEnd).toInt()
+        var truncated = riffEnd > bytes.size.toLong()
+        var pos = 12
+        var frames = 0
+        var sawAnim = false
+        val delaysMs = mutableListOf<Int>()
+        while (pos < limit) {
+            if (pos + 8 > limit) {
+                // Header chunk dở dang ở cuối file.
+                truncated = true
+                break
+            }
+            val fourCc = String(bytes, pos, 4, Charsets.US_ASCII)
+            val chunkSize = le32(bytes, pos + 4)
+            if (chunkSize > (limit - pos - 8).toLong()) {
+                // Chunk khai dài hơn phần còn lại: ANMF/ANIM
+                // cụt vẫn là bằng chứng động, nhưng tổng số
+                // frame/delay chưa biết chắc.
+                if (fourCc == "ANIM" || fourCc == "ANMF") {
+                    sawAnim = true
+                }
+                truncated = true
+                break
+            }
+            when (fourCc) {
+                "ANIM" -> sawAnim = true
+                "ANMF" -> {
+                    frames++
+                    // ANMF payload: x/y/w/h mỗi 3 byte, rồi
+                    // duration 3 byte (ms), flags 1 byte.
+                    // Payload < 16 là frame header hỏng/cụt,
+                    // delay không đọc được chắc chắn.
+                    if (chunkSize >= 16) {
+                        delaysMs.add(
+                            (bytes[pos + 8 + 12].toInt() and 0xFF) or
+                                ((bytes[pos + 8 + 13].toInt()
+                                    and 0xFF) shl 8) or
+                                ((bytes[pos + 8 + 14].toInt()
+                                    and 0xFF) shl 16),
+                        )
+                    } else {
+                        truncated = true
+                    }
+                }
+                "VP8X" -> {
+                    if (chunkSize >= 1 &&
+                        (bytes[pos + 8].toInt() and 0x02) != 0
+                    ) {
+                        sawAnim = true
+                    }
+                }
+            }
+            pos += 8 + chunkSize.toInt() + (chunkSize.toInt() and 1)
+        }
+        if (pos > limit) truncated = true
+        return when {
+            // File động cụt/hỏng: giữ animated=true nhưng
+            // frameCount=0 + delay rỗng như GIF cụt, dedupe
+            // giữ cả hai thay vì claim chắc phần đã đếm được
+            // (WebP 3 frame cắt 10 byte cuối ANMF từng claim
+            // 2 frame delay 80,120).
+            truncated && (sawAnim || frames >= 2) ->
+                AnimationInfo(true, 0, "")
+            frames >= 2 && delaysMs.size == frames ->
+                AnimationInfo(
+                    true, frames, delaysMs.joinToString(","),
+                )
+            sawAnim || frames == 1 && delaysMs.isNotEmpty() &&
+                isAnimatedWebP(bytes) ->
+                AnimationInfo(true, 0, "")
+            else -> AnimationInfo(false, 1, "")
+        }
+    }
+
+    private fun pngAnimationInfo(bytes: ByteArray): AnimationInfo {
+        var pos = 8
+        var numFrames = 0L
+        var sawActl = false
+        var sawIdat = false
+        var sawIend = false
+        var truncated = false
+        val delaysMs = mutableListOf<Int>()
+        while (pos < bytes.size) {
+            if (pos + 8 > bytes.size) {
+                // Header chunk dở dang ở cuối file (vd IEND
+                // bị cắt còn 2 byte).
+                truncated = true
+                break
+            }
+            val chunkLen = be32(bytes, pos)
+            val type = String(bytes, pos + 4, 4, Charsets.US_ASCII)
+            if (chunkLen > (bytes.size - pos - 12).toLong()) {
+                // Chunk khai dài hơn phần còn lại: file cụt,
+                // không claim chắc numFrames/delay của acTL.
+                truncated = true
+                break
+            }
+            val payload = pos + 8
+            when (type) {
+                "IDAT" -> sawIdat = true
+                "acTL" -> {
+                    // acTL sau IDAT không phải APNG hợp lệ,
+                    // khớp isAnimatedPng.
+                    if (!sawIdat && chunkLen >= 8) {
+                        sawActl = true
+                        numFrames = be32(bytes, payload)
+                    } else if (!sawIdat) {
+                        truncated = true
+                    }
+                }
+                "fcTL" -> {
+                    // fcTL: seq/w/h/x/y mỗi 4 byte, delay_num
+                    // + delay_den mỗi 2 byte (phân số giây).
+                    if (chunkLen >= 26) {
+                        val num = ((bytes[payload + 20].toInt()
+                            and 0xFF) shl 8) or
+                            (bytes[payload + 21].toInt() and 0xFF)
+                        val den = ((bytes[payload + 22].toInt()
+                            and 0xFF) shl 8) or
+                            (bytes[payload + 23].toInt() and 0xFF)
+                        delaysMs.add(
+                            num * 1000 / if (den == 0) 100 else den,
+                        )
+                    } else {
+                        truncated = true
+                    }
+                }
+                "IEND" -> sawIend = true
+            }
+            pos += 12 + chunkLen.toInt()
+            if (sawIend) break
+        }
+        // Nhất quán GIF/WebP cụt: APNG đã biết động mà file
+        // cụt/thiếu IEND/số fcTL không khớp acTL thì
+        // frameCount=0 + delay rỗng, dedupe giữ cả hai; chỉ
+        // claim chắc khi trọn vẹn tới IEND và đủ delay.
+        return when {
+            sawActl && numFrames >= 2 &&
+                (truncated || !sawIend ||
+                    delaysMs.size.toLong() != numFrames) ->
+                AnimationInfo(true, 0, "")
+            sawActl && numFrames >= 2 -> AnimationInfo(
+                true, numFrames.toInt(),
+                delaysMs.joinToString(","),
+            )
+            else -> AnimationInfo(false, 1, "")
+        }
+    }
+
     /** WebP động: chunk ANIM, hoặc VP8X cờ animation, hoặc >= 2 ANMF. */
     fun isAnimatedWebP(bytes: ByteArray): Boolean {
         if (detectFormatHead(bytes) != Format.WEBP) return false

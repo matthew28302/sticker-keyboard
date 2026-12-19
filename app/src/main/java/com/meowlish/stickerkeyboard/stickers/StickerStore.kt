@@ -188,6 +188,13 @@ object StickerStore {
      */
     val BUNDLED_PACK_LABELS: Map<String, String> = linkedMapOf(
         "meowlish-ai" to "Meowlish AI",
+        // Bộ AI đóng gói mặc định v4.4 (+203): trước đây gửi
+        // dạng zip import, nay mở app là có trong nhóm AI.
+        "ai-capybara-chill" to "Capybara Chill",
+        "ai-shiba-corgi" to "Shiba Corgi Meme",
+        "ai-meo-van-phong" to "Mèo Văn Phòng Lười",
+        "ai-dong-vat" to "Động vật biểu cảm",
+        "ai-dai-duong" to "Đại dương biểu cảm",
         "meme-pepe" to "Meme Pepe",
         "meme-meo" to "Meme mèo",
         "meme-apu" to "Meme Apu",
@@ -240,6 +247,13 @@ object StickerStore {
             // + bộ AI đời sống v2.6 giữ lại (đi làm, người yêu,
             // chữ, genz, động vật, hoạt động, ăn uống, chúc
             // mừng) — một bộ tự đặt tên "Meowlish AI".
+            rest.startsWith("aicapybara-") ->
+                "ai-capybara-chill"
+            rest.startsWith("aishibacorgi-") -> "ai-shiba-corgi"
+            rest.startsWith("aimeovanphong-") ->
+                "ai-meo-van-phong"
+            rest.startsWith("aidongvat-") -> "ai-dong-vat"
+            rest.startsWith("aidaiduong-") -> "ai-dai-duong"
             rest.startsWith("ai-") ||
                 rest.startsWith("dilam-") ||
                 rest.startsWith("nguoiyeu-") ||
