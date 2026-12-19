@@ -112,6 +112,23 @@ object KeyboardSettings {
     const val KEY_STICKER_PARENT = "sticker_parent_v44"
     const val KEY_STICKER_PACK = "sticker_pack_v44"
 
+    // Lựa chọn riêng từng tab (vòng tester v4.5): tab Sticker
+    // nhớ nhóm cha + bộ của nó, tab Của tôi nhớ bộ import của
+    // nó — chuyển tab/restart không mất lựa chọn tab kia.
+    // Khóa cũ v44 giữ làm dự phòng đọc lần đầu + ghi kèm cho
+    // rollback. Dữ liệu user, không reset cùng Settings.
+    const val KEY_STICKER_PARENT_BUNDLED =
+        "sticker_parent_bundled_v45"
+    const val KEY_STICKER_PACK_BUNDLED =
+        "sticker_pack_bundled_v45"
+    const val KEY_STICKER_PACK_MINE = "sticker_pack_mine_v45"
+
+    // Sticker dùng gần đây (v4.5): danh sách đường dẫn file
+    // vừa gửi, mới nhất trước, mã hóa bởi RecentStickers.
+    // Dữ liệu user như ghim/emoji gần đây: không reset cùng
+    // Settings, nhớ qua khởi động lại/cập nhật app.
+    const val KEY_STICKER_RECENT = "sticker_recent_v45"
+
     /** Mọi khóa Settings được phép xóa khi "Đặt lại mặc định".
      *  KHÔNG gồm KLIPY key và từ đã học (xóa riêng, có nút riêng). */
     val RESETTABLE_KEYS: List<String> = listOf(

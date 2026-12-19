@@ -29,9 +29,10 @@ object PanelGeometry {
     const val DIVIDER_DP = 1
 
     /** Hàng chip nhóm sticker: chạm 40dp, pill vẽ cao 28dp.
-     *  v4.4 một hàng drill-down cha -> con (8 nhóm cha) nên
-     *  lưới giữ nguyên chiều cao/số hàng như v4.3, panel
-     *  không nhảy khi chuyển nhóm/tab. */
+     *  v4.5 một hàng drill-down cha -> con (8 nhóm cha tab
+     *  Sticker: Gần đây/Ghim/Mèo/Chó/Meme/Cute/Thú/AI) nên
+     *  lưới giữ nguyên chiều cao/số hàng, panel không nhảy
+     *  khi chuyển nhóm/tab. */
     const val CHIP_ROW_DP = 40
     const val CHIP_VISUAL_DP = 28
     const val STICKER_PARENT_COUNT = 8

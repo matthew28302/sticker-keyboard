@@ -3,17 +3,21 @@ package com.meowlish.stickerkeyboard.stickers
 import kotlin.math.abs
 
 /**
- * Khử trùng sticker toàn bộ nguồn (v4.4): đóng gói + tải thêm
- * + import + AI. Trùng hệt theo SHA-256 chỉ hiện một lần;
- * gần trùng (cùng hình khác kích thước/nén/định dạng
- * PNG-WebP-GIF tĩnh khung đầu) gộp bằng fingerprint ảnh
- * chuẩn hóa 16x16 RGBA với ngưỡng chặt MAE < 2,0 — đo trên
- * dữ liệu thật: cùng hình PNG 512 -> WebP 384 MAE <= 1,0,
- * hai sticker khác hình gần giống nhất (Bubu dudu-13/15,
- * hamster meme) MAE >= 4,8 nên vẫn giữ cả hai, không mất
- * sticker duy nhất. Ưu tiên giữ bản GIF động hơn bản tĩnh
- * trùng, rồi bản nhiều pixel/file lớn hơn. Chỉ gộp tầng
- * hiển thị/danh mục, không xóa file gốc trên máy.
+ * Khử trùng sticker toàn bộ nguồn (v4.4, mạnh hơn v4.5):
+ * đóng gói + tải thêm + import + AI. Trùng hệt theo SHA-256
+ * chỉ hiện một lần; gần trùng cùng nhân vật/pose (khác kích
+ * thước/nén/định dạng/nền/viền/cắt khung) gộp bằng
+ * fingerprint 16x16 RGBA đã cắt theo hộp alpha + xóa nền
+ * đồng nhất ở viền, điểm masked: MAE RGB chỉ trên pixel có
+ * alpha cộng phạt lệch alpha. Ngưỡng v4.4 MAE toàn khung
+ * < 2,0 quá chặt nên pose trùng khác nền/viền/cỡ vẫn lặp
+ * (user báo sticker lặp nhiều 19/12/2026); audit thật toàn
+ * catalog + zip import (sticker-pack-v45/audit_merge_v45.py)
+ * chọn ngưỡng masked trong STATUS v4.5, kiểm cặp gần nhất
+ * bằng contact sheet để không mất pose khác. Ưu tiên giữ
+ * bản GIF động hơn bản tĩnh trùng, rồi bản nhiều pixel/file
+ * lớn hơn (nét nhất). Chỉ gộp tầng hiển thị/danh mục, không
+ * xóa file gốc trên máy.
  *
  * Lõi thuần Kotlin: fingerprint tính ở luồng nền và cache
  * theo đường dẫn + cỡ + mtime (StickerKeyboardService), mở
@@ -26,8 +30,12 @@ object StickerDedupe {
     const val FINGERPRINT_BYTES =
         FINGERPRINT_SIZE * FINGERPRINT_SIZE * 4
 
-    /** Ngưỡng MAE chặt: tổng chênh tuyệt đối < 2,0 * 1024. */
+    /** Ngưỡng cũ v4.4 (tổng chênh toàn khung), giữ cho test
+     *  so sánh; quyết định gần trùng dùng điểm masked. */
     const val NEAR_DUP_MAX_SUM = 2048
+
+    /** Ngưỡng điểm masked v4.5, chốt theo audit thật. */
+    const val NEAR_MASKED_THRESHOLD = 7.0
 
     data class Candidate(
         /** Khóa duy nhất của sticker (đường dẫn file). */
@@ -57,6 +65,14 @@ object StickerDedupe {
         val nearMerged: Int,
         /** Số bản trùng đã gộp theo nguồn của bản bị gộp. */
         val mergedBySource: Map<String, Int>,
+        /**
+         * Bản bị gộp -> bản giữ lại (vòng tester v4.5): Gần
+         * đây map đường dẫn bản import trùng đã bị loại sang
+         * bản giữ lại nên không hiện hai ô cùng hình. Bản giữ
+         * lại của trùng hệt có thể tiếp tục bị gộp gần trùng
+         * vào bản khác — chuỗi này cần resolve tới cuối.
+         */
+        val mergedInto: Map<String, String> = emptyMap(),
     )
 
     /** Fingerprint từ pixel ARGB 16x16 (Bitmap.getPixels). */
@@ -92,8 +108,48 @@ object StickerDedupe {
     }
 
     /**
-     * Hai sticker có chắc chắn cùng hình không: fingerprint
-     * MAE < 2,0, tỉ lệ khung gần nhau, và hai bản động
+     * Điểm masked hai fingerprint đã cắt hộp alpha: MAE RGB
+     * trên pixel ít nhất một bên có alpha > 96, cộng 0,35 *
+     * MAE alpha toàn khung. Pose trùng khác nền trong suốt/
+     * trắng/viền/cỡ điểm thấp; pose khác cùng nhân vật điểm
+     * cao hơn hẳn (audit thật, xem STATUS v4.5).
+     */
+    fun maskedScore(a: ByteArray, b: ByteArray): Double {
+        if (a.size != FINGERPRINT_BYTES ||
+            b.size != FINGERPRINT_BYTES
+        ) {
+            return Double.MAX_VALUE
+        }
+        var rgbSum = 0L
+        var masked = 0
+        var alphaSum = 0L
+        var i = 0
+        while (i < a.size) {
+            val alphaA = a[i + 3].toInt() and 0xFF
+            val alphaB = b[i + 3].toInt() and 0xFF
+            alphaSum += abs(alphaA - alphaB)
+            if (maxOf(alphaA, alphaB) > 96) {
+                masked++
+                for (c in 0..2) {
+                    rgbSum += abs(
+                        (a[i + c].toInt() and 0xFF) -
+                            (b[i + c].toInt() and 0xFF),
+                    )
+                }
+            }
+            i += 4
+        }
+        if (masked < 8) return Double.MAX_VALUE
+        val rgbMae = rgbSum.toDouble() / (masked * 3)
+        val alphaMae = alphaSum.toDouble() /
+            (FINGERPRINT_SIZE * FINGERPRINT_SIZE)
+        return rgbMae + alphaMae * 0.35
+    }
+
+    /**
+     * Hai sticker có chắc chắn cùng pose không: điểm masked
+     * dưới ngưỡng, tỉ lệ khung không lệch quá xa (cắt khung
+     * khác nhau vẫn gộp), và hai bản động
      * (GIF/WebP/APNG) chỉ gộp khi cùng số frame thật và
      * cùng chữ ký delay (khung đầu giống mà chuyển động
      * khác frame/delay, hoặc chưa biết frame/delay, thì giữ
@@ -119,9 +175,9 @@ object StickerDedupe {
         ) {
             val aspectA = a.width.toFloat() / a.height
             val aspectB = b.width.toFloat() / b.height
-            if (abs(aspectA - aspectB) > 0.03f) return false
+            if (abs(aspectA - aspectB) > 0.25f) return false
         }
-        return fingerprintDiffSum(fa, fb) < NEAR_DUP_MAX_SUM
+        return maskedScore(fa, fb) < NEAR_MASKED_THRESHOLD
     }
 
     /** Thứ hạng giữ lại: động trước, nhiều pixel, file lớn,
@@ -139,19 +195,35 @@ object StickerDedupe {
     }
 
     private fun bucketKey(fingerprint: ByteArray): List<Int> {
-        val sums = LongArray(4)
+        // Màu trung bình chỉ trên pixel có alpha: pose trùng
+        // khác nền (trong suốt/trắng) vẫn cùng bucket kề.
+        val sums = LongArray(3)
+        var masked = 0
+        var alphaSum = 0L
         var i = 0
         while (i < fingerprint.size) {
-            for (c in 0..3) {
-                sums[c] = sums[c] + (fingerprint[i + c].toInt() and 0xFF)
+            val alpha = fingerprint[i + 3].toInt() and 0xFF
+            alphaSum += alpha
+            if (alpha > 96) {
+                masked++
+                for (c in 0..2) {
+                    sums[c] = sums[c] +
+                        (fingerprint[i + c].toInt() and 0xFF)
+                }
             }
             i += 4
         }
         val pixels = FINGERPRINT_SIZE * FINGERPRINT_SIZE
-        // Ô 8 đơn vị màu trung bình: gần trùng MAE < 2 thì
-        // màu trung bình mỗi kênh lệch < 8 nên chỉ cần xét
-        // bucket kề (+-1 mỗi kênh).
-        return sums.map { (it / pixels / 8).toInt() }
+        if (masked < 8) return listOf(-1, -1, -1, -1)
+        // Ô 16 đơn vị màu trung bình masked + ô alpha phủ:
+        // điểm masked dưới ngưỡng thì trung bình lệch nhỏ,
+        // chỉ cần xét bucket kề (+-1 mỗi chiều).
+        return listOf(
+            (sums[0] / masked / 16).toInt(),
+            (sums[1] / masked / 16).toInt(),
+            (sums[2] / masked / 16).toInt(),
+            (alphaSum / pixels / 32).toInt(),
+        )
     }
 
     /**
@@ -166,6 +238,7 @@ object StickerDedupe {
             return Result(emptySet(), 0, 0, emptyMap())
         }
         val mergedBySource = mutableMapOf<String, Int>()
+        val mergedInto = mutableMapOf<String, String>()
         fun noteMerged(candidate: Candidate) {
             mergedBySource[candidate.source] =
                 (mergedBySource[candidate.source] ?: 0) + 1
@@ -183,6 +256,7 @@ object StickerDedupe {
                 for (dup in sorted.drop(1)) {
                     exactMerged++
                     noteMerged(dup)
+                    mergedInto[dup.key] = sorted.first().key
                 }
             }
         }
@@ -211,6 +285,7 @@ object StickerDedupe {
                     for (other in neighbors) {
                         if (isNearDuplicate(candidate, other)) {
                             duplicate = true
+                            mergedInto[candidate.key] = other.key
                             break@outer
                         }
                     }
@@ -229,6 +304,7 @@ object StickerDedupe {
             exactMerged = exactMerged,
             nearMerged = nearMerged,
             mergedBySource = mergedBySource,
+            mergedInto = mergedInto,
         )
     }
 }

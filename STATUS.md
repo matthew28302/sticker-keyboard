@@ -1,4 +1,232 @@
-# Meowlish Keyboard v4.4 — Gom nhóm sticker cha/con + Bubu/Mochi gộp một + AI đóng gói mặc định + dedupe toàn nguồn (19/12/2026, CHƯA push/build, CHƯA máy thật)
+# Meowlish Keyboard v4.5 — Gộp giống nhau thành ít bộ lớn (chó mèo meme chung, AI một bộ) + khử trùng pose masked + import chỉ ở Của tôi + Gần đây (19/12/2026, CHƯA push/build/release, chờ tester + user duyệt)
+
+User báo kèm ảnh panel v4.4 (chip 📌Peach Goma 📥·138 và
+📌Mochi Peach·110 riêng, Gấu Trúc 102...): "gom sao mà peach
+goma với mochi peach k gộp, 2 cái cùng 1 nhân vật mà. r số
+lượng tab sticker 1 đống. tùm lum luôn. trứng bắc thảo xanh
+nhớ là import thủ công mà ta, v mà có ở cả bên tab có sẵn.
+nói chung là cảm giác nó nhiều dữ quá. với cho thêm 1 tab là
+sticker dùng gần đây". Vòng v4.5 (versionCode 31 /
+versionName 4.5, KHÔNG push, KHÔNG build APK/CI, KHÔNG
+release, KHÔNG gửi user, không đụng workflow/khóa ký/secret/
+KLIPY key, `update.json` giữ nguyên v4.4 đã điền đầy đủ SHA
+0a6ef9854207dd313db4993f6f9af40ea1e195c32dc587b17e4dc27775c2831a
+sizeBytes 89654088, manifest loại `update.json`):
+
+- **Peach Goma = Mochi Peach, một bộ duy nhất**: mọi biến thể
+  Peach Goma/Goma Peach/Peach&Goma/PeachGoma/peachgoma/
+  gomapeach/peach-goma-2 + mochipeach/MochiPeach/Mochi2 gộp
+  về bộ "Mochi Peach" ở mọi tab/gợi ý/tìm kiếm; ghim cũ
+  Peach Goma tự chuyển thành ghim Mochi Peach; tìm "peach
+  goma"/"peachgoma"/"goma peach" ra đúng bộ gộp. Peach hoặc
+  Goma đứng một mình không gộp nhầm. Đo dữ liệu thật khớp
+  ảnh user: đóng gói 24 + import Mochi 86 + import Peach
+  Goma 138 = **248 sticker, trùng hệt 0, gần trùng 0** sau
+  dedupe. Milk & Mocha khác nhân vật giữ riêng (biến thể
+  Milk&Mocha/milkmocha gộp thành một bộ Milk & Mocha).
+- **Quyết định alias cùng nhân vật/series khác** (rà catalog
+  đóng gói 30 + tải thêm 15 + tên import): GỘP Mèo Mofusand
+  + Mèo Mofusand 2 thành một bộ Mofusand (tải thêm 46+49=95
+  nếu tải cả hai), Pusheen/Capoo/Cinnamoroll/Chiikawa biến
+  thể tên/số phần gộp một bộ mỗi nhân vật. KHÔNG gộp bộ chỉ
+  cùng loài/chủ đề chưa chắc cùng series: Hamster (Silly
+  Goofy Hamster/HamstersTG/Hamster meme), Capybara & Co vs
+  Capybara Chill AI, Chó Shiba vs Shiba Corgi AI, Meme Pepe
+  vs Pepetopanim, Meme Doge & Cheems vs Doge The Dog, các bộ
+  mèo meme khác nhau (BrokenCats/LoveKittens/Gatinhuus/
+  Miaww/Memes With Cats/Cats Memes TikTok/Mèo Luna) — quyết
+  định này bị vòng audit/gộp lớn ngay dưới supersede theo
+  chốt mới của user "gom mấy cái giống nhau lại".
+- **Import thủ công CHỈ ở Của tôi, một bộ một nơi**: bộ chỉ
+  import/tự tạo (Trứng Bắc Thảo Xanh) chỉ hiện ở tab Của
+  tôi, không còn hiện cả nhóm chủ đề tab Sticker như v4.4;
+  bộ đóng gói/tải thêm đã tải chỉ ở tab Sticker; bộ gộp có
+  cả đóng gói/tải thêm + import (Bubu/Mochi/Mofusand...) là
+  bộ có sẵn, hiện một bộ duy nhất ở Sticker gồm đủ sticker,
+  không hiện lại ở Của tôi. Ghim bộ import thì đứng đầu danh
+  sách Của tôi, ghim bộ có sẵn vào nhóm Ghim tab Sticker.
+  **Tìm kiếm theo phạm vi tab đang mở** (quyết định thay
+  badge nguồn): ở Sticker chỉ tìm bộ có sẵn, ở Của tôi chỉ
+  tìm bộ import/tự tạo; hint + thông báo không thấy nói rõ
+  bộ còn lại nằm ở tab kia.
+- **Nhóm Gần đây đầu panel**: hàng cha tab Sticker
+  🔍/Gần đây/Ghim/Mèo/Chó/Meme/Cute/Thú/AI (Gần đây trước
+  Ghim như user yêu cầu, bỏ chip cha Của vì Của tôi là tab
+  riêng), ước lượng + mock 357-361/390dp thấy hết không lướt
+  ngang, chip tải thêm chuyển xuống cuối hàng bộ con. Gần
+  đây là lưới sticker vừa gửi mọi nguồn panel (đóng gói/tải
+  thêm/import/tự tạo/KLIPY/gợi ý emoji; ảnh clipboard không
+  vào), mới nhất trước, dedupe theo file + bản catalog đã
+  dedupe, trần 60, nhớ qua khởi động lại (khóa prefs
+  sticker_recent_v45, không reset cùng Settings), gửi lại
+  từ Gần đây chỉ đổi thứ tự, rỗng hiện trạng thái rõ + chip
+  Xóa hết khi có mục, file bị xóa/dọn cache tự quên.
+- **Giảm rối chip**: chip bộ con chỉ tên ngắn (Mofusand,
+  Capoo, Luna, Động vật...; import bỏ tiền tố "Bộ/Sticker"),
+  bỏ số lượng ·N và badge ⬇/📥 của v4.4, 📌 chỉ hiện ngoài
+  nhóm Ghim (trong Ghim bộ nào cũng ghim), tên đầy đủ + số
+  sticker vẫn ở mô tả TalkBack. Tab Của tôi một hàng phẳng
+  🔍 + bộ import/tự tạo (ghim trước) + Nhập sticker; hàng
+  trống Của tôi sửa hiện đúng khi không có bộ import (v4.4
+  đòi catalog rỗng hẳn nên gần như không hiện). Dedupe
+  SHA+fingerprint, ưu tiên GIF động 240px trong suốt, không
+  xóa file gốc, ghim cũ giữ/chuyển bộ gộp — giữ nguyên v4.4.
+- **Render panel mock**: panel-v45-parent/cat/recent/cute/
+  mine.png 390x272dp (đầu panel có Gần đây, nhóm Mèo bộ con,
+  lưới Gần đây, Cute bộ Mochi Peach gộp, Của tôi chỉ import)
+  cho tester so — mock PIL, chưa phải Android/máy thật.
+- **Test**: sticker_groups_v45 31 pass/0 fail (harness Kotlin
+  thật 90 ca: biến thể Peach Goma/Mochi, Milk & Mocha riêng,
+  Mofusand/Pusheen/Capoo/Cinnamoroll/Chiikawa gộp, gộp lớn
+  hamster/capybara/chó mèo meme/pepe/AI một bộ + nhân vật
+  tên riêng giữ riêng + ghim cũ chuyển bộ gộp + tìm tên cũ,
+  khử trùng pose masked, tách nguồn Trứng Bắc Thảo/Mochi/Pusheen, ghim
+  chuyển, tìm phạm vi, chip ngắn, Gần đây thứ tự/dedupe/trần
+  60/restart/rỗng/prune, dedupe hệt/động; dữ liệu thật Mochi
+  gộp 248 trùng 0, Mofusand 95, hàng cha 361/390dp). Hồi quy
+  0 fail: sticker_groups_v44 39/0 (harness 134 ca, assert
+  cập nhật hành vi v4.5), pinned_groups_v41 24/0, multi_zip
+  v40 31/0 (harness 71 ca), sticker_tab_perf_v37 48/0,
+  gif_mass_v42 29/0 (harness 192 ca), panel_geometry_v29
+  138/0 — version/update assert cập nhật 31/4.5 + update.json
+  giữ v4.4. Biên dịch lẻ Service+StickerGroups+RecentStickers
+  +KeyboardSettings với android.jar: chỉ lỗi unresolved
+  dependency ngoài (R/AndroidX/Glide/ML Kit...), không lỗi
+  cú pháp/API ở vùng v4.5.
+- **Vòng tester độc lập FAIL hẹp, đã sửa (19/12/2026)**:
+  (2a) Tìm ở Sticker bộ tải thêm chưa tải (mofusand/
+  cinnamoroll) không còn ra 0 + báo sai nằm ở Của tôi: kết
+  quả rỗng mà catalog tải thêm khớp thì báo đúng bộ đó chưa
+  tải + chip "+ Tải thêm" mở trang bộ tải thêm (Mofusand
+  1+2 một gợi ý, đã tải một phần thì không gợi ý nữa); thông
+  báo rỗng chung cũng nhắc + Tải thêm. (2b) Bộ có sẵn không
+  mồ côi nhóm mine: đóng gói "Khác"/tải thêm tên lạ không
+  khớp rule fallback nhóm Cute ở tab Sticker (topicParentOf,
+  hàng cha đã khít 390dp nên không thêm chip Khác), chọn bộ
+  không đổ chip Của tôi. (3) Gần đây khử trùng canonical:
+  cùng KLIPY WebP WhatsApp + GIF Telegram một ô theo khóa
+  klipy:<id>, bản import trùng bị dedupe loại map sang bản
+  giữ lại (StickerDedupe.mergedInto, resolve chuỗi) khi ghi
+  và khi hiện; prune thành rỗng thì chip Xóa hết biến mất
+  ngay. (5) Lựa chọn nhớ riêng từng tab (khóa prefs
+  sticker_*_bundled_v45/sticker_pack_mine_v45, migrate khóa
+  chung v44, khóa cũ ghi kèm rollback): Sticker Mochi ->
+  Của tôi Trứng -> về Sticker vẫn Mochi không rơi Gần đây,
+  restart prefs đang ở Của tôi mở Sticker không mất lựa
+  chọn tab nào.
+- **Vòng audit + gộp lớn + khử trùng pose (19/12/2026,
+  user chốt "trời ạ" sticker lặp nhiều, "ngay cả sticker
+  chó mèo cho chung hết đi", "gom mấy cái giống nhau lại",
+  "bạn chủ động xem các sticker, đánh giá xem nên sắp xếp
+  sao")**: audit thật 5.660 sticker (đóng gói 1.010 + tải
+  thêm 779 + 3.871 zip import đã gửi, script
+  sticker-pack-v45/audit_merge_v45.py + contact sheet cặp
+  gần nhất audit-v45-nearest-pairs.png). Cấu trúc chốt:
+  hàng cha giữ 🔍/Gần đây/Ghim/Mèo/Chó/Meme/Cute/Thú/AI;
+  bộ con tab Sticker khi tải hết tải thêm giảm **44 -> 20**
+  (Mèo 12->3: Mèo meme chung mọi bộ mèo meme/ảnh thật +
+  Mofusand + Capoo, Pusheen import thêm 1; Chó 3->1: Chó
+  meme chung Doge/Cheems/Shiba/Corgi/Pug/Chihuahua; Meme
+  7->3: Pepe gồm Apu/Pepetopanim, Meme chữ Việt gồm
+  Wojak/bé gái/Chill Guy, Vịt & ếch; Cute 9 giữ nhân vật
+  tên riêng Bubu/Mochi/Qubylin/EggYolk/Cinnamoroll/
+  Chiikawa/Ăn uống/Cặp đôi/Shin & Kirby; Thú 7->3: Hamster
+  chung, Capybara chung, Thú meme gồm LolAnimals/Raccoon/
+  Goose; AI 6->1: một bộ Meowlish AI 311). Import giống
+  nhau trong Của tôi cũng gộp: gấu trúc mọi bộ một, Trứng
+  Bắc Thảo v1/v2/v3 một, Loopy/Thỏ bảy màu/Vịt trắng heo
+  hồng biến thể một; import trùng chủ đề bộ có sẵn (banana
+  cat, doge, hamster, bé gái...) nhập thẳng vào bộ lớn ở
+  Sticker, import nhân vật riêng không có bản có sẵn
+  (Milk & Mocha/Pusheen/Gấu trúc/Trứng/Loopy/Sanrio/
+  Sumikko/Usagyuuun/Donut/Thỏ/Vịt trắng) vẫn chỉ ở Của
+  tôi. Ghim/lựa chọn/tìm tên cũ (banana, shiba, capybara
+  chill...) đều chuyển/ra bộ gộp lớn.
+- **Khử trùng pose thật**: fingerprint cắt hộp alpha + xóa
+  nền đồng nhất nối từ viền, điểm masked (MAE RGB trên
+  pixel có alpha + 0,35*MAE alpha) ngưỡng **< 7,0** thay
+  MAE toàn khung < 2,0 quá chặt; cache fingerprint MLD6
+  tính lại một lần ở nền; ưu tiên bản động + nhiều pixel/
+  file lớn (nét nhất), hai bản động chỉ gộp khi cùng frame
+  + delay, không xóa file gốc. Audit trước/sau: toàn bộ
+  5.660 -> 4.962 ở masked<7 (MAE<2 cũ 5.056); Mèo meme
+  815->805, Chó meme 485->485, Hamster 232->221, Bubu
+  196->107, Mochi 334->248 (tập audit gồm mọi zip đã gửi;
+  trên máy user Mochi 248 như cũ), Trứng Bắc Thảo
+  192->66 (3 version cùng pose), AI 514->316. Tập có sẵn
+  đóng gói+tải thêm 1.789 -> 1.777 (Hamster 102->91, Bubu
+  24->23, còn lại không trùng nội bộ). Contact sheet cặp
+  gần nhất: 4,1-6,5 đa số cùng pose/biểu cảm gần hệt,
+  biểu cảm khác rõ từ ~7 trở lên được giữ.
+- **Sửa gõ token Anh IT (19/12/2026, user báo "push" gõ ra
+  "pussh", yêu cầu kiểm tra logic tương tự fix hết)**: audit
+  239 token Anh công việc IT (push/pull/commit/merge/branch/
+  server/hosting/domain/check/update/support/ticket/full/
+  test/debug/deploy/config/cache/session/cookie/token/
+  access/process/address/business/class/css/html/php/sql/
+  json/xml/api/url/ssl/dns/mail/user/admin/root...) gõ từng
+  phím + space + xóa-gõ-lại. Rule cấu trúc tổng quát, không
+  vá từng từ, không từ điển Anh: một phụ âm thừa duy nhất
+  không thể là phụ âm cuối Việt (k/l/g/b/d/v/f/h) sau cụm
+  nguyên âm thì token không phải âm tiết Việt, giữ nguyên
+  văn — phím dấu trước nó là phụ âm cụm Anh (sh/sk/rl/rg/
+  rk/rd): push/fish/task/disk/url/org/work/word/park/dark/
+  hard/bird/card/fork... không còn ăn dấu thành ták/dík/ủl/
+  ỏg/ưởk; business (cụm đôi đóng coda rồi còn đuôi es) và
+  array (không onset đúp r + ay) không còn mất chữ thành
+  buines/aray. Đánh đổi: casb/laaw/cawsw kéo dài coda lạ nay
+  literal nguyên văn. Token trùng chuỗi Telex âm tiết Việt
+  sạch vẫn đọc tiếng Việt theo chốt chỉ tiếng Việt, ghi rõ:
+  test=tét (giữ chốt cũ), lux=lũ, choxo=chỗ, list=lít,
+  user=uẻ, root=rôt, data=dât, theme=thêm, mongo=mông,
+  queue=quêu, port=pỏt, nginx=ngĩn; muốn Anh đúp phím hủy
+  (tesst=test, lisst=list). Corpus bảng token->kết quả ở
+  tests/english_it_v45_test.py 1.200 pass/0 fail (harness
+  Kotlin thật 243 ca), english_corpus 8.681/0 (gỡ 82 cách
+  đọc coda lạ nay literal), telex_test 674/0, thả dấu tự do
+  104.444 hoán vị 0 fail + harness v4.3 1.290/0, tone coda
+  127.010/0, vietnamese_lock 893/0, elongation 141/0.
+  Compose/gõ từng phím/xóa-gõ-lại "push" đều ra push trong
+  test; đường pussh trên máy thật chưa tái hiện được ở
+  engine/service mirror, chờ tester/máy thật xác nhận.
+- **Chốt gõ v4.5 (19/12/2026, audit lại toàn bộ, không đụng
+  gom nhóm/Gần đây/Đôn Đôn, không push/build)**: quét tổ hợp
+  hệ thống onset+nguyên âm+phím dấu+phụ âm cuối lạ không còn
+  ca nhân chữ kiểu pussh; token IT phổ biến mở rộng corpus
+  239 -> 468 token (fetch/clone/ssh/oauth/graphql/frontend/
+  backend/devops/cloudflare/terraform/mongodb/javascript...),
+  cấu trúc lạ giữ nguyên văn, trùng Telex sạch đọc tiếng
+  Việt ghi rõ (lux=lũ, test=tét, wan=ưan, quora=quoả, thoát
+  luxx/tesst). Fix thêm rule tổng quát giữ hoa nội bộ literal:
+  kết quả đúng từng chữ buffer thô thì trả nguyên văn
+  (JavaScript/StackOverflow/McDonald/SQLite/GraphQL trước
+  mất hoa thành Javascript/Stackoverflow...), không phải tín
+  hiệu Anh — Test=Tét/LUX=LŨ/choxo=chỗ giữ nguyên. Corpus hệ
+  thống 96 ca dấu s/f/r/x/j trên nguyên âm thường/mũ aa/ee/oo/
+  móc aw/ow/uw + đ dd + thả dấu (choxo/hoawjc/dodori/vườn mọi
+  thứ tự/nguyễn/chuyện). Test: english_it_v45 2.525 pass/0
+  fail (harness Kotlin thật 389/0), telex 674/0,
+  english_corpus 8.681/0, vietnamese_lock 893/0, elongation
+  141/0, tone_coda 63.231/0, tone_before_coda 127.010/0,
+  readopt 151/0; free_telex_v43/backspace_retype_v42/
+  free_telex_selection_v38 phần gõ 0 fail, chỉ đỏ assert
+  version lịch sử 29/4.3 + update.json v4.2 (nay 31/4.5,
+  update.json giữ v4.4). File sửa: TelexEngine.kt,
+  tests/telex_test.py (mirror), tests/english_it_v45_test.py,
+  tests/kotlin/EnglishItV45Harness.kt, STATUS.md — đều đã có
+  trong manifest v45 lot1, không cần tạo lại manifest.
+- **Chưa kiểm chứng**: Gradle/CI/APK, máy thật (gộp Peach
+  Goma trên dữ liệu import thật của user ra đúng 248, Trứng
+  Bắc Thảo biến khỏi Sticker còn ở Của tôi, Gần đây ghi/đổi
+  thứ tự/nhớ qua restart trên Realme, cảm giác hàng cha/chip
+  ngắn, gửi GIF động từ Gần đây), OTA cài đè. Manifest v4.5
+  ngoài source (~/workspace/sticker-keyboard-manifest-v45-
+  lot*.txt, make_manifest_v45.py), loại update.json/
+  workflow/binary/secret, PNG render không vào manifest.
+
+# Meowlish Keyboard v4.4 — Gom nhóm sticker cha/con + Bubu/Mochi gộp một + AI đóng gói mặc định + dedupe toàn nguồn (19/12/2026, ĐÃ PHÁT HÀNH: code 5 lô tới d8f94b24, CI 50472027435, Release v4.4, OTA 8e1cb2c0, CHƯA máy thật)
+
+Phát hành v4.4 (19/12/2026): APK versionCode 30/4.4, 1.010 sticker, SHA-256 0a6ef9854207dd313db4993f6f9af40ea1e195c32dc587b17e4dc27775c2831a, sizeBytes 89654088, CI 50472027435, Release https://github.com/matthew28302/sticker-keyboard/releases/tag/v4.4, OTA update.json đẩy riêng sau cùng commit 8e1cb2c0822f9b7513a6eb34206174b9c0442639, kiểm raw khớp. Chưa kiểm OTA cài đè/máy thật.
 
 User chốt 19/12/2026: "gom nhóm các sticker cũ trong app và
 sticker import tay lại. cho dễ tìm, chứ add nhiều quá. mỗi

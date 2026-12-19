@@ -266,30 +266,34 @@ check("AI import trung dong goi dedupe khong hien doi",
       ai_before == 406 and ai_after == 203 and ai_near == 203)
 
 # ---------- Source: nhóm cha/con, ghim, tìm, dedupe ----------
-check("version 30/4.4",
-      "versionCode = 30" in GRADLE
-      and 'versionName = "4.4"' in GRADLE)
-check("update.json giu v4.3 day du SHA/size",
-      UPDATE["versionCode"] == 29
-      and UPDATE["versionName"] == "4.3"
+# v4.5: version 31/4.5, update.json giữ v4.4 đã phát hành.
+check("version 31/4.5",
+      "versionCode = 31" in GRADLE
+      and 'versionName = "4.5"' in GRADLE)
+check("update.json giu v4.4 day du SHA/size",
+      UPDATE["versionCode"] == 30
+      and UPDATE["versionName"] == "4.4"
       and UPDATE["sha256"] ==
-      "8d6621ea4760503c5624faef1fa062605556294a73e5b2e750a03d8916c386ab"
-      and UPDATE["sizeBytes"] == 84223174)
-check("8 nhom cha ten ngan trong StickerGroups",
+      "0a6ef9854207dd313db4993f6f9af40ea1e195c32dc587b17e4dc27775c2831a"
+      and UPDATE["sizeBytes"] == 89654088)
+check("8 nhom cha ten ngan, Gan day dau, khong chip Cua",
       GROUPS.count('Parent("') == 8
+      and 'Parent("recent", "Gần đây", "Gần đây")' in GROUPS
       and 'Parent("pinned", "Ghim", "Ghim")' in GROUPS
       and 'Parent("animal", "Thú", "Động vật khác")' in GROUPS
-      and 'Parent("mine", "Của", "Của tôi & khác")' in GROUPS)
+      and 'Parent("mine"' not in GROUPS)
 check("catalog hop nhat + drill-down cha/con + nut ve",
       "buildCatalogIfNeeded" in SERVICE
       and "ChipLevel.PARENT" in SERVICE
       and "ChipLevel.CHILD" in SERVICE
       and "sticker_back_to_parents" in SERVICE
       and "childrenOf(parentId)" in SERVICE)
-check("chip con ten + so luong + badge tai/import/ghim",
-      '"$label$badge ·${pack.items.size}"' in SERVICE
-      and '" ⬇"' in SERVICE and '" 📥"' in SERVICE
-      and '"📌 "' in SERVICE)
+# v4.5: chip con tên ngắn, bỏ số lượng/badge cho bớt rối.
+check("chip con ten ngan khong so/badge",
+      "StickerGroups.chipLabel(" in SERVICE
+      and "·${pack.items.size}" not in SERVICE
+      and '" ⬇"' not in SERVICE and '" 📥"' not in SERVICE
+      and '"📌 "' in GROUPS)
 check("ghim hop nhat hai khoa prefs cu, nhan giu chip con",
       "unifiedPinned" in SERVICE
       and "KEY_PINNED_STICKER_GROUPS" in SERVICE
@@ -336,7 +340,7 @@ check("dedupe dong webp/apng/gif frame+delay that",
       and "animated = entry.animated" in SERVICE
       and "delaySignature" in SERVICE
       and "delaySignature" in DEDUPE
-      and "0x4D4C4435" in SERVICE
+      and "0x4D4C4436" in SERVICE
       and "entry.frameCount == 0" not in SERVICE)
 check("back tim khong ket qua submit lai luoi dang chon",
       SERVICE.count("submitSelectedPack()") >= 5
@@ -355,7 +359,7 @@ check("chip gon padding6 le1 chu12, tim o dau hang cha",
       < SERVICE.index("addSearchChip()", SERVICE.index(
           "ChipLevel.PARENT -> {"))
       < SERVICE.index("for (parent in parentsPresent())")
-      and "addSearchChip(iconOnly = true)" in SERVICE
+      and "addSearchChip()" in SERVICE
       and "parentChipLabel(parentId)" in SERVICE)
 # Ước lượng bề ngang hàng cha + tìm ở 390dp bằng font PIL 12
 # (emoji 🔍 tính 16dp): chip = chữ + padding 6x2 + lề 1x2.
@@ -380,16 +384,16 @@ print(f"INFO hang cha+tim uoc luong {_parent_row_w:.0f}dp/390 "
 check("hang cha + tim vua 390dp khong luot ngang",
       len(_chip_labels) == 8 and _parent_row_w <= 390,
       f"width={_parent_row_w:.0f}")
-_child_labels = ["‹ Cute", "🔍", "Bubu & Dudu ·110",
-                 "Mochi Peach ·110", "Qubylin ·8"]
+_child_labels = ["‹ Cute", "🔍", "Bubu & Dudu",
+                 "Mochi Peach", "Qubylin"]
 _child_w = sum(_chip_w(x) for x in _child_labels)
 print(f"INFO hang con Cute 3 bo dau uoc luong {_child_w:.0f}dp/390")
 check("hang con thay it nhat 3 bo dau trong 390dp",
       _child_w <= 390, f"width={_child_w:.0f}")
 # Vòng 3: alias đảo hai bộ gộp + file động cụt không claim chắc.
-check("alias dao dudububu/peachmochi chi hai bo gop",
+check("alias dao dudububu/peachmochi/peachgoma bo gop",
       '"bubududu dudububu"' in GROUPS
-      and '"mochipeach peachmochi"' in GROUPS
+      and '"mochipeach peachmochi peachgoma gomapeach "' in GROUPS
       and "canonicalPack(packId, label).first" in GROUPS)
 check("webp/gif/apng cut -> frameCount 0 delay rong",
       "riffEnd > bytes.size.toLong()" in ANIMATED

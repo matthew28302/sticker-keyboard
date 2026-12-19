@@ -231,7 +231,7 @@
     <string name="settings_accent">Màu nhấn (Enter/Shift)</string>
     <string name="settings_accent_theme">Theo chủ đề</string>
     <string name="import_title">Nhập sticker của bạn</string>
-    <string name="import_desc">Nhập PNG trong suốt, WebP, GIF động, JPG — một file, nhiều file, hoặc nhiều file .zip cùng lúc (mỗi file zip thành một nhóm riêng, nhóm tự đặt tên theo tên file zip, vd mofusand.zip thành nhóm Mofusand). Sticker hiện ngay trên bàn phím: bộ khớp chủ đề vào nhóm Mèo/Chó/Meme/Cute/Động vật/AI và đồng thời ở nhóm Của tôi, giữ nguyên qua cập nhật app. Nhấn giữ chip tên bộ trên bàn phím để ghim bộ vào nhóm Ghim ở đầu cho dễ tìm.</string>
+    <string name="import_desc">Nhập PNG trong suốt, WebP, GIF động, JPG — một file, nhiều file, hoặc nhiều file .zip cùng lúc (mỗi file zip thành một nhóm riêng, nhóm tự đặt tên theo tên file zip, vd mofusand.zip thành nhóm Mofusand). Sticker hiện ngay ở tab Của tôi trên bàn phím (bộ tự nhập chỉ ở đó, không lẫn với bộ có sẵn ở tab Sticker), giữ nguyên qua cập nhật app. Bộ cùng nhân vật với bộ có sẵn (vd Peach Goma, Bubu) tự gộp vào bộ đó ở tab Sticker. Nhấn giữ chip tên bộ để ghim bộ lên đầu cho dễ tìm.</string>
     <string name="import_files">Nhập sticker (chọn ảnh)</string>
     <string name="import_zip">Nhập từ file .zip (chọn nhiều file)</string>
     <string name="import_group_name_title">Tên nhóm sticker</string>
@@ -265,23 +265,32 @@
     <string name="import_deleted">Đã xóa nhóm sticker</string>
     <string name="import_renamed">Đã đổi tên nhóm</string>
     <string name="packs_title">Bộ sticker tải thêm</string>
-    <string name="packs_desc">Thích bộ nào ấn Tải về bộ đó: sticker hiện ngay trên bàn phím trong nhóm chủ đề của bộ (Mèo/Chó/Meme/Cute/Động vật/AI), giữ nguyên qua cập nhật app. Nhấn giữ chip tên bộ trên bàn phím để ghim bộ vào nhóm Ghim ở đầu cho dễ tìm, nhấn giữ lần nữa để bỏ ghim. Xóa bộ bất cứ lúc nào để giải phóng dung lượng.</string>
-    <string name="packs_chip">+ Bộ tải thêm</string>
+    <string name="packs_desc">Thích bộ nào ấn Tải về bộ đó: sticker hiện ngay trên bàn phím trong nhóm chủ đề của bộ (Mèo/Chó/Meme/Cute/Thú/AI), giữ nguyên qua cập nhật app. Nhấn giữ chip tên bộ trên bàn phím để ghim bộ vào nhóm Ghim cho dễ tìm, nhấn giữ lần nữa để bỏ ghim. Sticker vừa gửi nằm ở nhóm Gần đây đầu tab Sticker. Bộ bạn tự nhập chỉ hiện ở tab Của tôi. Xóa bộ bất cứ lúc nào để giải phóng dung lượng.</string>
+    <string name="packs_chip">+ Tải thêm</string>
     <!-- Ghim bộ/nhóm sticker lên đầu hàng chip (v4.1): nhấn giữ chip -->
-    <string name="sticker_group_pinned">Đã ghim “%1$s” lên đầu. Nhấn giữ chip lần nữa để bỏ ghim.</string>
+    <string name="sticker_group_pinned">Đã ghim “%1$s”. Nhấn giữ chip lần nữa để bỏ ghim.</string>
     <string name="sticker_group_unpinned">Đã bỏ ghim “%1$s”.</string>
-    <string name="sticker_group_chip_desc">Bộ sticker %1$s. Nhấn giữ để ghim lên đầu.</string>
-    <string name="sticker_group_chip_desc_pinned">Bộ sticker %1$s, đang ghim ở đầu. Nhấn giữ để bỏ ghim.</string>
-    <!-- Gom nhóm cha/con + tìm bộ local (v4.4) -->
+    <string name="sticker_group_chip_desc">Bộ sticker %1$s, %2$d sticker. Nhấn giữ để ghim.</string>
+    <string name="sticker_group_chip_desc_pinned">Bộ sticker %1$s, %2$d sticker, đang ghim. Nhấn giữ để bỏ ghim.</string>
+    <!-- Gom nhóm cha/con + tìm bộ local (v4.4), Gần đây + tách import (v4.5) -->
+    <string name="sticker_recent_chip_desc">Sticker dùng gần đây, %1$d sticker vừa gửi</string>
+    <string name="sticker_recent_empty">Chưa có sticker gần đây. Gửi một sticker bất kỳ, nó sẽ hiện ở đây để gửi lại nhanh.</string>
+    <string name="sticker_recent_clear">Xóa hết</string>
+    <string name="sticker_recent_clear_desc">Xóa danh sách sticker dùng gần đây</string>
+    <string name="sticker_recent_cleared">Đã xóa sticker gần đây.</string>
     <string name="sticker_parent_chip_desc">Nhóm %1$s, %2$d bộ sticker</string>
     <string name="sticker_back_to_parents">Quay lại danh sách nhóm sticker</string>
     <string name="sticker_back_to_parents_chip">‹ Nhóm</string>
-    <string name="sticker_search_pack_chip">🔍 Tìm</string>
+    <string name="sticker_search_pack_chip">🔍</string>
     <string name="sticker_search_pack_desc">Tìm bộ sticker trong máy theo tên, gõ không dấu cũng được</string>
-    <string name="sticker_search_pack_hint">Tìm bộ trong máy: bubu, meo, capy…</string>
+    <string name="sticker_search_pack_hint">Tìm bộ có sẵn: bubu, peach goma, capy…</string>
+    <string name="sticker_search_pack_hint_mine">Tìm bộ của bạn: trung bac thao, gau truc…</string>
     <string name="sticker_search_pack_button">Tìm bộ</string>
     <string name="sticker_search_no_pack">Không thấy bộ nào, thử tìm lại</string>
-    <string name="sticker_search_no_result">Không thấy bộ sticker nào khớp “%1$s” trong máy. Thử gõ không dấu, vd bubu, meo, capy.</string>
+    <string name="sticker_search_no_result">Không thấy bộ sticker có sẵn nào khớp “%1$s”. Bộ tải thêm chưa tải thì bấm + Tải thêm ở cuối hàng bộ; bộ bạn tự nhập nằm ở tab Của tôi.</string>
+    <string name="sticker_search_downloadable">Bộ “%1$s” là bộ tải thêm chưa tải. Bấm + Tải thêm để tải về, xong bộ hiện ở tab Sticker.</string>
+    <string name="sticker_search_downloadable_chip">+ Tải thêm</string>
+    <string name="sticker_search_no_result_mine">Không thấy bộ sticker nào của bạn khớp “%1$s”. Bộ có sẵn nằm ở tab Sticker. Thử gõ không dấu, vd trung bac thao.</string>
     <string name="packs_download">Tải về</string>
     <string name="packs_downloading">Đang tải %1$d%%</string>
     <string name="packs_installed">Đã tải • Xóa bộ</string>

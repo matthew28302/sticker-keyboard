@@ -65,13 +65,13 @@ def skip(name, why):
 
 
 # ===== Assert source đường gửi v4.2 =====
-check("version 30/4.4", "versionCode = 30" in GRADLE
-      and 'versionName = "4.4"' in GRADLE)
-check("update.json giữ v4.3 đầy đủ SHA/size, không SHA rỗng v4.4",
-      UPDATE["versionCode"] == 29 and UPDATE["versionName"] == "4.3"
+check("version 31/4.5", "versionCode = 31" in GRADLE
+      and 'versionName = "4.5"' in GRADLE)
+check("update.json giữ v4.4 đầy đủ SHA/size, không SHA rỗng v4.5",
+      UPDATE["versionCode"] == 30 and UPDATE["versionName"] == "4.4"
       and UPDATE["sha256"] ==
-      "8d6621ea4760503c5624faef1fa062605556294a73e5b2e750a03d8916c386ab"
-      and UPDATE["sizeBytes"] == 84223174)
+      "0a6ef9854207dd313db4993f6f9af40ea1e195c32dc587b17e4dc27775c2831a"
+      and UPDATE["sizeBytes"] == 89654088)
 check("GIF resize lỗi thử 160 rồi gửi gốc động, không hạ tĩnh",
       "toCompactGifFile(file, 160)" in SVC
       and "allowOversizeAnimated" in SVC

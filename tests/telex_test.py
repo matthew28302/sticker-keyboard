@@ -516,6 +516,9 @@ def _is_tone_cancel_literal_tail(st):
     # do (cassa=casa, choxxo=choxo, cassai=casai, cassan=casan).
     eff = _eff_cluster(st)
     if all(_is_vowel(c) for c in rest):
+        # array: khong onset + dup r huy hoi + duoi ay la Anh.
+        if not st.onset and cancel == "r" and rest == "ay":
+            return False
         return (len(rest) == 1 and rest[0] in "aeo") or \
             (bool(eff) and rest[0] == eff[-1])
     return len(rest) >= 2 and bool(eff) and rest[0] == eff[-1] \
@@ -558,7 +561,9 @@ def _is_impossible_vietnamese(text, st):
     has_cons = any(not _is_vowel(c) for c in suffix)
     if has_vowel and has_cons:
         cancel_suffix = (
-            len(suffix) >= 2 and all(_is_vowel(c) for c in suffix[:-1])
+            len(suffix) >= 2
+            and not (st.coda and len(st.vowel) > 1)
+            and all(_is_vowel(c) for c in suffix[:-1])
             and suffix[-1] in TONE_KEYS and not st.tone
             and (st.tone_cancelled_by == suffix[-1]
                  or (len(suffix) == 2 and len(text) >= 2
@@ -571,7 +576,10 @@ def _is_impossible_vietnamese(text, st):
                 len(suffix) == 1 and not st.tone and suffix[0] in TONE_KEYS) \
                 and not all(x == st.coda[-1] for x in suffix):
             return True
-        if suffix == "h" and text.endswith("sh") and st.tone == 1:
+        # push/task/disk/url/org/work/word: phu am thua duy
+        # nhat khong the la coda Viet (k/l/g/b/d/v/f/h) sau cum
+        # nguyen am thi token Anh, giu nguyen van.
+        if len(suffix) == 1 and suffix not in VALID_CODAS:
             return True
     if has_vowel and st.coda and st.tone:
         before = len(text) - len(suffix) - 1
@@ -792,6 +800,11 @@ def compose(raw):
             cluster = _apply_tone(
                 _apply_vowel_marks(_eff_cluster(st), allow_ie), st.tone)
         result = _eff_onset(st) + cluster + st.coda + st.suffix
+    # v4.5 chốt gõ: literal đúng từng chữ buffer thô thì giữ
+    # nguyên văn kiểu hoa camelCase (JavaScript/StackOverflow);
+    # Telex sạch (Test=Tét) kết quả khác buffer nên không lật.
+    if result == text:
+        return raw
     return _apply_case(result, capitalized, all_caps)
 
 
@@ -1024,7 +1037,7 @@ def run_seq(seq):
 
 COMPOSE_CASES = [
     ("ter", "tẻ"), ("tenor", "tenor"), ("ass", "as"), ("tess", "tes"),  # đúp s hủy dấu
-    ("usb", "úb"), ("url", "ủl"), ("os", "ó"), ("ux", "ũ"),
+    ("usb", "usb"), ("url", "url"), ("os", "ó"), ("ux", "ũ"),
     ("swipe", "sưipe"), ("airpay", "ảipay"), ("ross", "ros"),
     ("paste", "páte"), ("cursor", "cuổ"), ("basis", "bais"),
     ("cursors", "cuố"), ("cisco", "cíco"), ("asus", "aus"),
@@ -1035,7 +1048,7 @@ COMPOSE_CASES = [
     # ra tiếng Việt; họ z compose nguyên token literal cấu trúc
     # (gõ thật từng phím z gỡ dấu, xem KEYSEQ).
     ("thirst", "thít"), ("mercy", "mẻcy"), ("casino", "cáino"),
-    ("basil", "báil"), ("murmur", "mumur"), ("basin", "báin"),
+    ("basil", "basil"), ("murmur", "mumur"), ("basin", "báin"),
     ("mason", "máon"), ("maximize", "maximize"),
     ("horizon", "horizon"), ("corazon", "corazon"),
     ("arizona", "arizona"), ("marzipan", "marzipan"),
@@ -1143,7 +1156,7 @@ COMPOSE_CASES = [
     ("google", "google"), ("check", "check"), ("send", "send"),
     ("file", "file"), ("face", "face"), ("next", "nẽt"),
     ("stress", "stress"), ("blog", "blog"), ("pizza", "pizza"),
-    ("coffee", "coffee"), ("office", "office"), ("casb", "cáb"),
+    ("coffee", "coffee"), ("office", "office"), ("casb", "casb"),
     # --- vòng sửa 2 B1: đệm u + gấp đôi uee/uoo/uooi/uaay, mọi thứ tự dấu ---
     ("huees", "huế"), ("Huees", "Huế"), ("HUEES", "HUẾ"),
     ("thuees", "thuế"), ("thusee", "thuế"), ("thuese", "thuế"),
@@ -1170,11 +1183,11 @@ COMPOSE_CASES = [
     ("maxx", "max"), ("iss", "is"), ("uss", "us"), ("iff", "if"),
     ("misss", "miss"), ("offf", "off"), ("luxx", "lux"),
     ("beeef", "beef"), ("dooor", "door"), ("dowwn", "down"),
-    ("wwas", "was"), ("dddos", "ddos"), ("laaw", "lâw"),
+    ("wwas", "was"), ("dddos", "ddos"), ("laaw", "laaw"),
     ("server", "server"), ("coffee", "coffee"),
     ("different", "different"), ("hassle", "hassle"),
     ("miss", "mis"), ("boss", "bos"), ("off", "of"),
-    ("cheese", "chếe"), ("caasa", "cấa"), ("cawsw", "cắw"),
+    ("cheese", "chếe"), ("caasa", "cấa"), ("cawsw", "cawsw"),
 ]
 BACKSPACE_CASES = [
     ("if", "", ""), ("cas", "c", "c"), ("aaf", "", ""),
@@ -1230,10 +1243,10 @@ KEYSEQ_CASES = [
     ("HORIZON", "HÔIN"), ("maximize", "maimie"),
     ("Maximize", "Maimie"), ("corazon", "coaon"),
     ("arizona", "aiona"), ("marzipan", "maipan"),
-    ("hertz", "het"), ("berzerk", "bểk"), ("narzo", "nao"),
+    ("hertz", "het"), ("berzerk", "beerk"), ("narzo", "nao"),
     ("isuzu", "iuu"),
     ("thirst", "thít"), ("mercy", "mẻcy"), ("casino", "cáino"),
-    ("basil", "báil"), ("cansz", "can"), ("hasz", "ha"),
+    ("basil", "basil"), ("cansz", "can"), ("hasz", "ha"),
     ("excellentz", "excellentz"), ("serverz", "serverz"),
     # backspace từng phím sau dấu tự do
     ("chusiB", "chú"), ("chusiiB", "chúi"), ("vuowfnB", "vườ"),

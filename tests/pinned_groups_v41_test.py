@@ -43,6 +43,7 @@ SERVICE = (BASE / "StickerKeyboardService.kt").read_text()
 STORE = (BASE / "stickers/StickerStore.kt").read_text()
 PINNED = (BASE / "stickers/PinnedStickerGroups.kt").read_text()
 SETTINGS = (BASE / "KeyboardSettings.kt").read_text()
+GROUPS = (BASE / "stickers/StickerGroups.kt").read_text()
 STRINGS = (ROOT / "app/src/main/res/values/strings.xml").read_text()
 GRADLE = (ROOT / "app/build.gradle.kts").read_text()
 UPDATE = json.loads((ROOT / "update.json").read_text())
@@ -154,15 +155,15 @@ check("tong theo bo = 1010, 0 sticker lac bo khac",
       and counts.get("", 0) == 0)
 
 # ---------- Source: ghim bộ ----------
-check("version 30/4.4",
-      "versionCode = 30" in GRADLE
-      and 'versionName = "4.4"' in GRADLE)
-check("update.json giu v4.3 da dien SHA, khong SHA rong v4.4",
-      UPDATE["versionCode"] == 29
-      and UPDATE["versionName"] == "4.3"
+check("version 31/4.5",
+      "versionCode = 31" in GRADLE
+      and 'versionName = "4.5"' in GRADLE)
+check("update.json giu v4.4 da dien SHA, khong SHA rong v4.5",
+      UPDATE["versionCode"] == 30
+      and UPDATE["versionName"] == "4.4"
       and UPDATE["sha256"] ==
-      "8d6621ea4760503c5624faef1fa062605556294a73e5b2e750a03d8916c386ab"
-      and UPDATE["sizeBytes"] == 84223174)
+      "0a6ef9854207dd313db4993f6f9af40ea1e195c32dc587b17e4dc27775c2831a"
+      and UPDATE["sizeBytes"] == 89654088)
 check("khoa prefs ghim hai tab",
       'KEY_PINNED_STICKER_GROUPS = "pinned_sticker_groups"'
       in SETTINGS
@@ -180,7 +181,8 @@ check("service nhan giu chip bo con ghim/bo ghim hop nhat",
       and "unifiedPinned" in SERVICE
       and "HapticFeedbackConstants.LONG_PRESS" in SERVICE)
 check("chip ghim co dau pin + mo ta tro nang",
-      '"📌 "' in SERVICE
+      '"📌 "' in GROUPS
+      and "StickerGroups.chipLabel(" in SERVICE
       and "sticker_group_chip_desc_pinned" in SERVICE
       and "sticker_group_chip_desc" in SERVICE)
 check("thu tu bo ghim dau nhom qua unifiedPinned",
@@ -197,7 +199,7 @@ check("luu ghim prefs ngay khi nhan giu + toast huong dan",
       and "R.string.sticker_group_unpinned" in SERVICE)
 check("chuoi huong dan nhan giu ghim trong app",
       "Nhấn giữ chip tên bộ trên bàn phím để ghim" in STRINGS
-      and "nhóm Ghim ở đầu" in STRINGS
+      and "nhóm Ghim" in STRINGS
       and 'name="sticker_group_pinned"' in STRINGS
       and 'name="sticker_group_unpinned"' in STRINGS)
 check("loi ghim: moi nhat truoc, bo ghim ve vi tri tu nhien",

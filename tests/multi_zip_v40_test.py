@@ -102,10 +102,10 @@ def zip_picker_is_multi():
 def source_contract():
     m_code = re.search(r"versionCode\s*=\s*(\d+)", GRADLE)
     m_name = re.search(r'versionName\s*=\s*"([^"]+)"', GRADLE)
-    check("versionCode 30 / versionName 4.4",
+    check("versionCode 31 / versionName 4.5",
           bool(m_code and m_name)
-          and m_code.group(1) == "30"
-          and m_name.group(1) == "4.4",
+          and m_code.group(1) == "31"
+          and m_name.group(1) == "4.5",
           f"hien tai code={m_code.group(1) if m_code else '?'} "
           f"name={m_name.group(1) if m_name else '?'}")
 
@@ -223,8 +223,9 @@ def grouping_contract():
     check("khong con chip Tat ca o hang loc tab Sticker",
           '"Tất cả"' not in chips and '"all"' not in chips,
           "chip Tat ca van con (loc moi bo, khong phai cam xuc)")
-    check("tab Cua toi vao nhom cha mine cua catalog hop nhat",
-          'selectedParentId = "mine"' in SERVICE_KT
+    # v4.5: tab Của tôi chỉ bộ import/tự tạo (MINE_PARENT_ID).
+    check("tab Cua toi chi bo import cua catalog hop nhat",
+          "StickerGroups.MINE_PARENT_ID" in SERVICE_KT
           and "mineGroupOf" in SERVICE_KT)
     check("mo ta bo tai them noi chip ten bo, khong chip bieu cam",
           "chip tên bộ" in STRINGS

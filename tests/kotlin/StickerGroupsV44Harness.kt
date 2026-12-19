@@ -16,11 +16,12 @@ private fun check(name: String, cond: Boolean, detail: String = "") {
 }
 
 fun main() {
-    // 8 nhóm cha, Ghim đầu tiên.
+    // 8 nhóm cha tab Sticker, Gần đây đầu trước Ghim (v4.5).
     check(
-        "8 nhom cha, ghim dau",
+        "8 nhom cha, gan day dau truoc ghim",
         StickerGroups.PARENTS.size == 8 &&
-            StickerGroups.PARENTS.first().id == "pinned",
+            StickerGroups.PARENTS.first().id == "recent" &&
+            StickerGroups.PARENTS[1].id == "pinned",
     )
 
     // Bảng phân loại 30 bộ đóng gói (25 cũ + 5 AI v4.4).
@@ -74,7 +75,7 @@ fun main() {
         Triple("capoo", "Mèo xanh Capoo", "cat"),
         Triple("chiikawa", "Chiikawa & Hachiware", "cute"),
         Triple("vit-ech", "Vịt & ếch meme", "meme"),
-        Triple("hamster-meme", "Hamster meme", "meme"),
+        Triple("hamster-meme", "Hamster meme", "animal"),
         Triple("shiba", "Chó Shiba", "dog"),
         Triple("an-uong", "Ăn uống ngon", "cute"),
         Triple("cap-doi", "Cặp đôi yêu thương", "cute"),
@@ -94,7 +95,7 @@ fun main() {
     val imports = listOf(
         "Capybara" to "animal", "Pusheen" to "cat",
         "Donut" to "cute", "Be Gai Bieu Cam" to "meme",
-        "Gau Truc Meme Viet" to "meme",
+        "Gau Truc Meme Viet" to "animal",
         "Meo Meme Anh That" to "cat", "Cho Meme" to "dog",
         "Mofusand" to "cat", "Chiikawa" to "cute",
         "Quby" to "cute", "Milk Mocha" to "cute",
@@ -110,7 +111,7 @@ fun main() {
         "Doge Cheems" to "dog", "Crying Cat" to "cat",
         "Banana Cat" to "cat", "Chill Guy" to "meme",
         "Usagyuuun" to "cute", "Be Shiba" to "dog",
-        "Cho Meo Meme Dong" to "meme",
+        "Cho Meo Meme Dong" to "animal",
         "Ai Capybara Chill" to "ai",
         "Dong Vat Bieu Cam" to "ai",
         "Bo La Xyz" to "mine",
@@ -143,7 +144,7 @@ fun main() {
                 "mochi-peach-them", "Mochi Peach thêm",
             ).first == StickerGroups.MOCHI_PACK_ID &&
             StickerGroups.canonicalPack("milk-mocha", "Milk Mocha")
-                .first == "milk-mocha",
+                .first == "merged:milk-mocha",
     )
     check(
         "ghim cu bubu/mochi/ai chuyen bo gop",
@@ -154,17 +155,18 @@ fun main() {
             StickerGroups.canonicalPinId("mochi") ==
             StickerGroups.MOCHI_PACK_ID &&
             StickerGroups.canonicalPinId("ai-capybara-chill") ==
-            "ai-capybara-chill" &&
-            StickerGroups.canonicalPinId("meme-pepe") == "meme-pepe",
+            "meowlish-ai" &&
+            StickerGroups.canonicalPinId("meme-pepe") ==
+            "merged:pepe",
     )
     check(
         "ai import trung ten gop bo ai dong goi",
         StickerGroups.canonicalPack(
             "ai-capybara-chill-2", "Ai Capybara Chill",
-        ).first == "ai-capybara-chill" &&
+        ).first == "meowlish-ai" &&
             StickerGroups.canonicalPack(
                 "dong-vat-bieu-cam", "Động vật biểu cảm",
-            ).first == "ai-dong-vat",
+            ).first == "meowlish-ai",
     )
 
     // Tìm bộ không dấu.
@@ -179,7 +181,7 @@ fun main() {
                 StickerGroups.Source.BUNDLED,
             ) &&
             StickerGroups.matchesSearch(
-                "capy", "ai-capybara-chill", "Capybara Chill",
+                "capy", "meowlish-ai", "Meowlish AI",
                 StickerGroups.Source.BUNDLED,
             ) &&
             StickerGroups.matchesSearch(
@@ -191,8 +193,8 @@ fun main() {
                 StickerGroups.Source.DOWNLOADED,
             ) &&
             StickerGroups.matchesSearch(
-                "ai capybara", "ai-capybara-chill",
-                "Capybara Chill", StickerGroups.Source.BUNDLED,
+                "ai capybara", "meowlish-ai",
+                "Meowlish AI", StickerGroups.Source.BUNDLED,
             ) &&
             !StickerGroups.matchesSearch(
                 "", "meme-meo", "Meme mèo",
@@ -338,14 +340,14 @@ fun main() {
         )
     }
     val aiVariants = listOf(
-        "CapybaraChill" to "ai-capybara-chill",
-        "DongVatBieuCam" to "ai-dong-vat",
-        "DaiDuongBieuCam" to "ai-dai-duong",
-        "MeoVanPhongLuoi" to "ai-meo-van-phong",
-        "ShibaCorgiMeme" to "ai-shiba-corgi",
+        "CapybaraChill" to "meowlish-ai",
+        "DongVatBieuCam" to "meowlish-ai",
+        "DaiDuongBieuCam" to "meowlish-ai",
+        "MeoVanPhongLuoi" to "meowlish-ai",
+        "ShibaCorgiMeme" to "meowlish-ai",
         "MeowlishAI" to "meowlish-ai",
-        "capybarachill" to "ai-capybara-chill",
-        "dongvatbieucam" to "ai-dong-vat",
+        "capybarachill" to "meowlish-ai",
+        "dongvatbieucam" to "meowlish-ai",
     )
     for ((name, aiId) in aiVariants) {
         check(
@@ -357,19 +359,21 @@ fun main() {
                 "parent=${StickerGroups.parentOf(name)}",
         )
     }
-    // Ca âm: chữ con vô can / bộ riêng không bị gộp nhầm.
+    // v4.5: Milk & Mocha giữ riêng khỏi Mochi nhưng biến thể
+    // của nó gộp một; Peach Goma cùng nhân vật Mochi Peach
+    // nên gộp vào Mochi (user sửa v4.4 giữ riêng là sai).
     check(
-        "ca am milk mocha/peach goma giu rieng",
+        "milk mocha rieng mot bo, peach goma gop mochi",
         StickerGroups.canonicalPack("milk-mocha", "Milk Mocha")
-            .first == "milk-mocha" &&
+            .first == "merged:milk-mocha" &&
             StickerGroups.canonicalPack("milkmocha", "MilkMocha")
-                .first == "milkmocha" &&
+                .first == "merged:milk-mocha" &&
             StickerGroups.canonicalPack("peach-goma", "Peach Goma")
-                .first == "peach-goma" &&
+                .first == StickerGroups.MOCHI_PACK_ID &&
             StickerGroups.canonicalPack("peachgoma", "PeachGoma")
-                .first == "peachgoma" &&
+                .first == StickerGroups.MOCHI_PACK_ID &&
             !StickerGroups.isMochi("MilkMocha") &&
-            !StickerGroups.isMochi("PeachGoma"),
+            StickerGroups.isMochi("PeachGoma"),
     )
     check(
         "ca am mochila/bubur/dudung khong gop",
@@ -397,9 +401,9 @@ fun main() {
             StickerGroups.canonicalPinId("mochipeach") ==
             StickerGroups.MOCHI_PACK_ID &&
             StickerGroups.canonicalPinId("capybarachill") ==
-            "ai-capybara-chill" &&
+            "meowlish-ai" &&
             StickerGroups.canonicalPinId("dongvatbieucam") ==
-            "ai-dong-vat" &&
+            "meowlish-ai" &&
             StickerGroups.canonicalPinId("meowlishai") ==
             "meowlish-ai",
     )
@@ -445,7 +449,7 @@ fun main() {
         "ai-dai-duong" to "Đại dương biểu cảm",
     )
     check(
-        "tim ai ra du 6 bo AI that",
+        "tim ai ra bo AI gop (6 ten cu cung mot bo)",
         aiPacks.all { (id, label) ->
             StickerGroups.matchesSearch(
                 "ai", id, label, StickerGroups.Source.BUNDLED,
@@ -499,7 +503,9 @@ fun main() {
         ) && !StickerGroups.matchesSearch(
             "peachmochi", "milk-mocha", "Milk Mocha",
             StickerGroups.Source.IMPORTED,
-        ) && !StickerGroups.matchesSearch(
+        ) && StickerGroups.matchesSearch(
+            // v4.5: Peach Goma là Mochi Peach nên tìm đảo ra
+            // đúng bộ gộp, không còn bộ riêng để dính nhầm.
             "peachmochi", "peach-goma", "Peach Goma",
             StickerGroups.Source.IMPORTED,
         ) && bundled.filter { (id, label, _) ->
@@ -544,10 +550,10 @@ fun main() {
             "meo", "meme-meo", "Meme mèo",
             StickerGroups.Source.BUNDLED,
         ) && StickerGroups.matchesSearch(
-            "capy", "ai-capybara-chill", "Capybara Chill",
+            "capy", "meowlish-ai", "Meowlish AI",
             StickerGroups.Source.BUNDLED,
         ) && StickerGroups.matchesSearch(
-            "ai capybara", "ai-capybara-chill", "Capybara Chill",
+            "ai capybara", "meowlish-ai", "Meowlish AI",
             StickerGroups.Source.BUNDLED,
         ) && !StickerGroups.matchesSearch(
             "ai capybara", "capybaraandco", "Capybara & Co",

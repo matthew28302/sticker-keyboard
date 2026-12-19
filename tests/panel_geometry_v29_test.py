@@ -306,9 +306,9 @@ for token in ["ic.commitText(emoji, 1)", "KEY_EMOJI_RECENT",
               "pasteClipboardEntry", "history.setPinned",
               "history.remove(entry.text)", "history.clear()"]:
     check(f"giữ chức năng {token}", token in SVC)
-check("version 30/4.4", "versionCode = 30" in GRADLE
-      and 'versionName = "4.4"' in GRADLE)
-check("v4.4 8 nhom cha 1 hang chip drill-down, luoi giu nguyen",
+check("version 31/4.5", "versionCode = 31" in GRADLE
+      and 'versionName = "4.5"' in GRADLE)
+check("v4.5 8 nhom cha Gan day..AI 1 hang chip, luoi giu nguyen",
       "STICKER_PARENT_COUNT = 8" in GEO
       and "STICKER_CHIP_ROWS = 1" in GEO)
 check("không ghi cứng key KLIPY trong panel/geometry",

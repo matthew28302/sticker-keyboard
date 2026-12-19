@@ -188,6 +188,14 @@ object TelexEngine {
         // Đuôi trộn phụ âm lạ (hassle, coffee) không qua cổng.
         val eff = effectiveCluster(st)
         if (rest.all { isVowel(it) }) {
+            // array: không onset + đúp r hủy hỏi + đuôi ay là
+            // token Anh, không phải thoát literal âm tiết Việt
+            // (cassay có onset vẫn thoát như cũ).
+            if (st.onset.isEmpty() && cancel == 'r' &&
+                rest == "ay"
+            ) {
+                return false
+            }
             return (rest.length == 1 && rest[0] in "aeo") ||
                 (eff.isNotEmpty() && rest[0] == eff[eff.length - 1])
         }
@@ -281,7 +289,11 @@ object TelexEngine {
             // phím hủy dấu nên vẫn literal).
             // Đuôi hủy dấu: nguyên âm (kể cả kéo dài meoooff ->
             // meooof) + phím hủy dấu ở cuối.
+            // business: cụm đôi ui đã đóng coda n rồi còn đuôi
+            // es là âm tiết/từ Anh khác, không phải hủy dấu
+            // (ternor cụm đơn e + coda n vẫn hủy như cũ).
             val cancelSuffix = suffix.length >= 2 &&
+                !(st.coda.isNotEmpty() && st.vowel.length > 1) &&
                 suffix.dropLast(1).all { isVowel(it) } &&
                 suffix[suffix.length - 1] in TONE_KEYS && st.tone == 0 &&
                 (st.toneCancelledBy == suffix[suffix.length - 1] ||
@@ -303,8 +315,17 @@ object TelexEngine {
             ) {
                 return true
             }
-            // fish/cash: s là dấu sắc, h thừa không phải coda Việt.
-            if (suffix == "h" && text.endsWith("sh") && st.tone == TONE_SAC) {
+            // fish/cash/push: s là dấu sắc, h thừa không phải
+            // coda Việt. Tổng quát (v4.5, user báo push/task/
+            // disk/url/org/work/word): một phụ âm thừa duy nhất
+            // không thể là phụ âm cuối Việt (k/l/g/b/d/v/f/h...)
+            // sau cụm nguyên âm thì token không phải âm tiết
+            // Việt — phím dấu trước nó là phụ âm của cụm Anh
+            // (sk/rl/rg/sh/rk/rd), giữ nguyên văn, không ăn dấu
+            // thành ták/dík/ủl/ỏg. Coda Việt thật c/m/n/p/t và
+            // lặp coda vẫn như cũ; âm tiết Việt sạch (lux/test)
+            // không suffix lạ nên không đổi.
+            if (suffix.length == 1 && suffix !in VALID_CODAS) {
                 return true
             }
         }
@@ -1189,6 +1210,14 @@ object TelexEngine {
             }
             effectiveOnset(st) + cluster + st.coda + st.suffix
         }
+        // v4.5 chốt gõ: kết quả literal đúng từng chữ của buffer
+        // thô (chỉ khác kiểu hoa) thì trả nguyên văn buffer, giữ
+        // hoa nội bộ camelCase (JavaScript/StackOverflow/
+        // McDonald/SQLite/GraphQL) như nhánh impossible ở trên.
+        // Không phải tín hiệu Anh: chuỗi Telex sạch vẫn ra tiếng
+        // Việt (Test=Tét, Lux=Lũ) vì kết quả khác buffer thô;
+        // thoát hủy dấu (tesst=test) cũng khác nên không lật.
+        if (result == text) return raw
         return applyCase(result, capitalized, allCaps)
     }
 
