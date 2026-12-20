@@ -1,4 +1,101 @@
-# Meowlish Keyboard v4.6 — Phím hủy dấu là phím chức năng, gõ tiếp nối thẳng (pussh=push) + audit s/f/r/x/j/mũ/móc/đ (19/12/2026, CHƯA push/build/release/máy thật)
+# Meowlish Keyboard v4.7 — Sửa không gõ tiếng Việt trong Firefox/trình duyệt theo rule tổng quát editor (20/12/2026, CHƯA push, CHƯA build, CHƯA máy thật)
+
+User báo app không gõ tiếng Việt trong Firefox. Audit
+InputConnection/composing mọi bề mặt trình duyệt, không vá
+riêng package Firefox. Vòng v4.7 (versionCode 33 /
+versionName 4.7, KHÔNG push, KHÔNG build APK/CI, KHÔNG
+release, KHÔNG gửi user, không đụng workflow/khóa ký/secret/
+KLIPY key, `update.json` giữ nguyên v4.6 đã điền đầy đủ SHA
+e63060e1f6f88f3890de70947a74d21355f8935ae3da1fd3663b47049bdb2b56
+sizeBytes 89674947, manifest loại `update.json`):
+
+- **Nguyên nhân chính — thanh địa chỉ/tìm kiếm URI tắt Telex**:
+  Firefox InlineAutocompleteEditText khai inputType=0x11
+  (TYPE_CLASS_TEXT | TYPE_TEXT_VARIATION_URI, hint "Search or
+  enter address"), Chrome omnibox/ô type=url tương tự; cờ
+  structured cũ gộp mọi thứ nên URI commit thẳng từng ký tự,
+  tieengs giữ nguyên. File mới `EditorFieldPolicy.kt` tách
+  trục password/telexAllowed/suggestionsAllowed/structured:
+  URI bật Telex để tìm kiếm tiếng Việt nhưng vẫn tắt gợi ý/
+  học từ/tự hoa/double-space/khoảng trắng sau dấu câu;
+  NO_SUGGESTIONS (form web autocomplete=off, riêng tư) chỉ
+  tắt gợi ý, không tắt Telex; WEB_EDIT_TEXT/FILTER/multiline/
+  contenteditable Telex bật; email/web-email, mật khẩu/
+  web/visible/số, TYPE_NULL (GeckoView chưa focus editor/
+  plugin, terminal), số/điện thoại/ngày giờ commit thẳng;
+  EditorInfo null giữ Telex bật gợi ý tắt. Hint username chỉ
+  nhận nhãn ngắn đăng nhập (≤6 từ, bắt đầu/kết thúc từ khóa),
+  placeholder tìm kiếm nhắc email/tài khoản ("Tìm kiếm theo
+  tên, email hoặc tài khoản") không còn tắt Telex cả ô tìm.
+- **Echo selection/autocomplete**: thanh địa chỉ bôi đen đuôi
+  autocomplete kéo vùng chọn ra ngoài vùng composing, guard
+  cũ chốt buffer mỗi phím có gợi ý. `ComposingEchoGuard` v4.7
+  tha đuôi autocomplete (neo cuối vùng/echo trễ neo cuối
+  candidates cũ) và echo token trước, bôi đen tay từ trong
+  vùng ra ngoài + nhảy con trỏ thật vẫn chốt; chỉ học điểm
+  đầu vùng từ candidates đúng độ dài chữ đang compose, echo
+  sau khi chốt token không để lại điểm đầu cũ.
+- **restartInput/onStartInput**: GeckoView restartInput cùng
+  ô giữa âm tiết từng chốt buffer làm phím dấu thành token
+  mới; nay restart cùng danh tính ô (package|inputType|hint)
+  + editor còn chứa đúng chữ đang compose thì giữ buffer/
+  panel/trang phím/touch stream, đổi danh tính (TYPE_NULL ->
+  text, text -> email) chốt + phân loại lại. Thêm
+  `onStartInput` xóa cache phân loại + chốt buffer ô cũ khi
+  đổi ô không kèm onStartInputView (thanh địa chỉ <-> form
+  web). Auto-cap không chạy khi đang composing sau restart.
+- **Editor từ chối composing**: `setComposingText` trả false
+  thì kiểm chứng văn bản trước con trỏ — chữ mới thật sự
+  không vào editor mới chuyển commit-viết-lại cho phiên ô
+  (xóa chữ âm tiết đã commit rồi commit chữ mới, kể cả editor
+  bắt đầu từ chối giữa âm tiết giữ chữ cũ), trả false mà vẫn
+  áp dụng/không đọc được thì giữ đường composing, không nhân
+  đôi. Commit/space/dấu câu/xóa/bôi đen/gợi ý/hoàn tác nhấn
+  giữ đều đi qua trạng thái viết-lại, không commit trùng.
+- **Tester fail 2 ca, đã sửa (20/12)**: (1) Đuôi autocomplete
+  thanh địa chỉ đang bôi đen bị DEL/vuốt/giữ xóa ăn mất đuôi
+  và giết buffer composing: `ComposingEchoGuard.
+  isAutocompleteSuffixSelection` + `hasAutocompleteSuffix
+  Selection` nhận diện đuôi gợi ý (neo cuối vùng composing,
+  echo trễ neo trong vùng cũ/sau vùng đã co, chưa biết vùng
+  thì kiểm chứng chữ trước neo chọn), `selectedTextLength`
+  không tính đuôi là vùng chọn tay nên DEL xóa chữ composing
+  tiếng -> tiến buffer còn sống gõ lại được, vuốt xóa âm
+  tiết, giữ xóa từng ký tự, snapshot cử chỉ Delete lấy âm
+  tiết làm đơn vị; bôi đen tay trong/trọn vùng hoặc từ trong
+  vùng ra ngoài (đã chốt buffer ở onUpdateSelection) vẫn xóa
+  đúng vùng chọn. Readopt qua đuôi autocomplete: chữ đã chốt
+  + đuôi bôi đen (tiến + "g việt" bấm f -> tiền, tiếng +
+  " việt" bấm f -> tiềng) nạp lại chữ trước neo chọn, bôi
+  đen tay trong chữ chưa khép (tiế + "ng") vẫn chặn readopt.
+  (2) Editor từ chối composing, đổi ô cùng danh tính qua
+  `onStartInput` không kèm `onStartInputView`: bản trước giữ
+  buffer nhưng reset `composingRewriteMode/
+  composingCommittedText` vô điều kiện nên chữ cũ "tiê" còn
+  trong editor bị commit-viết-lại chồng thành "tiêtiếng";
+  nay giữ buffer thì giữ luôn trạng thái viết-lại khi editor
+  còn chứa đúng chữ đang compose, không khớp/đổi danh tính/
+  buffer trống mới chốt + reset.
+- **Test mô phỏng editor Firefox** `tests/firefox_v47_test.py`
+  + harness Kotlin thật `tests/kotlin/FirefoxV47Harness.kt`
+  (EditorFieldPolicy + ComposingEchoGuard + TelexEngine):
+  thanh địa chỉ URI + autocomplete bôi đen đuôi, riêng tư
+  URI+NO_SUGGESTIONS, form web/WEB_EDIT_TEXT, ô tìm
+  NO_SUGGESTIONS, contenteditable không candidates, restart
+  cùng ô/đổi loại/TYPE_NULL -> text, editor từ chối composing
+  từ đầu/giữa âm tiết + xóa gõ lại, mật khẩu/email/username/
+  số literal maisa, domain google/firefox nguyên văn. Test cũ
+  V31 harness + tone_before_coda mirror cập nhật guard v4.7
+  (học vùng exact-length, autocomplete suffix; select-beyond
+  tay vẫn chốt).
+- **Chưa kiểm chứng**: Firefox/GeckoView thật trên máy user
+  (thanh địa chỉ, form web, contenteditable, riêng tư),
+  Chrome/trình duyệt khác, Gradle/CI/APK, OTA cài đè. Manifest
+  v4.7 ngoài source (~/workspace/sticker-keyboard-manifest-
+  v47-lot*.txt, make_manifest_v47.py), loại update.json/
+  workflow/binary/secret.
+
+# Meowlish Keyboard v4.6 — Phím hủy dấu là phím chức năng, gõ tiếp nối thẳng (pussh=push) + audit s/f/r/x/j/mũ/móc/đ (19/12/2026, ĐÃ PHÁT HÀNH: CI 50509877795, Release v4.6, OTA 065368c0, CHƯA máy thật)
 
 User gửi video máy thật v4.5: gõ p-u-s ra pú, bấm s nữa hủy
 dấu ra pus, bấm h thành **pussh** (2 chữ s) — "đúng pussh hai

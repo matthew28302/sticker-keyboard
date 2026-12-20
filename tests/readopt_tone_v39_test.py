@@ -274,8 +274,8 @@ def main():
              and "ic.commitText(st.adoptedWordBefore, 1)" in svc),
             ("o tim/dich cung nap lai",
              svc.count("tryReadoptIntoBuffer(") >= 2),
-            ("mat khau/cau truc chan truoc nap lai",
-             svc.index("isPasswordField() || isStructuredField()")
+            ("mat khau/khong Telex chan truoc nap lai",
+             svc.index("isPasswordField() || !isTelexAllowedField()")
              < svc.index("tryReadoptWordBeforeCursor(ic, ch)")),
             ("Engine oaw/owa moc oa",
              '"oaw", "owa" -> "oă"' in eng),

@@ -196,9 +196,17 @@ object V31Harness {
         check("span dropped echo", !finish(4, 3, 0, 3, 3, -1, -1))
         check("span dropped jump", finish(4, 3, 0, 10, 10, -1, -1))
         check("empty composing", !finish(0, 0, 0, 5, 5, -1, -1))
+        // v4.7: đuôi autocomplete thanh địa chỉ bôi đen không
+        // chốt; chỉ học đầu vùng từ candidates đúng độ dài.
+        check("autocomplete suffix", !finish(7, 5, 0, 5, 12, 0, 5))
+        check("stale autocomplete", !finish(7, 5, 0, 3, 9, 0, 3))
         check(
             "regionStartAfter candidates",
-            ComposingEchoGuard.regionStartAfter(-1, 5) == 5,
+            ComposingEchoGuard.regionStartAfter(-1, 5, 8, 3) == 5,
+        )
+        check(
+            "regionStartAfter stale candidates",
+            ComposingEchoGuard.regionStartAfter(-1, 0, 5, 1) == -1,
         )
         check(
             "regionStartAfter keep known",

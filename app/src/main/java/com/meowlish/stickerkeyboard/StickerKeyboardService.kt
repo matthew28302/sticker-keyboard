@@ -144,6 +144,23 @@ class StickerKeyboardService : InputMethodService() {
     // con trỏ thật (v3.1: echo trễ từng chốt tách la|fm, ga|fan).
     // Xóa ở mọi biên token cùng composingLiteralTail.
     private var composingRegionStart = -1
+    // Editor từ chối composing (setComposingText trả false và chữ
+    // thật sự không vào editor, kiểm chứng bằng văn bản trước con
+    // trỏ): chuyển sang commit-viết-lại cho phiên ô này — mỗi
+    // phím xóa chữ âm tiết đã commit trước đó rồi commit chữ mới,
+    // dấu vẫn ăn như composing thường (v4.7, lớp editor trình
+    // duyệt/webview không nhận vùng composing). Chỉ bật khi đã
+    // kiểm chứng chữ không vào editor, không bật theo package.
+    // composingCommittedText là chữ âm tiết gần nhất đã hiện
+    // trong editor (vùng composing thường hoặc đã commit ở chế
+    // độ viết-lại), để viết-lại/xóa đúng phần đó.
+    private var composingRewriteMode = false
+    private var composingCommittedText = ""
+    // Danh tính ô nhập lần start gần nhất (package|inputType|
+    // hint) để phân biệt restartInput cùng ô (GeckoView/trình
+    // duyệt restart khi ngữ cảnh nhập đổi, giữ buffer composing)
+    // với đổi ô thật (chốt buffer). Không dùng để vá riêng app.
+    private var lastEditorIdentity: String? = null
     // Vùng chọn hiện tại trong editor theo onUpdateSelection
     // (-1 = chưa biết). v3.8: bôi đen rồi ấn phím xóa phải xóa
     // đúng vùng chọn; bản cũ onBackspace không hề hỏi vùng chọn,
@@ -1078,51 +1095,145 @@ class StickerKeyboardService : InputMethodService() {
         super.onWindowHidden()
     }
 
+    /** Danh tính ô nhập để so restart cùng ô với đổi ô thật. */
+    private fun editorIdentity(info: EditorInfo?): String =
+        "${info?.packageName ?: ""}|${info?.inputType ?: 0}|" +
+            (info?.hintText?.toString() ?: "")
+
+    override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(info, restarting)
+        // Đổi ô khi bàn phím đang hiện không phải lúc nào cũng
+        // kèm onStartInputView (tùy app/ROM, trình duyệt chuyển
+        // giữa thanh địa chỉ và form web): phân loại lại ngay và
+        // chốt buffer của ô cũ nếu danh tính ô đã đổi, không để
+        // phân loại URI/email của ô trước dính sang ô mới.
+        fieldCacheKey = null
+        updateEnterLabels(info)
+        if (!restarting) {
+            val identity = editorIdentity(info)
+            // Cùng danh tính ô và editor còn chứa đúng chữ đang
+            // compose trước con trỏ: giữ buffer như restart cùng
+            // ô, và PHẢI giữ luôn trạng thái viết-lại đi kèm
+            // (composingRewriteMode/composingCommittedText).
+            // Bản trước giữ buffer nhưng reset viết-lại vô điều
+            // kiện ở đây (đổi ô cùng danh tính, onStartInput
+            // không kèm onStartInputView): editor từ chối
+            // composing còn chứa "tiê" đã commit, phím tiếp theo
+            // setComposingText bị từ chối mà không còn nhớ chữ
+            // cũ để xóa nên commit-viết-lại chồng thành
+            // "tiêtiếng" (tester v4.7). Không khớp chữ trong
+            // editor (ô khác trùng danh tính, con trỏ đã dời)
+            // thì chốt giữ chữ + reset như đổi ô thật.
+            val keepBuffer = composing.isNotEmpty() &&
+                identity == lastEditorIdentity &&
+                editorStillContainsComposing()
+            if (composing.isNotEmpty() && !keepBuffer) {
+                finishComposingKeepText()
+            }
+            if (!keepBuffer) {
+                composingRewriteMode = false
+                composingCommittedText = ""
+            }
+            lastEditorIdentity = identity
+        }
+    }
+
+    /**
+     * Editor hiện tại còn chứa đúng chữ đang compose ngay
+     * trước con trỏ không. Không đọc được văn bản trước con
+     * trỏ (null) thì coi như còn chứa, giữ buffer/trạng thái
+     * như restart cùng ô ở onStartInputView; đọc được mà
+     * không khớp là ô/nội dung đã khác, không giữ buffer.
+     */
+    private fun editorStillContainsComposing(): Boolean {
+        val composed = composedText()
+        val before = currentInputConnection
+            ?.getTextBeforeCursor(composed.length, 0)
+            ?.toString() ?: return true
+        return before == composed
+    }
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         inputViewActive = true
         registerClipboardListener()
         applySettings()
-        // Đổi field: tăng thế hệ để touch stream đang giữ (popup ký
-        // tự phụ/Delete/space) không chèn/xóa vào field mới.
-        inputGeneration++
-        resetSpaceGesture()
-        // Shift không mang qua field khác (LOCKED ở ô cũ không khóa
-        // hoa ô mới); auto-cap tính lại theo field mới ở dưới.
-        if (!restarting) {
-            shiftState = ShiftState.OFF
-            autoCapShift = false
-            refreshKeyLabels()
+        fieldCacheKey = null
+        val identity = editorIdentity(info)
+        // restartInput cùng một ô (GeckoView/trình duyệt restart
+        // khi ngữ cảnh nhập/selection đồng bộ lại, TYPE_NULL ->
+        // text khi editor sẵn sàng là đổi danh tính nên không vào
+        // đây): giữ buffer composing, panel, trang phím và touch
+        // stream đang giữ. Bản cũ chốt buffer mọi restart nên
+        // restart giữa âm tiết làm phím dấu tiếp theo thành token
+        // mới nguyên văn. Chỉ giữ khi editor còn chứa đúng chữ
+        // đang compose trước con trỏ; không khớp thì chốt giữ
+        // chữ như đổi field để không nhân đôi khi gõ tiếp.
+        val sameEditorRestart = restarting &&
+            lastEditorIdentity != null &&
+            identity == lastEditorIdentity
+        if (sameEditorRestart) {
+            if (composing.isNotEmpty() &&
+                !editorStillContainsComposing()
+            ) {
+                // Không giữ buffer thì không giữ trạng thái
+                // viết-lại của âm tiết đó nữa (đối xứng
+                // onStartInput giữ cả hai khi giữ buffer).
+                finishComposingKeepText()
+                composingRewriteMode = false
+                composingCommittedText = ""
+            }
+        } else {
+            // Đổi field: tăng thế hệ để touch stream đang giữ
+            // (popup ký tự phụ/Delete/space) không chèn/xóa vào
+            // field mới.
+            inputGeneration++
+            resetSpaceGesture()
+            // Shift không mang qua field khác (LOCKED ở ô cũ không
+            // khóa hoa ô mới); auto-cap tính lại ở dưới.
+            if (!restarting) {
+                shiftState = ShiftState.OFF
+                autoCapShift = false
+                refreshKeyLabels()
+            }
+            // Đổi field giữa chừng (app tự chuyển ô) cũng phải
+            // dừng repeat/popup như khi ẩn bàn phím, kẻo repeat
+            // xóa tiếp ở ô mới.
+            stopBackspaceRepeat()
+            resetDeleteGesture()
+            clearAutoSpace()
+            editorSelStart = -1
+            editorSelEnd = -1
+            longPressPopup?.dismiss()
+            if (::keyboardContainer.isInitialized) {
+                keyboardContainer.clearPressed()
+            }
+            // Ý định (1) CHỐT GIỮ chữ: finishComposingText chỉ gỡ
+            // gạch chân, chữ composing thành chữ thường — đúng
+            // khi đổi field.
+            finishComposingKeepText()
+            composingRewriteMode = false
+            composingCommittedText = ""
+            // Visibility phải khớp imeMode: ẩn khi đang panel/
+            // SEARCH rồi mở lại thì về bàn phím chữ, không để
+            // panel/ô tìm còn hiện trong khi gõ đi vào app.
+            resetInputViewToText()
+            // Ô số/điện thoại/ngày giờ: mở sẵn trang ký tự số.
+            val cls = (info?.inputType ?: 0) and
+                InputType.TYPE_MASK_CLASS
+            if (::keyboardContainer.isInitialized) {
+                setSymbolMode(
+                    cls == InputType.TYPE_CLASS_NUMBER ||
+                        cls == InputType.TYPE_CLASS_PHONE ||
+                        cls == InputType.TYPE_CLASS_DATETIME
+                )
+            }
         }
-        // Đổi field giữa chừng (app tự chuyển ô) cũng phải dừng repeat/
-        // popup như khi ẩn bàn phím, kẻo repeat xóa tiếp ở ô mới.
-        stopBackspaceRepeat()
-        resetDeleteGesture()
-        clearAutoSpace()
-        editorSelStart = -1
-        editorSelEnd = -1
-        longPressPopup?.dismiss()
-        if (::keyboardContainer.isInitialized) {
-            keyboardContainer.clearPressed()
-        }
-        // Ý định (1) CHỐT GIỮ chữ: finishComposingText chỉ gỡ gạch
-        // chân, chữ composing thành chữ thường — đúng khi đổi field.
-        finishComposingKeepText()
-        // Visibility phải khớp imeMode: ẩn khi đang panel/SEARCH rồi
-        // mở lại thì về bàn phím chữ, không để panel/ô tìm còn hiện
-        // trong khi gõ đi vào app.
-        resetInputViewToText()
+        lastEditorIdentity = identity
         updateEnterLabels(info)
-        // Ô số/điện thoại/ngày giờ: mở sẵn trang ký tự số.
-        val cls = (info?.inputType ?: 0) and InputType.TYPE_MASK_CLASS
-        if (::keyboardContainer.isInitialized) {
-            setSymbolMode(
-                cls == InputType.TYPE_CLASS_NUMBER ||
-                    cls == InputType.TYPE_CLASS_PHONE ||
-                    cls == InputType.TYPE_CLASS_DATETIME
-            )
+        if (composing.isEmpty()) {
+            maybeAutoCapitalize()
         }
-        maybeAutoCapitalize()
         // Bắt clip đã copy trước khi field này mở (thứ tự
         // onStartInputView/onWindowShown tùy ROM/app).
         captureCurrentClip(ClipboardCaptureSource.PASSIVE)
@@ -1136,12 +1247,15 @@ class StickerKeyboardService : InputMethodService() {
      * (xóa phải setComposingText("", 1) — xem deleteComposingFromEditor).
      */
     private fun finishComposingKeepText() {
-        if (composing.isNotEmpty()) {
+        // Chế độ viết-lại: chữ đã commit trong editor, chỉ bỏ
+        // buffer, không gọi finishComposingText (không có span).
+        if (composing.isNotEmpty() && !composingRewriteMode) {
             currentInputConnection?.finishComposingText()
         }
         composing.clear()
         composingLiteralTail = false
         composingRegionStart = -1
+        composingCommittedText = ""
     }
 
     /**
@@ -1152,6 +1266,16 @@ class StickerKeyboardService : InputMethodService() {
     private fun deleteComposingFromEditor(ic: android.view.inputmethod.InputConnection) {
         composing.clear()
         composingRegionStart = -1
+        if (composingRewriteMode) {
+            // Chữ âm tiết đã commit: xóa đúng phần đã viết.
+            if (composingCommittedText.isNotEmpty()) {
+                ic.deleteSurroundingText(
+                    composingCommittedText.length, 0,
+                )
+            }
+            composingCommittedText = ""
+            return
+        }
         ic.setComposingText("", 1)
         ic.finishComposingText()
     }
@@ -1179,48 +1303,30 @@ class StickerKeyboardService : InputMethodService() {
         mainHandler.removeCallbacks(translateDebounce)
     }
 
-    // Phân loại field cache theo (inputType, hint): trước v2.6
-    // isUsernameLikeField() lowercase hintText + quét 7 chuỗi con ở
-    // MỖI phím (isStructuredField/suggestionsAllowed trên hot path).
-    // Nay tính 1 lần khi field đổi, phím dấu chỉ đọc boolean.
+    // Phân loại field cache theo (inputType, hint) bằng
+    // EditorFieldPolicy (v4.7 tách trục Telex/gợi ý/structured:
+    // ô URI thanh địa chỉ trình duyệt bật Telex nhưng vẫn
+    // structured, NO_SUGGESTIONS chỉ tắt gợi ý). Tính 1 lần khi
+    // field đổi, phím dấu chỉ đọc boolean; onStartInput/
+    // onStartInputView xóa cache để ô mới phân loại lại ngay kể
+    // cả khi inputType+hint trùng ô trước.
     private var fieldCacheKey: String? = null
     private var cachedPasswordField = false
+    private var cachedTelexAllowed = true
     private var cachedStructuredField = false
     private var cachedSuggestionsAllowed = false
 
     private fun refreshFieldCache() {
         val info = currentInputEditorInfo
         val hint = info?.hintText?.toString() ?: ""
-        val key = "${info?.inputType ?: 0}|$hint"
+        val key = "${info?.inputType}|$hint"
         if (key == fieldCacheKey) return
         fieldCacheKey = key
-        val inputType = info?.inputType ?: 0
-        val variation = inputType and InputType.TYPE_MASK_VARIATION
-        cachedPasswordField =
-            variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
-                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
-                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
-                (inputType and InputType.TYPE_MASK_CLASS ==
-                    InputType.TYPE_CLASS_NUMBER &&
-                    variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
-        val lowerHint = hint.lowercase()
-        val usernameLike = "username" in lowerHint ||
-            "user name" in lowerHint || "tên đăng nhập" in lowerHint ||
-            "ten dang nhap" in lowerHint || "email" in lowerHint ||
-            "e-mail" in lowerHint || "tài khoản" in lowerHint
-        cachedStructuredField = info != null && (
-            cachedPasswordField ||
-                inputType and InputType.TYPE_MASK_CLASS !=
-                    InputType.TYPE_CLASS_TEXT ||
-                variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
-                variation ==
-                    InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS ||
-                variation == InputType.TYPE_TEXT_VARIATION_URI ||
-                usernameLike
-            )
-        cachedSuggestionsAllowed = info != null &&
-            !cachedStructuredField &&
-            inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0
+        val policy = EditorFieldPolicy.classify(info?.inputType, hint)
+        cachedPasswordField = policy.password
+        cachedTelexAllowed = policy.telexAllowed
+        cachedStructuredField = policy.structured
+        cachedSuggestionsAllowed = policy.suggestionsAllowed
     }
 
     private fun isPasswordField(): Boolean {
@@ -1228,8 +1334,16 @@ class StickerKeyboardService : InputMethodService() {
         return cachedPasswordField
     }
 
-    /** Ô có cấu trúc (email/url/username/mật khẩu/số): tắt Telex,
-     *  double-space, gợi ý, học từ, auto-cap. */
+    /** Ô được compose Telex (URI/form web/NO_SUGGESTIONS vẫn
+     *  được; mật khẩu/email/username/TYPE_NULL/số thì không). */
+    private fun isTelexAllowedField(): Boolean {
+        refreshFieldCache()
+        return cachedTelexAllowed
+    }
+
+    /** Ô có cấu trúc (email/url/username/mật khẩu/số): tắt
+     *  double-space, gợi ý, học từ, auto-cap. Riêng URI vẫn
+     *  compose Telex để tìm kiếm tiếng Việt ở thanh địa chỉ. */
     private fun isStructuredField(): Boolean {
         refreshFieldCache()
         return cachedStructuredField
@@ -1267,15 +1381,12 @@ class StickerKeyboardService : InputMethodService() {
         // Chỉ chốt khi con trỏ ra NGOÀI vùng composing kỳ vọng.
         // Echo chọn vùng app báo trễ lúc gõ nhanh/rollover mang
         // candidates cũ (vùng "la" 0..2) trong khi con trỏ đã ở
-        // cuối "làm" (3): so thẳng với candidatesEnd như bản cũ
-        // chốt buffer giữa âm tiết, phím còn lại thành token mới
-        // (la|fm, ga|fan nguyên văn, lúc bị lúc không — lỗi user
-        // v3.0 trên Telegram). ComposingEchoGuard tính đầu vùng
-        // kỳ vọng từ điểm bắt đầu đã học + độ dài chữ đang
-        // compose; nhảy con trỏ thật ra ngoài khoảng đó vẫn chốt.
-        composingRegionStart = ComposingEchoGuard.regionStartAfter(
-            composingRegionStart, candidatesStart,
-        )
+        // cuối "làm" (3); thanh địa chỉ trình duyệt bôi đen đuôi
+        // autocomplete kéo vùng chọn ra ngoài vùng composing.
+        // ComposingEchoGuard phân biệt các echo đó với nhảy con
+        // trỏ thật (v3.1 Telegram, v4.7 Firefox). Chỉ học điểm
+        // bắt đầu vùng khi đang composing: echo sau khi chốt
+        // token không được để lại điểm bắt đầu cũ cho token sau.
         if (composing.isNotEmpty() &&
             ComposingEchoGuard.shouldFinishComposing(
                 composingRawLength = composing.length,
@@ -1290,6 +1401,22 @@ class StickerKeyboardService : InputMethodService() {
             // Nhảy con trỏ: chốt giữ chữ (ý định 1), không xóa.
             finishComposingKeepText()
             refreshSuggestions()
+        } else if (composing.isNotEmpty()) {
+            composingRegionStart =
+                ComposingEchoGuard.regionStartAfter(
+                    composingRegionStart, candidatesStart,
+                    candidatesEnd, composedText().length,
+                )
+            if (composingRewriteMode && composingRegionStart < 0 &&
+                newSelStart >= composedText().length
+            ) {
+                // Editor viết-lại không báo candidates: neo vùng
+                // chọn là cuối chữ âm tiết đã commit, suy ra đầu
+                // vùng để nhảy con trỏ thật vẫn chốt buffer,
+                // không xóa nhầm chữ ở vị trí mới khi viết lại.
+                composingRegionStart =
+                    newSelStart - composedText().length
+            }
         }
         // Con trỏ nhảy/dán/xóa về đầu câu: auto-cap tính lại (chỉ khi
         // không đang composing để không đọc IPC mỗi phím).
@@ -2075,10 +2202,12 @@ class StickerKeyboardService : InputMethodService() {
             // bằng ngón kia — không gõ xuyên qua panel vào app.
             return 0
         }
-        if (isPasswordField() || isStructuredField()) {
-            // Mật khẩu/email/url/username/số: commit thẳng từng ký
-            // tự, không composing lộ chữ, không Telex bỏ dấu
-            // ("maisa" ở ô username giữ nguyên), không gợi ý.
+        if (isPasswordField() || !isTelexAllowedField()) {
+            // Mật khẩu/email/username/TYPE_NULL/số: commit thẳng
+            // từng ký tự, không composing lộ chữ, không Telex bỏ
+            // dấu ("maisa" ở ô username giữ nguyên), không gợi ý.
+            // Ô URI thanh địa chỉ trình duyệt KHÔNG vào đây:
+            // Telex bật để tìm kiếm tiếng Việt (v4.7).
             val ic = currentInputConnection ?: return 0
             var ch = key
             if (shiftOn && ch.length == 1 && ch[0].isLetter()) {
@@ -2218,22 +2347,27 @@ class StickerKeyboardService : InputMethodService() {
 
     /**
      * Nạp chữ ngay trước con trỏ vào buffer composing để thêm
-     * dấu. Chỉ khi không có vùng chọn, chữ là một âm tiết
+     * dấu. Chỉ khi không có vùng chọn tay, chữ là một âm tiết
      * dựng lại được ([TelexEngine.readoptBuffer] tự kiểm
      * round-trip + phím thật sự biến đổi chữ; chữ Anh/lạ giữ
      * nguyên đường gõ thường), và ký tự trước chữ không phải
-     * chữ/số/_/./@ của token cấu trúc (username/email). Xóa
-     * chữ cũ khỏi editor rồi [updateComposing] vẽ lại dạng có
-     * dấu ở cùng vị trí; app từ chối xóa thì không nạp.
+     * chữ/số/_/./@ của token cấu trúc (username/email). Đuôi
+     * autocomplete thanh địa chỉ đang bôi đen sau chữ đã chốt
+     * (tiến + đuôi "g việt", tiếng + đuôi " việt") không chặn
+     * readopt: phím dấu nạp lại chữ trước neo chọn như không
+     * có đuôi, [updateComposing] thay đuôi gợi ý bằng chữ
+     * composing mới rồi editor tự điền đuôi mới. Bôi đen tay
+     * trong chữ (neo chọn giữa âm tiết, phần được chọn là
+     * phần còn lại của chữ) vẫn chặn, phím gõ thay vùng chọn
+     * như thường. Xóa chữ cũ khỏi editor rồi
+     * [updateComposing] vẽ lại dạng có dấu ở cùng vị trí; app
+     * từ chối xóa thì không nạp.
      */
     private fun tryReadoptWordBeforeCursor(
         ic: android.view.inputmethod.InputConnection,
         ch: String,
     ): Boolean {
         if (!isTelexModifierKey(ch)) return false
-        if (editorSelStart >= 0 && editorSelEnd > editorSelStart) {
-            return false
-        }
         val before = ic.getTextBeforeCursor(24, 0)?.toString()
             ?: return false
         var start = before.length
@@ -2251,11 +2385,36 @@ class StickerKeyboardService : InputMethodService() {
         }
         val rawAfter = TelexEngine.readoptBuffer(word, ch[0])
             ?: return false
+        // Vùng chọn hiện tại: rỗng thì readopt như cũ; có chữ
+        // được chọn thì chỉ readopt khi đó là đuôi
+        // autocomplete sau một chữ trọn vẹn — đuôi bắt đầu
+        // bằng khoảng trắng (gợi ý từ tiếp theo: tiếng +
+        // " việt") hoặc chữ trước neo đã khép bằng phụ âm cuối
+        // và đuôi là phần nối gợi ý (tiến + "g việt"). Neo
+        // chọn nằm giữa chữ chưa khép (tiế + bôi đen "ng")
+        // là bôi đen tay trong chữ: chặn readopt. App không
+        // trả được chữ được chọn mà đang theo dõi có vùng
+        // chọn thì chặn cho an toàn như bản cũ.
+        val selected = ic.getSelectedText(0)
+        if (selected == null) {
+            if (editorSelStart >= 0 &&
+                editorSelEnd > editorSelStart
+            ) {
+                return false
+            }
+        } else if (selected.isNotEmpty()) {
+            val wordEndsWithCoda = word.last().lowercaseChar() in
+                "bcdfghjklmnpqrstvwxzđ"
+            val autocompleteSuffix = selected[0].isWhitespace() ||
+                (selected[0].isLetter() && wordEndsWithCoda)
+            if (!autocompleteSuffix) return false
+        }
         if (!ic.deleteSurroundingText(word.length, 0)) return false
         composing.clear()
         composing.append(rawAfter)
         composingLiteralTail = false
         composingRegionStart = -1
+        composingCommittedText = ""
         // Nhấn giữ chọn ký tự phụ ngay sau phím này: hoàn tác
         // phải khôi phục chữ gốc, không xóa mất chữ đã nạp.
         if (downUndoState.valid) {
@@ -2581,10 +2740,11 @@ class StickerKeyboardService : InputMethodService() {
                         // gốc, không xóa mất chữ của user.
                         deleteComposingFromEditor(ic)
                         ic.commitText(st.adoptedWordBefore, 1)
-                    } else if (composing.isEmpty()) {
-                        deleteComposingFromEditor(ic)
                     } else {
-                        ic.setComposingText(composedText(), 1)
+                        // Rỗng: xóa vùng composing/chữ viết-lại;
+                        // còn buffer: vẽ lại qua đường chung
+                        // (kể cả editor từ chối composing).
+                        updateComposing()
                     }
                 }
             }
@@ -2637,7 +2797,71 @@ class StickerKeyboardService : InputMethodService() {
             deleteComposingFromEditor(ic)
             return
         }
-        ic.setComposingText(composedText(), 1)
+        val composed = composedText()
+        if (composingRewriteMode) {
+            rewriteComposingInEditor(ic, composed)
+            return
+        }
+        // Chữ âm tiết phím trước đã hiện trong editor, để nếu
+        // editor bắt đầu từ chối composing giữa âm tiết thì
+        // viết-lại xóa đúng phần cũ, không nhân đôi.
+        val previous = composingCommittedText
+        if (ic.setComposingText(composed, 1)) {
+            composingCommittedText = composed
+            return
+        }
+        // Editor từ chối vùng composing: chỉ chuyển sang
+        // commit-viết-lại khi kiểm chứng được chữ mới thật sự
+        // không vào editor (văn bản trước con trỏ không kết thúc
+        // bằng chữ đang compose). Editor trả false nhưng vẫn áp
+        // dụng, hoặc không đọc được văn bản trước con trỏ, thì
+        // giữ đường composing thường, không viết lại nhân đôi.
+        val before = ic.getTextBeforeCursor(
+            maxOf(composed.length, previous.length), 0,
+        )?.toString() ?: return
+        if (before.endsWith(composed)) {
+            composingCommittedText = composed
+            return
+        }
+        composingRewriteMode = true
+        composingCommittedText = if (previous.isNotEmpty() &&
+            before.endsWith(previous)
+        ) {
+            previous
+        } else {
+            ""
+        }
+        rewriteComposingInEditor(ic, composed)
+    }
+
+    /**
+     * Viết lại âm tiết trong editor không nhận composing: xóa
+     * chữ âm tiết đã commit ở phím trước rồi commit chữ mới.
+     * Phần chữ trước âm tiết (kể cả đuôi autocomplete phía sau
+     * con trỏ) không bị đụng.
+     */
+    private fun rewriteComposingInEditor(
+        ic: android.view.inputmethod.InputConnection,
+        composed: String,
+    ) {
+        if (composingCommittedText.isNotEmpty()) {
+            // Chỉ xóa khi chữ trước con trỏ đúng là âm tiết đã
+            // commit; con trỏ đã nhảy chỗ khác mà echo chưa tới
+            // thì không xóa nhầm chữ của user.
+            val before = ic.getTextBeforeCursor(
+                composingCommittedText.length, 0,
+            )?.toString()
+            if (before == composingCommittedText) {
+                ic.deleteSurroundingText(
+                    composingCommittedText.length, 0,
+                )
+            }
+        }
+        composingCommittedText = if (ic.commitText(composed, 1)) {
+            composed
+        } else {
+            ""
+        }
     }
 
     /**
@@ -2652,6 +2876,7 @@ class StickerKeyboardService : InputMethodService() {
             // literal đã bị xóa hết buffer: tắt cờ đuôi.
             composingLiteralTail = false
             composingRegionStart = -1
+            composingCommittedText = ""
             return
         }
         if (composingLiteralTail &&
@@ -2662,12 +2887,23 @@ class StickerKeyboardService : InputMethodService() {
         }
         val word = composedText()
         val wasLiteralTail = composingLiteralTail
-        // Ý định (3) COMMIT THAY THẾ: commitText thay vùng composing
-        // bằng chữ đã compose, không finish trước (kẻo nhân đôi).
-        ic.commitText(word, 1)
+        if (composingRewriteMode) {
+            // Chữ đã commit trong editor: chỉ viết lại khi dạng
+            // chốt khác chữ đang hiện (mở khóa literal sau xóa
+            // gõ lại: nhaws hiện nguyên văn, chốt thành nhắ).
+            if (word != composingCommittedText) {
+                rewriteComposingInEditor(ic, word)
+            }
+        } else {
+            // Ý định (3) COMMIT THAY THẾ: commitText thay vùng
+            // composing bằng chữ đã compose, không finish trước
+            // (kẻo nhân đôi).
+            ic.commitText(word, 1)
+        }
         composing.clear()
         composingLiteralTail = false
         composingRegionStart = -1
+        composingCommittedText = ""
         // Đuôi token dài là mảnh token, không học thành từ.
         if (learn && !wasLiteralTail && word.length >= 2) {
             learnWord(word)
@@ -2675,12 +2911,69 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     /**
-     * Độ dài vùng chọn hiện tại (UTF-16), null khi không có vùng
-     * chọn. App báo vùng chọn rỗng qua onUpdateSelection thì tin
-     * ngay, không IPC; chưa biết hoặc đang có vùng chọn thì hỏi
-     * getSelectedText; app trả null (không hỗ trợ) thì dùng vùng
-     * chọn đã theo dõi. App trả chuỗi rỗng là khẳng định không có
-     * vùng chọn, không dùng số theo dõi cũ kẻo xóa nhầm.
+     * Vùng chọn hiện tại có phải đuôi autocomplete thanh địa
+     * chỉ trình duyệt bôi đen sau chữ đang compose không.
+     * Đuôi đó không phải vùng chọn tay: DEL/vuốt/giữ xóa phải
+     * xóa chữ composing phía trước (tiếng -> tiến, buffer còn
+     * sống để gõ tiếp/gõ lại), không ăn đuôi gợi ý rồi giết
+     * buffer như bản trước (tester v4.7). Nhận diện hình học
+     * bằng [ComposingEchoGuard.isAutocompleteSuffixSelection]
+     * khi đã biết điểm đầu vùng; chưa biết vùng/vùng chọn, hay
+     * vùng chọn theo dõi đã cũ so với editor (echo trễ), thì
+     * kiểm chứng trạng thái thật: đang có chữ được chọn và
+     * văn bản ngay trước neo chọn đúng là chữ đang compose.
+     * Bôi đen tay trong/trọn vùng composing neo chọn nằm trong
+     * chữ nên văn bản trước neo không khớp trọn chữ composing,
+     * vẫn xóa đúng vùng chọn; bôi đen tay từ trong vùng ra
+     * ngoài/ở ngoài vùng đã chốt buffer ở onUpdateSelection
+     * nên không vào đây với buffer sống.
+     */
+    private fun hasAutocompleteSuffixSelection(
+        ic: android.view.inputmethod.InputConnection,
+    ): Boolean {
+        if (composing.isEmpty()) return false
+        if (editorSelStart >= 0 && editorSelEnd <= editorSelStart) {
+            return false
+        }
+        val composed = composedText()
+        if (ComposingEchoGuard.isAutocompleteSuffixSelection(
+                composed.length, composingRegionStart,
+                editorSelStart, editorSelEnd,
+            )
+        ) {
+            return true
+        }
+        val selected = ic.getSelectedText(0)
+        if (selected != null && selected.isEmpty()) return false
+        if (selected == null &&
+            !(editorSelStart >= 0 && editorSelEnd > editorSelStart)
+        ) {
+            return false
+        }
+        val before = ic.getTextBeforeCursor(composed.length, 0)
+            ?.toString()
+        if (before != composed) return false
+        if (composingRegionStart < 0 &&
+            editorSelStart >= composed.length
+        ) {
+            composingRegionStart = editorSelStart - composed.length
+        }
+        return true
+    }
+
+    /**
+     * Độ dài vùng chọn tay hiện tại (UTF-16), null khi không có
+     * vùng chọn tay. Đuôi autocomplete bôi đen sau chữ đang
+     * compose không tính là vùng chọn tay (xem
+     * [hasAutocompleteSuffixSelection]): mọi đường xóa
+     * DEL/vuốt/giữ và snapshot cử chỉ Delete qua đây đều bỏ
+     * qua đuôi gợi ý, xóa chữ composing phía trước và giữ
+     * buffer. App báo vùng chọn rỗng qua onUpdateSelection thì
+     * tin ngay, không IPC; chưa biết hoặc đang có vùng chọn
+     * thì hỏi getSelectedText; app trả null (không hỗ trợ) thì
+     * dùng vùng chọn đã theo dõi. App trả chuỗi rỗng là khẳng
+     * định không có vùng chọn, không dùng số theo dõi cũ kẻo
+     * xóa nhầm.
      */
     private fun selectedTextLength(
         ic: android.view.inputmethod.InputConnection,
@@ -2688,6 +2981,7 @@ class StickerKeyboardService : InputMethodService() {
         if (editorSelStart >= 0 && editorSelStart == editorSelEnd) {
             return null
         }
+        if (hasAutocompleteSuffixSelection(ic)) return null
         val selected = ic.getSelectedText(0)
         if (selected != null) {
             return if (selected.isEmpty()) null else selected.length
@@ -2714,10 +3008,13 @@ class StickerKeyboardService : InputMethodService() {
     ): Int? {
         val count = selectedTextLength(ic) ?: return null
         if (composing.isNotEmpty()) {
-            ic.finishComposingText()
+            if (!composingRewriteMode) {
+                ic.finishComposingText()
+            }
             composing.clear()
             composingLiteralTail = false
             composingRegionStart = -1
+            composingCommittedText = ""
         }
         if (!ic.commitText("", 1)) {
             sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_DEL)
@@ -2731,8 +3028,11 @@ class StickerKeyboardService : InputMethodService() {
     /**
      * Xóa 1 ký tự hiển thị phía trước con trỏ. Trả về số đơn vị
      * UTF-16 đã xóa thật (để đếm trong cử chỉ giữ/vuốt Delete).
-     * Có vùng chọn bôi đen thì xóa đúng vùng chọn đó trước mọi
-     * nhánh khác (kể cả đang composing dở), như Gboard/Laban.
+     * Có vùng chọn tay bôi đen thì xóa đúng vùng chọn đó trước
+     * mọi nhánh khác (kể cả đang composing dở), như
+     * Gboard/Laban; đuôi autocomplete bôi đen sau chữ composing
+     * không phải vùng chọn tay nên xóa chữ composing phía
+     * trước, buffer còn sống (tiếng -> tiến).
      */
     private fun onBackspace(): Int {
         clearAutoSpace()
@@ -3032,9 +3332,12 @@ class StickerKeyboardService : InputMethodService() {
             }
             return
         }
-        // Đang bôi đen: đơn vị xóa của cử chỉ là đúng vùng chọn;
-        // lần xóa đầu xóa trọn vùng chọn nên vuốt sau đó không
-        // xóa thêm từ trước (giữ lặp vẫn xóa tiếp từng ký tự).
+        // Đang bôi đen tay: đơn vị xóa của cử chỉ là đúng vùng
+        // chọn; lần xóa đầu xóa trọn vùng chọn nên vuốt sau đó
+        // không xóa thêm từ trước (giữ lặp vẫn xóa tiếp từng ký
+        // tự). Đuôi autocomplete bôi đen không vào đây
+        // (selectedTextLength trả null) nên đơn vị cử chỉ là
+        // âm tiết composing phía trước, vuốt/giữ không ăn đuôi.
         val icAtDown = currentInputConnection
         val selectedLen = icAtDown?.let { selectedTextLength(it) }
         if (selectedLen != null) {
@@ -3133,8 +3436,10 @@ class StickerKeyboardService : InputMethodService() {
             return count
         }
         val ic = currentInputConnection ?: return 0
-        // Vuốt/giữ xóa từ khi đang bôi đen: xóa đúng vùng chọn,
-        // không xóa thêm từ phía trước vùng chọn.
+        // Vuốt/giữ xóa từ khi đang bôi đen tay: xóa đúng vùng
+        // chọn, không xóa thêm từ phía trước vùng chọn. Đuôi
+        // autocomplete bôi đen thì xóa âm tiết composing ở
+        // nhánh dưới, không ăn đuôi gợi ý.
         val selectedCount = deleteSelectedText(ic)
         if (selectedCount != null) {
             noteGestureDeleted(selectedCount)
@@ -3802,9 +4107,19 @@ class StickerKeyboardService : InputMethodService() {
             ShiftState.OFF -> word
         }
         consumeShiftOnce()
+        if (composingRewriteMode &&
+            composingCommittedText.isNotEmpty()
+        ) {
+            // Editor không nhận composing: chữ âm tiết đã commit,
+            // xóa trước khi commit gợi ý kẻo nhân đôi.
+            ic.deleteSurroundingText(
+                composingCommittedText.length, 0,
+            )
+        }
         composing.clear()
         composingLiteralTail = false
         composingRegionStart = -1
+        composingCommittedText = ""
         ic.commitText(cased + " ", 1)
         learnWord(word)
         maybeAutoCapitalize()

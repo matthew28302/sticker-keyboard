@@ -212,22 +212,37 @@ kb3 = tt.KeyboardSim()
 kb3.type("cafau")
 check("commit enter", kb3.enter_committext() == "cầu\n")
 
-# --- Mirror ComposingEchoGuard (bản Kotlin kiểm ở harness) ---
-def region_start_after(known, candidates_start):
-    return candidates_start if candidates_start >= 0 else known
+# --- Mirror ComposingEchoGuard v4.7 (bản Kotlin kiểm ở harness) ---
+def region_start_after(known, cand_start, cand_end=-1, composed_len=0):
+    if cand_start < 0 or cand_end < cand_start:
+        return known
+    if composed_len > 0 and cand_end - cand_start == composed_len:
+        return cand_start
+    return known
 
 
 def should_finish(raw_len, composed_len, known_start,
                   new_start, new_end, cand_start, cand_end):
     if raw_len <= 0:
         return False
-    start = region_start_after(known_start, cand_start)
+    start = region_start_after(known_start, cand_start, cand_end,
+                               composed_len)
     if start < 0:
         return False
-    expected_end = max(cand_end, start + composed_len)
-    inside = start <= new_start <= expected_end and \
-        start <= new_end <= expected_end
-    return not inside
+    anchor, sel_end = min(new_start, new_end), max(new_start, new_end)
+    if cand_start >= 0 and cand_end <= start and \
+            cand_start <= anchor <= cand_end:
+        return False
+    expected_end = max(cand_end, start + composed_len) \
+        if cand_start == start else start + composed_len
+    if anchor < start or anchor > expected_end:
+        return True
+    if sel_end <= expected_end or anchor == expected_end:
+        return False
+    if cand_start == start and start <= cand_end < expected_end \
+            and anchor <= cand_end:
+        return False
+    return True
 
 
 # Echo trễ: candidates vùng "la" 0..2, con trỏ cuối "làm" tại 3.
@@ -250,6 +265,10 @@ check("span dropped echo", not should_finish(4, 3, 0, 3, 3, -1, -1))
 check("span dropped jump", should_finish(4, 3, 0, 10, 10, -1, -1))
 # Không composing: không chốt.
 check("empty composing", not should_finish(0, 0, 0, 5, 5, -1, -1))
+# v4.7 đuôi autocomplete thanh địa chỉ bôi đen: không chốt;
+# echo trễ autocomplete cũng vậy.
+check("autocomplete suffix", not should_finish(7, 5, 0, 5, 12, 0, 5))
+check("stale autocomplete", not should_finish(7, 5, 0, 3, 9, 0, 3))
 
 print(f"passed={passed} failed={failed}")
 for f in failures:
