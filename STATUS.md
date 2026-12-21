@@ -1,4 +1,88 @@
-# Meowlish Keyboard v4.8 — Panel sticker dễ ấn: lưới 4 cột ô to, chip/tab vùng chạm 48dp+ (21/12/2026, CHƯA push/build/máy thật)
+# Meowlish Keyboard v4.9 — affuck: phím hủy dấu không hồi chữ ở đuôi nguyên âm + ck/tch/dge (21/12/2026, CHƯA push/build/release/máy thật)
+
+Video máy thật v4.8 của user
+(`~/workspace/user/media_library/video/ef/ef43c8ac92aed1b670d34bba330869464597ff07dfeda09cf92a7111c5b7a4f8.mp4`,
+trích frame kiểm chứng): gõ **affuck** từng phím
+a→à→af→affu→affuck, muốn **afuck**. Tester v4.8 chỉ đi
+đường gõ thẳng afuck (a→à→àu→afuc→afuck) nên báo đạt;
+đường thoát đúp phím dấu user thật sự gõ thì phím f thứ
+hai hủy huyền hiện af đúng, nhưng gõ tiếp nguyên âm u
+guard chữ đôi hồi phím hủy thành ff như office/mission/
+coffee. Vòng v4.9 (versionCode 35 / versionName 4.9,
+KHÔNG push, KHÔNG build CI/APK, KHÔNG release, KHÔNG gửi
+user, không đụng workflow/khóa ký/secret/KLIPY key,
+`update.json` giữ nguyên v4.8 đã điền đầy đủ SHA
+1946a0705673decb6b36b66e9279b4152eedbc554eec2e4038cba668138191c3
+sizeBytes 89675156, manifest loại `update.json`):
+
+- **Rule tổng quát, không vá riêng afuck**: đuôi nguyên
+  âm + ck/tch/dge không thể là chính tả Anh của chữ đôi
+  thật (ck/tch/dge là cách viết /k/, /tʃ/, /dʒ/ ngay sau
+  nguyên âm ngắn, không bao giờ đứng sau chữ đôi +
+  nguyên âm) nên chắc chắn là phím hủy dấu chủ ý rồi gõ
+  tiếp, phím hủy không hồi thành chữ — mọi dấu s/f/r/x/j
+  (affuck=afuck, assuck=asuck, arruck=aruck, axxuck=
+  axuck, ajjuck=ajuck, affatch=afatch, affedge=afedge,
+  affucking=afucking), kể cả khi nguyên âm đuôi không
+  ghép cụm Việt với cụm hiện tại (affeck=afeck,
+  essack=esack, uffuck=ufuck; guard case/cafe không
+  literal hóa đường thoát này, case/cafe/cesi giữ
+  nguyên). Hủy móc w/đ dd đã collapse sẵn, audit lại:
+  awwuck=awuck, awwake=awake, dowwnload=download,
+  powwer=power, dddog=ddog, beeef=beef.
+- **Mơ hồ thật + đánh đổi ghi rõ**: ở affu/offi hai đường
+  không phân biệt được (suffuse/issue cũng là chữ đôi +
+  nguyên âm), chỉ đuôi sau đó mới phân biệt bằng chính
+  tả. Đuôi nguyên âm mơ hồ còn lại giữ chữ đôi thật
+  nguyên văn (office/mission/coffee/effect/missing/
+  correct/assign/suffuse/issue/buffer/muffin/asset/
+  affair/affix), thoát literal ở các đuôi đó bằng ba
+  phím dấu (offfice/misssion/cofffee/hasssle) như v4.6;
+  push/task/music/casino + pussh/tassk/worrk/ajjax/
+  boxxes giữ nguyên. Replay không trạng thái nên
+  affu/affuc còn hiện ff tới khi phím k khép ck mới nhả
+  thành afuck, cùng kiểu nhấp nháy sẵn có của coffee
+  (cofe→coffee) và afuck gõ thẳng (àu→afuc) — trạng
+  thái cuối/space là afuck. Thả dấu tự do không phá:
+  choxo=chỗ, hoawjc=hoặc, dodori=đổi.
+- **File sửa/thêm**: `telex/TelexEngine.kt` (rule trong
+  `isToneCancelLiteralTail` + ngoại lệ guard case/cafe
+  trong replay), `tests/telex_test.py` (mirror cùng
+  rule), `tests/tone_cancel_v49_test.py` (mới),
+  `tests/kotlin/ToneCancelV49Harness.kt` (mới),
+  `app/build.gradle.kts` (35/4.9), `STATUS.md`,
+  `make_manifest_v49.py` (mới). Không sửa Service/panel/
+  layout/sticker/update.json/workflow.
+- **Test**: tone_cancel_v49 2.245 pass (đường video từng
+  phím affuck/afuck/affeck + mọi dấu, ma trận 540 ca
+  nguyên âm trước × s/f/r/x/j × nguyên âm đuôi ×
+  ck/tch/dge compose + gõ thật từng phím + space, ma
+  trận onset gi/qu + hậu tố ing/ed/er/s 975 ca, chữ đôi
+  thật/token Anh, thả dấu tự do, w/dd, xóa-gõ lại
+  affuck 1–5 ký tự + office/mission/coffee/choxo,
+  readopt afuck+s/f literal, version 35/4.9 +
+  update.json v4.8) + harness Kotlin thật 1.644 checks
+  0 fail (biên dịch TelexEngine bằng kotlinc embeddable
+  jar). Hồi quy: telex 674/674, free_telex_v48 40.921
+  (harness 40.636), english_corpus 8.681,
+  english_it_v45 2.527, vietnamese_lock_v33 885,
+  tone_coda_v27 56.591, tone_before_coda_v31 60.377,
+  readopt_v39 151/151, elongation_v28 141/141,
+  completion_v29 73/73, perf_hotpath 30/30;
+  tone_cancel_v46/backspace_v42/free_telex_v43/
+  firefox_v47 chỉ fail 3 ca meta version/update.json/
+  STATUS vòng cũ mỗi file, logic + harness của chúng
+  đạt. **Compilation Gradle/APK chưa kiểm chứng** (VM
+  không Android SDK), máy thật chưa kiểm (affuck từng
+  phím/nhấp nháy affu-affuc/gõ nhanh).
+- Manifest v4.9 ngoài source
+  (~/workspace/sticker-keyboard-manifest-v49-lot1.txt,
+  make_manifest_v49.py), NUL-delimited, loại
+  update.json/workflow/binary/secret; cây local lệch
+  remote 659 file, chỉ add đúng file trong manifest,
+  tuyệt đối không git add -A.
+
+# Meowlish Keyboard v4.8 — ĐÃ PHÁT HÀNH 21/12/2026 (CI 50808769472, Release v4.8, OTA update.json a3329be; chờ máy thật)
 
 User gửi 2 ảnh máy thật v4.7 nói "sắp xếp khó ấn": lưới 6
 cột sticker nhỏ (~65dp), chip bộ/cha + tab ABC/Sticker/Của

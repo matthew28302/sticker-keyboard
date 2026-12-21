@@ -350,7 +350,18 @@ def _replay(raw):
                     or ('w' in text[idx + 2:]
                         and _permuted_cluster(_eff_now + nxt + 'w')
                         is not None)
-                if not _elong and not _late and (
+                # v4.9: phim huy dau + duoi nguyen am +
+                # ck/tch/dge phia truoc la thoat chu y
+                # (affeck=afeck, essack=esack, uffuck=ufuck)
+                # ke ca khi nguyen am duoi khong ghep cum
+                # Viet (ae/ea/uu), khong phai case/cafe.
+                _cancel_digraph = bool(st.tone) \
+                    and ch == st.tone_key \
+                    and idx + 3 < len(text) \
+                    and text[idx + 2:].startswith(
+                        ("ck", "tch", "dge"))
+                if not _elong and not _late \
+                        and not _cancel_digraph and (
                         eff not in VOWEL_CLUSTERS
                         and eff not in CLUSTER_PREFIXES):
                     st.literal = text[:idx + 1]
@@ -531,7 +542,17 @@ def _is_tone_cancel_literal_tail(st):
     (baffle/saffron/offhand/offset). Go ba phim dau, duoi toan
     phu am, x/j doi, rr truoc phu am, cum la sau ss/ff
     (sh/sk/ft/rk...) la phim huy chu y. Danh doi hep:
-    asshole=ashole, exxon=exon."""
+    asshole=ashole, exxon=exon.
+    v4.9 (video may that v4.8 a->a huyen->af->affu->affuck,
+    muon afuck): duoi nguyen am + ck/tch/dge khong the la
+    chinh ta Anh cua chu doi that (ck/tch/dge chi dung ngay
+    sau nguyen am ngan, khong sau chu doi + nguyen am) nen
+    affuck/assuck/arruck/affatch/affedge/affucking la phim
+    huy chu y, phim huy khong hoi thanh chu. Duoi nguyen am
+    mo ho khac (office/mission/coffee/effect/missing) giu
+    nguyen van, thoat bang ba phim dau (offfice/misssion).
+    affu/affuc con hien ff toi khi k khep ck moi nha afuck,
+    cung kieu nhap nhay coffee (cofe->coffee)."""
     cancel = st.tone_cancelled_by
     if not cancel or not st.suffix or st.suffix[0] != cancel:
         return False
@@ -555,6 +576,12 @@ def _is_tone_cancel_literal_tail(st):
             return True  # pussh/tassk/worrk/urrl/porrt
         if cancel in "xj":
             return True  # ajjax/boxxes/nexxt
+        # v4.9: duoi nguyen am + ck/tch/dge khong phai chinh
+        # ta Anh cua chu doi that: affuck/assuck/arruck/
+        # affatch/affedge la phim huy roi go tiep.
+        if _is_vowel(rest[0]) and len(rest) >= 3 and \
+                rest[1:].startswith(("ck", "tch", "dge")):
+            return True
         if not _is_vowel(rest[0]):
             if cancel == "s":
                 return rest[0] not in "lwpt"

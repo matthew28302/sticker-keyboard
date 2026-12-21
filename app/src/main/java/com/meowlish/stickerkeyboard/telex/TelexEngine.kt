@@ -78,7 +78,8 @@ package com.meowlish.stickerkeyboard.telex
  *   thành chữ thừa (hass=has, tesst=test, luxx=lux, misss=miss,
  *   cassa=casa, choxxo=choxo, v4.6 pussh=push, tassk=task,
  *   worrking=working, serrver=server, ajjax=ajax, offfice=
- *   office; xem [isToneCancelLiteralTail]), bấm
+ *   office, v4.9 affuck=afuck theo video máy thật v4.8
+ *   a→à→af→affu→affuck; xem [isToneCancelLiteralTail]), bấm
  *   đúp phím mũ/móc hủy mũ (beeef=beef, dooor=door, dowwn=down,
  *   wwas=was), ddd hủy đ (dddos=ddos), z gỡ toàn bộ dấu thanh
  *   (casz=ca, test+z=tet). Không có công tắc cài đặt Anh/Việt.
@@ -224,6 +225,31 @@ object TelexEngine {
      * (sh/sk/sm/sn/sr/sg..., ft/fk/fm...) đều là phím hủy
      * chủ ý. Đánh đổi hẹp: asshole thành ashole (sh là
      * digraph s đơn như push/fish), exxon thành exon.
+     *
+     * v4.9 (video máy thật v4.8: a→à→af→affu→affuck, user
+     * muốn afuck; tester v4.8 chỉ đi đường gõ thẳng afuck
+     * a→à→àu→afuc→afuck nên không thấy): phím f thứ hai đã
+     * hủy huyền hiện af, nhưng gõ tiếp nguyên âm u thì guard
+     * chữ đôi hồi phím hủy thành ff như office/mission/
+     * coffee. Hai đường này mơ hồ thật ở affu/offi (suffuse/
+     * issue cũng là chữ đôi + nguyên âm), chỉ đuôi sau đó
+     * mới phân biệt được bằng chính tả Anh: ck/tch/dge là
+     * cách viết /k/, /tʃ/, /dʒ/ ngay sau nguyên âm ngắn,
+     * không bao giờ đứng sau chữ đôi + nguyên âm (không có
+     * chính tả Anh ss/ff/rr + nguyên âm + ck/tch/dge), nên
+     * đuôi nguyên âm + ck/tch/dge chắc chắn là phím hủy
+     * chủ ý rồi gõ tiếp (affuck=afuck, assuck=asuck,
+     * arruck=aruck, affatch=afatch, affedge=afedge,
+     * affucking=afucking; x/j đã collapse mọi đuôi từ
+     * v4.6, hủy móc w/đ dd đã collapse sẵn awwake=awake,
+     * dowwnload=download, dddog=ddog). Đuôi mơ hồ còn lại
+     * giữ nguyên văn chữ đôi thật (office/mission/coffee/
+     * effect/missing/correct/assign/suffuse/issue/buffer),
+     * muốn thoát literal ở các đuôi đó thì gõ ba phím dấu
+     * (offfice/misssion/cofffee). Replay không trạng thái
+     * nên affu/affuc còn hiện ff tới khi phím k khép ck
+     * mới nhả thành afuck, cùng kiểu nhấp nháy sẵn có của
+     * coffee (cofe→coffee) và afuck gõ thẳng (àu→afuc).
      */
     private fun isToneCancelLiteralTail(st: State): Boolean {
         val cancel = st.toneCancelledBy
@@ -257,6 +283,23 @@ object TelexEngine {
             // x/j không bao giờ đôi trong chính tả Anh:
             // ajjax, boxxes, nexxt là phím hủy rồi gõ tiếp.
             if (cancel == 'x' || cancel == 'j') return true
+            // v4.9: đuôi nguyên âm + ck/tch/dge không thể là
+            // chính tả Anh của chữ đôi thật (ck/tch/dge chỉ
+            // đứng ngay sau nguyên âm ngắn, không sau chữ
+            // đôi + nguyên âm): affuck/assuck/arruck/
+            // affatch/affedge/affucking là phím hủy dấu chủ
+            // ý rồi gõ tiếp, phím hủy không hồi thành chữ.
+            // Đuôi nguyên âm mơ hồ khác (office/mission/
+            // coffee/effect/missing) giữ nguyên văn ở dưới.
+            if (isVowel(rest[0]) && rest.length >= 3) {
+                val tail = rest.substring(1)
+                if (tail.startsWith("ck") ||
+                    tail.startsWith("tch") ||
+                    tail.startsWith("dge")
+                ) {
+                    return true
+                }
+            }
             if (!isVowel(rest[0])) {
                 // Cụm phụ âm sau chữ đôi: chỉ giữ nguyên văn
                 // khi là ngữ cảnh chữ đôi Anh thật (hassle,
@@ -916,7 +959,23 @@ object TelexEngine {
                                 permutedCluster(
                                     effClusterNow + next + 'w',
                                 ) != null)
+                    // v4.9: phím hủy dấu (đúp phím dấu) + đuôi
+                    // nguyên âm + ck/tch/dge phía trước là
+                    // đường thoát chủ ý (affeck=afeck,
+                    // essack=esack, uffuck=ufuck) kể cả khi
+                    // nguyên âm đuôi không ghép cụm Việt với
+                    // cụm hiện tại (ae/ea/uu...), không phải
+                    // chữ của âm tiết sau như case/cafe: đuôi
+                    // đó không thể là chính tả Anh của chữ đôi
+                    // thật, xem isToneCancelLiteralTail.
+                    val cancelDigraphTail = st.tone != 0 &&
+                        ch == st.toneKey &&
+                        idx + 3 < text.length &&
+                        (text.substring(idx + 2).startsWith("ck") ||
+                            text.substring(idx + 2).startsWith("tch") ||
+                            text.substring(idx + 2).startsWith("dge"))
                     if (!elongation && !lateDoubling &&
+                        !cancelDigraphTail &&
                         eff !in VOWEL_CLUSTERS &&
                         eff !in CLUSTER_PREFIXES
                     ) {
