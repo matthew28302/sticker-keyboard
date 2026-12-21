@@ -61,7 +61,18 @@ package com.meowlish.stickerkeyboard.telex
  *   coffee), phụ âm đôi không phải hủy dấu (success, different),
  *   đã đóng âm tiết mà thừa phụ âm khác (bank, send), sh cuối
  *   (fish, cash), dấu chen trước nguyên âm không ghép cụm được là
- *   phụ âm đầu âm tiết sau (case, cafe, info).
+ *   phụ âm đầu âm tiết sau (case, cafe, info), cụm đuôi lướt/mở
+ *   đóng phụ âm cuối (v4.8 user báo afuck: àu là âm tiết thật
+ *   nhưng àuc không tồn tại, dấu nhả ngay ở c thành afuc rồi
+ *   afuck nguyên văn; cùng họ caisc/cianf/xuans; uy chỉ đóng
+ *   nh/ch/t/p như huỳnh/quýt). Token trùng chuỗi âm tiết Việt
+ *   hợp lệ vẫn đọc tiếng Việt theo chốt chỉ tiếng Việt kể cả
+ *   thay dấu thả tự do (ajax = ẫ như choxof = chỗ, boxes = boé,
+ *   fixes = fiế, vertex = vễt): muốn literal thì đúp phím dấu
+ *   hủy dấu (ajjax/boxxes) như hass/tesst, không từ điển Anh.
+ *   Móc w thừa kề nhau trong cụm ươ/oă đã móc được bỏ qua như
+ *   w thừa không kề (thuowwng = thương, cuowwif = cười,
+ *   hoawwjc = hoặc), hủy móc aww/oww/uww/dowwn giữ nguyên.
  * - Đường thoát gõ Anh/literal khi chủ ý: bấm đúp phím dấu hủy dấu
  *   hiện chữ gốc rồi gõ tiếp nối thẳng, phím hủy không hồi
  *   thành chữ thừa (hass=has, tesst=test, luxx=lux, misss=miss,
@@ -155,6 +166,33 @@ object TelexEngine {
             for (len in 1 until cluster.length) add(cluster.substring(0, len))
         }
     }
+
+    /**
+     * Cụm nguyên âm chỉ đứng âm tiết mở (đuôi lướt ai/ao/au/ay/
+     * eo/iu/oi/ui, ia/ua/ưa, ưi/ưu/ơi/ươi/ươu/ơu, âi/âu/ây/êu/
+     * iêu/yêu/uôi/oai/oay/uay/uây/uya/oeo/ôi): tiếng Việt không
+     * đóng phụ âm cuối sau các cụm này, dạng đóng tương ứng là
+     * cụm khác (ia->iê, ua->uô, ưa->ươ). Cụm này + phụ âm cuối
+     * thì token không thể là một âm tiết Việt, giữ nguyên văn
+     * ngay tại phím phụ âm cuối (v4.8, user báo gõ afuck không
+     * được: a-f ăn huyền thành à, u ghép au thành àu là âm tiết
+     * Việt thật, c đóng sau au thành àuc là cấu trúc không tồn
+     * tại mà bản cũ vẫn giữ dấu tới phím k mới nhả nguyên văn;
+     * cùng họ caisc/cianf/xuans/uoic/ieuc). Cụm oa/oe/oă/iê/yê/
+     * uê/uô/ươ/uyê đóng được (oan/khoét/hoặc/tiên/yên/huệch/
+     * muôn/vườn/nguyên) nên không ở đây; uy đóng được với
+     * nh/ch/t/p (huỳnh/huých/quýt) nên xét riêng ở
+     * [isImpossibleVietnamese].
+     */
+    private val OPEN_ONLY_CLUSTERS = setOf(
+        "ai", "ao", "au", "ay", "eo", "ia", "iu", "oi", "ui", "ua",
+        "wa", "wi", "wu",
+        "aai", "aao", "aau", "aay", "eeo", "eeu", "ieu", "yeu",
+        "uoi", "oai", "oay", "uay", "uya", "oeo", "ooi",
+        "ieeu", "yeeu", "uooi", "uaay", "uau", "oau",
+        "uwa", "uaw", "wua", "owi", "uwi", "uwu",
+        "oiw", "uiw", "uoiw", "uwoi", "uowi", "uowu", "uwou", "owu",
+    )
 
     /** Cặp gấp đôi/biến đổi mà bấm thêm lần nữa thì hủy (aaa→aa...). */
     private val CANCEL_PAIRS = setOf(
@@ -312,6 +350,19 @@ object TelexEngine {
             if (c == 'w' && st.clusterCancelled && i == text.length - 1) {
                 continue
             }
+            // Móc w thừa trong cụm đã móc dài >=3 (ươ/oă/ưa/ươi:
+            // thuowwng = thương, cuowwif = cười, hoawwjc = hoặc,
+            // vuonwwf = vườn): replay bỏ qua phím w thừa như w
+            // không kề nhau (thuowngw), guard phụ âm đôi không
+            // được literal hóa cả token chỉ vì hai phím móc kề
+            // nhau khi gõ nhanh cả hai móc sau cụm uo/oa (v4.8).
+            // Hủy móc thật (aww/oww/uww/dowwn) là clusterCancelled
+            // đã thoát ở trên, không qua đây.
+            if (c == 'w' && !st.clusterCancelled &&
+                'w' in st.vowel && effectiveCluster(st).length >= 3
+            ) {
+                continue
+            }
             // Đúp phím dấu hủy dấu ở cuối, âm tiết trước đó sạch:
             // ass->as, terr->ter, tieengss->tiengs, tess->tes.
             if (i == text.length - 1 && c in TONE_KEYS && st.tone == 0 &&
@@ -329,6 +380,20 @@ object TelexEngine {
                 continue
             }
             return true
+        }
+        // Cụm đuôi lướt/mở + phụ âm cuối không phải âm tiết
+        // Việt (xem OPEN_ONLY_CLUSTERS): dấu nhả ngay tại phím
+        // phụ âm cuối, chữ giữ nguyên văn, phím sau nối thẳng
+        // (afuc/afuck, caisc, cianf, xuans, uoic, ieuc). uy chỉ
+        // đóng với nh/ch/t/p (huỳnh/huých/quýt), uy + c/m/n/ng
+        // cũng nguyên văn. Đệm gi/qu xét cụm hiệu dụng nên
+        // giac/quan (eff a) vẫn đóng bình thường.
+        if (st.coda.isNotEmpty()) {
+            val eff = effectiveCluster(st)
+            if (eff in OPEN_ONLY_CLUSTERS) return true
+            if (eff == "uy" && st.coda !in setOf("nh", "ch", "t", "p")) {
+                return true
+            }
         }
         val suffix = st.suffix
         if (suffix.isEmpty()) return false
@@ -710,6 +775,25 @@ object TelexEngine {
             // z trong buffer thô (Service thường chặn z trước): đang có
             // dấu và chưa có chữ thừa thì khôi phục nguyên văn (casz).
             if (ch == 'z' && st.tone != 0 && st.suffix.isEmpty()) {
+                st.literal = text.substring(0, idx + 1)
+                continue
+            }
+            // Token đã nhả nguyên văn (không thể là âm tiết
+            // Việt: cụm mở + phụ âm cuối music/choosing/warm,
+            // đuôi trộn extra/aaron) mà gõ tiếp phím dấu trùng
+            // phím đã ăn dấu thì phím đó là chữ literal nối
+            // thẳng, không hủy dấu làm mất chữ (tester v4.8:
+            // musics thành muics, choosings thành chôings,
+            // warmr thành ưamr, extrar thành etar vì đường
+            // hủy dấu thắng guard cấu trúc). Âm tiết Việt hợp
+            // lệ chưa impossible vẫn hủy dấu như cũ
+            // (hass = has, pass = pas, pussh = push,
+            // ajjax = ajax, ternor = tenor).
+            if (ch in TONE_KEYS && st.tone != 0 &&
+                ch == st.toneKey && st.vowel.isNotEmpty() &&
+                !st.clusterCancelled && !st.onsetCancelled &&
+                isImpossibleVietnamese(text.substring(0, idx), st)
+            ) {
                 st.literal = text.substring(0, idx + 1)
                 continue
             }

@@ -109,7 +109,7 @@ class ClipboardAdapter(
         val thumb = ImageView(parent.context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
                 .apply { leftMargin = dp(4) }
         }
         val textView = TextView(parent.context).apply {
@@ -139,7 +139,7 @@ class ClipboardAdapter(
                 )?.mutate()
                 icon?.setBounds(0, 0, dp(20), dp(20))
                 setCompoundDrawables(icon, null, null, null)
-                layoutParams = LinearLayout.LayoutParams(dp(40), dp(44))
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
             }
         val pin = actionButton(R.drawable.ic_pin)
         val delete = actionButton(R.drawable.ic_close)

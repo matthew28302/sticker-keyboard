@@ -25,8 +25,9 @@ import java.io.File
  * Adapter lưới sticker (v2.9): file local (bundled / của tôi),
  * kết quả KLIPY (URL) và dải gợi ý ngang theo biểu cảm dùng chung.
  *
- * Kích thước ô do PanelGeometry quyết (lưới 5 cột x 3 hàng ở màn
- * 360dp, ô cao ~62dp; dải gợi ý ô 56x56dp), service truyền
+ * Kích thước ô do PanelGeometry quyết (lưới 4 cột x 3 hàng ở màn
+ * 360-411dp, ô ~94x77dp ở 390dp; dải gợi ý ô 64x64dp), service
+ * truyền
  * [cellHeightPx]/[itemWidthPx]/[thumbPx] đúng cỡ hiển thị để
  * Glide không decode thừa. Nền ô trong suốt, chỉ pill nhấn theo
  * theme; chạm toàn ô (không vùng chết ở đệm ảnh).

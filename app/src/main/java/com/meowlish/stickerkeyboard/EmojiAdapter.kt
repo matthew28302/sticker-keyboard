@@ -10,9 +10,10 @@ import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 
 /**
- * Lưới emoji hệ thống (v2.9): ô TextView tái sử dụng, 8 cột,
- * chiều cao ô chia đều số hàng nguyên (PanelGeometry) nên không
- * cắt nửa hàng, chữ emoji 24sp, nền trong suốt + pill nhấn theo
+ * Lưới emoji hệ thống (v4.8): ô TextView tái sử dụng, 7 cột
+ * ở 390dp (ô ~54x58dp >= 48dp), chiều cao ô chia đều số hàng
+ * nguyên (PanelGeometry) nên không cắt nửa hàng, chữ emoji
+ * 28sp, nền trong suốt + pill nhấn theo
  * theme (không hộp trắng từng ô). Ấn ô chèn emoji thật.
  */
 class EmojiAdapter(
@@ -48,7 +49,7 @@ class EmojiAdapter(
                 cellHeightPx,
             )
             gravity = Gravity.CENTER
-            textSize = 24f
+            textSize = 28f
             includeFontPadding = false
             isClickable = true
             isFocusable = true

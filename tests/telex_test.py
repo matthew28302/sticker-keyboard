@@ -59,6 +59,19 @@ for _c in VOWEL_CLUSTERS:
     for _i in range(1, len(_c)):
         CLUSTER_PREFIXES.add(_c[:_i])
 CANCEL_PAIRS = {"aa", "ee", "oo", "aw", "ow", "uw"}
+# Cum duoi luot/mo chi dung am tiet mo (v4.8, user bao afuck:
+# au + c thanh auc khong phai am tiet Viet, dau nha ngay o c).
+# oa/oe/oaw/ie/ye/ue/uo/uow/uye dong duoc; uy chi dong
+# nh/ch/t/p (huynh/quyt) xet rieng o _is_impossible_vietnamese.
+OPEN_ONLY_CLUSTERS = {
+    "ai", "ao", "au", "ay", "eo", "ia", "iu", "oi", "ui", "ua",
+    "wa", "wi", "wu",
+    "aai", "aao", "aau", "aay", "eeo", "eeu", "ieu", "yeu",
+    "uoi", "oai", "oay", "uay", "uya", "oeo", "ooi",
+    "ieeu", "yeeu", "uooi", "uaay", "uau", "oau",
+    "uwa", "uaw", "wua", "owi", "uwi", "uwu",
+    "oiw", "uiw", "uoiw", "uwoi", "uowi", "uowu", "uwou", "owu",
+}
 def _tone_index(k):
     return {'s': 1, 'f': 2, 'r': 3, 'x': 4, 'j': 5}.get(k, 0)
 
@@ -255,6 +268,18 @@ def _replay(raw):
             st.literal += ch
             continue
         if ch == 'z' and st.tone and not st.suffix:
+            st.literal = text[:idx + 1]
+            continue
+        # Token da nha nguyen van (impossible: music/choosing/
+        # warm/extra/aaron) + phim dau trung phim da an dau
+        # la chu literal noi thang, khong huy dau mat chu
+        # (musics/choosings/warmr/extrar, tester v4.8). Am
+        # tiet Viet hop le chua impossible van huy dau
+        # (hass=has, pussh=push, ajjax=ajax, ternor=tenor).
+        if ch in TONE_KEYS and st.tone and ch == st.tone_key \
+                and st.vowel and not st.cluster_cancelled \
+                and not st.onset_cancelled \
+                and _is_impossible_vietnamese(text[:idx], st):
             st.literal = text[:idx + 1]
             continue
         # v4.3: hap thu duoi nguyen am cho phim bien doi
@@ -573,6 +598,12 @@ def _is_impossible_vietnamese(text, st):
             continue
         if c == "w" and st.cluster_cancelled and i == len(text) - 1:
             continue
+        # Moc w thua ke nhau trong cum da moc dai >=3 (thuowwng
+        # = thuong, cuowwif = cuoi, hoawwjc = hoac): replay bo
+        # qua w thua, guard khong literal hoa ca token (v4.8).
+        if (c == "w" and not st.cluster_cancelled
+                and "w" in st.vowel and len(_eff_cluster(st)) >= 3):
+            continue
         if (i == len(text) - 1 and c in TONE_KEYS and not st.tone
                 and st.suffix and st.suffix[-1] == c
                 and (len(st.suffix) == 1
@@ -582,6 +613,16 @@ def _is_impossible_vietnamese(text, st):
                 and all(x == c for x in st.suffix)):
             continue
         return True
+    # Cum duoi luot/mo + phu am cuoi khong phai am tiet Viet:
+    # dau nha ngay tai phim phu am cuoi (afuc/afuck, caisc,
+    # cianf, xuans). uy chi dong nh/ch/t/p (huynh/quyt).
+    # Dem gi/qu xet cum hieu dung (giac/quan eff a dong thuong).
+    if st.coda:
+        eff = _eff_cluster(st)
+        if eff in OPEN_ONLY_CLUSTERS:
+            return True
+        if eff == "uy" and st.coda not in ("nh", "ch", "t", "p"):
+            return True
     suffix = st.suffix
     if not suffix:
         return False
@@ -1073,18 +1114,18 @@ def run_seq(seq):
 COMPOSE_CASES = [
     ("ter", "tẻ"), ("tenor", "tenor"), ("ass", "as"), ("tess", "tes"),  # đúp s hủy dấu
     ("usb", "usb"), ("url", "url"), ("os", "ó"), ("ux", "ũ"),
-    ("swipe", "sưipe"), ("airpay", "ảipay"), ("ross", "ros"),
+    ("swipe", "swipe"), ("airpay", "airpay"), ("ross", "ros"),  # v4.8 wi/ai+coda la
     ("paste", "páte"), ("cursor", "cuổ"), ("basis", "bais"),
     ("cursors", "cuố"), ("cisco", "cíco"), ("asus", "aus"),
     ("wix", "ữi"), ("suse", "sué"), ("bosch", "bóch"),
-    ("corsair", "coải"), ("pes", "pé"), ("census", "cenus"),
+    ("corsair", "coải"), ("pes", "pé"), ("census", "census"),
     ("oasis", "oais"), ("haste", "háte"), ("chaste", "cháte"),
     # Chỉ tiếng Việt: thirst/mercy/... là chuỗi Telex hợp lệ nên
     # ra tiếng Việt; họ z compose nguyên token literal cấu trúc
     # (gõ thật từng phím z gỡ dấu, xem KEYSEQ).
-    ("thirst", "thít"), ("mercy", "mẻcy"), ("casino", "cáino"),
-    ("basil", "basil"), ("murmur", "mumur"), ("basin", "báin"),
-    ("mason", "máon"), ("maximize", "maximize"),
+    ("thirst", "thít"), ("mercy", "mẻcy"), ("casino", "casino"),  # v4.8 ai+n la
+    ("basil", "basil"), ("murmur", "mumur"), ("basin", "basin"),
+    ("mason", "mason"), ("maximize", "maximize"),
     ("horizon", "horizon"), ("corazon", "corazon"),
     ("arizona", "arizona"), ("marzipan", "marzipan"),
     ("hertz", "hertz"), ("berzerk", "berzerk"), ("narzo", "narzo"),
@@ -1127,12 +1168,12 @@ COMPOSE_CASES = [
     ("if", "ì"), ("of", "ò"), ("its", "ít"), ("we", "ưe"),
     ("way", "ưay"), ("test", "tét"), ("chest", "chét"),
     ("list", "lít"), ("songs", "sóng"), ("chats", "chát"),
-    ("was", "ứa"), ("win", "ưin"), ("wrong", "ưởng"),
-    ("swim", "sưim"), ("twin", "tưin"), ("two", "tươ"),
+    ("was", "ứa"), ("win", "win"), ("wrong", "ưởng"),  # v4.8 wi+n la
+    ("swim", "swim"), ("twin", "twin"), ("two", "tươ"),
     ("asap", "ấp"), ("exec", "ễc"), ("param", "pẩm"),
     ("masan", "mấn"), ("saran", "sẩn"), ("reset", "rết"),
     ("aaps", "ấp"), ("reets", "rết"), ("paarm", "pẩm"),
-    ("cheese", "chếe"), ("choosing", "chốing"),
+    ("cheese", "chếe"), ("choosing", "choosing"),  # v4.8 ooi+ng la
     ("casa", "cấ"), ("sara", "sẩ"), ("choxo", "chỗ"),
     ("been", "bên"), ("teen", "tên"), ("moon", "môn"),
     ("lafm", "làm"), ("gafan", "gần"),
@@ -1274,13 +1315,13 @@ KEYSEQ_CASES = [
     # có z sau dấu (horizon/maximize/corazon/arizona/marzipan/
     # hertz/berzerk/narzo/isuzu) gõ thật không nguyên văn được,
     # đánh đổi đã ghi. Token cấu trúc literal z là chữ z.
-    ("horizon", "hôin"), ("Horizon", "Hôin"),
-    ("HORIZON", "HÔIN"), ("maximize", "maimie"),
-    ("Maximize", "Maimie"), ("corazon", "coaon"),
+    ("horizon", "hoion"), ("Horizon", "Hoion"),  # v4.8 oi+coda la
+    ("HORIZON", "HOION"), ("maximize", "maximize"),
+    ("Maximize", "Maximize"), ("corazon", "coaon"),
     ("arizona", "aiona"), ("marzipan", "maipan"),
     ("hertz", "het"), ("berzerk", "beerk"), ("narzo", "nao"),
     ("isuzu", "iuu"),
-    ("thirst", "thít"), ("mercy", "mẻcy"), ("casino", "cáino"),
+    ("thirst", "thít"), ("mercy", "mẻcy"), ("casino", "casino"),  # v4.8 ai+n la
     ("basil", "basil"), ("cansz", "can"), ("hasz", "ha"),
     ("excellentz", "excellentz"), ("serverz", "serverz"),
     # backspace từng phím sau dấu tự do

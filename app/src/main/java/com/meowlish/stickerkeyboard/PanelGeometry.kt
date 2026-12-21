@@ -1,68 +1,91 @@
 package com.meowlish.stickerkeyboard
 
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Hình học panel v2.9 (kiểu Gboard): mọi số đo dp của panel sticker /
- * biểu cảm / KLIPY / clipboard nằm ở đây, logic thuần để test
- * geometry độc lập (tests/panel_geometry_v29_test.py mirror đúng
- * các hàm này).
+ * Hình học panel v4.8 (user báo "sắp xếp khó ấn" kèm ảnh máy
+ * thật v4.7: lưới 6 cột sticker nhỏ, chip/tab nhỏ): mọi số đo
+ * dp của panel sticker / biểu cảm / KLIPY / clipboard nằm ở
+ * đây, logic thuần để test geometry độc lập
+ * (tests/panel_v48_test.py mirror đúng các hàm này).
  *
- * Nguyên tắc: vùng chạm đủ ngón tay (tab 44dp, chip/danh mục 40dp)
- * nhưng hình vẽ gọn nhờ drawable inset (pill tab cao 34dp, pill
- * chip/danh mục cao 28dp); lưới là vùng chính và chiều cao ô được
- * chia đều cho số hàng nguyên nên trạng thái mặc định không cắt
- * nửa hàng; gợi ý sticker/GIF là dải ngang phủ đáy lưới emoji
- * (overlay 80dp, thumbnail 56dp) chứ không đẩy lưới mất hút.
+ * Nguyên tắc v4.8: MỌI phần tử bấm được có vùng chạm >= 48dp
+ * (ô sticker, chip bộ/cha, tab, nút quay lại, tìm kiếm, xóa
+ * hết, danh mục emoji, nút đóng gợi ý, nút clipboard). Lưới
+ * sticker ít cột hơn (4 cột ở màn 360-411dp thay vì 5-6) nên
+ * ô to rõ (~94x77dp ở 390dp). Để tab + chip cùng 48dp mà
+ * lưới vẫn đủ 3 hàng trọn, panel cao hơn bàn phím chữ đúng
+ * một hàng phím (mặc định 272 -> 328dp) thay vì khớp tuyệt
+ * đối như v2.9: mở panel nhảy một hàng nhưng sticker/chip
+ * bấm trúng ngay, đúng yêu cầu user. Hình vẽ pill vẫn gọn
+ * hơn vùng chạm nhờ drawable inset (pill tab/chip cao 38dp).
+ * Chiều cao ô lưới chia đều cho số hàng nguyên nên trạng
+ * thái mặc định không cắt nửa hàng ở đáy panel, kể cả khi
+ * hàng tìm kiếm local hiện thêm trên lưới.
  */
 object PanelGeometry {
 
-    /** Thanh tab trên cùng: vùng chạm 44dp, pill vẽ cao 34dp. */
-    const val TAB_BAR_DP = 44
-    const val TAB_VISUAL_DP = 34
-    const val BACK_TAB_WIDTH_DP = 48
+    /** Thanh tab trên cùng: vùng chạm 48dp, pill vẽ cao 38dp. */
+    const val TAB_BAR_DP = 48
+    const val TAB_VISUAL_DP = 38
+    const val BACK_TAB_WIDTH_DP = 56
 
     /** Vạch ngăn 1dp dưới thanh tab/header clipboard: phải trừ
      *  khỏi chiều cao lưới thì hàng trọn mới đúng tuyệt đối
      *  (audit v2.9: bản đầu hụt đúng 1dp mọi tab). */
     const val DIVIDER_DP = 1
 
-    /** Hàng chip nhóm sticker: chạm 40dp, pill vẽ cao 28dp.
+    /** Hàng chip nhóm sticker: chạm 48dp, pill vẽ cao 38dp,
+     *  chữ 14sp, đệm ngang 14dp, cách nhau 8dp (lề 4+4) để
+     *  không bấm nhầm chip kề (v4.8). Chip to nên hàng cha
+     *  cuộn ngang ở màn hẹp; Gần đây/Ghim đứng đầu nên luôn
+     *  thấy ngay, chip đang chọn được cuộn vào tầm nhìn.
      *  v4.5 một hàng drill-down cha -> con (8 nhóm cha tab
      *  Sticker: Gần đây/Ghim/Mèo/Chó/Meme/Cute/Thú/AI) nên
      *  lưới giữ nguyên chiều cao/số hàng, panel không nhảy
      *  khi chuyển nhóm/tab. */
-    const val CHIP_ROW_DP = 40
-    const val CHIP_VISUAL_DP = 28
+    const val CHIP_ROW_DP = 48
+    const val CHIP_VISUAL_DP = 38
+    const val CHIP_MIN_WIDTH_DP = 56
     const val STICKER_PARENT_COUNT = 8
     const val STICKER_CHIP_ROWS = 1
 
-    /** Hàng danh mục emoji: chạm 40dp, pill vẽ cao 28dp, 11 mục
-     *  (10 danh mục + xóa) chia đều bề ngang, không cuộn ngang. */
-    const val CATEGORY_ROW_DP = 40
-    const val CATEGORY_VISUAL_DP = 28
+    /** Hàng danh mục emoji: chạm 48dp, mỗi mục rộng 52dp,
+     *  pill vẽ cao 38dp, 10 danh mục cuộn ngang ở phần còn
+     *  lại của hàng, nút xóa ghim cố định 52x48dp cuối hàng
+     *  luôn thấy (tester v4.8; 11 x 52dp không vừa màn hẹp
+     *  mà vẫn >= 48dp mỗi mục như v4.8 yêu cầu). */
+    const val CATEGORY_ROW_DP = 48
+    const val CATEGORY_VISUAL_DP = 38
+    const val CATEGORY_ITEM_WIDTH_DP = 52
     const val CATEGORY_COUNT = 11
 
-    /** Hàng tìm KLIPY: chạm 44dp, ô nhập/nút vẽ cao 36dp. */
-    const val SEARCH_ROW_DP = 44
-    const val SEARCH_VISUAL_DP = 36
+    /** Hàng tìm KLIPY/local: chạm 48dp, ô nhập vẽ cao 48dp
+     *  (pill bo tròn), nút tìm/xóa cao 48dp. */
+    const val SEARCH_ROW_DP = 48
+    const val SEARCH_VISUAL_DP = 48
 
-    /** Dải gợi ý sticker/GIF phủ đáy lưới emoji: 1dp vạch ngăn +
-     *  23dp tiêu đề/đóng + 56dp thumbnail cuộn ngang. */
-    const val SUGGEST_STRIP_DP = 80
-    const val SUGGEST_THUMB_DP = 56
+    /** Dải gợi ý sticker/GIF phủ đáy lưới emoji: 1dp vạch
+     *  ngăn + 48dp hàng tiêu đề (nút đóng 48x48dp nằm trong
+     *  hàng, không phủ lên thumbnail) + 64dp thumbnail cuộn
+     *  ngang. Chỉ hiện trạng thái: 1 + 48 = 49dp. */
+    const val SUGGEST_STRIP_DP = 113
+    const val SUGGEST_STATUS_DP = 49
+    const val SUGGEST_THUMB_DP = 64
 
-    const val EMOJI_COLUMNS = 8
-    const val EMOJI_TARGET_CELL_DP = 38
+    const val EMOJI_COLUMNS = 7
+    const val EMOJI_TARGET_CELL_DP = 52
 
-    const val STICKER_TARGET_ROW_DP = 64
-    const val STICKER_TARGET_COL_DP = 72
-    const val STICKER_MIN_COLUMNS = 4
-    const val STICKER_MAX_COLUMNS = 12
+    const val STICKER_TARGET_ROW_DP = 80
+    const val STICKER_TARGET_COL_DP = 96
+    const val STICKER_MIN_COLUMNS = 3
+    const val STICKER_MAX_COLUMNS = 8
 
-    /** Clipboard: header 44dp, mỗi hàng 50dp + lề dọc 2+2dp. */
-    const val CLIPBOARD_HEADER_DP = 44
+    /** Clipboard: header 48dp, mỗi hàng 54dp (thẻ 50dp +
+     *  lề dọc 2+2dp), nút trong hàng 48x48dp. */
+    const val CLIPBOARD_HEADER_DP = 48
     const val CLIPBOARD_ROW_DP = 54
 
     /** Strip gợi ý/toolbar trên cùng bàn phím (khi hiện/giữ chỗ). */
@@ -103,25 +126,32 @@ object PanelGeometry {
         keyboardRowCount(numberRow) * keyHeightDp + BOTTOM_PAD_DP
 
     /**
-     * Chiều cao panel khớp tổng chiều cao bàn phím chữ hiện tại
-     * (strip gợi ý 44dp + các hàng phím + đệm đáy 4dp) để mở/đóng
-     * panel không nhảy chiều cao, kể cả khi user đổi chiều cao
-     * phím hoặc bật hàng số trong Cài đặt.
-     * Mặc định (phím 56dp, không hàng số): 44 + 4*56 + 4 = 272dp.
+     * Chiều cao panel v4.8: cao hơn bàn phím chữ đúng một
+     * hàng phím (keyHeightDp) để tab 48dp + chip 48dp mà
+     * lưới sticker vẫn 3 hàng trọn ô to. Mặc định (phím
+     * 56dp, không hàng số): bàn phím 272dp, panel 328dp;
+     * lưới = 328 - 48 tab - 1 divider - 48 chip = 231dp,
+     * 3 hàng x 77dp. Đổi chiều cao phím/hàng số trong Cài
+     * đặt thì panel đổi theo cùng tỉ lệ.
      */
     fun panelHeightDp(keyHeightDp: Int, numberRow: Boolean): Int =
-        keyboardHeightDp(keyHeightDp, numberRow, stripVisible = true)
+        keyboardHeightDp(keyHeightDp, numberRow, stripVisible = true) +
+            keyHeightDp
 
-    /** Chiều cao lưới emoji thật: panel - tab - divider - danh mục
-     *  (mặc định 272 - 44 - 1 - 40 = 187dp). */
+    /** Chiều cao lưới emoji thật: panel - tab - divider -
+     *  danh mục (mặc định 328 - 48 - 1 - 48 = 231dp). */
     fun emojiGridHeightDp(panelHeightDp: Int): Int =
         panelHeightDp - TAB_BAR_DP - DIVIDER_DP - CATEGORY_ROW_DP
 
-    /** Số hàng emoji nguyên vừa lưới (mặc định 272dp -> 5 hàng). */
+    /** Số hàng emoji nguyên vừa lưới, ô cao >= 48dp: chia
+     *  floor theo ô đích 52dp (mặc định 231dp -> 4 hàng x
+     *  57,75dp; làm tròn lên như v2.9 cho ô 46dp < 48dp). */
     fun emojiRows(panelHeightDp: Int): Int = max(
         3,
-        (emojiGridHeightDp(panelHeightDp).toFloat() /
-            EMOJI_TARGET_CELL_DP).roundToInt(),
+        floor(
+            emojiGridHeightDp(panelHeightDp).toFloat() /
+                EMOJI_TARGET_CELL_DP,
+        ).toInt(),
     )
 
     /** Chiều cao 1 ô emoji: chia đều, không cắt nửa hàng. */
@@ -130,46 +160,69 @@ object PanelGeometry {
             emojiRows(panelHeightDp)
 
     /**
-     * Chiều cao lưới sticker theo tab: bundled + Của tôi có hàng
-     * chip (biểu cảm / nhóm nhập, v3.0), KLIPY có hàng tìm kiếm.
+     * Chiều cao lưới sticker theo tab: bundled + Của tôi có
+     * hàng chip, KLIPY có hàng tìm kiếm. Tìm bộ local ở tab
+     * bundled/mine hiện THÊM hàng tìm trên hàng chip nên
+     * phải trừ cả hai, nếu không hàng đáy bị cắt nửa khi
+     * đang xem kết quả tìm (lỗi cũ từ v4.4).
      */
-    fun stickerGridHeightDp(panelHeightDp: Int, packId: String): Int =
-        panelHeightDp - TAB_BAR_DP - DIVIDER_DP - when (packId) {
-            "bundled", "mine" -> CHIP_ROW_DP
-            "klipy" -> SEARCH_ROW_DP
-            else -> 0
-        }
+    fun stickerGridHeightDp(
+        panelHeightDp: Int,
+        packId: String,
+        searchRowVisible: Boolean = false,
+    ): Int = panelHeightDp - TAB_BAR_DP - DIVIDER_DP - when (packId) {
+        "bundled", "mine" -> CHIP_ROW_DP +
+            if (searchRowVisible) SEARCH_ROW_DP else 0
+        "klipy" -> SEARCH_ROW_DP
+        else -> 0
+    }
 
-    /** Số hàng sticker nguyên vừa lưới (mặc định bundled -> 3). */
-    fun stickerRows(panelHeightDp: Int, packId: String): Int = max(
+    /** Số hàng sticker nguyên vừa lưới (mặc định bundled
+     *  -> 3 hàng x 77dp; đang tìm local -> 2 hàng x 91,5dp). */
+    fun stickerRows(
+        panelHeightDp: Int,
+        packId: String,
+        searchRowVisible: Boolean = false,
+    ): Int = max(
         2,
-        (stickerGridHeightDp(panelHeightDp, packId).toFloat() /
-            STICKER_TARGET_ROW_DP).roundToInt(),
+        (stickerGridHeightDp(panelHeightDp, packId, searchRowVisible)
+            .toFloat() / STICKER_TARGET_ROW_DP).roundToInt(),
     )
 
     /** Chiều cao 1 ô sticker: chia đều, không cắt nửa hàng. */
-    fun stickerCellHeightDp(panelHeightDp: Int, packId: String): Float =
-        stickerGridHeightDp(panelHeightDp, packId).toFloat() /
-            stickerRows(panelHeightDp, packId)
+    fun stickerCellHeightDp(
+        panelHeightDp: Int,
+        packId: String,
+        searchRowVisible: Boolean = false,
+    ): Float =
+        stickerGridHeightDp(panelHeightDp, packId, searchRowVisible)
+            .toFloat() /
+            stickerRows(panelHeightDp, packId, searchRowVisible)
 
     /**
-     * Số cột sticker theo bề ngang màn hình: ô đích ~72dp
-     * (320dp -> 4 cột, 360dp -> 5, 411dp -> 6), kẹp 4..12.
+     * Số cột sticker theo bề ngang màn hình v4.8: ô đích
+     * ~96dp (320dp -> 3 cột, 360/390/411dp -> 4 cột,
+     * 480dp -> 5, 600dp -> 6, ngang 800dp -> 8), kẹp 3..8.
+     * Máy user ~411dp từ 6 cột (ô ~65dp) xuống 4 cột
+     * (ô ~98dp rộng) — sticker to và bấm trúng dễ hơn hẳn.
      */
     fun stickerColumns(widthDp: Int): Int =
         (widthDp.toFloat() / STICKER_TARGET_COL_DP).roundToInt()
             .coerceIn(STICKER_MIN_COLUMNS, STICKER_MAX_COLUMNS)
 
     /**
-     * Số cột emoji theo bề ngang: ô đích ~45dp (360dp -> 8 cột,
-     * ngang màn hình/tablet nhiều cột hơn), kẹp 8..14.
+     * Số cột emoji theo bề ngang v4.8: ô đích ~52dp, chia
+     * floor để ô rộng không tụt dưới 48dp (360dp -> 6 cột,
+     * 390/411dp -> 7 cột, ngang/tablet nhiều cột hơn),
+     * kẹp 6..12.
      */
     fun emojiColumns(widthDp: Int): Int =
-        (widthDp.toFloat() / 45f).roundToInt().coerceIn(8, 14)
+        floor(widthDp.toFloat() / EMOJI_TARGET_CELL_DP).toInt()
+            .coerceIn(6, 12)
 
     /** Số hàng clipboard nguyên thấy trọn: trừ header, divider
-     *  1dp và đệm đáy panel 4dp (phím 64dp + hàng số: 5 hàng,
-     *  không phải 6 như bản chưa trừ — audit v2.9). */
+     *  1dp và đệm đáy panel 4dp (mặc định panel 328dp: 5
+     *  hàng trọn, phím 64dp + hàng số: 7 hàng). */
     fun clipboardFullRows(panelHeightDp: Int): Int =
         (panelHeightDp - CLIPBOARD_HEADER_DP - DIVIDER_DP - 4) /
             CLIPBOARD_ROW_DP

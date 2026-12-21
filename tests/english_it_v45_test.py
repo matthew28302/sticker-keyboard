@@ -285,7 +285,7 @@ EXPECTED = {
     "frontend": "frontend", "backend": "backend",
     "devops": "devops", "sysadmin": "sysadmin",
     "helpdesk": "helpdesk", "vps": "vps", "vpn": "vpn",
-    "lan": "lan", "wan": "ưan", "dhcp": "dhcp",
+    "lan": "lan", "wan": "wan", "dhcp": "dhcp",  # v4.8 wa+n la
     "vlan": "vlan", "ethernet": "ethernet",
     "bluetooth": "bluetooth", "usb": "usb", "hdmi": "hdmi",
     "bios": "bios", "uefi": "uefi", "firmware": "firmware",

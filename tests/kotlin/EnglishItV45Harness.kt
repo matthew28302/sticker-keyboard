@@ -272,7 +272,7 @@ fun main() {
         "oauth" to "oauth", "graphql" to "graphql",
         "websocket" to "websocket", "frontend" to "frontend",
         "backend" to "backend", "devops" to "devops",
-        "helpdesk" to "helpdesk", "wan" to "ưan",
+        "helpdesk" to "helpdesk", "wan" to "wan",
         "ethernet" to "ethernet", "firmware" to "firmware",
         "kernel" to "kernel", "bash" to "bash",
         "terminal" to "terminal", "stdin" to "stdin",

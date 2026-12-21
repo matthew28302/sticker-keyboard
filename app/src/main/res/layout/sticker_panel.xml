@@ -1,18 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Panel v2.9 kiểu Gboard: thanh tab chạm 44dp (pill vẽ 34dp nhờ
-     inset drawable do service gán theo theme), hàng chip/danh mục
-     chạm 40dp (pill vẽ 28dp), lưới là vùng chính. Chiều cao mặc
-     định 272dp khớp bàn phím medium; service chỉnh theo cài đặt
+<!-- Panel v4.8 dễ ấn (user: "sắp xếp khó ấn"): thanh tab chạm
+     48dp (pill vẽ 38dp nhờ inset drawable do service gán theo
+     theme), hàng chip/danh mục chạm 48dp (pill vẽ 38dp), lưới
+     sticker 4 cột ô to. Chiều cao mặc định 328dp = bàn phím
+     medium 272dp + một hàng phím; service chỉnh theo cài đặt
      chiều cao phím/hàng số (PanelGeometry). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="272dp"
+    android:layout_height="328dp"
     android:background="@drawable/panel_background"
     android:orientation="vertical">
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="44dp"
+        android:layout_height="48dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingLeft="6dp"
@@ -20,8 +21,8 @@
 
         <Button
             android:id="@+id/btn_back_keyboard"
-            android:layout_width="48dp"
-            android:layout_height="44dp"
+            android:layout_width="56dp"
+            android:layout_height="48dp"
             android:background="@drawable/tab_unselected"
             android:backgroundTint="@null"
             android:contentDescription="@string/clipboard_back"
@@ -35,13 +36,13 @@
             android:textColor="@color/key_text"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textSize="13sp"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
         <Button
             android:id="@+id/tab_bundled"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="48dp"
             android:layout_weight="1"
             android:background="@drawable/tab_selected"
             android:backgroundTint="@null"
@@ -55,12 +56,12 @@
             android:textColor="@android:color/white"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textSize="13sp" />
+            android:textSize="15sp" />
 
         <Button
             android:id="@+id/tab_emoji"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="48dp"
             android:layout_weight="1"
             android:background="@drawable/tab_unselected"
             android:backgroundTint="@null"
@@ -75,12 +76,12 @@
             android:textColor="@color/tab_text"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textSize="18sp" />
+            android:textSize="20sp" />
 
         <Button
             android:id="@+id/tab_mine"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="48dp"
             android:layout_weight="1"
             android:background="@drawable/tab_unselected"
             android:backgroundTint="@null"
@@ -94,12 +95,12 @@
             android:textColor="@color/tab_text"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textSize="13sp" />
+            android:textSize="15sp" />
 
         <Button
             android:id="@+id/tab_klipy"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="48dp"
             android:layout_weight="1"
             android:background="@drawable/tab_unselected"
             android:backgroundTint="@null"
@@ -113,7 +114,7 @@
             android:textColor="@color/tab_text"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textSize="13sp" />
+            android:textSize="15sp" />
     </LinearLayout>
 
     <View
@@ -125,18 +126,18 @@
     <HorizontalScrollView
         android:id="@+id/group_chips_scroll"
         android:layout_width="match_parent"
-        android:layout_height="40dp"
+        android:layout_height="48dp"
         android:overScrollMode="never"
         android:scrollbars="none">
 
         <LinearLayout
             android:id="@+id/group_chips"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
+            android:layout_height="48dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingLeft="6dp"
-            android:paddingRight="6dp" />
+            android:paddingLeft="4dp"
+            android:paddingRight="4dp" />
     </HorizontalScrollView>
 
     <LinearLayout
@@ -147,21 +148,57 @@
         android:orientation="vertical"
         android:visibility="gone">
 
+        <!-- Danh mục emoji cuộn ngang ở phần còn lại, nút
+             xóa ghim cố định 52x48dp cuối hàng luôn thấy
+             (tester v4.8), không cuộn theo danh mục. -->
         <LinearLayout
-            android:id="@+id/emoji_category_row"
+            android:id="@+id/emoji_category_bar"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="48dp"
             android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingLeft="4dp"
-            android:paddingRight="4dp" />
+            android:orientation="horizontal">
+
+            <HorizontalScrollView
+                android:id="@+id/emoji_category_scroll"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:overScrollMode="never"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/emoji_category_row"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingLeft="4dp"
+                    android:paddingRight="4dp" />
+            </HorizontalScrollView>
+
+            <Button
+                android:id="@+id/emoji_category_delete"
+                android:layout_width="52dp"
+                android:layout_height="48dp"
+                android:background="@drawable/tab_unselected"
+                android:backgroundTint="@null"
+                android:contentDescription="Xóa"
+                android:gravity="center"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
+                android:stateListAnimator="@null"
+                android:tag="emoji_del"
+                android:text=""
+                android:textAllCaps="false" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/emoji_section_title"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:textColor="@color/tab_text"
-            android:textSize="13sp"
+            android:textSize="15sp"
             android:visibility="gone" />
 
         <FrameLayout
@@ -178,14 +215,15 @@
                 android:paddingLeft="6dp"
                 android:paddingRight="6dp" />
 
-            <!-- Dải gợi ý overlay: clickable để nuốt chạm, không
-                 xuyên xuống lưới emoji bên dưới (audit v2.9).
-                 Nút đóng overlay 44x40dp vùng chạm, hình vẽ ✕
-                 vẫn nằm trong hàng tiêu đề 23dp nhờ padding đáy. -->
+            <!-- Dải gợi ý overlay v4.8: clickable để nuốt chạm,
+                 không xuyên xuống lưới emoji bên dưới. Hàng
+                 tiêu đề 48dp chứa nút đóng 48x48dp ngay trong
+                 hàng (không phủ lên thumbnail), lưới gợi ý
+                 ngang cao 64dp, ô 64x64dp. -->
             <FrameLayout
                 android:id="@+id/emoji_suggest_container"
                 android:layout_width="match_parent"
-                android:layout_height="80dp"
+                android:layout_height="113dp"
                 android:layout_gravity="bottom"
                 android:clickable="true"
                 android:focusable="false"
@@ -204,54 +242,50 @@
 
                     <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="23dp"
+                        android:layout_height="48dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingLeft="12dp"
-                        android:paddingRight="48dp">
+                        android:paddingLeft="12dp">
 
                         <TextView
                             android:id="@+id/emoji_suggest_status"
-                            android:layout_width="match_parent"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
+                            android:layout_weight="1"
                             android:ellipsize="end"
                             android:maxLines="1"
                             android:textColor="@color/tab_text"
-                            android:textSize="12sp" />
+                            android:textSize="14sp" />
+
+                        <Button
+                            android:id="@+id/emoji_suggest_close"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:background="@android:color/transparent"
+                            android:backgroundTint="@null"
+                            android:contentDescription="@string/emoji_suggest_close"
+                            android:ellipsize="end"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:padding="0dp"
+                            android:stateListAnimator="@null"
+                            android:text="✕"
+                            android:textAllCaps="false"
+                            android:textColor="@color/tab_text"
+                            android:textSize="15sp" />
                     </LinearLayout>
 
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/emoji_suggest_grid"
                         android:layout_width="match_parent"
-                        android:layout_height="56dp"
+                        android:layout_height="64dp"
                         android:clipToPadding="false"
                         android:overScrollMode="never"
                         android:paddingLeft="8dp"
                         android:paddingRight="8dp" />
                 </LinearLayout>
-
-                <Button
-                    android:id="@+id/emoji_suggest_close"
-                    android:layout_width="44dp"
-                    android:layout_height="40dp"
-                    android:layout_gravity="top|end"
-                    android:background="@android:color/transparent"
-                    android:backgroundTint="@null"
-                    android:contentDescription="@string/emoji_suggest_close"
-                    android:ellipsize="end"
-                    android:gravity="center"
-                    android:maxLines="1"
-                    android:minWidth="0dp"
-                    android:minHeight="0dp"
-                    android:paddingLeft="0dp"
-                    android:paddingTop="0dp"
-                    android:paddingRight="0dp"
-                    android:paddingBottom="17dp"
-                    android:stateListAnimator="@null"
-                    android:text="✕"
-                    android:textAllCaps="false"
-                    android:textColor="@color/tab_text"
-                    android:textSize="13sp" />
             </FrameLayout>
         </FrameLayout>
     </LinearLayout>
@@ -259,7 +293,7 @@
     <LinearLayout
         android:id="@+id/klipy_search_row"
         android:layout_width="match_parent"
-        android:layout_height="44dp"
+        android:layout_height="48dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingLeft="8dp"
@@ -269,7 +303,7 @@
         <TextView
             android:id="@+id/klipy_query"
             android:layout_width="0dp"
-            android:layout_height="36dp"
+            android:layout_height="48dp"
             android:layout_weight="1"
             android:background="@drawable/sticker_thumb_bg"
             android:ellipsize="end"
@@ -279,12 +313,12 @@
             android:paddingRight="12dp"
             android:text="@string/klipy_search_hint"
             android:textColor="@color/tab_text"
-            android:textSize="14sp" />
+            android:textSize="15sp" />
 
         <Button
             android:id="@+id/btn_klipy_search"
-            android:layout_width="64dp"
-            android:layout_height="44dp"
+            android:layout_width="76dp"
+            android:layout_height="48dp"
             android:layout_marginLeft="6dp"
             android:backgroundTint="@color/teal"
             android:gravity="center"
@@ -297,13 +331,13 @@
             android:textColor="@android:color/white"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textSize="14sp" />
+            android:textSize="15sp" />
 
         <Button
             android:id="@+id/btn_klipy_clear"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:layout_marginLeft="2dp"
+            android:layout_width="56dp"
+            android:layout_height="48dp"
+            android:layout_marginLeft="6dp"
             android:background="@drawable/tab_unselected"
             android:backgroundTint="@null"
             android:gravity="center"
@@ -316,7 +350,7 @@
             android:textColor="@color/tab_text"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textSize="14sp" />
+            android:textSize="15sp" />
     </LinearLayout>
 
     <TextView
@@ -330,13 +364,13 @@
         android:paddingRight="20dp"
         android:paddingBottom="2dp"
         android:textColor="@color/tab_text"
-        android:textSize="13sp"
+        android:textSize="15sp"
         android:visibility="gone" />
 
     <LinearLayout
         android:id="@+id/klipy_key_row"
         android:layout_width="match_parent"
-        android:layout_height="44dp"
+        android:layout_height="48dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingLeft="12dp"
@@ -346,7 +380,7 @@
         <Button
             android:id="@+id/btn_klipy_get_key"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="48dp"
             android:layout_weight="1.4"
             android:backgroundTint="@color/teal"
             android:gravity="center"
@@ -360,12 +394,12 @@
             android:textColor="@android:color/white"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textSize="13sp" />
+            android:textSize="15sp" />
 
         <Button
             android:id="@+id/btn_klipy_open_app"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="48dp"
             android:layout_marginLeft="8dp"
             android:layout_weight="1"
             android:background="@drawable/tab_unselected"
@@ -381,7 +415,7 @@
             android:textColor="@color/tab_text"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textSize="13sp" />
+            android:textSize="15sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -403,26 +437,26 @@
             android:lineSpacingMultiplier="1.2"
             android:text="@string/mine_empty"
             android:textColor="@color/tab_text"
-            android:textSize="13sp" />
+            android:textSize="15sp" />
 
         <Button
             android:id="@+id/btn_create_sticker"
             android:layout_width="wrap_content"
-            android:layout_height="44dp"
+            android:layout_height="48dp"
             android:layout_marginTop="10dp"
             android:backgroundTint="@color/teal"
             android:gravity="center"
             android:minWidth="0dp"
             android:minHeight="0dp"
-            android:paddingLeft="20dp"
-            android:paddingRight="20dp"
+            android:paddingLeft="24dp"
+            android:paddingRight="24dp"
             android:stateListAnimator="@null"
             android:text="@string/mine_create_sticker"
             android:textAllCaps="false"
             android:textColor="@android:color/white"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textSize="14sp" />
+            android:textSize="15sp" />
     </LinearLayout>
 
     <FrameLayout
@@ -447,7 +481,7 @@
             android:layout_gravity="bottom|end"
             android:layout_marginRight="8dp"
             android:layout_marginBottom="6dp"
-            android:clickable="true"
+            android:clickable="false"
             android:focusable="false"
             android:paddingLeft="8dp"
             android:paddingTop="2dp"

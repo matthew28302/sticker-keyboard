@@ -1,13 +1,164 @@
-# Meowlish Keyboard v4.7 — Sửa không gõ tiếng Việt trong Firefox/trình duyệt theo rule tổng quát editor (20/12/2026, CHƯA push, CHƯA build, CHƯA máy thật)
+# Meowlish Keyboard v4.8 — Panel sticker dễ ấn: lưới 4 cột ô to, chip/tab vùng chạm 48dp+ (21/12/2026, CHƯA push/build/máy thật)
+
+User gửi 2 ảnh máy thật v4.7 nói "sắp xếp khó ấn": lưới 6
+cột sticker nhỏ (~65dp), chip bộ/cha + tab ABC/Sticker/Của
+tôi/KLIPY nhỏ khó bấm trúng. Vòng v4.8 (versionCode 34 /
+versionName 4.8, KHÔNG push, KHÔNG build CI, KHÔNG release,
+KHÔNG gửi user, không đụng workflow/khóa ký/secret/KLIPY
+key, `update.json` giữ nguyên v4.7 đã điền đầy đủ SHA
+a19fc948355b706098cdda1b1c727c9964717a0acb52e0586d5ae08990a59f9f
+sizeBytes 89674955, manifest loại `update.json`):
+
+- **Lưới ít cột, sticker to**: ô đích 72 -> 96dp, 360/390/
+  411dp đều 4 cột (máy user 6 -> 4 cột), 320dp 3 cột,
+  480dp 5, 600dp 6, ngang 800dp 8. Panel cao hơn bàn phím
+  đúng một hàng phím (mặc định 272 -> 328dp) để tab + chip
+  cùng 48dp mà lưới vẫn 3 hàng trọn: ô 94,5x77dp ở 390dp,
+  thấy 12 sticker/lần. Hàng đáy không cắt nửa ở mọi chiều
+  cao phím/hàng số/tab; tìm bộ local hiện thêm hàng tìm
+  thì lưới tính lại 2 hàng trọn 91,5dp (sửa luôn lỗi cũ
+  hàng tìm ăn chiều cao lưới không tính lại). Thumbnail
+  Glide theo cạnh nhỏ của ô mới (~69dp ở 390dp, kẹp
+  56-96dp), recycled rows/pool/cache giữ nguyên, không
+  lag chuyển tab theo thiết kế cũ.
+- **Mọi vùng chạm >= 48dp**: chip bộ/cha cao 48dp chữ 14sp
+  đệm ngang 14dp cách nhau 8dp rộng tối thiểu 56dp (chip
+  🔍 không còn bé tí), pill vẽ 38dp; tab 48dp chữ 15sp,
+  ABC 56x48dp; nút tìm 76x48, xóa tìm 56x48, ô nhập 48dp;
+  Xóa hết là chip 48dp; danh mục emoji 52x48dp cuộn ngang
+  (11 mục không vừa màn hẹp), lưới emoji 7 cột ô 54x57,75dp
+  chữ 28sp; dải gợi ý thumbnail 64dp, nút đóng 48x48dp nằm
+  trong hàng tiêu đề 48dp không phủ thumbnail; clipboard
+  header/nút/thumbnail 48dp, nút xóa emoji ghim cố định
+  cuối hàng danh mục. Hàng chip to nên cuộn ngang ở
+  màn hẹp: Gần đây/Ghim vẫn đầu hàng thấy ngay, chip đang
+  chọn tự cuộn vào tầm nhìn khi dựng/gắn lại hàng.
+- **Giữ nguyên hành vi v4.5**: Gần đây đầu, Ghim thứ hai,
+  nhấn giữ chip ghim bộ lên đầu, gom giống nhau (Peach
+  Goma = Mochi Peach một bộ, chó mèo gom chung), import
+  thủ công chỉ ở Của tôi, KLIPY, tìm bộ, gợi ý sticker,
+  GIF động <=240px trong suốt khi gửi + animate trong
+  panel, khử trùng lặp hiển thị, nhớ cuộn riêng từng tab.
+  Không thêm tầng tab/chip.
+- **Tester vòng đầu CHƯA ĐẠT, đã sửa 3 ca**: (1) chip ngắn
+  "AI"/"🔍" rộng < 48dp vì `minimumWidth` đặt trước
+  `compactButton` bị hàm đó xóa về 0 — nay đặt sau, chip
+  nào cũng rộng tối thiểu 56dp, test hồi quy kiểm thứ tự
+  trong makeChip + chip ngắn >= 56dp. (2) Credit KLIPY
+  `clickable=true` không OnClickListener thành vùng chết
+  nuốt chạm sticker góc dưới-phải — bỏ clickable cả XML
+  lẫn service, chạm xuyên xuống sticker, test khóa.
+  (3) Nút xóa emoji ở cuối hàng cuộn 11 mục phải cuộn
+  ~190dp mới thấy — ghim cố định 52x48dp cuối hàng danh
+  mục ngoài vùng cuộn, 10 danh mục cuộn ở phần còn lại,
+  luôn thấy/bấm ngay. **Đánh đổi đã chốt của vòng này:
+  panel cao hơn bàn phím đúng 1 hàng phím (mặc định
+  328dp so với 272dp)** để tab/chip 48dp mà lưới vẫn 3
+  hàng ô to; mở panel nhảy một hàng, hàng chip/danh mục
+  cuộn ngang — chờ user thử máy thật phán quyết.
+- **Render mock PIL** 390x328dp @2x accent cam như máy
+  user: panel-v48-parent/cat/recent/mine/emoji.png +
+  sticker-pack-v48/render_panel_v48.py (chưa phải Android/
+  máy thật; danh mục emoji vẽ chữ thay icon, 🔍 vẽ "Tìm").
+- **Test**: mới tests/panel_v48_test.py 143 pass (geometry
+  mirror mọi chiều cao phím/hàng số/tab/tìm, XML 48dp,
+  giữ hành vi, version 34/4.8, update.json v4.7, render)
+  + harness Kotlin thật tests/kotlin/PanelV48Harness.kt
+  biên dịch cùng PanelGeometry.kt khi có kotlinc jar.
+  VM có Java 17 nhưng không kotlinc jar/Android SDK nên
+  **compilation Gradle/APK chưa kiểm chứng**. Test cũ liên
+  quan: clipboard 42/42; sticker_groups_v45 logic harness
+  90/90, pinned_groups_v41 24/24, keyboard_height_v32
+  65/66 — fail còn lại là pin version/update.json/geometry
+  vòng cũ (panel_geometry_v29 92 pass/46 fail đúng các số
+  đo cũ 44/40dp, 272dp, 5-6 cột đã thay có chủ đích).
+- **Chưa kiểm chứng**: máy thật (bấm chip/tab/sticker,
+  cuộn hàng chip, panel cao hơn bàn phím 1 hàng có che
+  nội dung khó chịu không), Gradle/CI/APK, OTA cài đè.
+  Panel Cài đặt/Dịch không thuộc vòng này, nút của chúng
+  vẫn 40/44dp như cũ. Manifest v4.8 ngoài source
+  (~/workspace/sticker-keyboard-manifest-v48-lot*.txt,
+  make_manifest_v48.py), loại update.json/workflow/
+  binary/secret; cây local lệch remote 659 file, chỉ add
+  đúng file trong manifest, tuyệt đối không git add -A.
+
+# Meowlish Keyboard v4.8 (gõ) — afuck/thả dấu tự do: cụm mở + phụ âm cuối nhả nguyên văn, móc w thừa kề nhau (21/12/2026, CHƯA push/build/máy thật)
+
+Job gõ song song job panel v4.8 (versionCode 34 / 4.8 do
+coder panel đặt, không đổi version/update.json, không
+push/build). User báo "gõ vẫn fail, gõ afuck không được,
+không gõ tự do được". Tái hiện từng phím bản cũ:
+a -> à -> àu -> àuc -> afuck. Gốc: f ăn huyền, u ghép cụm
+au (âm tiết Việt thật), c đóng phụ âm cuối sau cụm đuôi
+lướt au thành cấu trúc không tồn tại mà engine giữ dấu tới
+phím k mới nhả. Rule tổng quát (không vá riêng afuck,
+không từ điển Anh): cụm nguyên âm chỉ đứng âm tiết mở
+(ai/ao/au/ay/eo/ia/iu/oi/ui/ua/ưa/ưi/ưu/ơi/ươi..., âi/âu/
+ây/êu/iêu/yêu/uôi/oai/oay/uay/uây/uya/oeo/ôi) + phụ âm
+cuối thì token không thể là một âm tiết Việt, dấu nhả ngay
+tại phím phụ âm cuối, chữ nguyên văn, phím sau nối thẳng
+(afuck: a -> à -> àu -> afuc -> afuck; cùng họ caisc/
+cianf/xuans/music/win/swim/casino/maximize/choosing/warm
+nay nguyên văn). uy chỉ đóng nh/ch/t/p (huỳnh/huých/quýt);
+oa/oe/oă/iê/yê/uê/uô/ươ/uyê đóng thường (oan/khoét/hoặc/
+tiên/yên/huệch/muôn/vườn/nguyên); đệm gi/qu xét cụm hiệu
+dụng (giác/quán). Token trùng âm tiết Việt hợp lệ vẫn đọc
+tiếng Việt theo chốt chỉ tiếng Việt kể cả thay dấu thả tự
+do (lux=lũ, has=há, test=tét, ajax=ẫ như choxof=chỗ,
+boxes=boé, fixes=fiế), thoát literal đúp phím dấu
+(ajjax/boxxes/pussh). Cùng đợt: móc w thừa kề nhau trong
+cụm ươ/oă đã móc (thuowwng=thương, cuowwif=cười,
+hoawwjc=hoặc, vuonwwf=vườn) bị guard phụ âm đôi literal
+hóa oan dù replay bỏ qua w thừa — guard nay khớp replay;
+hủy móc aww/oww/uww/dowwn/wwas giữ nguyên. Tester độc lập
+bắt thêm họ lỗi: token đã nhả nguyên văn mà gõ tiếp phím
+dấu trùng phím đã ăn dấu bị hủy dấu mất chữ (musics thành
+muics, choosings/warmr/wrists/wisps/extrar/aaronr, readopt
+music + s) — nay token đã impossible thì phím dấu trùng là
+chữ literal nối thẳng, readopt trả null nối chữ thường;
+hủy dấu âm tiết Việt hợp lệ giữ nguyên (hass=has,
+pass=pas, pussh=push, ajjax=ajax).
+
+- **File gõ đã sửa/thêm** (coordinator gộp manifest v48):
+  `telex/TelexEngine.kt`, `tests/telex_test.py` (mirror +
+  kỳ vọng cũ), `tests/free_telex_v48_test.py` (mới),
+  `tests/kotlin/FreeTelexV48Harness.kt` (mới),
+  `tests/english_corpus_test.py` (-85 cách đọc Việt của
+  token cụm mở+coda nay literal, horizon=hoion do z),
+  `tests/english_it_v45_test.py` +
+  `tests/kotlin/EnglishItV45Harness.kt` (wan nguyên văn),
+  `tests/vietnamese_lock_v33_test.py`,
+  `tests/tone_coda_v27_test.py` (ia/ua/ưa là cụm mở).
+  Không sửa file panel/layout/adapter sticker/Service.
+- **Test**: free_telex_v48 40.921 pass (corpus cụm mở+coda
+  37.625 ca, hoán vị phim biến đổi, xóa-gõ lại, readopt
+  sau xóa cách, rollover, audit token Anh) + harness
+  Kotlin thật 40.636 checks 0 fail (biên dịch TelexEngine
+  bằng kotlinc embeddable jar). Hồi quy: telex 674/674,
+  english_it_v45 2.527, english_corpus 8.681,
+  vietnamese_lock_v33 885, tone_coda_v27 56.591,
+  tone_before_coda 60.377, readopt_v39 151/151,
+  elongation_v28 141/141, completion_v29 73/73,
+  perf_hotpath 30/30; free_telex_v43/tone_cancel_v46/
+  firefox_v47/backspace_v42/selection_v38 chỉ fail meta
+  version/update.json/STATUS vòng cũ. **Compilation
+  Gradle/APK chưa kiểm chứng** (VM không Android SDK),
+  máy thật chưa kiểm (afuck/thả dấu tự do/gõ nhanh).
+
+# Meowlish Keyboard v4.7 — ĐÃ PHÁT HÀNH 20/12/2026: sửa không gõ tiếng Việt trong Firefox/trình duyệt theo rule tổng quát editor (chưa kiểm máy thật)
 
 User báo app không gõ tiếng Việt trong Firefox. Audit
 InputConnection/composing mọi bề mặt trình duyệt, không vá
-riêng package Firefox. Vòng v4.7 (versionCode 33 /
-versionName 4.7, KHÔNG push, KHÔNG build APK/CI, KHÔNG
-release, KHÔNG gửi user, không đụng workflow/khóa ký/secret/
-KLIPY key, `update.json` giữ nguyên v4.6 đã điền đầy đủ SHA
-e63060e1f6f88f3890de70947a74d21355f8935ae3da1fd3663b47049bdb2b56
-sizeBytes 89674947, manifest loại `update.json`):
+riêng package Firefox. V4.7 versionCode 33 / versionName 4.7,
+1.010 sticker, code commit
+ff70fe388b4b118a6398d83e88a7f11cc5c7056a, CI 50616247907,
+Release https://github.com/matthew28302/sticker-keyboard/releases/tag/v4.7
+asset meowlish-keyboard-v4.7.apk SHA-256
+a19fc948355b706098cdda1b1c727c9964717a0acb52e0586d5ae08990a59f9f
+sizeBytes 89674955, OTA `update.json` commit
+960c104af05d6b282d30df441904b99e791c9cbb push SSH thẳng
+(chỉ add `update.json`), OTA raw chống cache đã khớp.
+Chưa kiểm chứng OTA tải/cài đè thật và Firefox thật trên máy user.
 
 - **Nguyên nhân chính — thanh địa chỉ/tìm kiếm URI tắt Telex**:
   Firefox InlineAutocompleteEditText khai inputType=0x11

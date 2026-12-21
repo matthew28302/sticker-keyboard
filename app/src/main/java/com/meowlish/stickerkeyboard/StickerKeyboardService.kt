@@ -11,6 +11,7 @@ import android.util.Log
 import android.view.WindowManager
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.BitmapFactory
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
@@ -214,6 +215,7 @@ class StickerKeyboardService : InputMethodService() {
     private var emojiContainer: View? = null
     private var emojiGrid: RecyclerView? = null
     private var emojiCategoryRow: LinearLayout? = null
+    private var emojiCategoryDeleteBtn: Button? = null
     private var emojiSectionTitle: TextView? = null
     private var emojiSuggestStatus: TextView? = null
     private var emojiSuggestGrid: RecyclerView? = null
@@ -1715,9 +1717,10 @@ class StickerKeyboardService : InputMethodService() {
         }
 
     /**
-     * Pill gọn trong vùng chạm lớn (v2.9): drawable inset để hình
-     * vẽ nhỏ hơn vùng chạm — tab chạm 44dp vẽ 34dp, chip/danh mục
-     * chạm 40dp vẽ 28dp, đúng chuẩn Gboard không phình.
+     * Pill gọn trong vùng chạm lớn (v4.8): drawable inset để hình
+     * vẽ nhỏ hơn vùng chạm — tab/chip/danh mục chạm 48dp vẽ
+     * 38dp, nút chính/phụ chạm 48dp vẽ 40dp, không phình mà
+     * ngón tay vẫn bấm trúng vùng 48dp.
      */
     private fun pillBackground(
         normalColor: Int,
@@ -1761,9 +1764,11 @@ class StickerKeyboardService : InputMethodService() {
         (v * resources.displayMetrics.density).toInt()
 
     /**
-     * Áp hình học panel v2.9: số cột sticker theo bề ngang, chiều
-     * cao ô emoji/sticker chia đều hàng nguyên (không cắt nửa
-     * hàng), thumbnail Glide đúng cỡ ô. Chỉ notify khi cỡ đổi.
+     * Áp hình học panel v4.8: số cột sticker theo bề ngang
+     * (4 cột ở 360-411dp), chiều cao ô emoji/sticker chia đều
+     * hàng nguyên (không cắt nửa hàng, kể cả khi hàng tìm
+     * local hiện thêm), thumbnail Glide đúng cỡ ô mới to hơn.
+     * Chỉ notify khi cỡ đổi.
      */
     private fun applyPanelGeometry() {
         val panelH = panelHeightDp()
@@ -1788,12 +1793,33 @@ class StickerKeyboardService : InputMethodService() {
         }
         stickerAdapter?.let { adapter ->
             val pack = if (currentPack == "emoji") "bundled" else currentPack
+            val searchVisible = ::searchRow.isInitialized &&
+                searchRow.visibility == View.VISIBLE &&
+                pack != "klipy"
             val cell = dpFloat(
-                PanelGeometry.stickerCellHeightDp(panelH, pack),
+                PanelGeometry.stickerCellHeightDp(
+                    panelH, pack, searchVisible,
+                ),
             )
-            if (adapter.cellHeightPx != cell) {
+            // Thumbnail theo cạnh nhỏ hơn của ô mới (rộng
+            // ~94dp, cao ~77dp ở 390dp) trừ đệm ô 4+4dp:
+            // decode đúng cỡ hiển thị, không mờ vì phóng
+            // thumbnail 56dp cũ, không thừa như ảnh gốc.
+            val cols = PanelGeometry.stickerColumns(widthDp)
+            val cellWidthDp = (widthDp - 12).toFloat() / cols
+            val thumb = dpFloat(
+                minOf(
+                    PanelGeometry.stickerCellHeightDp(
+                        panelH, pack, searchVisible,
+                    ),
+                    cellWidthDp,
+                ) - 8f,
+            ).coerceIn(dp(56), dp(96))
+            if (adapter.cellHeightPx != cell ||
+                adapter.thumbPx != thumb
+            ) {
                 adapter.cellHeightPx = cell
-                adapter.thumbPx = (cell - dp(6)).coerceIn(dp(40), dp(72))
+                adapter.thumbPx = thumb
                 adapter.notifyDataSetChanged()
             }
         }
@@ -1896,7 +1922,7 @@ class StickerKeyboardService : InputMethodService() {
         emojiSuggestDivider?.setBackgroundColor(pal.divider)
         emojiSuggestContainer?.setBackgroundColor(pal.panelBg)
         if (::queryView.isInitialized) {
-            queryView.background = roundedBg(pal.keyBg, pal.divider, radiusDp = 18)
+            queryView.background = roundedBg(pal.keyBg, pal.divider, radiusDp = 24)
             queryView.setTextColor(pal.mutedText)
         }
         if (::klipyStatus.isInitialized) {
@@ -1907,40 +1933,40 @@ class StickerKeyboardService : InputMethodService() {
             it.background = roundedBg(pal.funcBg, radiusDp = 10)
             it.setTextColor(pal.mutedText)
         }
-        // Nút chính accent: pill vẽ 36dp trong vùng chạm 44dp.
+        // Nút chính accent: pill vẽ 40dp trong vùng chạm 48dp.
         for (btn in listOfNotNull(
             panelSearchBtn, panelGetKeyBtn, panelCreateBtn,
         )) {
             compactButton(btn)
             btn.background = pillBackground(
-                pal.accent, pal.accentPressed, 0, 4, 18,
+                pal.accent, pal.accentPressed, 0, 4, 20,
             )
             btn.setTextColor(pal.onAccent)
         }
-        // Nút phụ: pill funcBg vẽ 36dp (xóa tìm/mở app dán key).
+        // Nút phụ: pill funcBg vẽ 40dp (xóa tìm/mở app dán key).
         for (btn in listOfNotNull(panelClearBtn, panelOpenAppBtn)) {
             compactButton(btn)
             btn.background = pillBackground(
-                pal.funcBg, pal.funcPressed, 0, 4, 18,
+                pal.funcBg, pal.funcPressed, 0, 4, 20,
             )
             btn.setTextColor(pal.funcText)
         }
-        // ABC về bàn phím: pill funcBg vẽ 34dp, chữ đậm rõ ràng.
+        // ABC về bàn phím: pill funcBg vẽ 38dp trong 56x48dp.
         panelBackBtn?.let {
             compactButton(it)
             it.background = pillBackground(
-                pal.funcBg, pal.funcPressed, 2, 5, 17,
+                pal.funcBg, pal.funcPressed, 2, 5, 19,
             )
             it.setTextColor(pal.keyText)
         }
         emojiSuggestClose?.let {
             compactButton(it)
-            // Vùng chạm 44x40dp, pill nhấn vẽ gọn trong hàng
-            // tiêu đề 23dp (inset trên 2dp, dưới 19dp).
+            // Vùng chạm 48x48dp trong hàng tiêu đề gợi ý,
+            // pill nhấn inset đều 6dp.
             fun closePill(color: Int): InsetDrawable =
                 InsetDrawable(
-                    roundedBg(color, radiusDp = 12),
-                    dp(6), dp(2), dp(6), dp(19),
+                    roundedBg(color, radiusDp = 18),
+                    dp(6), dp(6), dp(6), dp(6),
                 )
             it.background = StateListDrawable().apply {
                 addState(
@@ -1951,9 +1977,13 @@ class StickerKeyboardService : InputMethodService() {
             }
             it.setTextColor(pal.mutedText)
         }
-        // Overlay nuốt chạm, không xuyên xuống lưới bên dưới.
+        // Overlay gợi ý nuốt chạm, không xuyên xuống lưới
+        // bên dưới. Credit KLIPY chỉ là nhãn ghi nguồn,
+        // KHÔNG clickable (tester v4.8): trước đây clickable
+        // mà không có OnClickListener nên thành vùng chết
+        // nuốt chạm sticker góc dưới-phải lưới.
         emojiSuggestContainer?.isClickable = true
-        panelCreditView?.isClickable = true
+        panelCreditView?.isClickable = false
         // Icon vector thay emoji/glyph: tab biểu cảm + nút đóng
         // dải gợi ý/xóa tìm, tint theo trạng thái/theme.
         if (::tabEmoji.isInitialized) {
@@ -1961,7 +1991,7 @@ class StickerKeyboardService : InputMethodService() {
             val emojiIcon = ContextCompat.getDrawable(
                 this, R.drawable.ic_emoji,
             )?.mutate()
-            emojiIcon?.setBounds(0, 0, dp(22), dp(22))
+            emojiIcon?.setBounds(0, 0, dp(24), dp(24))
             emojiIcon?.setTint(
                 if (currentPack == "emoji") pal.onAccent
                 else pal.mutedText,
@@ -1976,16 +2006,16 @@ class StickerKeyboardService : InputMethodService() {
             val closeIcon = ContextCompat.getDrawable(
                 this, R.drawable.ic_close,
             )?.mutate()
-            closeIcon?.setBounds(0, 0, dp(18), dp(18))
+            closeIcon?.setBounds(0, 0, dp(20), dp(20))
             closeIcon?.setTint(pal.mutedText)
             btn.setCompoundDrawables(closeIcon, null, null, null)
             btn.compoundDrawablePadding = 0
         }
-        emojiCategoryRow?.findViewWithTag<Button>("emoji_del")?.let {
+        emojiCategoryDeleteBtn?.let {
             val delIcon = ContextCompat.getDrawable(
                 this, R.drawable.ic_delete,
             )?.mutate()
-            delIcon?.setBounds(0, 0, dp(20), dp(20))
+            delIcon?.setBounds(0, 0, dp(22), dp(22))
             delIcon?.setTint(pal.mutedText)
             it.setCompoundDrawables(delIcon, null, null, null)
             it.compoundDrawablePadding = 0
@@ -4148,7 +4178,8 @@ class StickerKeyboardService : InputMethodService() {
             backBtn, searchBtn, clearBtn,
         )) compactButton(btn)
         stickerGrid = stickerPanel.findViewById(R.id.sticker_grid)
-        // Cột theo bề ngang (360dp -> 5 cột), ô cao chia đều hàng.
+        // Cột theo bề ngang v4.8 (360-411dp -> 4 cột ô to),
+        // ô cao chia đều hàng nguyên.
         stickerGrid.layoutManager = GridLayoutManager(
             this,
             PanelGeometry.stickerColumns(
@@ -4162,7 +4193,7 @@ class StickerKeyboardService : InputMethodService() {
         stickerGrid.itemAnimator = null
         stickerGrid.setItemViewCacheSize(12)
         // Pool giữ đủ holder cho 3 hàng + dự phòng: chuyển tab
-        // không inflate lại ~15 ô (ảnh đã clear khi recycle nên
+        // không inflate lại ~12 ô (ảnh đã clear khi recycle nên
         // pool lớn không giữ bitmap, chỉ giữ view rỗng).
         stickerGrid.recycledViewPool.setMaxRecycledViews(0, 24)
         // Vuốt nhanh (fling): tạm dừng tải/decode thumbnail mới
@@ -4202,8 +4233,9 @@ class StickerKeyboardService : InputMethodService() {
         stickerAdapter = StickerAdapter(
             items = emptyList(),
             palette = { settings.palette },
-            // Thumbnail đúng cỡ ô lưới (~56dp), không decode thừa.
-            thumbPx = dp(56),
+            // Thumbnail đúng cỡ ô lưới mới (~69dp ở 390dp,
+            // applyPanelGeometry chỉnh lại), không decode thừa.
+            thumbPx = dp(72),
             cellHeightPx = dpFloat(
                 PanelGeometry.stickerCellHeightDp(
                     panelHeightDp(), "bundled",
@@ -4311,6 +4343,7 @@ class StickerKeyboardService : InputMethodService() {
                 chipLevel = ChipLevel.CHILD
                 searchRow.visibility = View.GONE
                 setKlipyStatus(null)
+                applyPanelGeometry()
                 buildStickerChips()
                 submitSelectedPack()
             } else if (currentPack == "klipy") {
@@ -5278,7 +5311,7 @@ class StickerKeyboardService : InputMethodService() {
         }
         clipboardTitleView = TextView(this).apply {
             text = getString(R.string.clipboard_title)
-            textSize = 15f
+            textSize = 16f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(pal.keyText)
             layoutParams = LinearLayout.LayoutParams(
@@ -5287,13 +5320,13 @@ class StickerKeyboardService : InputMethodService() {
         }
         clipboardClearAllBtn = Button(this).apply {
             text = getString(R.string.clipboard_clear_all)
-            textSize = 13f
-            setPadding(dp(12), 0, dp(12), 0)
+            textSize = 14f
+            setPadding(dp(16), 0, dp(16), 0)
             compactButton(this)
-            background = pillBackground(pal.funcBg, pal.funcPressed, 0, 6, 14)
+            background = pillBackground(pal.funcBg, pal.funcPressed, 0, 5, 19)
             setTextColor(pal.funcText)
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40),
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(48),
             )
             setOnClickListener { v ->
                 haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
@@ -5309,10 +5342,10 @@ class StickerKeyboardService : InputMethodService() {
         }
         clipboardBackBtn = Button(this).apply {
             text = "ABC"
-            textSize = 13f
+            textSize = 15f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             compactButton(this)
-            background = pillBackground(pal.funcBg, pal.funcPressed, 2, 5, 17)
+            background = pillBackground(pal.funcBg, pal.funcPressed, 2, 5, 19)
             setTextColor(pal.keyText)
             contentDescription = getString(R.string.clipboard_back)
             layoutParams = LinearLayout.LayoutParams(
@@ -5338,7 +5371,7 @@ class StickerKeyboardService : InputMethodService() {
 
         clipboardEmptyView = TextView(this).apply {
             gravity = Gravity.CENTER
-            textSize = 13f
+            textSize = 14f
             setLineSpacing(0f, 1.2f)
             setTextColor(pal.mutedText)
             setPadding(dp(28), dp(24), dp(28), dp(16))
@@ -5547,14 +5580,14 @@ class StickerKeyboardService : InputMethodService() {
         clipboardClearAllBtn?.let {
             compactButton(it)
             it.background = pillBackground(
-                pal.funcBg, pal.funcPressed, 0, 6, 14,
+                pal.funcBg, pal.funcPressed, 0, 5, 19,
             )
             it.setTextColor(pal.funcText)
         }
         clipboardBackBtn?.let {
             compactButton(it)
             it.background = pillBackground(
-                pal.funcBg, pal.funcPressed, 2, 5, 17,
+                pal.funcBg, pal.funcPressed, 2, 5, 19,
             )
             it.setTextColor(pal.keyText)
         }
@@ -5582,10 +5615,11 @@ class StickerKeyboardService : InputMethodService() {
         keyboardContainer.visibility = View.GONE
         stickerArea?.visibility = View.VISIBLE
         setPanelExpanded(true)
+        applyPanelGeometry()
     }
 
-    /** Panel thu (chỉ tab + ô tìm) hay mở đầy đủ khớp chiều cao
-     *  bàn phím chữ theo cài đặt (mặc định 272dp). */
+    /** Panel thu (chỉ tab + ô tìm) hay mở đầy đủ theo chiều
+     *  cao panel v4.8 (mặc định 328dp, hơn bàn phím 1 hàng). */
     private fun setPanelExpanded(expanded: Boolean) {
         if (!::stickerPanel.isInitialized) return
         val params = stickerPanel.layoutParams ?: return
@@ -5614,13 +5648,13 @@ class StickerKeyboardService : InputMethodService() {
             if (btn.tag == styleKey) continue
             btn.tag = styleKey
             compactButton(btn)
-            // Tab chạm 44dp, pill vẽ 34dp; chưa chọn trong suốt
+            // Tab chạm 48dp, pill vẽ 38dp; chưa chọn trong suốt
             // kiểu Gboard, chọn accent rõ trạng thái.
             btn.background = if (selected) {
-                pillBackground(pal.accent, pal.accentPressed, 2, 5, 17)
+                pillBackground(pal.accent, pal.accentPressed, 2, 5, 19)
             } else {
                 pillBackground(
-                    Color.TRANSPARENT, pal.funcPressed, 2, 5, 17,
+                    Color.TRANSPARENT, pal.funcPressed, 2, 5, 19,
                 )
             }
             btn.setTextColor(if (selected) pal.onAccent else pal.mutedText)
@@ -6373,17 +6407,24 @@ class StickerKeyboardService : InputMethodService() {
         return Button(this).apply {
             this.text = text
             contentDescription = description
-            // Chip gọn vòng 2 v4.4: chữ 12, padding ngang 6,
-            // lề 1 để hàng cha + tìm vừa 390dp không lướt và
-            // hàng con thấy nhiều bộ hơn; vùng chạm cao vẫn
-            // 40dp như PanelGeometry.
-            textSize = 12f
+            // Chip dễ ấn v4.8 (user: chip nhỏ khó bấm): chữ
+            // 14sp, đệm ngang 14dp, lề 4+4dp cách chip kề
+            // 8dp, rộng tối thiểu 56dp (chip 🔍 không còn
+            // bé tí), vùng chạm cao 48dp như PanelGeometry.
+            // Hàng chip cuộn ngang khi không vừa màn; Gần
+            // đây/Ghim ở đầu, chip đang chọn cuộn vào tầm
+            // nhìn sau khi dựng hàng.
+            textSize = 14f
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 dp(PanelGeometry.CHIP_ROW_DP),
-            ).apply { setMargins(dp(1), 0, dp(1), 0) }
-            setPadding(dp(6), 0, dp(6), 0)
+            ).apply { setMargins(dp(4), 0, dp(4), 0) }
+            setPadding(dp(14), 0, dp(14), 0)
             compactButton(this)
+            // Đặt SAU compactButton (tester v4.8): hàm đó
+            // đặt minimumWidth = 0 nên đặt trước bị xóa,
+            // chip ngắn "AI"/"🔍" chỉ còn ~44dp rộng < 48dp.
+            minimumWidth = dp(PanelGeometry.CHIP_MIN_WIDTH_DP)
             setOnClickListener { v ->
                 haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
                 onClick()
@@ -6414,10 +6455,11 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     /**
-     * Hàng chip hai tầng drill-down (v4.4 + v4.5 gọn lại):
-     * cấp cha tab Sticker chỉ 🔍 + Gần đây/Ghim/Mèo/Chó/
-     * Meme/Cute/Thú/AI thấy hết trong 390dp không lướt
-     * ngang, không chip hành động chen vào; chọn nhóm thì
+     * Hàng chip hai tầng drill-down (v4.4/v4.5, chip to
+     * v4.8): cấp cha tab Sticker chỉ 🔍 + Gần đây/Ghim/Mèo/
+     * Chó/Meme/Cute/Thú/AI, chip 48dp nên hàng cuộn ngang
+     * ở màn hẹp nhưng Gần đây/Ghim luôn ở đầu thấy ngay,
+     * không chip hành động chen vào; chọn nhóm thì
      * hàng chip thành chip bộ con tên ngắn (không số lượng/
      * badge nguồn) với chip "‹ Nhóm" đầu hàng, "+ Tải thêm"
      * ở cuối hàng con. Tab Của tôi một hàng phẳng: 🔍 + bộ
@@ -6464,6 +6506,7 @@ class StickerKeyboardService : InputMethodService() {
         }
         if (attachCachedChipRow(container, signature)) {
             styleStickerChips()
+            scrollSelectedChipIntoView()
             return
         }
         builtGroupSignature = signature
@@ -6525,9 +6568,9 @@ class StickerKeyboardService : InputMethodService() {
         }
         when (chipLevel) {
             ChipLevel.PARENT -> {
-                // 🔍 icon ở đầu, rồi Gần đây trước Ghim và các
-                // nhóm chủ đề: cả hàng vừa 390dp, không chip
-                // tải thêm/nhập chen vào gây lướt ngang.
+                // 🔍 ở đầu, rồi Gần đây trước Ghim và các
+                // nhóm chủ đề: chip to v4.8 nên hàng cuộn
+                // ngang, không chip tải thêm/nhập chen vào.
                 addSearchChip()
                 for (parent in parentsPresent()) {
                     val count =
@@ -6649,6 +6692,7 @@ class StickerKeyboardService : InputMethodService() {
                             chipLevel = ChipLevel.CHILD
                             searchRow.visibility = View.GONE
                             setKlipyStatus(null)
+                            applyPanelGeometry()
                             buildStickerChips()
                             submitSelectedPack()
                             groupChipsScroll?.scrollTo(0, 0)
@@ -6710,6 +6754,32 @@ class StickerKeyboardService : InputMethodService() {
         }
         rememberChipRow(signature)
         styleStickerChips()
+        scrollSelectedChipIntoView()
+    }
+
+    /**
+     * Chip v4.8 to nên hàng cha/con cuộn ngang: sau khi dựng
+     * hoặc gắn lại hàng (chuyển tab/cấp), cuộn chip đang
+     * chọn vào tầm nhìn để user không phải tự lướt tìm nhóm
+     * đang mở. Chỉ gọi lúc dựng hàng, không gọi khi user
+     * đang tự lướt (style/theme không cuộn).
+     */
+    private fun scrollSelectedChipIntoView() {
+        val selected = groupChipButtons.firstOrNull { (_, key) ->
+            when {
+                key.startsWith("parent:") ->
+                    key.removePrefix("parent:") == selectedParentId
+                key.startsWith("pack:") ->
+                    key.removePrefix("pack:") == selectedPackId
+                else -> false
+            }
+        }?.first ?: return
+        selected.post {
+            selected.requestRectangleOnScreen(
+                Rect(0, 0, selected.width, selected.height),
+                false,
+            )
+        }
     }
 
     private fun styleStickerChips() {
@@ -6727,9 +6797,9 @@ class StickerKeyboardService : InputMethodService() {
             if (chip.tag == styleKey) continue
             chip.tag = styleKey
             chip.background = if (selected) {
-                pillBackground(pal.accent, pal.accentPressed, 0, 6, 14)
+                pillBackground(pal.accent, pal.accentPressed, 0, 5, 19)
             } else {
-                pillBackground(pal.funcBg, pal.funcPressed, 0, 6, 14)
+                pillBackground(pal.funcBg, pal.funcPressed, 0, 5, 19)
             }
             chip.setTextColor(
                 if (selected) pal.onAccent else pal.funcText,
@@ -6818,6 +6888,7 @@ class StickerKeyboardService : InputMethodService() {
         chipLevel = ChipLevel.SEARCH
         if (imeMode == ImeMode.SEARCH) exitSearchMode()
         searchRow.visibility = View.VISIBLE
+        applyPanelGeometry()
         val first = results.firstOrNull()
         if (first != null) {
             selectedParentId = if (inMineTab) {
@@ -7284,6 +7355,19 @@ class StickerKeyboardService : InputMethodService() {
     private fun setupEmojiPanel() {
         emojiContainer = stickerPanel.findViewById(R.id.emoji_container)
         emojiCategoryRow = stickerPanel.findViewById(R.id.emoji_category_row)
+        // Nút xóa emoji ghim cố định cuối hàng danh mục
+        // (tester v4.8): nằm ngoài vùng cuộn ngang nên luôn
+        // thấy/bấm được ngay, không phải cuộn hết 10 danh
+        // mục mới tới nút xóa như bản đầu v4.8.
+        emojiCategoryDeleteBtn =
+            stickerPanel.findViewById(R.id.emoji_category_delete)
+        emojiCategoryDeleteBtn?.let { btn ->
+            compactButton(btn)
+            btn.setOnClickListener { v ->
+                haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+                deleteBeforeCursorGrapheme()
+            }
+        }
         emojiSectionTitle = stickerPanel.findViewById(R.id.emoji_section_title)
         emojiSuggestStatus =
             stickerPanel.findViewById(R.id.emoji_suggest_status)
@@ -7337,7 +7421,7 @@ class StickerKeyboardService : InputMethodService() {
         emojiSuggestAdapter = StickerAdapter(
             items = emptyList(),
             palette = { settings.palette },
-            // Thumbnail dải gợi ý 50dp trong ô 56x56dp.
+            // Thumbnail dải gợi ý 58dp trong ô 64x64dp.
             thumbPx = dp(PanelGeometry.SUGGEST_THUMB_DP - 6),
             cellHeightPx = dp(PanelGeometry.SUGGEST_THUMB_DP),
             itemWidthPx = dp(PanelGeometry.SUGGEST_THUMB_DP),
@@ -7374,7 +7458,12 @@ class StickerKeyboardService : InputMethodService() {
         buildEmojiCategories()
     }
 
-    /** Hàng danh mục biểu cảm (gần đây/mặt cười/người/...) + nút xóa. */
+    /**
+     * Hàng danh mục biểu cảm (gần đây/mặt cười/người/...)
+     * cuộn ngang; nút xóa ghim cố định cuối hàng ngoài vùng
+     * cuộn (layout XML), chỉ đăng ký vào danh sách style
+     * chung để pill/icon theo theme như danh mục.
+     */
     private fun buildEmojiCategories() {
         val row = emojiCategoryRow ?: return
         row.removeAllViews()
@@ -7382,12 +7471,14 @@ class StickerKeyboardService : InputMethodService() {
         for (cat in EmojiCatalog.CATEGORIES) {
             val btn = Button(this).apply {
                 text = cat.icon
-                textSize = 18f
+                textSize = 20f
                 contentDescription = cat.label
-                // 11 mục chia đều bề ngang, chạm cao 40dp, pill
-                // vẽ 28dp; không cuộn ngang, không mục nào khuất.
+                // Mỗi mục 52x48dp dễ ấn v4.8, pill vẽ 38dp;
+                // 10 danh mục cuộn ngang ở màn hẹp, nút xóa
+                // ghim cố định cuối hàng không cuộn theo.
                 layoutParams = LinearLayout.LayoutParams(
-                    0, dp(PanelGeometry.CATEGORY_ROW_DP), 1f,
+                    dp(PanelGeometry.CATEGORY_ITEM_WIDTH_DP),
+                    dp(PanelGeometry.CATEGORY_ROW_DP),
                 )
                 setPadding(0, 0, 0, 0)
                 compactButton(this)
@@ -7399,22 +7490,9 @@ class StickerKeyboardService : InputMethodService() {
             emojiCategoryButtons.add(btn to cat.id)
             row.addView(btn)
         }
-        val delBtn = Button(this).apply {
-            text = ""
-            tag = "emoji_del"
-            contentDescription = "Xóa"
-            layoutParams = LinearLayout.LayoutParams(
-                0, dp(PanelGeometry.CATEGORY_ROW_DP), 1f,
-            )
-            setPadding(0, 0, 0, 0)
-            compactButton(this)
-            setOnClickListener { v ->
-                haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
-                deleteBeforeCursorGrapheme()
-            }
+        emojiCategoryDeleteBtn?.let { delBtn ->
+            emojiCategoryButtons.add(delBtn to "__del__")
         }
-        emojiCategoryButtons.add(delBtn to "__del__")
-        row.addView(delBtn)
         styleEmojiCategories()
     }
 
@@ -7426,10 +7504,10 @@ class StickerKeyboardService : InputMethodService() {
             // Danh mục chọn: pill funcBg gọn kiểu Gboard; chưa
             // chọn trong suốt, không hàng tròn to rời rạc.
             btn.background = if (selected) {
-                pillBackground(pal.funcBg, pal.funcPressed, 3, 6, 14)
+                pillBackground(pal.funcBg, pal.funcPressed, 3, 5, 19)
             } else {
                 pillBackground(
-                    Color.TRANSPARENT, pal.funcPressed, 3, 6, 14,
+                    Color.TRANSPARENT, pal.funcPressed, 3, 5, 19,
                 )
             }
             btn.setTextColor(
@@ -7442,7 +7520,8 @@ class StickerKeyboardService : InputMethodService() {
      * Dải gợi ý phủ đáy lưới emoji (overlay 80dp): lưới không bị
      * đẩy/co, đệm đáy lưới bằng chiều cao dải để hàng cuối vẫn
      * cuộn lên xem/chạm được. showGrid=false chỉ hiện dòng trạng
-     * thái (vd gần đây trống) cao gọn 40dp (vùng chạm nút đóng).
+     * thái (vd gần đây trống) cao 49dp (hàng tiêu đề 48dp
+     * chứa nút đóng 48x48dp).
      */
     private fun showEmojiSuggestStrip(status: String, showGrid: Boolean) {
         val container = emojiSuggestContainer ?: return
@@ -7460,7 +7539,8 @@ class StickerKeyboardService : InputMethodService() {
         container.visibility = View.VISIBLE
         emojiGrid?.setPadding(
             dp(6), 0, dp(6),
-            if (showGrid) dp(PanelGeometry.SUGGEST_STRIP_DP) else dp(40),
+            if (showGrid) dp(PanelGeometry.SUGGEST_STRIP_DP)
+            else dp(PanelGeometry.SUGGEST_STATUS_DP),
         )
     }
 

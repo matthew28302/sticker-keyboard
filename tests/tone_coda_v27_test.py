@@ -60,9 +60,11 @@ def pure_render(raw):
 ONSETS = ["", "b", "c", "ch", "d", "dd", "g", "gh", "gi", "h",
           "k", "kh", "l", "m", "n", "ng", "ngh", "nh", "p", "ph",
           "qu", "r", "s", "t", "th", "tr", "v", "x"]
+# v4.8: ia/ua/uwa la cum mo (khong dong coda, xem
+# OPEN_CLUSTERS duoi), bo khoi cum nhan phu am cuoi.
 CODA_CLUSTERS = ["a", "aw", "aa", "e", "ee", "i", "o", "oo",
-                 "ow", "u", "uw", "y", "ia", "ie", "ua", "ue",
-                 "uo", "ye", "uow", "uwa", "uee", "uoo", "uye",
+                 "ow", "u", "uw", "y", "ie", "ue",
+                 "uo", "ye", "uow", "uee", "uoo", "uye",
                  "uyee"]
 CODAS = ["c", "ch", "m", "n", "nh", "ng", "p", "t"]
 OPEN_CLUSTERS = ["ai", "ao", "au", "ay", "eo", "oi", "ui", "iu",
@@ -144,7 +146,7 @@ for raw, expected in [("test", "tét"), ("chest", "chét"),
                       ("is", "í"), ("asap", "ấp"),
                       ("exec", "ễc"), ("reset", "rết"),
                       ("cheese", "chếe"), ("was", "ứa"),
-                      ("win", "ưin"), ("keep", "kêp"),
+                      ("win", "win"), ("keep", "kêp"),
                       ("down", "dơn"), ("soon", "sôn"),
                       ("tree", "trê"), ("see", "sê"),
                       ("law", "lă"), ("DDoS", "Đó"),

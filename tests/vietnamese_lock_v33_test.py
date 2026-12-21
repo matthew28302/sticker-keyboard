@@ -84,12 +84,12 @@ VIET_READINGS = {
     "dawn": "dăn", "chown": "chơn", "been": "bên",
     "teen": "tên", "moon": "môn", "room": "rôm", "too": "tô",
     "how": "hơ", "now": "nơ", "cow": "cơ", "own": "ơn",
-    "was": "ứa", "win": "ưin", "wrong": "ưởng", "swim": "sưim",
-    "twin": "tưin", "two": "tươ", "way": "ưay", "won": "ươn",
+    "was": "ứa", "wrong": "ưởng",  # v4.8 win/swim/twin/choosing cum mo+coda la, literal
+    "two": "tươ", "way": "ưay", "won": "ươn",
     "asap": "ấp", "exec": "ễc", "param": "pẩm", "masan": "mấn",
     "saran": "sẩn", "reset": "rết", "cheese": "chếe",
     "aaps": "ấp", "reets": "rết", "paarm": "pẩm",
-    "lafm": "làm", "gafan": "gần", "choosing": "chốing",
+    "lafm": "làm", "gafan": "gần",
 }
 for raw, want in VIET_READINGS.items():
     check(f"Việt {raw}->{want}", compose(raw) == want)
@@ -124,6 +124,7 @@ STRUCTURAL_LITERAL = (
     "google need feel tool school please free three week sleep "
     "follow yellow bank send want camp fish cash wish case cafe "
     "info banana congratulations username password windows "
+    "win swim twin choosing casino basin mason wan "
     "microsoft support account checking possible working "
     "teachers quickly darkness wireless hello "
     "check file pizza office online"
@@ -185,7 +186,7 @@ for raw in ("server", "case", "cafe", "excellent", "wordpress",
 for seq, want in [("casz", "ca"), ("testz", "tet"),
                   ("hasz", "ha"), ("luxz", "lu"),
                   ("serverz", "serverz"),
-                  ("horizon", "hôin"), ("maximize", "maimie")]:
+                  ("horizon", "hoion"), ("maximize", "maximize")]:
     check(f"z gõ thật {seq}->{want}", typed(seq) == want)
 
 # Đường thoát Anh/literal chủ ý gõ thật từng phím + space.

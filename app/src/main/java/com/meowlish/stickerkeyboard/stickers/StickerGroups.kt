@@ -52,8 +52,10 @@ object StickerGroups {
     // Ghim, user yêu cầu), rồi Ghim + 6 nhóm chủ đề. Không
     // còn chip cha "Của" trong tab Sticker — Của tôi là tab
     // riêng ở hàng tab trên. Chip cha tên ngắn không emoji +
-    // chip tìm chỉ icon 🔍 ở đầu: cả hàng thấy hết trong
-    // 390dp không lướt ngang; tên đầy đủ ở fullLabel cho
+    // chip tìm chỉ icon 🔍 ở đầu: chip to 48dp v4.8 nên hàng
+    // cuộn ngang ở màn hẹp, Gần đây/Ghim đầu hàng thấy ngay,
+    // chip đang chọn cuộn vào tầm nhìn; tên đầy đủ ở
+    // fullLabel cho
     // TalkBack/tìm kiếm/chip quay lại.
     val PARENTS: List<Parent> = listOf(
         Parent("recent", "Gần đây", "Gần đây"),
