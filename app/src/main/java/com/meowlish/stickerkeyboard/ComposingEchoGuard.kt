@@ -53,8 +53,22 @@ object ComposingEchoGuard {
         candidatesStart: Int,
         candidatesEnd: Int = -1,
         composedLength: Int = 0,
+        selStart: Int = -1,
+        selEnd: Int = -1,
     ): Int {
         if (candidatesStart < 0 || candidatesEnd < candidatesStart) {
+            return knownRegionStart
+        }
+        // v5.0: echo hỗn hợp candidates token cũ + selection
+        // token mới (độ dài trùng ngẫu nhiên) không học sai
+        // điểm bắt đầu: chỉ học khi neo chọn nằm trong vùng
+        // candidates báo. Selection chưa biết (-1) giữ cũ,
+        // không học region của token cũ (vòng sửa 2).
+        if (selStart < 0 || selEnd < 0) {
+            return knownRegionStart
+        }
+        val anchor = minOf(selStart, selEnd)
+        if (anchor < candidatesStart || anchor > candidatesEnd) {
             return knownRegionStart
         }
         if (composedLength > 0 &&
@@ -112,9 +126,12 @@ object ComposingEchoGuard {
         candidatesEnd: Int,
     ): Boolean {
         if (composingRawLength <= 0) return false
+        // Selection chưa biết (-1): không chốt buffer, giữ
+        // nguyên trạng thái như comment regionStartAfter.
+        if (newSelStart < 0 || newSelEnd < 0) return false
         val start = regionStartAfter(
             knownRegionStart, candidatesStart, candidatesEnd,
-            composedLength,
+            composedLength, newSelStart, newSelEnd,
         )
         if (start < 0) return false
         val anchor = minOf(newSelStart, newSelEnd)

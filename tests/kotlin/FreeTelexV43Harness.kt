@@ -23,6 +23,11 @@ private fun expect(raw: String, want: String) {
     check("compose $raw", got == want, "want $want got $got")
 }
 
+private fun expectCommit(raw: String, want: String) {
+    val got = TelexEngine.composeForCommit(raw)
+    check("commit $raw", got == want, "want $want got $got")
+}
+
 private fun firstVowel(raw: String): Int =
     raw.indexOfFirst { it in "aeiouy" }
 
@@ -119,7 +124,10 @@ fun main() {
     expect("manage", "manage")
     expect("banana", "banana")
     expect("resume", "resume")
-    expect("carry", "carry")
+    // v5.0 vong 2: rr+y chua chung minh luc go (arryck),
+    // composing cary, commit carry.
+    expect("carry", "cary")
+    expectCommit("carry", "carry")
     expect("royal", "royal")
 
     // isCleanSyllable / isLiteralToken / backspace / removeTone

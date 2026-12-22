@@ -69,11 +69,11 @@ def typed_final(seq):
 
 # ===== 1. Duong video tung phim + duong go thang =====
 for seq, wants in [
-    ("affuck", ["a", "à", "af", "affu", "affuc", "afuck"]),
+    ("affuck", ["a", "à", "af", "afu", "afuc", "afuck"]),
     ("afuck", ["a", "à", "àu", "afuc", "afuck"]),
-    ("affeck", ["a", "à", "af", "affe", "affec", "afeck"]),
-    ("assuck", ["a", "á", "as", "assu", "assuc", "asuck"]),
-    ("arruck", ["a", "ả", "ar", "arru", "arruc", "aruck"]),
+    ("affeck", ["a", "à", "af", "afe", "afec", "afeck"]),
+    ("assuck", ["a", "á", "as", "asu", "asuc", "asuck"]),
+    ("arruck", ["a", "ả", "ar", "aru", "aruc", "aruck"]),
     ("axxuck", ["a", "ã", "ax", "axu", "axuc", "axuck"]),
     ("ajjuck", ["a", "ạ", "aj", "aju", "ajuc", "ajuck"]),
     ("push", ["p", "pu", "pú", "push"]),
@@ -84,9 +84,9 @@ for seq, wants in [
     ("casino",
      ["c", "ca", "cá", "cái", "casin", "casino"]),
     ("office",
-     ["o", "ò", "of", "offi", "offic", "office"]),
+     ["o", "ò", "of", "ofi", "ofic", "office"]),
     ("mission",
-     ["m", "mi", "mí", "mis", "missi", "missio",
+     ["m", "mi", "mí", "mis", "misi", "misio",
       "mission"]),
     ("coffee",
      ["c", "co", "cò", "cof", "cofe", "coffee"]),
@@ -141,9 +141,17 @@ EXPECTED = {
     "coffee": "coffee", "effect": "effect",
     "missing": "missing", "correct": "correct",
     "assign": "assign", "suffuse": "suffuse",
-    "issue": "issue", "buffer": "buffer",
-    "muffin": "muffin", "asset": "asset",
-    "affair": "affair", "affix": "affix",
+    "issue": "issue",
+    # Vong sua 2: nguyen am+phim dau la tien to huy lan hai
+    # (assaf) nen er/ix hien don luc composing, space chot
+    # doi buffer/affix nhu traffic/asset.
+    "buffer": "bufer",
+    "muffin": "muffin",
+    # v5.0 vong 2: asset (nguyen am+t tien to tch) hien
+    # aset luc composing, space chot asset (xem vong lap
+    # duoi: compose=want, space=want rieng asset ben duoi).
+    "asset": "aset",
+    "affair": "affair", "affix": "afix",
     "effuse": "effuse", "hassle": "hassle",
     "password": "password", "baffle": "baffle",
     "saffron": "saffron", "forward": "forward",
@@ -167,8 +175,11 @@ EXPECTED = {
 for raw, want in EXPECTED.items():
     check(f"compose {raw}", compose(raw) == want,
           f"got {compose(raw)!r} want {want!r}")
+    # asset/buffer/affix chot doi o space du composing don.
+    space_want = {"asset": "asset", "buffer": "buffer",
+                  "affix": "affix"}.get(raw, want)
     check(f"go tung phim + space {raw}",
-          typed_final(raw) == want + " ",
+          typed_final(raw) == space_want + " ",
           f"got {typed_final(raw)!r}")
 
 # ===== 4. Xoa-go lai + readopt =====
@@ -226,13 +237,14 @@ for key in "sf":
 
 # ===== 5. Version / update.json / source =====
 gradle = (ROOT / "app/build.gradle.kts").read_text()
-check("version 35/4.9",
-      "versionCode = 35" in gradle
-      and 'versionName = "4.9"' in gradle)
+# v5.0 superseded: version 36/5.0, update.json giu v4.9.
+check("version 36/5.0 (v5.0 superseded)",
+      "versionCode = 36" in gradle
+      and 'versionName = "5.0"' in gradle)
 update = json.loads((ROOT / "update.json").read_text())
-check("update.json giu v4.8",
-      update.get("versionCode") == 34
-      and update.get("versionName") == "4.8",
+check("update.json giu v4.9 (v5.0 superseded)",
+      update.get("versionCode") == 35
+      and update.get("versionName") == "4.9",
       f"got {update.get('versionCode')}/"
       f"{update.get('versionName')}")
 engine_kt = (ROOT / "app/src/main/java/com/meowlish/"

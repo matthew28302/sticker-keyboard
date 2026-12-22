@@ -78,8 +78,9 @@ package com.meowlish.stickerkeyboard.telex
  *   thành chữ thừa (hass=has, tesst=test, luxx=lux, misss=miss,
  *   cassa=casa, choxxo=choxo, v4.6 pussh=push, tassk=task,
  *   worrking=working, serrver=server, ajjax=ajax, offfice=
- *   office, v4.9 affuck=afuck theo video máy thật v4.8
- *   a→à→af→affu→affuck; xem [isToneCancelLiteralTail]), bấm
+ *   office, affuck=afuck theo video máy thật v4.8/v4.9
+ *   a→à→af→afu→afuc→afuck không nhấp nháy chữ đôi; xem
+ *   [isToneCancelLiteralTail] + [toneCancelProofDouble]), bấm
  *   đúp phím mũ/móc hủy mũ (beeef=beef, dooor=door, dowwn=down,
  *   wwas=was), ddd hủy đ (dddos=ddos), z gỡ toàn bộ dấu thanh
  *   (casz=ca, test+z=tet). Không có công tắc cài đặt Anh/Việt.
@@ -246,10 +247,22 @@ object TelexEngine {
      * giữ nguyên văn chữ đôi thật (office/mission/coffee/
      * effect/missing/correct/assign/suffuse/issue/buffer),
      * muốn thoát literal ở các đuôi đó thì gõ ba phím dấu
-     * (offfice/misssion/cofffee). Replay không trạng thái
-     * nên affu/affuc còn hiện ff tới khi phím k khép ck
-     * mới nhả thành afuck, cùng kiểu nhấp nháy sẵn có của
-     * coffee (cofe→coffee) và afuck gõ thẳng (àu→afuc).
+     * (offfice/misssion/cofffee). v4.9 còn hiện affu/affuc
+     * chữ đôi tới phím k mới nhả afuck; user bác logic đó
+     * bằng video máy thật 07:01 22/12/2026 ("vẫn ra 2 chữ
+     * f, xong gõ xong thì bị xoá đi"). v5.0: đúp phím dấu
+     * kề nhau là phím chức năng có trạng thái nhớ trong
+     * phiên gõ từ (State.toneCancelFunction + session ở
+     * Service), trạng thái mơ hồ hiện chữ đơn
+     * (affu=afu, affuc=afuc, offi=ofi, offic=ofic), chỉ khi
+     * đuôi chứng minh chữ đôi thật bằng chính tả tổng quát
+     * mới hiện chữ đôi một lần (office/mission/coffee).
+     * Vòng 2 tester độc lập bắt khẳng định cũ sai ở tiền tố
+     * tch/dge + rr+y trước ck (affatc/affed/arry hiện đôi
+     * rồi phím khép đuôi xoá một chữ, 221/540 ca ma trận):
+     * tiền tố của đuôi khóa literal không được chứng minh
+     * chữ đôi, xem toneCancelProofDouble. Đuôi khóa literal
+     * ở hàm này không chứng minh chữ đôi.
      */
     private fun isToneCancelLiteralTail(st: State): Boolean {
         val cancel = st.toneCancelledBy
@@ -338,6 +351,513 @@ object TelexEngine {
         return rest.length >= 2 && eff.isNotEmpty() &&
             rest[0] == eff[eff.length - 1] &&
             rest.substring(1) in VALID_CODAS
+    }
+
+    /** Phần đuôi sau phím hủy dấu trong suffix, null nếu suffix
+     *  không bắt đầu bằng phím hủy hoặc ba phím dấu (chữ đôi
+     *  literal đã rõ). Hủy sau coda/đuôi khác như
+     *  discussion/business không qua đường này. */
+    private fun toneCancelRest(st: State): String? {
+        val cancel = st.toneCancelledBy
+        if (cancel == '\u0000' || st.suffix.isEmpty() ||
+            st.suffix[0] != cancel
+        ) {
+            return null
+        }
+        if (st.suffix.length >= 2 && st.suffix[1] == cancel) {
+            return null
+        }
+        return st.suffix.substring(1)
+    }
+
+    /**
+     * v5.0: đuôi sau phím hủy dấu kề nhau đã CHỨNG MINH chữ
+     * đôi thật chưa (office/mission/coffee). Chưa chứng minh
+     * thì hiện chữ ĐƠN như user đã hủy dấu (affu=afu,
+     * affuc=afuc, offi=ofi, offic=ofic, missi=misi,
+     * missio=misio) thay vì hồi phím hủy thành chữ đôi rồi
+     * nhả ở ck như v4.9 (video máy thật
+     * a→à→af→affu→affuc→afuck, user bác). Chứng minh bằng
+     * chính tả tổng quát, không từ điển, không vá từng chữ:
+     * đuôi nguyên âm+phụ âm khép (ice/ion/ect/air/use/ign/
+     * ume), ee/ue/ie/oe (coffee/issue), ay (essay/array),
+     * đuôi hai ký tự khép (er/in/ix/le/ib), -ing sau ss/ff
+     * cụm i (missing/kissing). Mơ hồ giữ chữ đơn: một
+     * nguyên âm, nguyên âm+c/g/s chưa khép (affuc/offic/
+     * effec/assig/suffus), cặp nguyên âm không cuối e/y
+     * (affua=afua), và mọi TIỀN TỐ của đuôi khóa literal
+     * nguyên âm+ck/tch/dge (vòng 2 tester: affatch hiện
+     * afat→affatc→afatch, affedge afe→affed→affedg→
+     * afedge, arryck arry→aryc→aryck; 221/540 ca ma trận
+     * nguyên âm×dấu×nguyên âm đuôi×ck/tch/dge hiện đôi
+     * trung gian rồi bị xoá ở phím khép): nguyên âm+t/d
+     * (tiền tố tch/dge, trùng hình dạng asset/passed/
+     * buffet), nguyên âm+tc/dg, và y sau rr (carry trùng
+     * hình dạng aryck) đều chưa chứng minh lúc gõ; chốt
+     * chữ đôi ở composeForCommit như traffic/luffy
+     * (asset/carry/passed hiện aset/cary/pased lúc
+     * composing, space chốt asset/carry/passed; gõ tiếp
+     * đuôi khác tch/dge/ck thì chứng minh ở phím đó:
+     * assets/carrying). Đuôi khóa literal (ck/tch/dge,
+     * cụm phụ âm, x/j, ba phím, thoát thả dấu cassa/choxxo/
+     * cassan) không chứng minh. Hủy không kề
+     * (forward/server/discussion/ternor) không khóa
+     * toneCancelFunction nên giữ guard cấu trúc cũ. Đánh
+     * đổi ghi rõ: chữ đôi thật hiện đơn lúc mơ hồ rồi chữ
+     * thứ hai chen vào một lần ở phím khép đuôi/chốt token
+     * (ofi/ofic→office, misi/misio→mission, cofe→coffee
+     * như sẵn có, aset/cary→asset/carry ở space); literal
+     * chữ
+     * đơn cùng hình dạng đuôi chứng minh được (ofice/
+     * mision) không gõ bằng đúp phím, thoát bằng xóa-lui-
+     * rồi-gõ-lại đuôi trong phiên hủy dấu (office xóa về of
+     * gõ ice = ofice) hoặc ba phím cho chữ đôi
+     * (offfice=office).
+     */
+    private fun toneCancelProofDouble(st: State): Boolean {
+        if (!st.toneCancelFunction) return false
+        val cancel = st.toneCancelledBy
+        val rest = toneCancelRest(st) ?: return false
+        if (cancel == 'x' || cancel == 'j') return false
+        // -ing sau ss/ff + cụm i là hậu tố Anh (missing/
+        // kissing/miffing), không phải thoát thả dấu cassan.
+        if (rest == "ing" && (cancel == 's' || cancel == 'f') &&
+            effectiveCluster(st) == "i"
+        ) {
+            return true
+        }
+        if (isToneCancelLiteralTail(st)) return false
+        // y sau phím hủy (kể cả rr+y carry/sorry) là tiền tố
+        // của y+ck (arryck=aryck): chưa chứng minh lúc gõ,
+        // chốt đôi ở commit như ss/ff+y (luffy). Gõ tiếp
+        // đuôi không phải ck (carrying) chứng minh ở dưới.
+        if (rest == "y") return false
+        if (rest.length < 2) return false
+        if (rest in setOf("ee", "ue", "ie", "oe")) return true
+        if (rest.length == 2) {
+            // Đuôi phụ âm+nguyên âm không phải -le
+            // (vuowffna=vươfna thoát + na, không phải chữ đôi
+            // Anh -ffna) thì chưa chứng minh.
+            if (!isVowel(rest[0]) && rest[1] != 'e') return false
+            if (isVowel(rest[0]) && rest[1] in "cgs") return false
+            // Nguyên âm+t/d là tiền tố tch/dge (affet/affed
+            // trước affetch/affedge) trùng hình dạng cuối từ
+            // asset/passed/buffet: chưa chứng minh lúc gõ,
+            // chốt đôi ở commit, gõ tiếp c/g khép tch/dge
+            // thì giữ chữ đơn, gõ tiếp khác (assets) chứng
+            // minh ở phím đó.
+            if (isVowel(rest[0]) && rest[1] in "td") return false
+            // Vòng sửa 2: nguyên âm+phím dấu (assaf/arrar/
+            // assaj) là tiền tố hủy dấu lần hai trong token
+            // (phím sau trùng phím đó sẽ hủy dấu âm tiết
+            // sau), không chứng minh chữ đôi lúc gõ kẻo lần
+            // đầu hồi đôi rồi bị xóa ở phím hủy thứ hai.
+            // Đuôi Anh thật er/or/ix (buffer/mirror/affix)
+            // hiện đơn lúc gõ, chốt đôi ở commit như
+            // traffic/lessen.
+            if (isVowel(rest[0]) && rest[1] in TONE_KEYS) {
+                return false
+            }
+            if (isVowel(rest[0]) && isVowel(rest[1])) {
+                return rest[1] == 'e' || rest[1] == 'y'
+            }
+            return true
+        }
+        if (isVowel(rest[0]) &&
+            (rest.substring(1).startsWith("ck") ||
+                rest.substring(1).startsWith("tch") ||
+                rest.substring(1).startsWith("dge"))
+        ) {
+            return false
+        }
+        // Nguyên âm+tc/dg là tiền tố chưa khép của tch/dge
+        // (affatc/affedg): phím h/e tiếp theo khóa literal
+        // chữ đơn, chứng minh ở đây sẽ hiện đôi rồi bị xoá
+        // đúng mẫu user bác. Không chính tả Anh chữ đôi +
+        // nguyên âm + tc/dg ngoài đường tch/dge đó.
+        if (rest.length == 3 && isVowel(rest[0]) &&
+            rest.substring(1) in setOf("tc", "dg")
+        ) {
+            return false
+        }
+        // Kéo dài nguyên âm sau chữ đôi đã rõ (coffeee/
+        // issuee) vẫn chữ đôi, không nhả thành chữ đơn ở
+        // phím kéo dài.
+        if (rest.all { isVowel(it) }) {
+            return rest.substring(0, 2) in
+                setOf("ee", "ue", "ie", "oe")
+        }
+        return rest.any { isVowel(it) } &&
+            rest.any { !isVowel(it) }
+    }
+
+    /** Đang hủy dấu kề nhau chưa chứng minh chữ đôi: hiện chữ
+     *  đơn construction, guard chữ đôi không hồi phím hủy.
+     *  Gồm cả hủy sau đuôi kéo dài (meoooffa=meooofa) miễn
+     *  toneCancelFunction đã khóa và chưa literal hóa. Hủy
+     *  xa không kề (forward r...r, fortress) giữ guard cũ. */
+    private fun toneCancelPendingSingle(st: State): Boolean {
+        if (!st.toneCancelFunction || st.literal != null ||
+            toneCancelProofDouble(st)
+        ) {
+            return false
+        }
+        // Hủy sau khi âm tiết đã đóng coda + đuôi phụ âm lạ
+        // (expressjs: cụm ee + coda p + ssjs) là token cấu
+        // trúc Anh, giữ nguyên văn như trước; hủy sau coda +
+        // đuôi nguyên âm (canssa=cansa) vẫn chữ đơn.
+        val rest = toneCancelRest(st)
+        return !(st.coda.isNotEmpty() && !rest.isNullOrEmpty() &&
+            !isVowel(rest[0]))
+    }
+
+    /**
+     * v5.0 vòng sửa 2 (tester độc lập): hai lần hủy dấu
+     * trong một token. Phiên chỉ nhớ một phím hủy nên lần
+     * đầu hồi chữ đôi (assaffuck ra assaffuck thay vì
+     * asafuck từng phím đơn cả hai, assoff ra assoff thay
+     * vì asof; affass=afas và affuckassuck=afuckasuck đúng
+     * phải giữ). Mỗi cặp đúp phím dấu đứng sau nguyên âm
+     * là một "site" hủy dấu, đoạn sau site tới site kế
+     * tiếp (bỏ nguyên âm của site sau khi đoạn kết thúc
+     * bằng hai nguyên âm: giraffe+assuck đoạn ea -> e,
+     * office+assuck icea -> ice) phân loại bằng chính rule
+     * một site: khóa literal mạnh (x/j, nguyên âm+ck/tch/
+     * dge, đuôi toàn phụ âm pussh/tassk) đơn mãi; chứng
+     * minh (ice/ion/ee/le/ing) đôi ngay; đuôi chốt
+     * (e/en/in/es/y/ic/er/or/ix, nguyên âm+t/d asset, site
+     * cuối sau e kiểu -ness) đơn lúc gõ đôi lúc chốt, trừ
+     * khi token có site chứng minh/khóa mạnh khác thì đôi
+     * ngay (possession, giraffeassuck); yếu (cassa, đoạn
+     * một nguyên âm, assessment đoạn ment) thừa hưởng site
+     * mạnh nhất còn lại; mơ hồ (đoạn rỗng/nguyên âm đơn/
+     * nguyên âm+c/g/s/t/d) đơn lúc gõ, chốt mới thừa
+     * hưởng chứng minh/đuôi chốt. Nhờ vậy assassin/assess/
+     * possess/mississippi/effectiveness giữ chữ đôi thật,
+     * officeassuck/assuckoffice trộn đôi+đơn đúng từng
+     * site, assaffuck/affassuck đơn cả hai. Cặp ba phím
+     * dấu (offfice) và cặp đôi trong token cấu trúc
+     * literal mà phím dấu chưa từng ăn dấu
+     * (classless/stressless/embarrass) giữ đường cũ.
+     */
+    private data class ToneCancelSite(
+        val start: Int,
+        val key: Char,
+        val prev: Char,
+    )
+
+    /** Phiên hủy dấu một site cho Service nhớ danh sách. */
+    data class ToneCancelSiteState(
+        val key: Char,
+        val index: Int,
+        val proven: Boolean,
+    )
+
+    private fun toneCancelSites(
+        text: String,
+    ): List<ToneCancelSite>? {
+        if (text.isEmpty() || text.any { it !in 'a'..'z' }) {
+            return null
+        }
+        val sites = mutableListOf<ToneCancelSite>()
+        var i = 0
+        while (i < text.length) {
+            if (text[i] in TONE_KEYS) {
+                var j = i
+                while (j < text.length && text[j] == text[i]) j++
+                if (j - i >= 3 && i > 0 && isVowel(text[i - 1])) {
+                    return null
+                }
+                if (j - i == 2 && i > 0 && isVowel(text[i - 1])) {
+                    sites.add(
+                        ToneCancelSite(i, text[i], text[i - 1]),
+                    )
+                }
+                i = j
+            } else {
+                i++
+            }
+        }
+        return sites
+    }
+
+    private fun toneCancelSiteClasses(
+        text: String,
+        sites: List<ToneCancelSite>,
+    ): List<String> = sites.mapIndexed { pos, site ->
+        val end = if (pos + 1 < sites.size) {
+            sites[pos + 1].start
+        } else {
+            text.length
+        }
+        var core = text.substring(site.start + 2, end)
+        if (core.length >= 2 && isVowel(core[core.length - 1]) &&
+            isVowel(core[core.length - 2])
+        ) {
+            core = core.dropLast(1)
+        }
+        val st = State()
+        st.onset = if (site.start == 1) "" else "c"
+        st.vowel = site.prev.toString()
+        st.toneCancelledBy = site.key
+        st.toneCancelFunction = true
+        st.suffix = site.key + core
+        when {
+            site.key in "xj" ||
+                (core.isNotEmpty() &&
+                    core.all { !isVowel(it) } &&
+                    (core.length >= 2 || core in setOf("h", "k"))) ||
+                (core.length >= 3 && isVowel(core[0]) &&
+                    (core.substring(1).startsWith("ck") ||
+                        core.substring(1).startsWith("tch") ||
+                        core.substring(1).startsWith("dge"))) ->
+                "strong"
+            (core == "e" && site.key in "sfr") ||
+                (core.isEmpty() && site.prev == 'e' &&
+                    site.key in "sfr") ||
+                ((core == "en" || core == "in") &&
+                    site.key in "sf" && site.prev in "ei") ||
+                (core in setOf(
+                    "es", "y", "ic", "er", "or", "ix",
+                ) && site.key in "sfr") ||
+                (core.length == 2 && isVowel(core[0]) &&
+                    core[1] in "td" && site.key in "sfr" &&
+                    !isToneCancelLiteralTail(st)) -> "commit"
+            toneCancelProofDouble(st) -> "proof"
+            core.isNotEmpty() && isToneCancelLiteralTail(st) ->
+                "weak"
+            else -> "ambiguous"
+        }
+    }
+
+    /** (đôi lúc gõ, đôi lúc chốt) cho từng site. */
+    private fun toneCancelSiteDoubles(
+        classes: List<String>,
+    ): List<Pair<Boolean, Boolean>> {
+        val hasStrong = "strong" in classes
+        val hasProof = "proof" in classes
+        val hasCommit = "commit" in classes
+        return classes.map { cls ->
+            when (cls) {
+                "strong" -> false to false
+                "proof" -> true to true
+                "commit" -> (hasProof || hasStrong) to true
+                // Site mơ hồ đơn lúc gõ kể cả site trước đã
+                // chứng minh (officeass/officeassu không chen
+                // đôi rồi bị xóa ở uck), chốt mới thừa hưởng.
+                "ambiguous" -> false to
+                    (!hasStrong && (hasProof || hasCommit))
+                else -> when {
+                    hasStrong -> false to false
+                    hasProof -> true to true
+                    hasCommit -> false to true
+                    else -> false to false
+                }
+            }
+        }
+    }
+
+    private fun collapseToneCancelSites(
+        raw: String,
+        forCommit: Boolean,
+        minSites: Int,
+    ): String? {
+        val text = raw.lowercase()
+        val sites = toneCancelSites(text) ?: return null
+        if (sites.size < minSites) return null
+        if (!replay(raw).toneCancelFunction) return null
+        val doubles = toneCancelSiteDoubles(
+            toneCancelSiteClasses(text, sites),
+        )
+        val drop = sites.zip(doubles)
+            .filter { !if (forCommit) it.second.second
+                else it.second.first }
+            .map { it.first.start + 1 }
+            .toSet()
+        val result = text.filterIndexed { i, _ -> i !in drop }
+        val capitalized = raw[0].isUpperCase()
+        val allCaps = raw.all {
+            !it.isLetter() || it.isUpperCase()
+        }
+        return applyCase(result, capitalized, allCaps)
+    }
+
+    /**
+     * Đuôi token dài tràn trần buffer (vòng sửa 2, lỗi 5):
+     * mảnh đuôi giữ nguyên văn không ăn dấu Telex, nhưng
+     * cặp hủy dấu trong mảnh vẫn collapse đúng từng site
+     * (affuckaffuck -> afuckafuck, office/traffic giữ đôi
+     * theo chứng minh/chốt) thay vì hồi chữ đôi sau trần.
+     */
+    fun collapseLiteralTail(
+        raw: String,
+        forCommit: Boolean = false,
+    ): String {
+        if (raw.isEmpty()) return raw
+        return collapseToneCancelSites(raw, forCommit, 1)
+            ?: raw
+    }
+
+    /** Phiên hủy dấu mọi site trong buffer thô, rỗng khi
+     *  dưới hai site (Service giữ phiên một site như cũ). */
+    fun toneCancelSessions(
+        raw: String,
+    ): List<ToneCancelSiteState> {
+        val text = raw.lowercase()
+        val sites = toneCancelSites(text) ?: return emptyList()
+        if (sites.size < 2 ||
+            !replay(raw).toneCancelFunction
+        ) {
+            return emptyList()
+        }
+        val doubles = toneCancelSiteDoubles(
+            toneCancelSiteClasses(text, sites),
+        )
+        val out = mutableListOf<ToneCancelSiteState>()
+        var drops = 0
+        for ((site, dbl) in sites.zip(doubles)) {
+            out.add(
+                ToneCancelSiteState(
+                    site.key, site.start - drops, dbl.first,
+                ),
+            )
+            if (!dbl.first) drops++
+        }
+        return out
+    }
+
+    /** Buffer thô đã chứng minh chữ đôi thật chưa (Service
+     *  nhớ trạng thái phiên hủy dấu). Nhiều site: site
+     *  CUỐI đôi lúc gõ chưa (xóa lui theo site cuối). */
+    fun isToneCancelProvenDouble(raw: String): Boolean {
+        val sites = toneCancelSites(raw.lowercase())
+        if (sites != null && sites.size >= 2 &&
+            replay(raw).toneCancelFunction
+        ) {
+            return toneCancelSiteDoubles(
+                toneCancelSiteClasses(raw.lowercase(), sites),
+            ).last().first
+        }
+        return toneCancelProofDouble(replay(raw))
+    }
+
+    /** Buffer thô có phải đuôi hủy dấu đã khóa literal không
+     *  (affuck/pussh: xóa-lui giữ phiên hủy dấu). */
+    fun isToneCancelLiteralTail(raw: String): Boolean {
+        val sites = toneCancelSites(raw.lowercase())
+        if (sites != null && sites.size >= 2 &&
+            replay(raw).toneCancelFunction
+        ) {
+            return toneCancelSiteClasses(
+                raw.lowercase(), sites,
+            ).last() == "strong"
+        }
+        return isToneCancelLiteralTail(replay(raw))
+    }
+
+    /** Buffer thô đang hủy dấu kề nhau chưa chứng minh chữ
+     *  đôi không (traffic/offic: xóa-lui giữ chữ đơn). */
+    fun isToneCancelPendingSingle(raw: String): Boolean {
+        val sites = toneCancelSites(raw.lowercase())
+        if (sites != null && sites.size >= 2 &&
+            replay(raw).toneCancelFunction
+        ) {
+            return !toneCancelSiteDoubles(
+                toneCancelSiteClasses(raw.lowercase(), sites),
+            ).last().first
+        }
+        return toneCancelPendingSingle(replay(raw))
+    }
+
+    /**
+     * Vị trí hiển thị (độ dài hiển thị trước chữ hủy,
+     * af/of=1, pus=2) nếu bấm
+     * [key] trên buffer [raw] là hủy dấu đang có hiệu lực, -1
+     * nếu không. Service nhớ trạng thái phiên này (phím hủy +
+     * vị trí) để xóa-lui-rồi-gõ-lại đuôi không hồi dấu/chữ
+     * đôi (af + u = afu, of + ice = ofice); xóa qua vị trí
+     * hủy (còn a/o) thì xóa phiên. Buffer thô cũng mang cặp
+     * đúp nên restart/readopt/undo không mất trạng thái hiển
+     * thị.
+     */
+    fun toneCancelDisplayIndex(raw: String, key: Char): Int {
+        val keyLower = key.lowercaseChar()
+        if (keyLower !in TONE_KEYS) return -1
+        // Hủy dấu lần hai trong token (assaf + f): dấu của
+        // âm tiết sau không còn trong replay một âm tiết,
+        // nhưng cặp đúp mới là site hủy dấu thứ hai, vị trí
+        // hiển thị là chỗ chữ đơn của site đó.
+        val text = raw.lowercase()
+        if (text.length >= 2 && text[text.length - 1] == keyLower &&
+            isVowel(text[text.length - 2]) &&
+            replay(text).toneCancelFunction
+        ) {
+            val sites = toneCancelSites(text + keyLower)
+            if (sites != null && sites.size >= 2) {
+                val doubles = toneCancelSiteDoubles(
+                    toneCancelSiteClasses(text + keyLower, sites),
+                )
+                val dropBefore = sites.dropLast(1)
+                    .zip(doubles.dropLast(1))
+                    .count { !it.second.first }
+                return sites.last().start - dropBefore
+            }
+        }
+        val st = replay(raw)
+        if (st.tone == 0 || st.toneKey != keyLower) return -1
+        if (st.literal != null ||
+            isImpossibleVietnamese(raw.lowercase(), st)
+        ) {
+            return -1
+        }
+        return compose(raw).length
+    }
+
+    /**
+     * Dạng chốt token (space/dấu câu/Enter/số): như [compose],
+     * trừ đuôi cuối từ Anh chưa chứng minh trong lúc gõ
+     * (-ffe/-sse/-rre một nguyên âm e, -en/-in trùng cụm,
+     * -es/-y/-ic, nguyên âm+t/d tiền tố tch/dge trùng
+     * asset/passed/buffet: giraffe/lessen/tiffin/passes/
+     * luffy/traffic/carry/asset/passed hiện giafe/lesen/
+     * tifin/pases/lufy/trafic/cary/aset/pased để đường
+     * affeck/affuck/affetch/affedge/arryck sạch từng phím,
+     * chốt thì chữ đôi thật như trước v5.0; riêng đuôi
+     * thoát thả dấu nguyên âm+t trùng cụm (cassat=casat)
+     * giữ chữ đơn cả ở chốt). Đánh đổi ghi rõ: chữ thứ hai
+     * chen vào ở phím chốt cho các đuôi đó; literal chữ đơn
+     * cùng hình dạng thoát bằng xóa-lui-rồi-gõ-lại đuôi
+     * trong phiên hủy dấu.
+     */
+    fun composeForCommit(raw: String): String {
+        if (raw.isEmpty()) return raw
+        collapseToneCancelSites(raw, true, 2)?.let { return it }
+        val st = replay(raw)
+        if (!st.toneCancelFunction) return compose(raw)
+        val rest = toneCancelRest(st) ?: return compose(raw)
+        val cancel = st.toneCancelledBy
+        if (rest == "e" && cancel in "sfr") return raw
+        if ((rest == "en" || rest == "in") &&
+            (cancel == 's' || cancel == 'f') &&
+            effectiveCluster(st) in setOf("e", "i")
+        ) {
+            return raw
+        }
+        if (rest in setOf("es", "y", "ic", "er", "or", "ix") &&
+            cancel in "sfr"
+        ) {
+            return raw
+        }
+        // Nguyên âm+t/d cuối token (asset/passed/buffet)
+        // chốt chữ đôi; thoát thả dấu cassat (đuôi khóa
+        // literal) giữ chữ đơn casat cả ở chốt.
+        if (rest.length == 2 && isVowel(rest[0]) &&
+            rest[1] in "td" && cancel in "sfr" &&
+            !isToneCancelLiteralTail(st)
+        ) {
+            return raw
+        }
+        return compose(raw)
     }
 
     /**
@@ -602,6 +1122,13 @@ object TelexEngine {
         var tone: Int = 0               // dấu thanh đang có hiệu lực
         var toneKey: Char = '\u0000'    // phím dấu đã đặt dấu hiện tại
         var toneCancelledBy: Char = '\u0000' // phím vừa hủy dấu (ternor)
+        // v5.0: đúp phím dấu KỀ NHAU là phím chức năng hủy dấu
+        // được nhớ trong phiên gõ từ (State replay của buffer
+        // hiện tại + session ở Service), không phải chữ chờ
+        // hồi sinh theo hình dạng đuôi mơ hồ: affu=afu,
+        // affuc=afuc, offi=ofi, offic=ofic; chỉ khi đuôi
+        // chứng minh chữ đôi thật mới hiện đôi một lần.
+        var toneCancelFunction: Boolean = false
         val toneIndices = mutableListOf<Int>() // vị trí phím đặt/thay dấu
         var suffix: String = ""         // chữ thừa hiện nguyên văn ở đuôi
         var literal: String? = null     // chế độ chữ thường (không bỏ dấu)
@@ -805,6 +1332,16 @@ object TelexEngine {
         return true
     }
 
+    /** Chỉ đúp KỀ NHAU (phím trước cũng là phím dấu đang đặt
+     *  dấu) mới khóa trạng thái hủy dấu: hủy không kề
+     *  (ternor/forward/server/discussion) giữ guard cấu trúc
+     *  cũ, không lật token Anh cấu trúc lạ thành chữ đơn. */
+    private fun markToneCancel(st: State, text: String, idx: Int, ch: Char) {
+        if (idx > 0 && text[idx - 1] == ch) {
+            st.toneCancelFunction = true
+        }
+    }
+
     private fun replay(raw: String): State {
         val text = raw.lowercase()
         val st = State()
@@ -891,6 +1428,7 @@ object TelexEngine {
                             // hiện chữ gốc ở đuôi như thường.
                             st.tone = 0
                             st.toneCancelledBy = ch
+                            markToneCancel(st, text, idx, ch)
                             st.toneKey = '\u0000'
                             st.toneIndices.clear()
                             st.suffix += ch
@@ -905,6 +1443,7 @@ object TelexEngine {
                         st.tone != 0 && ch == st.toneKey -> {
                             st.tone = 0
                             st.toneCancelledBy = ch
+                            markToneCancel(st, text, idx, ch)
                             st.toneKey = '\u0000'
                             st.toneIndices.clear()
                             st.suffix += ch
@@ -974,8 +1513,21 @@ object TelexEngine {
                         (text.substring(idx + 2).startsWith("ck") ||
                             text.substring(idx + 2).startsWith("tch") ||
                             text.substring(idx + 2).startsWith("dge"))
+                    // v5.0: phím lặp đúng phím dấu đang có hiệu
+                    // lực là phím HỦY dấu (phím chức năng), không
+                    // bao giờ literal hóa cả token chỉ vì nguyên
+                    // âm sau nó không ghép cụm Việt (missi/
+                    // asset/suffu/efface/essay trước đây literal
+                    // missi/asse/suffu...). Hủy dấu là trạng
+                    // thái nhớ trong phiên (toneCancelFunction):
+                    // mơ hồ hiện chữ đơn (affu=afu, offi=ofi),
+                    // đuôi chứng minh chữ đôi mới hiện đôi
+                    // (office); case/cafe/cesi phím dấu không
+                    // lặp nên vẫn literal như cũ.
+                    val cancelRepeat = st.tone != 0 &&
+                        ch == st.toneKey
                     if (!elongation && !lateDoubling &&
-                        !cancelDigraphTail &&
+                        !cancelDigraphTail && !cancelRepeat &&
                         eff !in VOWEL_CLUSTERS &&
                         eff !in CLUSTER_PREFIXES
                     ) {
@@ -987,6 +1539,7 @@ object TelexEngine {
                     // Bấm đúp cùng phím dấu: hủy dấu, hiện chữ gốc.
                     st.tone = 0
                     st.toneCancelledBy = ch
+                    markToneCancel(st, text, idx, ch)
                     st.toneKey = '\u0000'
                     st.toneIndices.clear()
                     st.suffix += ch
@@ -1322,7 +1875,17 @@ object TelexEngine {
         val keyLower = key.lowercaseChar()
         if (keyLower !in "sfrxj wz aeod".replace(" ", "")) return null
         if (word.any { !it.isLetter() }) return null
+        // v5.0: chữ đã chốt chứa chữ đôi phím dấu thật
+        // (office/mission/coffee gõ thoát ba phím, hassle)
+        // thì không nạp lại: replay cặp đúp sẽ đọc là hủy dấu
+        // và xoá một chữ (office + s thành ofices). Trả null
+        // để phím nối thẳng literal (offices), không mất chữ.
         val lower = word.lowercase()
+        for (i in 1 until lower.length) {
+            if (lower[i] == lower[i - 1] && lower[i] in TONE_KEYS) {
+                return null
+            }
+        }
         val rawLower = StringBuilder()
         for (c in lower) {
             when {
@@ -1382,6 +1945,7 @@ object TelexEngine {
 
     fun compose(raw: String): String {
         if (raw.isEmpty()) return raw
+        collapseToneCancelSites(raw, false, 2)?.let { return it }
         val capitalized = raw[0].isUpperCase()
         val allCaps = raw.all { !it.isLetter() || it.isUpperCase() }
         val text = raw.lowercase()
@@ -1389,7 +1953,19 @@ object TelexEngine {
         // Chỉ tiếng Việt: không lớp từ điển Anh nào thắng/lật
         // token. Cụm không thể là một âm tiết Việt (cấu trúc)
         // mới giữ nguyên văn, không mất chữ.
-        if (isImpossibleVietnamese(text, st)) {
+        // v5.0: đang hủy dấu kề nhau chưa chứng minh chữ đôi
+        // (affu/affuc/offi/offic/missi) hiện chữ đơn
+        // construction thay vì raw chữ đôi; đuôi chứng minh
+        // được (office/mission/coffee) hiện raw chữ đôi ở
+        // phím khép đuôi, chen một lần; tiền tố tch/dge/ck
+        // không chứng minh (vòng 2 tester affatc/affed/
+        // arry) nên không hiện đôi rồi bị xoá ở phím khép.
+        if (toneCancelProofDouble(st)) {
+            return raw
+        }
+        if (isImpossibleVietnamese(text, st) &&
+            !toneCancelPendingSingle(st)
+        ) {
             return raw
         }
         val literal = st.literal
@@ -1450,6 +2026,28 @@ object TelexEngine {
      */
     fun backspace(raw: String): String {
         if (raw.isEmpty()) return raw
+        // v5.0: chữ đôi đã chứng minh (office/mission/coffee)
+        // xoá như token literal, tiền tố giữ chữ đôi
+        // (office → offic → offi → off → of).
+        val cancelState = replay(raw)
+        if (toneCancelProofDouble(cancelState)) {
+            return raw.dropLast(1)
+        }
+        // Đuôi hủy dấu đã khóa literal (affuck/afatch/affeck):
+        // chuẩn hóa bỏ phím hủy khỏi buffer trước khi xoá
+        // (affuck → afuck → afuc) để xoá tiếp không hồi chữ
+        // đôi affu/aff. Chỉ khi dạng chuẩn hóa hiển thị giống
+        // hệt dạng gốc.
+        if (isToneCancelLiteralTail(cancelState) &&
+            toneCancelRest(cancelState) != null
+        ) {
+            val cancelAt = raw.length - cancelState.suffix.length
+            val canonical = raw.substring(0, cancelAt) +
+                raw.substring(cancelAt + 1)
+            if (compose(canonical) == compose(raw)) {
+                return backspace(canonical)
+            }
+        }
         // Token dài không dấu (hashtag/username/link, buffer bị trần
         // ở Service nhưng hàm này vẫn phải rẻ): compose nguyên văn
         // thì xóa thẳng ký tự cuối, không thử tổ hợp O(n^3) như bản

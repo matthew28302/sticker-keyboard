@@ -105,8 +105,16 @@ def classify(input_type, hint=None):
 
 
 # --- Mirror ComposingEchoGuard ---
-def region_start_after(known, cand_start, cand_end=-1, composed_len=0):
+def region_start_after(known, cand_start, cand_end=-1,
+                       composed_len=0, sel_start=-1, sel_end=-1):
     if cand_start < 0 or cand_end < cand_start:
+        return known
+    # Selection chua biet (-1): giu region cu, khong hoc
+    # region token cu (v5.0 vong sua 2).
+    if sel_start < 0 or sel_end < 0:
+        return known
+    anchor = min(sel_start, sel_end)
+    if anchor < cand_start or anchor > cand_end:
         return known
     if composed_len > 0 and cand_end - cand_start == composed_len:
         return cand_start
@@ -124,7 +132,10 @@ def should_finish(raw_len, composed_len, known, sel_start, sel_end,
                   cand_start, cand_end):
     if raw_len <= 0:
         return False
-    start = region_start_after(known, cand_start, cand_end, composed_len)
+    if sel_start < 0 or sel_end < 0:
+        return False
+    start = region_start_after(known, cand_start, cand_end,
+                               composed_len, sel_start, sel_end)
     if start < 0:
         return False
     anchor, sel_end2 = min(sel_start, sel_end), max(sel_start, sel_end)
@@ -291,7 +302,7 @@ class SimKeyboard:
         else:
             self.region_start = region_start_after(
                 self.region_start, cand_start, cand_end,
-                len(self.composed()))
+                len(self.composed()), sel_start, sel_end)
 
     def _finish_keep(self):
         if self.buffer and not self.rewrite:

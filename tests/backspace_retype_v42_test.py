@@ -290,12 +290,22 @@ for flag in ("composingLiteralTailFromBackspace",
              "translateLiteralTailFromBackspace"):
     check(f"co nguon khoa {flag}", SVC.count(flag) >= 8,
           str(SVC.count(flag)))
+# v5.0: mo khoa/backspace 3 buffer qua helper chung
+# shouldResumeAfterBackspace/backspaceTelexBuffer (phien
+# huy dau), engine shouldResume chi con trong helper.
 check("mo khoa khi go lai 3 buffer (chinh/tim/dich)",
-      SVC.count("TelexEngine.shouldResumeTelexAfterBackspace(") == 3)
+      SVC.count("shouldResumeAfterBackspace(") == 4
+      and SVC.count(
+          "TelexEngine.shouldResumeTelexAfterBackspace(") == 1)
 check("dat co nguon khi backspace khoa literal 3 buffer",
-      SVC.count("LiteralTailFromBackspace = true") == 3)
+      SVC.count("backspaceTelexBuffer(") == 4
+      and "TelexBackspaceResult(next, true, true)" in SVC)
+# Vong sua 2 v5.0: mo khoa chot gom vao commitWord dung
+# chung 3 buffer + finish, guard isLiteralToken con 2 cho
+# (commitWord + wasLiteralTail hoc tu).
 check("chot mo khoa buffer Viet 3 buffer",
-      SVC.count("!TelexEngine.isLiteralToken(") >= 3)
+      SVC.count("!TelexEngine.isLiteralToken(") >= 2
+      and SVC.count("commitWord(") >= 5)
 check("so khong coi khoa backspace la token dai",
       "!composingLiteralTailFromBackspace" in SVC
       and "!searchLiteralTailFromBackspace" in SVC)

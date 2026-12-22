@@ -15,10 +15,16 @@ phan sau phim huy khong the la cach viet Anh cua chu doi do
 sau ss/ff nhu sh/sk/ft); chu doi Anh that giu nguyen van
 (hassle/mission/coffee/password/passport/offhand/baffle/
 saffron/offset/misstep/forward/expressjs). Danh doi hep ghi
-ro trong test: asshole=ashole, exxon=exon, proffile/usser/
-datta/disscussion mo ho voi office/mission/gamma/discussion
-nen giu nguyen van (duong viet dung profile/discussion van
-dung, user/data van doc tieng Viet theo chot chi tieng Viet).
+ro trong test: asshole=ashole, exxon=exon, proffile/datta
+mo ho voi office/gamma nen giu nguyen van (duong viet dung
+profile van dung, user/data van doc tieng Viet theo chot
+chi tieng Viet). v5.0 superseded usser/disscussion: usser
+composing user, space chot usser (duoi er la tien to huy
+dau lan hai nen khong chung minh doi luc go, nhu buffer/
+affix composing bufer/afix chot doi o commit); disscussion
+hai site huy dau, duoi ion chung minh doi o phim khep nen
+composing + space deu nguyen van disscussion (ky vong cu
+discusion da bo). Danh doi ghi STATUS v5.0.
 Chay: python3 tests/tone_cancel_v46_test.py
 """
 import json
@@ -106,9 +112,11 @@ EXPECTED = {
     # Hoa.
     "Pussh": "Push", "PUSSH": "PUSH", "Push": "Push",
     # Danh doi hep/mo ho, ghi ro chu khong giau.
+    # usser/disscussion v5.0 o block rieng duoi (composing
+    # khac ban chot space nen khong nam trong EXPECTED).
     "asshole": "ashole", "exxon": "exon",
-    "proffile": "proffile", "usser": "usser",
-    "datta": "datta", "disscussion": "discusion",
+    "proffile": "proffile",
+    "datta": "datta",
     "user": "uẻ", "data": "dât",
 }
 for raw, want in EXPECTED.items():
@@ -118,6 +126,31 @@ for raw, want in EXPECTED.items():
           f"want {want} got {sim.display()}")
     check(f"compose {raw}", compose(raw) == want,
           f"got {compose(raw)}")
+
+# v5.0: huy dau thang luc go, chot doi o commit. usser/
+# buffer/affix duoi er/ix (nguyen am + phim dau la tien to
+# huy dau lan hai: assaf/arrar) khong chung minh doi luc
+# go -> composing chu don, space chot chu doi nguyen van
+# nhu traffic/lessen. disscussion hai site huy dau (ss...ss)
+# phan loai tung site, duoi ion chung minh doi o phim khep
+# n nen composing da nguyen van, space giu nguyen; khong
+# con discusion nhu v4.6. Day la he qua chu y cua co che
+# v5.0, khong phai loi logic (STATUS v5.0 vong sua 2/3).
+for raw, composing, committed in [
+        ("usser", "user", "usser"),
+        ("buffer", "bufer", "buffer"),
+        ("affix", "afix", "affix"),
+        ("disscussion", "disscussion", "disscussion")]:
+    sim = KeyboardSim()
+    sim.type(raw)
+    check(f"v5.0 go {raw} composing {composing}",
+          sim.display() == composing, f"got {sim.display()}")
+    check(f"v5.0 compose {raw}", compose(raw) == composing,
+          f"got {compose(raw)}")
+    sim.space()
+    check(f"v5.0 space {raw} chot {committed}",
+          sim.display() == committed + " ",
+          f"got {sim.display()!r}")
 
 # Xoa go lai + chot space tren duong thoat huy dau.
 for seq, want in [("pussh", "push"), ("tassk", "task"),
@@ -144,22 +177,24 @@ sim.backspace_key()
 check("pus xoa tiep -> pu", sim.display() == "pu",
       f"got {sim.display()}")
 
-# Version + OTA giu nguyen ban da phat hanh.
+# Version + OTA: v5.0 superseded (36/5.0, update.json giu
+# nguyen v4.9 da phat hanh day du SHA, chua push v5.0).
 gradle = (ROOT / "app/build.gradle.kts").read_text()
-check("version 32/4.6", "versionCode = 32" in gradle
-      and 'versionName = "4.6"' in gradle)
+check("version 36/5.0 (v5.0 superseded)",
+      "versionCode = 36" in gradle
+      and 'versionName = "5.0"' in gradle)
 update = json.loads((ROOT / "update.json").read_text())
-check("update.json giu v4.5 da dien SHA",
-      update["versionCode"] == 31
-      and update["versionName"] == "4.5"
+check("update.json giu v4.9 da dien SHA (v5.0 superseded)",
+      update["versionCode"] == 35
+      and update["versionName"] == "4.9"
       and len(update["sha256"]) == 64)
 manifest = (ROOT / "make_manifest_v46.py").read_text()
 check("manifest v46 loai update.json",
       '"update.json"' not in manifest.split("FILES = [")[1]
       .split("]")[0])
 status = (ROOT / "STATUS.md").read_text()
-check("STATUS co muc v4.6 pussh + chua push",
-      "v4.6" in status[:4000] and "pussh" in status[:4000]
+check("STATUS co muc v5.0 + chua push (v5.0 superseded)",
+      "v5.0" in status[:4000] and "affuck" in status[:4000]
       and "CHƯA push" in status[:4000])
 
 # Harness Kotlin that: compose bang token + tung phim.

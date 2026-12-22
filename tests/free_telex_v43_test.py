@@ -38,8 +38,8 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 from telex_test import (  # noqa: E402
-    KeyboardSim, backspace, compose, is_clean_syllable,
-    is_literal_token, remove_tone,
+    KeyboardSim, backspace, compose, compose_for_commit,
+    is_clean_syllable, is_literal_token, remove_tone,
 )
 
 passed = failed = 0
@@ -129,10 +129,24 @@ check("backspace choxo", compose(backspace("choxo")) == "ch",
 LITERAL = ["case", "cafe", "cesi", "cosu", "info", "manage",
            "casual", "banana", "canada", "server", "coffee",
            "access", "class", "java", "resume", "refuse",
-           "europe", "carry", "luffy", "hurry", "larry",
+           "europe",
            "royal", "different", "username"]
 for w in LITERAL:
     check(f"literal {w}", typed(w) == w, typed(w))
+# v5.0: luffy composing hien lufy (duoi y sau ff chua
+# chung minh luc go), chot commit luffy nhu cu. Vong 2:
+# rr+y cung vay (carry/hurry/larry composing cary/hury/
+# lary de arryck khong hien arry roi xoa), commit giu doi.
+check("literal luffy composing/commit",
+      typed("luffy") == "lufy"
+      and compose_for_commit("luffy") == "luffy",
+      typed("luffy"))
+for _w, _single in [("carry", "cary"), ("hurry", "hury"),
+                    ("larry", "lary")]:
+    check(f"literal {_w} composing/commit",
+          typed(_w) == _single
+          and compose_for_commit(_w) == _w,
+          typed(_w))
 VIET_ONLY = {"lux": "lũ", "test": "tét", "reset": "rết",
              "saran": "sẩn", "asap": "ấp", "exec": "ễc",
              "there": "thể", "these": "thế", "here": "hể"}

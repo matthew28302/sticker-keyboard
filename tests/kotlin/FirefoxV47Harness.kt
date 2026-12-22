@@ -118,11 +118,11 @@ fun main() {
     check("contenteditable unknown keep", !finish(7, 5, -1, 5, 5, -1, -1))
     // Học điểm đầu vùng chỉ từ candidates đúng độ dài compose.
     check("learn region exact",
-        ComposingEchoGuard.regionStartAfter(-1, 6, 11, 5) == 6)
+        ComposingEchoGuard.regionStartAfter(-1, 6, 11, 5, 11, 11) == 6)
     check("stale candidates do not teach",
-        ComposingEchoGuard.regionStartAfter(-1, 0, 5, 1) == -1)
+        ComposingEchoGuard.regionStartAfter(-1, 0, 5, 1, 5, 5) == -1)
     check("known region not dragged by stale",
-        ComposingEchoGuard.regionStartAfter(6, 0, 5, 1) == 6)
+        ComposingEchoGuard.regionStartAfter(6, 0, 5, 1, 5, 5) == 6)
     check("no candidates keep known",
         ComposingEchoGuard.regionStartAfter(6, -1, -1, 5) == 6)
 

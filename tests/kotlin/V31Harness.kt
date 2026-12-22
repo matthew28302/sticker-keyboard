@@ -202,11 +202,11 @@ object V31Harness {
         check("stale autocomplete", !finish(7, 5, 0, 3, 9, 0, 3))
         check(
             "regionStartAfter candidates",
-            ComposingEchoGuard.regionStartAfter(-1, 5, 8, 3) == 5,
+            ComposingEchoGuard.regionStartAfter(-1, 5, 8, 3, 8, 8) == 5,
         )
         check(
             "regionStartAfter stale candidates",
-            ComposingEchoGuard.regionStartAfter(-1, 0, 5, 1) == -1,
+            ComposingEchoGuard.regionStartAfter(-1, 0, 5, 1, 5, 5) == -1,
         )
         check(
             "regionStartAfter keep known",

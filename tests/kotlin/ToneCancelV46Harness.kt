@@ -86,6 +86,12 @@ fun main() {
         // Hoa.
         "Pussh" to "Push", "PUSSH" to "PUSH",
         "Push" to "Push",
+        // v5.0 superseded: composing chu don, chot doi o
+        // commit (composeForCommit kiem o harness v50);
+        // disscussion hai site, ion chung minh doi o phim
+        // khep nen nguyen van. Ky vong cu usser/discusion bo.
+        "usser" to "user", "buffer" to "bufer",
+        "affix" to "afix", "disscussion" to "disscussion",
     )) {
         expect(raw, want)
     }

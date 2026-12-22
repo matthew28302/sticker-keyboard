@@ -110,10 +110,23 @@ for word in [
     "tourism", "artist", "schism",
     "case", "cafe", "info",
     "cheesy", "theorize", "uefi", "class", "book",
-    "access", "excellent", "wordpress", "error", "horror",
+    "access", "excellent", "wordpress",
     "bonus", "banana", "jojo",
 ]:
     check(f"cấu trúc literal {word}", compose(word), word)
+# v5.0 đánh đổi composing đơn, chốt đôi ở space (STATUS v5.0
+# vòng sửa 2): error/horror có rr + nguyên âm + r, đuôi
+# nguyên âm+phím dấu là tiền tố hủy dấu lần hai (arrar) nên
+# không chứng minh chữ đôi lúc gõ — hiện eror/horor khi
+# composing, space/commit chốt error/horror nguyên văn.
+# Kỳ vọng cũ compose error/horror đã superseded, không phải
+# lỗi logic; cùng họ buffer/mirror/affix ở tone_cancel_v50.
+for raw, composing in [("error", "eror"), ("horror", "horor")]:
+    check(f"v5.0 composing đơn {raw}", compose(raw), composing)
+    kb = KeyboardSim()
+    kb.type(raw)
+    check(f"v5.0 gõ {raw}", kb.display(), composing)
+    check(f"v5.0 space chốt đôi {raw}", kb.space(), raw + " ")
 for raw, want in [("chest", "chét"), ("list", "lít"),
                   ("cost", "cót"), ("laura", "lẩu"), ("vertex", "vễt"),
                   ("hermes", "hếm"),

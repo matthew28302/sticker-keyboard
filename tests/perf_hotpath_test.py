@@ -75,9 +75,13 @@ check("preview vẽ trong canvas, không PopupWindow/visibility layout",
       and "PopupWindow" not in CANVAS_KT)
 check("âm thanh: AudioManager + cờ hệ thống cache",
       "systemSoundCheckedAtMs" in SVC and "audioManager" in SVC)
+# v5.0: composedText cache van 1 compose(raw) cho duong go;
+# compose(raw) thu hai o backspaceTelexBuffer chi chay khi
+# xoa, khong phai hot path go tung phim.
 check("compose cache 1 lần/phím",
       "fun composedText()" in SVC
-      and SVC.count("TelexEngine.compose(raw)") == 1)
+      and SVC.count("TelexEngine.compose(raw)") == 2
+      and "backspaceTelexBuffer" in SVC)
 check("nhãn Shift chỉ đổi khi trạng thái đổi",
       "fun setShift" in CANVAS_KT
       and "if (shiftOn == on && shiftLocked == locked) return" in CANVAS_KT)

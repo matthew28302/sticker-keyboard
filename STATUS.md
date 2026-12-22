@@ -1,4 +1,272 @@
-# Meowlish Keyboard v4.9 — affuck: phím hủy dấu không hồi chữ ở đuôi nguyên âm + ck/tch/dge (21/12/2026, CHƯA push/build/release/máy thật)
+# Meowlish Keyboard v5.0 — phím hủy dấu là phím chức năng nhớ trong phiên, tiền tố tch/dge/ck không hồi chữ đôi trung gian (22/12/2026, vòng 2 + vòng sửa 2 sửa tester độc lập CHƯA ĐẠT: chốt sau xóa không lật dấu, finish rewrite chốt chữ đôi, nhiều site hủy dấu một token, echo selection -1, đuôi qua trần 48; vòng 3 hẹp cập nhật kỳ vọng hồi quy elongation_v28/tone_cancel_v46 theo đánh đổi composing đơn chốt đôi, không đổi logic; CHƯA push/build CI/APK/release/OTA; versionCode 36 / versionName 5.0, `update.json` giữ nguyên v4.9 đầy đủ SHA d9f6896918aa6307baa0c348d04eb1f433de72dcd0c8c2536a32844faff1e78b sizeBytes 89675178)
+
+Video máy thật v4.9 của user
+(`~/workspace/user/media_library/video/5f/5fc3d28037763708b22d59db1f8712441f72ed2885001d14976b1e0e004ff884.mp4`,
+trích frame kiểm chứng): gõ a f f u c k (đúp f hủy huyền,
+muốn afuck) thấy a→à→af→**affu→affuc**→afuck rồi chữ bị
+xoá hết. User nguyên văn: "fix gì kì v, vẫn ra 2 chữ f,
+xong gõ xong thì bị xoá đi. logic xử lý như này k đúng."
+
+- **Nguyên nhân gốc 2 chữ f trung gian**: engine replay
+  không trạng thái đoán lại từ buffer thô; affu/affuc
+  guard chữ đôi coi ff+nguyên âm là chính tả Anh như
+  office/mission/coffee nên hồi phím hủy thành chữ, chỉ
+  đuôi ck mới chứng minh ngược lại và nhả một chữ ở phím
+  cuối. Replay còn literal hóa cả token khi phím hủy lặp
+  mà nguyên âm sau không ghép cụm Việt (missi/asset/
+  suffu/efface/essay hiện chữ đôi ngay).
+- **Nguyên nhân gốc "xoá sau khi gõ"**: trích frame cho
+  thấy khoảng 5,7–6,6s chỉ báo chạm nằm trên phím DEL,
+  user giữ DEL nên afuck→afuc→a→trống; không có bằng
+  chứng space/commit tự xoá trong video. Audit editor
+  layer vẫn sửa hai đường xoá rewrite-mode chưa kiểm
+  chứng chữ trước con trỏ (`deleteComposingFromEditor`,
+  `acceptSuggestion`: echo trễ/đổi ô/con trỏ nhảy có thể
+  xoá nhầm chữ trước) thành chỉ xoá khi
+  `getTextBeforeCursor == composingCommittedText` như
+  `rewriteComposingInEditor`, và echo hỗn hợp candidates
+  token cũ + selection token mới không học sai region
+  start trong `ComposingEchoGuard.regionStartAfter`
+  (chỉ học khi neo chọn nằm trong candidates). Sau
+  afuck + space còn nguyên "afuck ", gõ tiếp từ sau
+  không mất từ trước (test v5.0).
+- **Cơ chế sửa (stateful, rule tổng quát)**: đúp phím dấu
+  kề nhau là phím chức năng được nhớ trong phiên —
+  `toneCancelFunction` trong replay state +
+  `ToneCancelSession` (phím hủy/vị trí hiển thị/đã chứng
+  minh chữ đôi chưa) ở Service cho cả ba buffer
+  composing/tìm KLIPY/dịch, snapshot/restore undo; buffer
+  thô cũng mang cặp đúp nên restart cùng ô/readopt/undo
+  không lệch hiển thị. Mơ hồ hiện chữ ĐƠN từng phím:
+  a→à→af→afu→afuc→afuck, mọi dấu s/f/r/x/j, w/dd
+  (awwake/dowwnload/dddog). Đuôi chứng minh được chữ đôi
+  thật bằng chính tả tổng quát (ice/ion/ect/air/use/ign/
+  ume, ee/ue/ie/oe, ay, đuôi hai ký tự khép er/in/ix/le,
+  -ing sau ss/ff cụm i) mới hiện chữ đôi MỘT lần ở phím
+  khép đuôi. Đuôi cuối từ Anh chưa chứng minh trong lúc
+  gõ (-ffe/-sse e, -en/-in, -es/-y/-ic, nguyên âm+t/d)
+  chốt chữ đôi bằng `composeForCommit` ở space/dấu
+  câu/Enter/finish. Xóa-lui-rồi-gõ-lại đuôi trong phiên
+  giữ literal chữ đơn (affuck xóa về af gõ uck=afuck;
+  office xóa về of gõ ice=ofice), bấm lại đúng phím hủy ở
+  cuối buffer mở khóa hủy dấu lần nữa sạch từng phím
+  (af+f=af, of+fice=office); xóa qua vị trí hủy/chốt
+  token/đổi ô thì xóa session, restart cùng ô giữ.
+- **Vòng 2 — tester độc lập KHÔNG ĐẠT, đã sửa**: khẳng
+  định vòng 1 không hồi chữ đôi trung gian là SAI ở tiền
+  tố tch/dge và rr+y trước ck (Kotlin thật: affatch
+  a→à→af→afa→afat→**affatc**→afatch, affedge
+  …afe→**affed→affedg**→afedge, assutch/affudge tương
+  tự, arryck ar→**arry**→aryc→aryck; quét ma trận 540
+  chuỗi 6 nguyên âm trước × 5 dấu × 6 nguyên âm đuôi ×
+  ck/tch/dge kiểm mọi phím trung gian: 221/540 có chữ
+  đôi trung gian bị xoá ở phím cuối — tch 108, dge 108,
+  ck 5 họ rryck; chỉ s/f/r, x/j sạch; kết quả cuối +
+  space đều đúng). Nguyên nhân: ma trận test vòng 1 chỉ
+  kiểm `compose()` cuối + tiền tố trước digraph, không
+  kiểm phím bên trong tch/dge; proof chữ đôi kích hoạt
+  ở tiền tố tch/dge (atc/ad/adg/utc/udg) và rr+y+c. Sửa
+  rule tổng quát, không vá riêng chữ: mọi tiền tố của
+  đuôi khóa literal nguyên âm+ck/tch/dge không chứng
+  minh chữ đôi lúc gõ — nguyên âm+t/d (tiền tố tch/dge),
+  nguyên âm+tc/dg, y sau rr (tiền tố y+ck). Nay affatch
+  …afat→afatc→afatch, affedge …afed→afedg→afedge,
+  arryck …ary→aryc→aryck sạch từng phím. Đánh đổi mới
+  ghi rõ: asset/carry/passed/buffet trùng hình dạng tiền
+  tố đó hiện aset/cary/pased/bufet lúc composing, space/
+  chốt chốt chữ đôi thật (như traffic/luffy từ vòng 1),
+  gõ tiếp đuôi khác tch/dge/ck thì chứng minh ở phím đó
+  (assets/carrying); thoát thả dấu cassat=casat giữ chữ
+  đơn cả ở chốt. Ma trận 540 nay kiểm từng phím mọi tiền
+  tố (3.600 tiền tố) cả Python lẫn harness Kotlin.
+- **Vòng sửa 2 — tester độc lập CHƯA ĐẠT, sửa gốc cả 5
+  lỗi**: (1) Xóa lui về điểm hủy rồi chốt luôn lật dấu
+  (affuck⌫⌫⌫+space ra à, office⌫⌫⌫⌫ ra ò, mission/
+  coffee/pussh ra mí/cò/pú): mọi đường chốt
+  space/Enter/dấu câu/số/finish/tìm KLIPY/dịch nay dùng
+  chung `commitWord`, chỉ mở khóa literal sau xóa khi
+  phiên hủy dấu đã hết hẳn (bất kỳ site nào còn sống thì
+  giữ chữ đơn af/afu/of/mis/cof/pus/cary), không phiên
+  mới mở khóa về âm tiết Việt (nhaws→nhắ). (2) Finish
+  rewrite-mode bỏ buffer giữ dạng đơn: finish cả rewrite
+  lẫn thường chốt cùng dạng như space
+  (traffic/giraffe/lessen/luffy/passes/possess chốt chữ
+  đôi khi ẩn bàn phím/đổi ô/nhảy con trỏ); rewrite chỉ
+  viết lại khi `getTextBeforeCursor == composingCommittedText`,
+  con trỏ đã nhảy/đổi ô mà echo chưa tới thì giữ nguyên
+  chữ cũ, không xóa nhầm/không commit nhân đôi — mặt còn
+  lại là chữ đơn cũ ở ô cũ trong ca echo lệch đó.
+  (3) Hai lần hủy dấu trong một từ: phiên Service thành
+  danh sách nhiều entry (phím/vị trí/proven từng site,
+  xóa qua site nào bỏ phiên site đó, undo snapshot cả
+  danh sách), engine phân loại từng site hủy dấu theo
+  đoạn đuôi (strong/commit/proof/weak/ambiguous, chỉ khi
+  replay có `toneCancelFunction` nên classless/
+  stressless/embarrass nguyên văn): assaffuck từng phím
+  a→á→as→asa→asaf→asaf→asafu→asafuc→asafuck, assof=asof,
+  affass=afas, affuckassuck=afuckasuck,
+  officeassuck/assuckoffice đúng, assassin/assess/
+  possess/mississippi/effectiveness chốt đôi. Tiền tố
+  nguyên âm+phím dấu (assaf/arrar) không chứng minh chữ
+  đôi lúc gõ vì là tiền tố hủy dấu lần hai; đánh đổi:
+  đuôi er/or/ix buffer/mirror/error/offer/affix hiện
+  bufer/miror/eror/ofer/afix lúc composing, space/finish
+  chốt chữ đôi như traffic/lessen; assessment hiện
+  asesment, chốt assessment; assaffice/affassice vẫn đôi
+  cả hai (mơ hồ cùng hình dạng office). Xóa về tiền tố
+  literal rồi hủy dấu lại site sau: phím đúp được nuốt
+  như phím chức năng (asa+f+f=asaf), chỉ mở khóa dựng lại
+  buffer thô khi dạng dựng lại đúng chữ hiển thị
+  (af+f/of+f/pus+s). (4) Echo selection chưa biết (-1):
+  `regionStartAfter` giữ region cũ không học candidates
+  token cũ, `shouldFinishComposing` không chốt khi chưa
+  biết selection. (5) Token qua trần buffer 48: mảnh đuôi
+  literal tràn trần/số collapse cặp hủy đúng từng site
+  (`collapseLiteralTail`, affuck×10 composing + space =
+  afuck×10, office/traffic/lessen trong mảnh giữ/chốt
+  đôi, tions/cafe nguyên văn), phiên hủy trong mảnh được
+  nhớ để xóa lui/chốt giữ chữ đơn; đánh đổi còn lại: cặp
+  hủy bị cắt đúng biên trần 48 (một chữ của cặp ở phần đã
+  chốt, chữ còn lại mở đầu mảnh đuôi) chưa có context để
+  collapse hoàn hảo.
+- **Vòng 3 (hẹp) — tester vòng 2 lõi đạt, verdict KHÔNG
+  ĐẠT vì hồi quy chưa cập nhật kỳ vọng/STATUS**: không đổi
+  logic, đánh giá từng ca đều là hệ quả chủ ý của cơ chế
+  hủy dấu thắng lúc gõ + chốt đôi ở commit. elongation_v28
+  error/horror composing eror/horor, space chốt error/
+  horror (đuôi nguyên âm+phím dấu là tiền tố hủy dấu lần
+  hai, cùng họ buffer/mirror/affix vòng sửa 2) — kỳ vọng cũ
+  compose error/horror superseded, ghi lý do tại chỗ trong
+  test kèm kiểm space chốt đôi. tone_cancel_v46: usser
+  composing user, space chốt usser (kỳ vọng cũ usser lúc gõ
+  superseded, cùng họ buffer bufer→buffer/affix afix→affix
+  nay khóa cả trong v46); disscussion hai site hủy dấu,
+  đuôi ion chứng minh đôi ở phím khép n nên composing +
+  space nguyên văn disscussion (kỳ vọng cũ discusion
+  superseded, bản chốt cuối đúng nguyên văn đã gõ); 3 meta
+  cũ version/update.json/STATUS cập nhật superseded v5.0
+  như v49 (36/5.0, update.json giữ v4.9). Harness Kotlin
+  v46 thêm usser/buffer/affix/disscussion composing.
+- **Quan sát phụ tester vòng 2 — đánh đổi còn lại, không
+  giấu**: traffic xóa 3 về tra gõ lại fic ra trafic, space
+  giữ trafic; luffy xóa 2 về lu gõ lại fy ra luỳ. Cả hai
+  xóa QUA vị trí hủy dấu (cặp ff hiển thị một chữ f bị
+  xóa cùng lúc) nên phiên hủy dấu bị xóa theo thiết kế —
+  gõ lại f là phím dấu/phụ âm thường, không còn bằng
+  chứng chữ đôi để chốt; giữ phiên sau khi xóa qua chữ
+  hủy sẽ phá đường xóa chữ hủy rồi bấm lại phím dấu để ăn
+  dấu lại. Muốn chữ đôi gõ lại đúp phím (tra+ffic chốt
+  traffic, lu+ffy chốt luffy) hoặc xóa ít hơn giữ phiên
+  (office xóa về of gõ ice=ofice là mặt thoát literal
+  cùng cơ chế). Sửa kèm trong cơ chế: xóa 1 gõ lại đuôi
+  khi phiên còn sống (asset/carry/luffy xóa ký tự cuối
+  gõ lại t/y/y) chốt giữ chữ đơn escape aset/cary/lufy,
+  không còn lật cảy/luỳ ở space (guard mở khóa literal
+  lúc commit ở cả ba buffer composing/tìm/dịch nay đòi
+  phiên hủy đã hết).
+- **Audit chữ đôi thật + đánh đổi ghi rõ**: office
+  o→ò→of→ofi→ofic→office, mission
+  m→mi→mí→mis→misi→misio→mission, coffee
+  c→co→cò→cof→cofe→coffee, effect/buffer/muffin/
+  affair/affix/suffuse/issue/missing/correct/assign/
+  hassle đều đúng cuối từ + space, chữ thứ hai chen vào
+  một lần ở phím khép đuôi (flicker phía office).
+  traffic/giraffe/lessen/luffy/passes/possess/asset/
+  carry/passed/buffet hiện trafic/giafe/lesen/lufy/
+  pases/poses/aset/cary/pased/bufet lúc composing, space
+  chốt chữ đôi thật. Literal
+  chữ đơn cùng hình dạng đuôi chứng minh được
+  (ofice/mision/trafic) không gõ bằng đúp phím như từ
+  v4.9 — thoát bằng xóa-lui-rồi-gõ-lại đuôi trong phiên
+  hủy dấu; chữ đôi chủ ý bằng ba phím dấu
+  (offfice/misssion/cofffee). push/task/music/casino,
+  pussh/tassk giữ nguyên (pussh xóa h=pus, xóa tiếp=pu);
+  thả dấu tự do choxo=chỗ, hoawjc=hoặc, dodori=đổi;
+  lux=lũ. Kỳ vọng intermediate cũ affu/affuc/offi/offic/
+  missi/missio trong tone_cancel_v49 (test + harness) và
+  traffic composing trong english_it_v45 đã cập nhật
+  thành kỳ vọng mới, ghi rõ tại chỗ; vòng 2 cập nhật tiếp
+  asset composing aset (v49 test + harness) và carry/
+  hurry/larry composing cary/hury/lary (free_telex_v43
+  test + harness), space/commit giữ chữ đôi; vòng 3 cập
+  nhật tiếp error/horror composing eror/horor chốt đôi ở
+  space (elongation_v28) và usser composing user chốt
+  usser, disscussion nguyên văn (tone_cancel_v46 test +
+  harness), ghi rõ tại chỗ.
+- **File sửa/thêm**: `telex/TelexEngine.kt`,
+  `StickerKeyboardService.kt`, `ComposingEchoGuard.kt`,
+  `tests/telex_test.py` (mirror), `tests/tone_cancel_v50_test.py`
+  (mới), `tests/kotlin/ToneCancelV50Harness.kt` (mới),
+  `tests/tone_cancel_v49_test.py`,
+  `tests/kotlin/ToneCancelV49Harness.kt`,
+  `tests/english_it_v45_test.py`,
+  `tests/kotlin/EnglishItV45Harness.kt`,
+  `tests/free_telex_v43_test.py` (luffy/carry composing/
+  commit), `tests/kotlin/FreeTelexV43Harness.kt`,
+  `tests/backspace_retype_v42_test.py` +
+  `tests/perf_hotpath_test.py` (source helper chung),
+  vòng sửa 2 thêm `tests/firefox_v47_test.py`,
+  `tests/kotlin/FirefoxV47Harness.kt`,
+  `tests/tone_before_coda_v31_test.py`,
+  `tests/kotlin/V31Harness.kt` (mirror echo selection
+  chưa biết), vòng 3 thêm `tests/elongation_v28_test.py`,
+  `tests/tone_cancel_v46_test.py`,
+  `tests/kotlin/ToneCancelV46Harness.kt` (kỳ vọng hồi quy
+  + meta superseded, không đổi logic), `app/build.gradle.kts`
+  (36/5.0), `STATUS.md`, `make_manifest_v50.py` (mới).
+  Không đụng workflow/khóa ký/secret/update.json.
+- **Test (vòng 3 hẹp, số thật chạy lại)**: elongation_v28
+  145/145 pass 0 fail (trước sửa 139/141, 2 fail error/
+  horror kỳ vọng cũ; nay composing eror/horor + space chốt
+  error/horror), tone_cancel_v46 264 pass 0 fail + harness
+  Kotlin thật 123 checks 0 fail (trước sửa 249 pass/7 fail:
+  usser/disscussion kỳ vọng cũ ×2 check mỗi ca + 3 meta cũ;
+  nay usser/buffer/affix composing đơn chốt đôi ở space,
+  disscussion nguyên văn, meta superseded v5.0),
+  tone_cancel_v50 chạy lại 5.890 pass 0 fail + harness
+  4.442 checks 0 fail (ma trận 540 chuỗi/3.600 tiền tố
+  sạch, afuck/office nguyên), telex 674/674,
+  tone_cancel_v49 2.245 pass 0 fail (harness 1.644),
+  vietnamese_lock_v33 885 pass/0 fail,
+  readopt_tone_v39 151/151.
+  Không đổi logic vòng 3 nên các nhóm vòng sửa 2 dưới đây
+  giữ nguyên số đã chạy ở vòng đó.
+- **Test (vòng sửa 2, số thật chạy lại)**: tone_cancel_v50
+  5.890 pass 0 fail (đường video + ca fail tester vòng 2
+  affatch/affedge/assutch/affudge/arryck từng phím, ma
+  trận 540 chuỗi/3.600 tiền tố, onset/hậu tố 975 ca, 5
+  lỗi vòng sửa 2: xóa về điểm hủy chốt space/Enter/dấu
+  câu/số/finish, finish chốt chữ đôi, hai lần hủy
+  assaffuck/assoff từng phím + session hai entry + xóa
+  lui/gõ lại, echo selection -1, affuck×10 qua trần 48,
+  buffer/mirror/error/affix composing đơn chốt đôi) +
+  harness Kotlin thật 4.442 checks 0 fail; telex 674/674,
+  tone_cancel_v49 2.245 (harness 1.644), english_it_v45
+  2.527 (harness 389), english_corpus 8.681,
+  free_telex_v48 40.921 (harness 40.636),
+  tone_before_coda_v31 60.377, perf_hotpath 30/30.
+  free_telex_v43 280 pass/3 fail, backspace_retype_v42
+  73/3, firefox_v47 99/3 — toàn bộ fail còn lại là meta
+  version/update.json/STATUS vòng cũ, logic + harness
+  của chúng đạt (v43 harness 1.291, backspace harness
+  105, firefox harness 95, đều 0 fail).
+- **Chưa kiểm chứng**: Gradle/APK/CI (vòng này cấm
+  build), OTA cài đè, máy thật (đường video affuck,
+  affatch/affedge/arryck + assaffuck từng phím, xóa về
+  điểm hủy chốt luôn, finish rewrite trên editor thật,
+  asset/carry/buffer/error/usser chốt đôi ở space,
+  office/mission,
+  echo selection -1 trên app thật, search/translate trên
+  máy thật). Máy thật của user là cổng cuối.
+  Không push, không commit, không release; manifest
+  ngoài source `sticker-keyboard-manifest-v50-lot1.txt`
+  (24 file, 1 lô, vòng 3 thêm elongation_v28/
+  tone_cancel_v46 + harness v46) NUL-delimited loại
+  `update.json`, chỉ đúng file vòng này, tuyệt đối không
+  `git add -A` (cây local lệch
+  remote ~659 file cũ).
+
+# Meowlish Keyboard v4.9 — affuck: phím hủy dấu không hồi chữ ở đuôi nguyên âm + ck/tch/dge (22/12/2026, ĐÃ PHÁT HÀNH: commit fa36e56, CI 50860217397, Release v4.9, OTA commit d2791bd, APK SHA-256 d9f6896918aa6307baa0c348d04eb1f433de72dcd0c8c2536a32844faff1e78b sizeBytes 89675178; chưa kiểm OTA cài đè/máy thật)
 
 Video máy thật v4.8 của user
 (`~/workspace/user/media_library/video/ef/ef43c8ac92aed1b670d34bba330869464597ff07dfeda09cf92a7111c5b7a4f8.mp4`,

@@ -38,13 +38,12 @@ private fun expectKeys(seq: String, wants: List<String>) {
 }
 
 fun main() {
-    // Duong video tung phim + duong go thang v4.8. affu/
-    // affuc con hien ff toi khi k khep ck moi nha afuck
-    // (replay khong trang thai, cung kieu coffee cofe ->
-    // coffee); trang thai cuoi va sau space la afuck.
+    // Duong video tung phim + duong go thang v4.8. v5.0 cap
+    // nhat ky vong: affu/affuc hien afu/afuc, office/mission
+    // hien chu don luc mo ho roi chu doi o phim khep duoi.
     expectKeys(
         "affuck",
-        listOf("a", "à", "af", "affu", "affuc", "afuck"),
+        listOf("a", "à", "af", "afu", "afuc", "afuck"),
     )
     expectKeys(
         "afuck",
@@ -52,7 +51,7 @@ fun main() {
     )
     expectKeys(
         "affeck",
-        listOf("a", "à", "af", "affe", "affec", "afeck"),
+        listOf("a", "à", "af", "afe", "afec", "afeck"),
     )
     expectKeys("pussh", listOf("p", "pu", "pú", "pus", "push"))
     expectKeys("push", listOf("p", "pu", "pú", "push"))
@@ -67,11 +66,11 @@ fun main() {
     )
     expectKeys(
         "office",
-        listOf("o", "ò", "of", "offi", "offic", "office"),
+        listOf("o", "ò", "of", "ofi", "ofic", "office"),
     )
     expectKeys(
         "mission",
-        listOf("m", "mi", "mí", "mis", "missi", "missio",
+        listOf("m", "mi", "mí", "mis", "misi", "misio",
             "mission"),
     )
     expectKeys(
@@ -124,9 +123,13 @@ fun main() {
         "coffee" to "coffee", "effect" to "effect",
         "missing" to "missing", "correct" to "correct",
         "assign" to "assign", "suffuse" to "suffuse",
-        "issue" to "issue", "buffer" to "buffer",
-        "muffin" to "muffin", "asset" to "asset",
-        "affair" to "affair", "affix" to "affix",
+        "issue" to "issue",
+        // Vong sua 2: er/ix don luc composing, commit doi.
+        "buffer" to "bufer",
+        "muffin" to "muffin",
+        // v5.0 vong 2: asset composing aset, commit asset.
+        "asset" to "aset",
+        "affair" to "affair", "affix" to "afix",
         "effuse" to "effuse", "hassle" to "hassle",
         "password" to "password", "baffle" to "baffle",
         "saffron" to "saffron", "forward" to "forward",

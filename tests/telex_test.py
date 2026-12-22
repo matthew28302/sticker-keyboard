@@ -90,6 +90,14 @@ class _State:
         self.tone = 0
         self.tone_key = ""
         self.tone_cancelled_by = ""
+        # v5.0: dup phim dau KE NHAU la phim chuc nang huy dau
+        # duoc nho trong phien go tu (State replay cua buffer
+        # hien tai + session Service), khong phai chu cho hoi
+        # sinh theo hinh dang duoi mo ho: affu=afu, affuc=
+        # afuc, offi=ofi, offic=ofic; chi khi duoi chung minh
+        # chu doi that moi hien doi mot lan (office/mission/
+        # coffee), khong hien doi roi xoa nhu v4.9.
+        self.tone_cancel_function = False
         self.tone_indices = []
         self.suffix = ""
         self.literal = None
@@ -260,6 +268,15 @@ def _absorb_suffix_cluster(st, ch, w_ahead=False):
     return True
 
 
+def _mark_tone_cancel(st, text, idx, ch):
+    # Chi dup KE NHAU (phim truoc cung la phim dau dang dat
+    # dau) moi khoa trang thai huy dau: huy khong ke
+    # (ternor/forward/server/discussion) giu guard cau truc
+    # cu, khong lat token Anh cau truc la thanh chu don.
+    if idx > 0 and text[idx - 1] == ch:
+        st.tone_cancel_function = True
+
+
 def _replay(raw):
     text = raw.lower()
     st = _State()
@@ -312,6 +329,7 @@ def _replay(raw):
                 if _elong and st.tone and ch == st.tone_key:
                     st.tone = 0
                     st.tone_cancelled_by = ch
+                    _mark_tone_cancel(st, text, idx, ch)
                     st.tone_key = ""
                     st.tone_indices = []
                     st.suffix += ch
@@ -322,6 +340,7 @@ def _replay(raw):
                 elif st.tone and ch == st.tone_key:
                     st.tone = 0
                     st.tone_cancelled_by = ch
+                    _mark_tone_cancel(st, text, idx, ch)
                     st.tone_key = ""
                     st.tone_indices = []
                     st.suffix += ch
@@ -360,8 +379,20 @@ def _replay(raw):
                     and idx + 3 < len(text) \
                     and text[idx + 2:].startswith(
                         ("ck", "tch", "dge"))
+                # v5.0: phim lap dung phim dau dang co hieu luc
+                # la phim HUY dau (phim chuc nang), khong bao gio
+                # literal hoa ca token chi vi nguyen am sau no
+                # khong ghep cum Viet (missi/asset/suffu/efface/
+                # essay truoc day literal missi/asse/suffu...).
+                # Huy dau la phim chuc nang nho trong phien
+                # (tone_cancel_function), go tiep noi thang chu
+                # don bat ke duoi (affu=afu, office=ofice);
+                # case/cafe/cesi phim dau khong lap nen van
+                # literal nhu cu.
+                _cancel_repeat = bool(st.tone) and ch == st.tone_key
                 if not _elong and not _late \
-                        and not _cancel_digraph and (
+                        and not _cancel_digraph \
+                        and not _cancel_repeat and (
                         eff not in VOWEL_CLUSTERS
                         and eff not in CLUSTER_PREFIXES):
                     st.literal = text[:idx + 1]
@@ -369,6 +400,7 @@ def _replay(raw):
             if st.tone and ch == st.tone_key:
                 st.tone = 0
                 st.tone_cancelled_by = ch
+                _mark_tone_cancel(st, text, idx, ch)
                 st.tone_key = ""
                 st.tone_indices = []
                 st.suffix += ch
@@ -605,6 +637,404 @@ def _is_tone_cancel_literal_tail(st):
         and rest[1:] in VALID_CODAS
 
 
+def _tone_cancel_rest(st):
+    """Phan duoi sau phim huy dau trong suffix, None neu suffix
+    khong bat dau bang phim huy hoac ba phim dau (chu doi
+    literal da ro)."""
+    cancel = st.tone_cancelled_by
+    if not cancel or not st.suffix or st.suffix[0] != cancel:
+        return None
+    if len(st.suffix) >= 2 and st.suffix[1] == cancel:
+        return None
+    return st.suffix[1:]
+
+
+def _tone_cancel_proof_double(st):
+    """v5.0: duoi sau phim huy dau ke nhau da CHUNG MINH chu
+    doi that chua (office/mission/coffee). Chua chung minh
+    thi hien chu don (affu=afu, affuc=afuc, offi=ofi,
+    offic=ofic, missi=misi, missio=misio) thay vi hoi phim
+    huy thanh chu doi roi nha o ck nhu v4.9 (video may that
+    a->a huyen->af->affu->affuc->afuck). Chung minh bang
+    chinh ta tong quat: duoi nguyen am+phu am khep
+    (ice/ion/ect/air/use/ing/ign/ume), ee/ue (coffee/
+    issue), ay (essay/array), duoi hai ky tu khep
+    (er/in/ix/le/ib). Mo ho giu chu don: mot nguyen am,
+    nguyen am+c/g/s chua khep (affuc/offic/effec/assig/
+    suffus), cap nguyen am khong cuoi e/y (affua=afua), va
+    moi tien to cua duoi khoa literal nguyen am+ck/tch/dge
+    (vong 2 tester: affatch afat->affatc->afatch, affedge
+    afe->affed->affedg->afedge, arryck arry->aryc->aryck,
+    221/540 ca ma tran): nguyen am+t/d (tien to tch/dge,
+    trung asset/passed/buffet), nguyen am+tc/dg, y sau rr
+    (carry trung aryck) chua chung minh luc go, chot doi
+    o compose_for_commit nhu traffic/luffy (aset/cary/
+    pased -> asset/carry/passed o space; go tiep duoi
+    khac tch/dge/ck thi chung minh: assets/carrying).
+    Duoi khoa literal (ck/tch/dge, cum phu
+    am, x/j, ba phim) khong chung minh. Danh doi: chu doi
+    hien lai o phim khep duoi (office ofi/ofic->office,
+    mission misi/misio->mission), literal cung hinh dang
+    (ofice/mision) khong go bang dup phim nhu v4.9."""
+    if not st.tone_cancel_function:
+        return False
+    cancel = st.tone_cancelled_by
+    rest = _tone_cancel_rest(st)
+    if rest is None or cancel in "xj":
+        return False
+    if rest == "ing" and cancel in "sf" \
+            and _eff_cluster(st) == "i":
+        return True
+    if _is_tone_cancel_literal_tail(st):
+        return False
+    # y sau phim huy (ke ca rr+y carry) la tien to y+ck
+    # (arryck=aryck): chua chung minh, chot doi o commit.
+    if rest == "y":
+        return False
+    if len(rest) < 2:
+        return False
+    if rest in ("ee", "ue", "ie", "oe"):
+        return True
+    if len(rest) == 2:
+        # Duoi phu am+nguyen am khong phai -le (vuowffna=
+        # vuofna thoat + na, khong phai chu doi Anh -ffna).
+        if not _is_vowel(rest[0]) and rest[1] != "e":
+            return False
+        if _is_vowel(rest[0]) and rest[1] in "cgs":
+            return False
+        # Nguyen am+t/d la tien to tch/dge (affet/affed
+        # truoc affetch/affedge) trung asset/passed/buffet:
+        # chua chung minh luc go, chot doi o commit.
+        if _is_vowel(rest[0]) and rest[1] in "td":
+            return False
+        # Vong sua 2: nguyen am+phim dau (assaf/arrar/assaj)
+        # la tien to huy dau lan hai trong token (phim sau
+        # trung phim do se huy dau am tiet sau), khong chung
+        # minh chu doi luc go keo lan dau hoi doi roi bi xoa
+        # o phim huy thu hai. Duoi Anh that er/or/ix
+        # (buffer/mirror/affix) hien don luc go, chot doi o
+        # commit nhu traffic/lessen.
+        if _is_vowel(rest[0]) and rest[1] in TONE_KEYS:
+            return False
+        if _is_vowel(rest[0]) and _is_vowel(rest[1]):
+            return rest[1] in "ey"
+        return True
+    if _is_vowel(rest[0]) and rest[1:].startswith(
+            ("ck", "tch", "dge")):
+        return False
+    # Nguyen am+tc/dg la tien to chua khep cua tch/dge
+    # (affatc/affedg): chung minh o day se hien doi roi bi
+    # xoa o phim h/e khep duoi.
+    if len(rest) == 3 and _is_vowel(rest[0]) \
+            and rest[1:] in ("tc", "dg"):
+        return False
+    # Keo dai nguyen am sau chu doi da ro (coffeee/issuee)
+    # van chu doi, khong nha thanh chu don o phim keo dai.
+    if all(_is_vowel(c) for c in rest):
+        return rest[:2] in ("ee", "ue", "ie", "oe")
+    return (any(_is_vowel(c) for c in rest)
+            and any(not _is_vowel(c) for c in rest))
+
+
+def _tone_cancel_pending_single(st, text=""):
+    """Huy dau ke nhau chua chung minh chu doi: hien chu don.
+    Huy xa khong ke (forward r...r, fortress r...ss) giu
+    guard cau truc cu. Gom huy sau duoi keo dai
+    (meoooffa=meooofa) mien co da khoa va chua literal."""
+    if not (st.tone_cancel_function and st.literal is None
+            and not _tone_cancel_proof_double(st)):
+        return False
+    # Huy sau khi am tiet da dong coda + duoi phu am la
+    # (expressjs: cum ee + coda p + ssjs) la token cau truc
+    # Anh, giu nguyen van nhu truoc; huy sau coda + duoi
+    # nguyen am (canssa=cansa) van chu don.
+    rest = _tone_cancel_rest(st)
+    return not (st.coda and rest
+                and not _is_vowel(rest[0]))
+
+
+# --- v5.0 vong sua 2 (tester): hai lan huy dau trong mot
+# token. Phien chi nho mot phim huy nen lan dau hoi chu doi
+# (assaffuck ra assaffuck thay vi asafuck tung phim don ca
+# hai, assof f ra assoff thay vi asof; affass=afas va
+# affuckassuck=afuckasuck dung phai giu). Moi cap dup phim
+# dau dung sau nguyen am la mot "site" huy dau, phan doan
+# sau site toi site ke tiep (bo nguyen am cua site sau khi
+# doan ket thuc bang hai nguyen am: giraffe+assuck doan ea
+# -> e, office+assuck icea -> ice) phan loai bang chinh
+# rule mot site: khoa literal manh (x/j, nguyen am+ck/tch/
+# dge, duoi toan phu am pussh/tassk) don mai; chung minh
+# (ice/ion/ee/le/ing) doi ngay; duoi chot (e/en/in/es/y/ic,
+# nguyen am+t/d asset) don luc go doi luc chot, tru khi
+# token co site chung minh/khoa manh khac thi doi ngay
+# (possession, giraffeassuck); yeu/mo ho (cassa, doan mot
+# nguyen am, assessment doan ment) thua huong site manh
+# nhat con lai (khoa manh -> don, chung minh -> doi,
+# duoi chot -> don luc go doi luc chot, khong co -> don).
+# Nho vay assassin/assess/possess/mississippi/offseason/
+# effortless giu chu doi that, officeassuck/assuckoffice
+# tron doi+don dung tung site, assaffuck/affassuck don ca
+# hai. Cap ba phim dau (offfice) giu duong cu.
+def _tone_cancel_sites(text):
+    """Cac site dup phim dau dung sau nguyen am trong text
+    thuong, None neu co cap ba phim dau hoac ky tu la."""
+    if not text or any(not ("a" <= c <= "z") for c in text):
+        return None
+    sites = []
+    i = 0
+    while i < len(text):
+        if text[i] in TONE_KEYS:
+            j = i
+            while j < len(text) and text[j] == text[i]:
+                j += 1
+            if j - i >= 3 and i > 0 and _is_vowel(text[i - 1]):
+                return None
+            if j - i == 2 and i > 0 and _is_vowel(text[i - 1]):
+                sites.append((i, text[i], text[i - 1]))
+            i = j
+        else:
+            i += 1
+    return sites
+
+
+def _tone_cancel_site_classes(text, sites):
+    classes = []
+    for pos, (start, key, prev) in enumerate(sites):
+        end = sites[pos + 1][0] if pos + 1 < len(sites) \
+            else len(text)
+        core = text[start + 2:end]
+        if len(core) >= 2 and _is_vowel(core[-1]) \
+                and _is_vowel(core[-2]):
+            core = core[:-1]
+        st = _State()
+        st.onset = "" if start == 1 else "c"
+        st.vowel = prev
+        st.tone_cancelled_by = key
+        st.tone_cancel_function = True
+        st.suffix = key + core
+        if key in "xj" or (
+                core and all(not _is_vowel(c) for c in core)
+                and (len(core) >= 2 or core in "hk")) or (
+                len(core) >= 3 and _is_vowel(core[0])
+                and core[1:].startswith(("ck", "tch", "dge"))):
+            classes.append("strong")
+        elif (core == "e" and key in "sfr") or (
+                not core and prev == "e" and key in "sfr") or (
+                core in ("en", "in") and key in "sf"
+                and prev in "ei") or (
+                core in ("es", "y", "ic", "er", "or", "ix")
+                and key in "sfr") or (
+                len(core) == 2 and _is_vowel(core[0])
+                and core[1] in "td" and key in "sfr"
+                and not _is_tone_cancel_literal_tail(st)):
+            classes.append("commit")
+        elif _tone_cancel_proof_double(st):
+            classes.append("proof")
+        elif core and _is_tone_cancel_literal_tail(st):
+            classes.append("weak")
+        else:
+            classes.append("ambiguous")
+    return classes
+
+
+def _tone_cancel_site_doubles(classes):
+    """(doi luc go, doi luc chot) cho tung site."""
+    has_strong = "strong" in classes
+    has_proof = "proof" in classes
+    has_commit = "commit" in classes
+    out = []
+    for cls in classes:
+        if cls == "strong":
+            out.append((False, False))
+        elif cls == "proof":
+            out.append((True, True))
+        elif cls == "commit":
+            out.append((has_proof or has_strong, True))
+        elif cls == "ambiguous":
+            # Site mo ho (doan rong/nguyen am don/nguyen
+            # am+c/g/s/t/d) don luc go ke ca site truoc da
+            # chung minh (officeass/officeassu khong chen
+            # doi roi bi xoa o uck), chot moi thua huong
+            # chung minh/duoi chot (effortless/classless).
+            out.append((False, not has_strong
+                        and (has_proof or has_commit)))
+        elif has_strong:
+            out.append((False, False))
+        elif has_proof:
+            out.append((True, True))
+        elif has_commit:
+            out.append((False, True))
+        else:
+            out.append((False, False))
+    return out
+
+
+def _collapse_tone_cancel_sites(raw, for_commit, min_sites):
+    text = raw.lower()
+    sites = _tone_cancel_sites(text)
+    if sites is None or len(sites) < min_sites:
+        return None
+    # Cap dup trong token cau truc literal ma phim dau chua
+    # tung an dau (classless/stressless/embarrass) la chu
+    # doi Anh that, khong phai huy dau: giu nguyen van nhu
+    # guard cau truc cu, khong collapse.
+    if not _replay(raw).tone_cancel_function:
+        return None
+    doubles = _tone_cancel_site_doubles(
+        _tone_cancel_site_classes(text, sites))
+    drop = {start + 1 for (start, _k, _p), dbl
+            in zip(sites, doubles) if not dbl[for_commit]}
+    result = "".join(c for i, c in enumerate(text)
+                     if i not in drop)
+    capitalized = raw[0].isupper()
+    all_caps = all(not ch.isalpha() or ch.isupper()
+                   for ch in raw)
+    return _apply_case(result, capitalized, all_caps)
+
+
+def collapse_literal_tail(raw, for_commit=False):
+    """Duoi token dai tran tran 48 (vong sua 2, loi 5):
+    manh duoi giu nguyen van khong an dau Telex, nhung cap
+    huy dau trong manh van collapse dung tung site
+    (affuckaffuck -> afuckafuck, office/traffic giu doi
+    theo chung minh/chot) thay vi hoi chu doi sau tran."""
+    if not raw:
+        return raw
+    collapsed = _collapse_tone_cancel_sites(
+        raw, 1 if for_commit else 0, 1)
+    return raw if collapsed is None else collapsed
+
+
+def is_tone_cancel_proven_double(raw):
+    # Nhieu site: site CUOI doi luc go chua (Service xoa lui
+    # theo site cuoi; officeassuck site cuoi don, assassin
+    # site cuoi doi). Mot site giu nguyen duong cu.
+    sites = _tone_cancel_sites(raw.lower())
+    if sites is not None and len(sites) >= 2 \
+            and _replay(raw).tone_cancel_function:
+        doubles = _tone_cancel_site_doubles(
+            _tone_cancel_site_classes(raw.lower(), sites))
+        return doubles[-1][0]
+    return _tone_cancel_proof_double(_replay(raw))
+
+
+def is_tone_cancel_literal_tail(raw):
+    sites = _tone_cancel_sites(raw.lower())
+    if sites is not None and len(sites) >= 2 \
+            and _replay(raw).tone_cancel_function:
+        return _tone_cancel_site_classes(
+            raw.lower(), sites)[-1] == "strong"
+    return _is_tone_cancel_literal_tail(_replay(raw))
+
+
+def is_tone_cancel_pending_single(raw):
+    sites = _tone_cancel_sites(raw.lower())
+    if sites is not None and len(sites) >= 2 \
+            and _replay(raw).tone_cancel_function:
+        doubles = _tone_cancel_site_doubles(
+            _tone_cancel_site_classes(raw.lower(), sites))
+        return not doubles[-1][0]
+    return _tone_cancel_pending_single(_replay(raw), raw.lower())
+
+
+def tone_cancel_display_index(raw, key):
+    """Vi tri hien thi chu huy dau neu bam key tren raw la
+    huy dau dang co hieu luc, -1 neu khong. Service nho
+    phien nay de xoa-lui-go-lai khong hoi dau/chu doi."""
+    if len(key) != 1 or key.lower() not in TONE_KEYS:
+        return -1
+    # Huy dau lan hai trong token (assaf + f): dau cua am
+    # tiet sau khong con trong replay mot am tiet, nhung cap
+    # dup moi la site huy dau thu hai, vi tri hien thi la
+    # cho chu don cua site do trong dang collapse.
+    text = raw.lower()
+    if len(text) >= 2 and text[-1] == key.lower() \
+            and _is_vowel(text[-2]):
+        sites = _tone_cancel_sites(text + key.lower())
+        if sites is not None and len(sites) >= 2 \
+                and _replay(text).tone_cancel_function:
+            doubles = _tone_cancel_site_doubles(
+                _tone_cancel_site_classes(
+                    text + key.lower(), sites))
+            drop_before = sum(
+                1 for (start, _k, _p), dbl
+                in zip(sites[:-1], doubles[:-1])
+                if not dbl[0])
+            return sites[-1][0] - drop_before
+    st = _replay(raw)
+    if not st.tone or st.tone_key != key.lower():
+        return -1
+    if st.literal is not None or _is_impossible_vietnamese(
+            raw.lower(), st):
+        return -1
+    # Do dai hien thi truoc chu huy (af/of = 1, pus = 2):
+    # xoa ve dung chu huy phien con song, xoa qua no
+    # (a/o/pu) thi clear phien.
+    return len(compose(raw))
+
+
+def tone_cancel_sessions(raw):
+    """Phien huy dau cua moi site trong buffer tho:
+    [(phim, vi tri hien thi, da chung minh doi chua)].
+    Service nho danh sach nay (vong sua 2: nhieu lan huy
+    dau trong mot token), xoa qua vi tri nao thi bo phien
+    do, phien con lai van khoa literal khi chot."""
+    text = raw.lower()
+    sites = _tone_cancel_sites(text)
+    if sites is None or len(sites) < 2 \
+            or not _replay(raw).tone_cancel_function:
+        return []
+    doubles = _tone_cancel_site_doubles(
+        _tone_cancel_site_classes(text, sites))
+    out = []
+    drops = 0
+    for (start, key, _prev), dbl in zip(sites, doubles):
+        out.append((key, start - drops, dbl[0]))
+        if not dbl[0]:
+            drops += 1
+    return out
+
+
+def compose_for_commit(raw):
+    """Dang chot token: nhu compose, tru duoi cuoi tu Anh
+    chua chung minh trong luc go (-ffe/-sse e, -en/-in,
+    -es/-y/-ic, nguyen am+t/d tien to tch/dge trung
+    asset/passed/buffet: giraffe/lessen/tiffin/passes/
+    luffy/traffic/carry/asset/passed hien giafe/lesen/
+    tifin/pases/lufy/trafic/cary/aset/pased de duong
+    affeck/affetch/affedge/arryck sach tung phim, chot
+    thi chu doi that; thoat tha dau cassat=casat giu don
+    ca o chot)."""
+    if not raw:
+        return raw
+    collapsed = _collapse_tone_cancel_sites(raw, 1, 2)
+    if collapsed is not None:
+        return collapsed
+    st = _replay(raw)
+    if not st.tone_cancel_function:
+        return compose(raw)
+    rest = _tone_cancel_rest(st)
+    if rest == "e" and st.tone_cancelled_by in "sfr":
+        return raw
+    if rest in ("en", "in") \
+            and st.tone_cancelled_by in "sf" \
+            and _eff_cluster(st) in ("e", "i"):
+        return raw
+    if rest in ("es", "y", "ic", "er", "or", "ix") \
+            and st.tone_cancelled_by in "sfr":
+        return raw
+    # Nguyen am+t/d cuoi token (asset/passed/buffet) chot
+    # chu doi; thoat tha dau cassat (duoi khoa literal)
+    # giu chu don casat ca o chot.
+    if rest is not None and len(rest) == 2 \
+            and _is_vowel(rest[0]) and rest[1] in "td" \
+            and st.tone_cancelled_by in "sfr" \
+            and not _is_tone_cancel_literal_tail(st):
+        return raw
+    return compose(raw)
+
+
+
 def _is_impossible_vietnamese(text, st):
     """Mirror isImpossibleVietnamese: cấu trúc thuần, không từ
     điển Anh. Hủy chủ ý (ddd/đúp mũ-móc/đúp dấu đuôi sạch) là
@@ -824,6 +1254,15 @@ def readopt_buffer(word, key):
         return None
     if not word.isalpha():
         return None
+    # v5.0: chu da chot chua chu doi phim dau that (office/
+    # mission/coffee go thoat ba phim, hassle) thi khong nap
+    # lai: replay cap dup se doc la huy dau va xoa mot chu
+    # (office + s thanh ofices). Tra None de phim noi thang
+    # literal (offices), khong mat chu.
+    _lower = word.lower()
+    if any(_lower[i] == _lower[i - 1] and _lower[i] in TONE_KEYS
+           for i in range(1, len(_lower))):
+        return None
     raw_lower = ""
     for c in word.lower():
         if c == 'đ':
@@ -878,13 +1317,24 @@ def readopt_buffer(word, key):
 def compose(raw):
     if not raw:
         return raw
+    collapsed = _collapse_tone_cancel_sites(raw, 0, 2)
+    if collapsed is not None:
+        return collapsed
     capitalized = raw[0].isupper()
     all_caps = all(not ch.isalpha() or ch.isupper() for ch in raw)
     text = raw.lower()
     st = _replay(raw)
     # Chỉ tiếng Việt: không lớp từ điển Anh thắng/lật token;
     # cấu trúc không thể là một âm tiết Việt mới nguyên văn.
-    if _is_impossible_vietnamese(text, st):
+    # v5.0: tru khi dang huy dau chua chung minh chu doi
+    # (affu/affuc/offi/offic/missi): hien chu don construction
+    # thay vi raw chu doi, phim huy khong hoi thanh chu trong
+    # luc duoi con mo ho. Duoi chung minh duoc (office/
+    # mission/coffee) van raw chu doi o phim khep duoi.
+    if _tone_cancel_proof_double(st):
+        return raw
+    if _is_impossible_vietnamese(text, st) \
+            and not _tone_cancel_pending_single(st, text):
         return raw
     if st.literal is not None:
         result = st.literal
@@ -932,6 +1382,13 @@ def should_resume_telex_after_backspace(raw, key):
 def backspace(raw):
     if not raw:
         return raw
+    _st = _replay(raw)
+    if _tone_cancel_proof_double(_st):
+        return raw[:-1]
+    if _is_tone_cancel_literal_tail(_st) \
+            and _tone_cancel_rest(_st) is not None \
+            and (_st.tone_cancelled_by * 2) in raw.lower():
+        return compose(raw)[:-1]
     composed = compose(raw)
     if composed == raw:
         return raw[:-1]
@@ -1007,9 +1464,53 @@ class KeyboardSim:
         # Khoa literal do backspace dat (toan bo buffer) khac
         # duoi literal tran tran/so (manh duoi token dai).
         self.literal_tail_from_backspace = False
+        # Vong sua 2: phien nho NHIEU phim huy trong token
+        # [[phim, vi tri hien thi, da chung minh doi], ...],
+        # khong chi phim cuoi (assaffuck hai lan huy).
+        self.cancel_sessions = []
+
+    @property
+    def cancel_key(self):
+        return self.cancel_sessions[-1][0] \
+            if self.cancel_sessions else ""
+
+    @property
+    def cancel_index(self):
+        return self.cancel_sessions[-1][1] \
+            if self.cancel_sessions else -1
+
+    @property
+    def cancel_proven(self):
+        return self.cancel_sessions[-1][2] \
+            if self.cancel_sessions else False
+
+    def _clear_cancel_session(self):
+        self.cancel_sessions = []
+
+    def _prune_cancel_sessions(self, display_len):
+        self.cancel_sessions = [
+            s for s in self.cancel_sessions
+            if s[1] < display_len]
+
+    def _refresh_cancel_mode(self):
+        if self.cancel_sessions and self.composing:
+            multi = tone_cancel_sessions(self.composing)
+            if multi:
+                self.cancel_sessions = [
+                    [key, index, proven]
+                    for key, index, proven in multi]
+            else:
+                self.cancel_sessions[-1][2] = \
+                    is_tone_cancel_proven_double(self.composing)
 
     def _composed(self):
-        return self.composing if self.literal_tail else compose(self.composing)
+        if not self.literal_tail:
+            return compose(self.composing)
+        if self.literal_tail_from_backspace:
+            return self.composing
+        # Duoi tran tran/so: nguyen van khong an dau, nhung
+        # cap huy dau trong manh duoi collapse dung site.
+        return collapse_literal_tail(self.composing)
 
     def display(self):
         return self.committed + (self._composed() if self.composing else "")
@@ -1019,17 +1520,45 @@ class KeyboardSim:
         if not value:
             self.literal_tail_from_backspace = False
 
+    def _commit_word(self):
+        # Xoa ky tu go nham roi chot luon: buffer da ve am
+        # tiet Viet thi chot dang co dau (nhaws -> nha sac).
+        # Phien huy dau con song (bat ky site nao): xoa ve
+        # diem huy roi chot luon la thoat literal chu don,
+        # chot giu nguyen (af/afu/of/mis/cof/pus, cary/lufy/
+        # aset), khong mo khoa lat dau Viet o space/Enter/
+        # dau cau/so/finish (loi chinh 5a vong sua 2).
+        if self.literal_tail and \
+                self.literal_tail_from_backspace and \
+                not self.cancel_sessions and \
+                not is_literal_token(self.composing):
+            return compose_for_commit(self.composing)
+        if self.literal_tail and \
+                not self.literal_tail_from_backspace:
+            return collapse_literal_tail(
+                self.composing, for_commit=True)
+        if self.literal_tail:
+            return self.composing
+        return compose_for_commit(self.composing)
+
     def _commit(self):
         if self.composing:
-            # Xoa ky tu go nham roi chot luon: buffer da ve am
-            # tiet Viet thi chot dang co dau (nhaws -> nha sac).
-            if self.literal_tail and \
-                    self.literal_tail_from_backspace and \
-                    not is_literal_token(self.composing):
-                self._set_literal_tail(False)
-            self.committed += self._composed()
+            self.committed += self._commit_word()
             self.composing = ""
         self._set_literal_tail(False)
+        self._clear_cancel_session()
+
+    def finish(self):
+        """An ban phim/doi o/nhay con tro: chot giu chu nhu
+        space (ke ca duoi chua chung minh traffic/giraffe),
+        mirror finishComposingKeepText."""
+        self._commit()
+        return self.display()
+
+    def punct(self, ch="."):
+        self._commit()
+        self.committed += ch
+        return self.display()
 
     def press(self, key):
         ch = key
@@ -1050,13 +1579,46 @@ class KeyboardSim:
                     not self.committed or \
                     not self.committed[-1].isalnum():
                 self._set_literal_tail(False)
-        # Go lai sau xoa ky tu: mo khoa literal backspace khi
-        # buffer/phim moi da la tieng Viet (nhaws + c = nhac).
+        # Go lai sau xoa: mo khoa khi da la tieng Viet
+        # (nhaws + c). Phien huy dau con song thi go lai duoi
+        # giu literal chu don (af + u = afu, of + i = ofi),
+        # tru bam lai dung phim huy o cuoi buffer thi mo
+        # khoa de huy dau lan nua sach (af + f = af).
         if self.composing and self.literal_tail and \
-                self.literal_tail_from_backspace and \
-                should_resume_telex_after_backspace(
-                    self.composing, ch):
-            self._set_literal_tail(False)
+                self.literal_tail_from_backspace:
+            if self.cancel_sessions and \
+                    ch.lower() == self.cancel_key \
+                    and self.composing.lower().endswith(
+                        self.cancel_key) \
+                    and compose(self.composing + ch) \
+                    == self.composing:
+                # Bam lai dung phim huy site cuoi va buffer
+                # tho dung lai duoc dang hien thi (af+f=af,
+                # of+f=of, pus+s=pus): mo khoa huy lan nua.
+                # Buffer tien to nhieu site (asaf+f, officeas+s)
+                # dung lai tho se lat dau (asaff=âf) nen nuot
+                # phim huy o duoi, giu literal chu don.
+                self._set_literal_tail(False)
+            elif not self.cancel_sessions and \
+                    should_resume_telex_after_backspace(
+                        self.composing, ch):
+                self._set_literal_tail(False)
+            elif self.cancel_sessions \
+                    and ch.lower() in TONE_KEYS \
+                    and len(self.composing) >= 2 \
+                    and self.composing[-1].lower() == ch.lower() \
+                    and _is_vowel(
+                        self.composing[-2].lower()):
+                # Huy dau site moi sau khi xoa ve tien to
+                # literal (asa+f+f, officea+s+s): phim dup
+                # la phim chuc nang, nuot no va nho phien
+                # moi, chu don hien thi khong doi.
+                index = len(self.composing) - 1
+                if all(s[1] != index
+                       for s in self.cancel_sessions):
+                    self.cancel_sessions.append(
+                        [ch.lower(), index, False])
+                return self.display()
         # Nap lai chu da chot truoc con tro de them dau (v3.9):
         # buffer trong, chu ngay truoc con tro + phim bien doi
         # Telex thi chu vao lai composing, dau an nhu dang go do.
@@ -1077,11 +1639,32 @@ class KeyboardSim:
                 if raw_after is not None:
                     self.committed = self.committed[:i]
                     self.composing = raw_after
+                    idx = tone_cancel_display_index(word, ch)
+                    if idx >= 0:
+                        self.cancel_sessions = [
+                            [ch.lower(), idx, False]]
+                    self._refresh_cancel_mode()
                     return self.display()
         if len(self.composing) >= MAX_COMPOSING_RAW:
             self._commit()
             self._set_literal_tail(True)
+        if not self.literal_tail:
+            idx = tone_cancel_display_index(self.composing, ch)
+            if idx >= 0 and all(
+                    s[1] != idx for s in self.cancel_sessions):
+                self.cancel_sessions.append(
+                    [ch.lower(), idx, False])
         if self.literal_tail:
+            if not self.literal_tail_from_backspace:
+                # Manh duoi tran tran: van nho phien huy dau
+                # trong manh de xoa lui/chot giu chu don.
+                idx = tone_cancel_display_index(
+                    self.composing, ch)
+                if idx >= 0 and all(
+                        s[1] != idx
+                        for s in self.cancel_sessions):
+                    self.cancel_sessions.append(
+                        [ch.lower(), idx, False])
             self.composing += ch
         elif ch in ("z", "Z"):
             without = remove_tone(self.composing)
@@ -1091,6 +1674,7 @@ class KeyboardSim:
                 self.composing += ch
         else:
             self.composing += ch
+        self._refresh_cancel_mode()
         return self.display()
 
     def type(self, s):
@@ -1099,9 +1683,46 @@ class KeyboardSim:
         return self.display()
 
     def backspace_key(self):
+        if self.composing and self.literal_tail \
+                and not self.literal_tail_from_backspace \
+                and self.cancel_sessions:
+            # Xoa lui trong manh duoi tran tran: xoa ky tu
+            # hien thi collapse cuoi, buffer thanh tien to
+            # literal (office -> offic, affuck -> afuc),
+            # phien con song khoa chot literal.
+            self.composing = self._composed()[:-1]
+            self.literal_tail_from_backspace = True
+            self._prune_cancel_sessions(len(self.composing))
+            return self.display()
+        if self.composing and self.cancel_sessions \
+                and not self.cancel_proven \
+                and not self.literal_tail \
+                and (is_tone_cancel_literal_tail(self.composing)
+                     or is_tone_cancel_pending_single(
+                        self.composing)) \
+                and (self.cancel_key * 2) in self.composing.lower():
+            # Khoa literal da ro (affuck/pussh) hoac dang mo ho
+            # chua chung minh (traffic/offic): xoa ky tu hien
+            # thi cuoi, buffer tien to literal chu don
+            # (trafic -> trafi, khong hoi traffi), phien huy
+            # dau con song de go lai duoi sach. Nhieu site:
+            # xoa qua site nao thi bo phien site do, phien
+            # truoc van con (officeassuck xoa ve officea).
+            self.composing = self._composed()[:-1]
+            self._set_literal_tail(True)
+            self.literal_tail_from_backspace = True
+            self._prune_cancel_sessions(len(self.composing))
+            return self.display()
         if self.composing:
-            # Xoa lui tu token cau truc la/literal: tien to giu literal
-            if not self.literal_tail and is_literal_token(self.composing):
+            _pair = (self.cancel_key
+                     and (self.cancel_key * 2)
+                     in self.composing.lower())
+            if not self.literal_tail and (
+                    is_literal_token(self.composing)
+                    or (self.cancel_key and self.cancel_proven)
+                    ) and not (
+                    self.cancel_key and not self.cancel_proven
+                    and _pair):
                 self._set_literal_tail(True)
                 self.literal_tail_from_backspace = True
             self.composing = (self.composing[:-1] if self.literal_tail
@@ -1109,8 +1730,14 @@ class KeyboardSim:
             if not self.composing and \
                     self.literal_tail_from_backspace:
                 self._set_literal_tail(False)
+            if self.cancel_sessions:
+                self._prune_cancel_sessions(
+                    len(self._composed())
+                    if self.composing else 0)
+            self._refresh_cancel_mode()
         elif self.committed:
             self.committed = self.committed[:-1]
+            self._clear_cancel_session()
         return self.display()
 
     def space(self):

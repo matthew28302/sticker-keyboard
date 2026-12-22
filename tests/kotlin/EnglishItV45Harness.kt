@@ -85,7 +85,7 @@ fun main() {
         "client" to "client",
         "request" to "request",
         "response" to "response",
-        "error" to "error",
+        "error" to "eror", // vong sua 2: commit error
         "warning" to "warning",
         "success" to "success",
         "failed" to "failed",
@@ -212,7 +212,8 @@ fun main() {
         "socket" to "socket",
         "protocol" to "protocol",
         "packet" to "packet",
-        "traffic" to "traffic",
+        // v5.0: traffic composing trafic, chot traffic.
+        "traffic" to "trafic",
         "bandwidth" to "bandwidth",
         "latency" to "latency",
         "timeout" to "timeout",

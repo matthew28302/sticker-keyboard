@@ -213,8 +213,16 @@ kb3.type("cafau")
 check("commit enter", kb3.enter_committext() == "cầu\n")
 
 # --- Mirror ComposingEchoGuard v4.7 (bản Kotlin kiểm ở harness) ---
-def region_start_after(known, cand_start, cand_end=-1, composed_len=0):
+def region_start_after(known, cand_start, cand_end=-1,
+                       composed_len=0, sel_start=-1, sel_end=-1):
     if cand_start < 0 or cand_end < cand_start:
+        return known
+    # Selection chua biet (-1): giu region cu, khong hoc
+    # region token cu (v5.0 vong sua 2).
+    if sel_start < 0 or sel_end < 0:
+        return known
+    anchor = min(sel_start, sel_end)
+    if anchor < cand_start or anchor > cand_end:
         return known
     if composed_len > 0 and cand_end - cand_start == composed_len:
         return cand_start
@@ -225,8 +233,10 @@ def should_finish(raw_len, composed_len, known_start,
                   new_start, new_end, cand_start, cand_end):
     if raw_len <= 0:
         return False
+    if new_start < 0 or new_end < 0:
+        return False
     start = region_start_after(known_start, cand_start, cand_end,
-                               composed_len)
+                               composed_len, new_start, new_end)
     if start < 0:
         return False
     anchor, sel_end = min(new_start, new_end), max(new_start, new_end)
