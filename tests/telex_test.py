@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Meowlish Keyboard v5.6 — parser Telex xác định (oracle đồng nhất r58,
+"""Meowlish Keyboard v5.9 (audit segment yeu: ho oo/ow/uw/w
++ dd khong ke khong pha token dai — welcome/window/download/
+afternoon/android identity, segment Viet manh giu nguyen;
+chi tiet _weak_segment_blocked). v5.6 — parser Telex xác định (oracle đồng nhất r58,
 sửa onset v5.6: phím dấu đứng trước/trong onset là chữ literal,
 không thành dấu thanh nguyên âm phía sau — sho/shop/show/spa/
 snow/fly identity từng phím, dấu chỉ ăn khi đứng sau toàn bộ
@@ -606,6 +609,40 @@ def _triple_marker_run(s):
             i += 1
     return None
 
+def _weak_segment_blocked(p, raw):
+    """v5.9 audit: segment yeu khong pha token dai nhieu nhom
+    nguyen am. Ho o/ow/uw/w (rendered chi co o/ow/uw modifier,
+    khong dd/a-mu/a-tron/e-mu) chi mo segment khi bang chung
+    manh: dau+coda hoac coda ng/nh/ch. Truoc day segment yeu
+    an token Anh/IT thong dung: welcome/window/winter/
+    wonderful (w+nguyen am), download/shutdown (ow+coda n),
+    afternoon/reboot/doodle (oo khong dau), answer/write
+    (w+dau khong coda). Segment Viet manh giu nguyen:
+    duowngsupport (coda ng), hoocjlesson (dau+coda c),
+    coonglesson (coda ng), muownglesson; danh doi segment
+    ngang/dau luot khong coda ho nay trong concat khong cach
+    (tuowilesson, muowiflesson) khong mo nua, toan token
+    (tuowi=tuoi, muowif=muoi) khong doi. dd don le: mien
+    tru dau+luot chi khi dd ke nhau trong raw segment
+    (ddoilesson mo, android d...d khong ke bi chan)."""
+    mods = {c for c in p.rendered if c in "ăâêôơư"}
+    if mods and mods <= {"ô", "ơ", "ư"} and \
+            (not p.dd or "dd" not in raw):
+        if p.tone and p.coda:
+            return False
+        if p.coda in ("ng", "nh", "ch"):
+            return False
+        return True
+    if p.dd and not mods:
+        if "dd" in raw:
+            return False
+        if p.tone and p.coda:
+            return False
+        if p.coda in ("ng", "nh", "ch"):
+            return False
+        return True
+    return False
+
 def _dd_ee_only_segment_blocked(p):
     """Rule dd/ee don le: segment marker tuong minh duy nhat la dd
     hoac ee khong mo trong token nhieu nhom nguyen am, tru khi am
@@ -693,10 +730,11 @@ def _candidates(s):
             p = _parse_syllable(s[i:j])
             if p is None or not p.explicit:
                 continue
-            if (p.dd or "ê" in p.rendered) \
-                    and _dd_ee_only_segment_blocked(p) \
-                    and (vow[i] > 0 or vow[n] > vow[j]):
-                continue  # dd/ee don le khong pha token dai
+            if (vow[i] > 0 or vow[n] > vow[j]) and (
+                    ((p.dd or "ê" in p.rendered)
+                     and _dd_ee_only_segment_blocked(p))
+                    or _weak_segment_blocked(p, s[i:j])):
+                continue  # segment yeu/dd/ee don le khong pha token dai
             if not p.complex and not (i == 0 and j == n):
                 continue  # weak segment chi toan token
             if p.onset == "f":

@@ -1,7 +1,10 @@
 package com.meowlish.stickerkeyboard.telex
 
 /**
- * Meowlish Keyboard v5.6 — parser Telex xac dinh (oracle dong nhat r58,
+ * Meowlish Keyboard v5.9 (audit segment yeu ho oo/ow/uw/w +
+dd khong ke khong pha token dai: welcome/window/download/
+afternoon/android identity; chi tiet weakSegmentBlocked).
+v5.6 — parser Telex xac dinh (oracle dong nhat r58,
  * sua onset v5.6: phim dau dung truoc/trong onset la chu literal,
  * khong thanh dau thanh nguyen am phia sau — sho/shop/show/spa/
  * snow/fly identity tung phim, dau chi an khi dung sau toan bo
@@ -649,6 +652,36 @@ object TelexEngine {
         return null
     }
 
+    // v5.9 audit: segment yeu khong pha token dai nhieu nhom
+    // nguyen am. Ho oo/ow/uw/w (rendered chi co modifier
+    // o/ow/uw, dd khong ke neu co) chi mo segment khi bang
+    // chung manh: dau+coda hoac coda ng/nh/ch. Truoc day
+    // segment yeu an token Anh/IT thong dung: welcome/window/
+    // winter/wonderful, download/shutdown, afternoon/reboot/
+    // doodle, answer/write. Segment Viet manh giu: duowngsupport
+    // (coda ng), hoocjlesson (dau+coda), coonglesson (coda ng);
+    // danh doi segment ngang/dau luot khong coda ho nay trong
+    // concat khong cach (tuowilesson) khong mo nua, toan token
+    // khong doi. dd don le khong ke (android d...d) bi chan,
+    // dd ke (ddoirlesson) van mo.
+    private fun weakSegmentBlocked(p: Parse, raw: String): Boolean {
+        val mods = p.rendered.filter { it in "ăâêôơư" }.toSet()
+        if (mods.isNotEmpty() && mods.all { it in "ôơư" } &&
+            (!p.dd || "dd" !in raw)
+        ) {
+            if (p.tone != '\u0000' && p.coda.isNotEmpty()) return false
+            if (p.coda in setOf("ng", "nh", "ch")) return false
+            return true
+        }
+        if (p.dd && mods.isEmpty()) {
+            if ("dd" in raw) return false
+            if (p.tone != '\u0000' && p.coda.isNotEmpty()) return false
+            if (p.coda in setOf("ng", "nh", "ch")) return false
+            return true
+        }
+        return false
+    }
+
     // Rule dd/ee don le: segment marker duy nhat dd/ee khong mo
     // trong token nhieu nhom nguyen am tru khi phuc (dau+coda,
     // dau+luot, coda ng/nh/ch, nucleus phuc). Kem marker khac
@@ -729,9 +762,10 @@ object TelexEngine {
                 ) continue
                 val p = parseSyllable(s.substring(i, j)) ?: continue
                 if (!p.explicit) continue
-                if ((p.dd || 'ê' in p.rendered) &&
-                    ddEeOnlySegmentBlocked(p) &&
-                    (vow[i] > 0 || vow[n] > vow[j])
+                if ((vow[i] > 0 || vow[n] > vow[j]) &&
+                    (((p.dd || 'ê' in p.rendered) &&
+                        ddEeOnlySegmentBlocked(p)) ||
+                        weakSegmentBlocked(p, s.substring(i, j)))
                 ) continue
                 if (!p.complex && !(i == 0 && j == n)) continue
                 if (p.onset == "f") continue
