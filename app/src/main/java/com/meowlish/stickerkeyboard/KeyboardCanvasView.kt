@@ -276,12 +276,46 @@ class KeyboardCanvasView(context: Context) : View(context) {
         else -> Kind.NORMAL
     }
 
-    private fun weightFor(key: String): Float = when (key) {
-        "SPACE" -> 3.2f
-        "SHIFT", "DEL", "?123", "ABC", "ENTER", "=\\<" -> 1.5f
-        "STICKER" -> 1.1f
-        else -> 1f
-    }
+    /**
+     * Trọng số phím theo hàng — bất biến v5.7: MỌI hàng ở mọi
+     * trang (chữ / ký tự 1 / ký tự 2, bật hay tắt phím sticker,
+     * hàng số) tổng đúng 10 đơn vị, nên 1 đơn vị = width/10 ở
+     * mọi hàng và tâm phím mọi hàng nằm trên cùng một lưới cột
+     * (0,5u / 1u / 1,5u / ... / 9,5u) như Gboard.
+     *
+     * Trước v5.7 hàng đáy chỉ 9,3 đơn vị (SPACE cố định 3,2,
+     * STICKER 1,1) nên đơn vị hàng đáy phình ra (38,7dp thay vì
+     * 36dp ở màn 360dp): tâm "," lệch +5,4dp so với cột z/s,
+     * tâm "." lệch -5,4dp so với cột m/k, tâm ENTER lệch -2dp
+     * so với DEL, space chỉ rộng 123,9dp (34%) — ngón tay quen
+     * lưới hàng trên đáp xuống hàng đáy là hụt nhẹ khắp hàng,
+     * đúng cảm giác "bố cục hơi lệch, gõ hụt hoài" user báo.
+     * Tắt phím sticker còn tệ hơn (8,2 đơn vị, tâm "." lệch
+     * -15,8dp), trang ký tự 10,8 đơn vị (đơn vị co 33,3dp,
+     * tâm "." lệch +5,3dp) và hàng SHIFT trang ký tự 2 là 11
+     * đơn vị (SHIFT/DEL co từ 54dp xuống 49dp, tâm dời 2,5dp).
+     *
+     * Nay: SHIFT/DEL/?123/ABC/ENTER = 1,5u ở mọi trang (vị trí
+     * + kích thước không đổi khi chuyển trang), STICKER và
+     * =\< = 1u như phím emoji Gboard, SPACE nhận phần còn lại
+     * để đủ 10u (chữ+sticker 4u = 40% bề ngang, chữ không
+     * sticker 5u, ký tự+sticker 3u, ký tự không sticker 4u)
+     * nên mép phải space + tâm "."/ENTER đứng yên tuyệt đối
+     * dù bật/tắt sticker hay chuyển trang. Hàng SHIFT trang
+     * ký tự 2 có 8 ký tự giữa SHIFT/DEL: mỗi ký tự 0,875u để
+     * SHIFT/DEL giữ nguyên 1,5u như trang chữ.
+     */
+    private fun weightFor(key: String, row: List<String>): Float =
+        when (key) {
+            "SHIFT", "DEL", "?123", "ABC", "ENTER" -> 1.5f
+            // SPACE: layoutKeys cấp phần còn lại cho đủ 10u.
+            "SPACE" -> 0f
+            else -> if (row.size == 10 && row.first() == "SHIFT") {
+                0.875f
+            } else {
+                1f
+            }
+        }
 
     /** Hàng phím: danh sách key + thụt lề trái tính theo đơn vị phím. */
     private fun rows(): List<Pair<List<String>, Float>> {
@@ -368,12 +402,24 @@ class KeyboardCanvasView(context: Context) : View(context) {
         val rowH = rowHeightPx()
         var y = stripHeightPx().toFloat()
         for ((row, insetUnits) in rows()) {
-            val totalWeight = row.sumOf { weightFor(it).toDouble() }
-                .toFloat() + insetUnits * 2f
-            val unit = width / totalWeight
+            val weights = row.map { weightFor(it, row) }
+            // Hàng có SPACE: space lấy phần còn lại để tổng hàng
+            // đúng 10u (bất biến lưới tâm v5.7 ở weightFor).
+            // Hàng không space vốn đã đủ 10u kể cả thụt lề a-l.
+            val others = weights.sum() + insetUnits * 2f
+            val spaceWeight = if ("SPACE" in row) {
+                (10f - others).coerceAtLeast(2f)
+            } else {
+                0f
+            }
+            val unit = width / (others + spaceWeight)
             var x = insetUnits * unit
-            for (key in row) {
-                val w = weightFor(key) * unit
+            for ((i, key) in row.withIndex()) {
+                val w = (if (key == "SPACE") {
+                    spaceWeight
+                } else {
+                    weights[i]
+                }) * unit
                 out.add(
                     KeyCell(
                         key, kindFor(key),
@@ -409,8 +455,13 @@ class KeyboardCanvasView(context: Context) : View(context) {
         val pal = snapshot.palette
         canvas.drawColor(pal.keyboardBg)
         drawStrip(canvas, pal)
-        val gapX = dp(2f)
-        val gapY = dp(2.5f)
+        // v5.7: khe vẽ hẹp lại (ngang 4dp -> 3dp, dọc 5dp ->
+        // 4dp giữa hai phím kề) cho mặt phím vẽ to gần vùng
+        // chạm thật như Gboard — phím chữ vẽ 33x52dp thay vì
+        // 32x51dp ở màn 360dp, mắt/ngón nhắm tâm tự tin hơn.
+        // Chỉ hình học, không đổi màu/theme/kiểu phím.
+        val gapX = dp(1.5f)
+        val gapY = dp(2f)
         // v3.0 kiểu phím: bo góc/vuông/tròn/phẳng (phẳng bỏ bóng).
         val radius = dp(snapshot.keyStyle.cornerDp)
         // Phím đang nhấn gom vào mảng scratch, không cấp phát
@@ -736,14 +787,29 @@ class KeyboardCanvasView(context: Context) : View(context) {
      * hàng a–l (18dp trên màn 360dp) và mép ngoài mọi hàng ánh
      * xạ về phím đầu/cuối của hàng đó như Gboard — vẽ giữ
      * nguyên thụt lề, chỉ hit-rect mở ra mép màn. Dải đệm 4dp
-     * dưới hàng cuối cũng thuộc hàng cuối. Vùng strip phía trên
-     * hàng đầu không ánh xạ (chạm strip rỗng không gõ chữ).
+     * dưới hàng cuối cũng thuộc hàng cuối.
+     *
+     * v5.7: dải vớt 8dp ngay trên hàng đầu (đáy strip) thuộc
+     * hàng đầu. Trước đây đó là vách đứng duy nhất của bàn
+     * phím: mọi phía khác vùng chạm phủ kín không khe chết,
+     * nhưng ngón nhắm q-p cao hơn mép trên 1dp là trúng
+     * toolbar (mở panel sticker/cài đặt) hoặc chọn nhầm gợi
+     * ý — hụt đắt nhất. Nay chạm đáy strip vẫn ra chữ hàng
+     * đầu; toolbar/gợi ý còn 36dp phía trên (tâm icon/chữ ở
+     * 22dp) nên chạm chủ đích không đổi. Ranh giới giữa các
+     * hàng phím giữ đúng giữa hai tâm phím, không thiên vị.
      */
-    private fun cellAt(x: Float, y: Float): KeyCell? {
+    private fun cellAt(x: Float, rawY: Float): KeyCell? {
+        if (cells.isEmpty()) return null
+        val firstTop = cells[0].rect.top
+        val y = if (rawY < firstTop && rawY >= firstTop - dp(8f)) {
+            firstTop + 0.5f
+        } else {
+            rawY
+        }
         for (cell in cells) {
             if (cell.rect.contains(x, y)) return cell
         }
-        if (cells.isEmpty()) return null
         val lastBottom = cells[cells.size - 1].rect.bottom
         var firstInRow: KeyCell? = null
         var lastInRow: KeyCell? = null
@@ -771,7 +837,10 @@ class KeyboardCanvasView(context: Context) : View(context) {
     }
 
     private fun stripIndexAt(x: Float, y: Float): Int {
-        if (y >= stripHeightPx() || stripMode == StripMode.GONE ||
+        // v5.7: 8dp đáy strip là dải vớt của hàng phím đầu
+        // (xem cellAt), không tính là chạm strip nữa.
+        if (y >= stripHeightPx() - dp(8f) ||
+            stripMode == StripMode.GONE ||
             stripMode == StripMode.RESERVED
         ) {
             return -1

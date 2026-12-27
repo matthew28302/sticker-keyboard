@@ -43,6 +43,14 @@ package com.meowlish.stickerkeyboard.telex
  *   fuzz so snapshot v5.2 lech 0).
  *   Toan token mot am tiet Viet doc tieng Viet ke ca ee+dau
  *   khong coda (pheej=phe nang, deer=de hoi, bees=be sac).
+ * - Flicker (user v5.6 "ket qua dung nhung qua trinh go chu
+ *   loan"): display on dinh cho prefix con hoan thien duoc
+ *   thanh am tiet Viet/segment (usu=uu co sac roi usuw=uu co
+ *   moc sac, uwo=uo co moc roi uwow=uo moc, thuwo, dduwso,
+ *   nguyeenxl=nguyenl co dau) thay vi un-render ve literal
+ *   roi render lai. Chi display compose, commit/final oracle
+ *   khong doi; token het duong Viet (push/wish/afuck/horizon)
+ *   giu literal nhu cu. Doi marker display don/commit doi giu.
  */
 object TelexEngine {
 
@@ -785,10 +793,86 @@ object TelexEngine {
         return result
     }
 
+    // ---- display on dinh chong flicker (chi compose) ----
+    private val tonedChars: Set<Char> =
+        TONE_TABLE.values.flatMap { it.drop(1).toList() }.toSet()
+    private val modifierChars = setOf('ă', 'â', 'ê', 'ô', 'ơ', 'ư', 'đ')
+    private val completableSuffixes: List<String> =
+        listOf(
+            "w", "h", "s", "f", "r", "x", "j", "g", "ng", "nh",
+            "ch", "gw",
+        ) + TONE_KEYS.map { "w$it" } + TONE_KEYS.map { "h$it" } +
+            TONE_KEYS.map { "gw$it" }
+    private val onsetTails = setOf(
+        "ch", "gh", "kh", "ng", "ngh", "nh", "ph", "qu", "th",
+        "tr", "gi",
+    )
+    private val stableCache = HashMap<String, String>()
+
+    private fun tonedCount(s: String): Int = s.count { it in tonedChars }
+
+    private fun accented(s: String): Boolean =
+        s.any { it in tonedChars || it in modifierChars }
+
+    private fun completablePartial(
+        s: String,
+        plen: Int,
+        cp: String,
+        tail: String,
+    ): Boolean {
+        for (sfx in completableSuffixes) {
+            if (s.length + sfx.length > 14) continue
+            val p = parseSyllable(s + sfx)
+            if (p != null && accented(p.output)) return true
+        }
+        if (plen >= 5 && s.length <= 16 && tail.length <= 2 &&
+            tail.all { it.isLetter() } &&
+            tail.none { it in VOWELS || it in MARKER_KEYS }
+        ) {
+            val pp = parseSyllable(s.substring(0, plen))
+            val onsetTail = tail in onsetTails ||
+                (tail.length == 1 &&
+                    (tail[0] in "bdfgklqrvx" || plen >= 6))
+            if (onsetTail && pp != null && pp.explicit &&
+                composeCached(s + "e", false).startsWith(cp)
+            ) return true
+        }
+        return false
+    }
+
+    private fun stableDisplayLower(s: String): String {
+        stableCache[s]?.let { return it }
+        val base = composeCached(s, false)
+        var result = base
+        if (s.length <= 48 && s.all { it in 'a'..'z' } &&
+            !(base != s && (tonedCount(base) > 0 ||
+                s.none { it in TONE_KEYS }))
+        ) {
+            for (plen in s.length - 1 downTo 1) {
+                if (s.length - plen > 3) continue
+                val cp = stableDisplayLower(s.substring(0, plen))
+                if (!accented(cp)) continue
+                val tail = s.substring(plen)
+                if (completablePartial(s, plen, cp, tail)) {
+                    val cand = cp + tail
+                    if (base == s ||
+                        tonedCount(cand) > tonedCount(base)
+                    ) {
+                        result = cand
+                        break
+                    }
+                }
+            }
+        }
+        if (stableCache.size > 8192) stableCache.clear()
+        stableCache[s] = result
+        return result
+    }
+
     fun compose(raw: String): String {
         if (raw.isEmpty()) return raw
         return try {
-            applyCase(raw, composeCached(raw.lowercase(), false))
+            applyCase(raw, stableDisplayLower(raw.lowercase()))
         } catch (e: RuntimeException) {
             raw
         }

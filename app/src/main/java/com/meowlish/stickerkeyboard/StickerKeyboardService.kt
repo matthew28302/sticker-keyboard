@@ -24,6 +24,8 @@ import android.os.Looper
 import android.os.Process
 import android.os.Build
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.net.Uri
 import android.text.InputType
 import android.view.Gravity
@@ -540,6 +542,10 @@ class StickerKeyboardService : InputMethodService() {
     // Âm thanh phím: AudioManager + cờ hệ thống cache, không
     // getSystemService/truy vấn content provider mỗi phím.
     private var audioManager: AudioManager? = null
+    // Rung phím v5.7: Vibrator + effect cache sẵn, không
+    // getSystemService/cấp phát mỗi phím.
+    private var vibrator: Vibrator? = null
+    private var keyVibrationEffect: VibrationEffect? = null
     private var systemSoundOn = true
     private var systemSoundCheckedAtMs = 0L
 
@@ -2192,9 +2198,37 @@ class StickerKeyboardService : InputMethodService() {
         manager?.playSoundEffect(effect)
     }
 
+    /**
+     * Rung phím v5.7: đi thẳng Vibrator như Gboard, theo công
+     * tắc rung trong Cài đặt của app. Trước đây dùng
+     * performHapticFeedback(KEYBOARD_TAP): nhẹ, và bị hệ thống
+     * nuốt hẳn khi user tắt "phản hồi chạm" của máy (Realme/
+     * OPlus hay tắt sẵn) trong khi Gboard vẫn rung nhờ
+     * Vibrator riêng — một phần cảm giác "gõ không đã" user
+     * báo. 12ms biên độ ~38%: rõ một nhịp ngắn, không buzz.
+     * Rung UI panel/toolbar giữ performHapticFeedback cũ.
+     */
+    private fun keyHaptic() {
+        if (!settings.haptic) return
+        val vib = vibrator
+            ?: (getSystemService(Context.VIBRATOR_SERVICE)
+                as? Vibrator).also { vibrator = it }
+            ?: return
+        if (!vib.hasVibrator()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val effect = keyVibrationEffect
+                ?: VibrationEffect.createOneShot(12L, 96)
+                    .also { keyVibrationEffect = it }
+            vib.vibrate(effect)
+        } else {
+            @Suppress("DEPRECATION")
+            vib.vibrate(12L)
+        }
+    }
+
     /** Phản hồi 1 lần bấm phím: rung + âm thanh theo Settings. */
     private fun keyFeedback(v: View, key: String) {
-        haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
+        keyHaptic()
         keySound(key)
     }
 

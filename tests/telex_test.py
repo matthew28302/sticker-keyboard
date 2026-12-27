@@ -47,6 +47,16 @@ Một hàm duy nhất của chuỗi phím, không từ điển Anh, không trọ
   thành identity là lỗi basic user báo), dee=dê, seen=sên.
 - Display = compose(prefix), commit = compose_for_commit(token);
   khác nhau chỉ ở khôi phục đôi marker lúc chốt.
+- Flicker (user v5.6 "kết quả đúng nhưng quá trình gõ chữ loạn"):
+  display ổn định cho prefix còn hoàn thiện được thành âm tiết
+  Việt/segment (usu=úu rồi usuw=ứu, uwo=ưo rồi uwow=ươ,
+  thuwo=thưo, dduwso=đứo, nguyeenxl=nguyễnl rồi nguyễnle) thay
+  vì un-render về literal rồi render lại. Chỉ display, commit/
+  final oracle không đổi (corpus final display diff 0); token
+  không còn đường hoàn thiện Việt (push/wish/afuck/horizon:
+  prefix pus=pú là final corpus) giữ literal như cũ — flicker
+  đó bất khả kháng ở hàm thuần, muốn hết phải hysteresis ở
+  tầng Service. Đôi marker display đơn/commit đôi giữ nguyên.
 """
 from functools import lru_cache
 
@@ -728,11 +738,79 @@ def _apply_case(raw, result_lower):
 def _compose_cached(s, commit):
     return _compose_lower(s, commit)
 
+# ---- display on dinh chong flicker (chi compose, khong commit) ----
+_TONED_CHARS = frozenset(
+    ch for tones in TONE_TABLE.values() for ch in tones[1:])
+_MODIFIER_CHARS = frozenset("ăâêôơưđ")
+# Hau to hoan thien am tiet: moc w, coda-prefix h/g/ng/nh/ch,
+# phim dau, va cac cap w/h/gw + dau (thuwong+wf, dduyc+hs).
+_COMPLETABLE_SUFFIXES = (
+    ["w", "h", "s", "f", "r", "x", "j", "g", "ng", "nh", "ch", "gw"]
+    + ["w" + t for t in TONE_KEYS]
+    + ["h" + t for t in TONE_KEYS]
+    + ["gw" + t for t in TONE_KEYS])
+_ONSET_TAILS = frozenset(
+    ["ch", "gh", "kh", "ng", "ngh", "nh", "ph", "qu", "th", "tr",
+     "gi"])
+
+def _toned_count(s):
+    return sum(c in _TONED_CHARS for c in s)
+
+def _accented(s):
+    return any(c in _TONED_CHARS or c in _MODIFIER_CHARS for c in s)
+
+def _completable_partial(s, plen, cp, tail):
+    """s con duong hoan thien thanh am tiet Viet (parse toan token
+    voi hau to ngan) hoac segment explicit + onset cho nguyen am
+    (nguyeenxl+e=nguyenle co dau). Token literal het duong Viet
+    (push/wish/bandwidth/reject/params) tra False."""
+    for sfx in _COMPLETABLE_SUFFIXES:
+        if len(s) + len(sfx) > 14:
+            continue
+        p = _parse_syllable(s + sfx)
+        if p is not None and _accented(p.output):
+            return True
+    if plen >= 5 and len(s) <= 16 and len(tail) <= 2 \
+            and tail.isalpha() \
+            and not any(c in VOWELS or c in MARKER_KEYS for c in tail):
+        pp = _parse_syllable(s[:plen])
+        onset_tail = tail in _ONSET_TAILS or (
+            len(tail) == 1 and (tail in "bdfgklqrvx" or plen >= 6))
+        if onset_tail and pp is not None and pp.explicit \
+                and _compose_cached(s + "e", False).startswith(cp):
+            return True
+    return False
+
+@lru_cache(maxsize=8192)
+def _stable_display_lower(s):
+    base = _compose_cached(s, False)
+    if len(s) > 48 or not (s.isascii() and s.isalpha()
+                           and s.islower()):
+        return base
+    if base != s and (_toned_count(base) > 0
+                      or not any(c in TONE_KEYS for c in s)):
+        # Base da co dau thanh (hoac khong phim dau de mat): chi
+        # can cuu ca base mat dau thanh du raw co phim dau
+        # (dduwso base duso mat sac -> giu duo co sac).
+        return base
+    for plen in range(len(s) - 1, 0, -1):
+        if len(s) - plen > 3:
+            continue
+        cp = _stable_display_lower(s[:plen])
+        if not _accented(cp):
+            continue
+        tail = s[plen:]
+        if _completable_partial(s, plen, cp, tail):
+            cand = cp + tail
+            if base == s or _toned_count(cand) > _toned_count(base):
+                return cand
+    return base
+
 def compose(raw):
     if not raw:
         return raw
     try:
-        return _apply_case(raw, _compose_cached(raw.lower(), False))
+        return _apply_case(raw, _stable_display_lower(raw.lower()))
     except Exception:
         return raw
 
