@@ -1,8 +1,10 @@
 package com.meowlish.stickerkeyboard.telex
 
 /**
- * Meowlish Keyboard v5.3 — parser Telex xac dinh (oracle dong nhat r58,
- * sua basic v5.2: ee+dau khong coda doc tieng Viet pheej=phe nang).
+ * Meowlish Keyboard v5.4 — parser Telex xac dinh (oracle dong nhat r58,
+ * sua basic v5.2: ee+dau khong coda doc tieng Viet pheej=phe nang;
+ * v5.4: z cuoi token go dau trong compose, z giua token la chu
+ * literal nen horizon/freeze/crazy identity khi go that).
  * Mirror 1:1 cua tests/telex_test.py, mot ham duy nhat cua chuoi phim,
  * khong tu dien Anh, khong trong so:
  * - Doi khong-marker (pp/ll/mm/tt/...) identity tung phim, khoa literal.
@@ -660,9 +662,15 @@ object TelexEngine {
     }
 
     private fun wholeToken(s: String): String? {
-        if (s.length >= 2 && s.last() == 'z' && s[s.length - 2] !in VOWELS) {
+        // z cuoi token go dau thanh: casz=ca, testz=tet, luxz=lu,
+        // tieengsz=tieng. z giua token la chu literal (horizon,
+        // freeze, caszebra identity) vi raw mang z, compose doc
+        // ca token; muon z literal cuoi token thi zz (hertzz=hertz).
+        if (s.length >= 2 && s.last() == 'z') {
             val p = parseSyllable(s.dropLast(1))
-            if (p != null && p.tone != '\u0000') return s.dropLast(1)
+            if (p != null && p.tone != '\u0000') {
+                return (if (p.dd) "đ" else p.onset) + p.rendered + p.coda
+            }
         }
         parseSyllable(s)?.let { return it.output }
         if (s.length >= 2 && s.last() == s[s.length - 2] &&

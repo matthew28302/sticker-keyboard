@@ -2864,15 +2864,14 @@ class StickerKeyboardService : InputMethodService() {
             }
         }
         if (ch == "z" || ch == "Z") {
-            // z: gỡ toàn bộ dấu của âm tiết đang gõ (kể cả khi đã thay
-            // dấu: casf+z→ca, không hồi dấu cũ), còn không thì gõ z.
-            val withoutTone = TelexEngine.removeTone(buffer.toString())
-            if (withoutTone != null) {
-                buffer.clear()
-                buffer.append(withoutTone)
-            } else {
-                buffer.append(ch)
-            }
+            // v5.4: z luôn append raw, không removeTone tại
+            // append nữa. Compose đọc z cuối token là gỡ dấu
+            // (casz=ca, casf+z=ca không hồi dấu cũ, tieengsz
+            // chốt tiêng), còn z giữa token là chữ literal
+            // (horizon/freeze/crazy/caszebra identity,
+            // tieengs+z+ebra=tiếngzebra). Bản cũ removeTone
+            // trên tiền tố dở làm horizon thành hoion.
+            buffer.append(ch)
         } else {
             // Gõ thường — kể cả phím dấu (s/f/r/x/j): chỉ append vào
             // buffer, TelexEngine.compose() lo bấm đúp thì hủy dấu,

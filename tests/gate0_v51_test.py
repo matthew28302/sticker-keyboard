@@ -58,7 +58,10 @@ trace(P, "dodori", ["d", "do", "đo", "đô", "đổ", "đổi"])
 trace(P, "hoawjc", ["h", "ho", "hoa", "hoă", "hoặ", "hoặc"])
 # forest/safari: flicker trung gian foẻ/sầ la he qua shape (casa=cấ,
 # sara=sẩ cung hinh dang), chi chot final identity o pool E.
-trace(P, "horizon", ["h", "ho", "hỏ", "hỏi", "horiz", "horizo", "horizon"])
+# horizon: z cuoi tien to hoi go dau flicker hoi (v5.4), them o/n
+# z thanh chu literal giua token, final identity.
+trace(P, "horizon", ["h", "ho", "hỏ", "hỏi", "hoi", "horizo", "horizon"])
+trace(P, "freeze", ["f", "fr", "fẻ", "fể", "fê", "freeze"])
 for raw, disp, com in [
         ("office", "ofice", "office"), ("mission", "mision", "mission"),
         ("coffee", "cofee", "coffee"), ("affuck", "afuck", "afuck"),
@@ -136,7 +139,7 @@ for raw, exp in (
         ("nguwowif", "người"), ("nguowfi", "người"),
         ("vieetj", "việt"), ("dduowc", "đươc"), ("hoawc", "hoăc"),
         ("truowng", "trương"), ("chusis", "chusis"),
-        ("chusiz", "chusiz"), ("chusi", "chúi"), ("cas", "cá"),
+        ("chusiz", "chui"), ("chusi", "chúi"), ("cas", "cá"),
         ("cans", "cán"), ("casn", "cán"), ("casch", "cách"),
         ("cachs", "cách"), ("muosn", "muốn"), ("casf", "cà"),
         ("cafs", "cá"), ("cuwar", "cửa"), ("cuwra", "cửa"),
@@ -158,15 +161,29 @@ for raw, exp in (
         ("ban", "ban"), ("sang", "sang"), ("database", "database"),
         ("paste", "paste"), ("cursor", "cursor"), ("basis", "basis"),
         ("casino", "casino"), ("basil", "basil"), ("mercy", "mercy"),
-        ("testz", "test"), ("luxx", "lux")):
+        ("testz", "tet"), ("luxx", "lux")):
+    final(P, raw, exp)
+
+# E2 z: cuoi token go dau, giua token chu literal (v5.4)
+P = "E2_z_literal"
+for raw, exp in (
+        ("casz", "ca"), ("luxz", "lu"), ("hoafz", "hoa"),
+        ("tieengsz", "tiêng"), ("nguyeenxz", "nguyên"),
+        ("vieetjz", "viêt"), ("ddaasz", "đâ"), ("asaz", "â"),
+        ("freeze", "freeze"), ("prize", "prize"),
+        ("crazy", "crazy"), ("arizona", "arizona"),
+        ("berzerk", "berzerk"), ("bronze", "bronze"),
+        ("sneeze", "sneeze"), ("caszebra", "caszebra"),
+        ("tieengszebra", "tiếngzebra"), ("hertzz", "hertz"),
+        ("caszz", "casz"), ("quiz", "quiz"), ("zalo", "zalo")):
     final(P, raw, exp)
 
 # F xoa-go lai (checkpoint sau xoa, go lai dung duoi)
 P = "F_delete_retype"
 seq(P, "affuckBBBuck", "afuck", {9: "af"})
-seq(P, "officeBBBBfice", "ofice", {10: "of"})
-seq(P, "missionBBBBsion", "mision", {11: "mis"})
-seq(P, "coffeeBBBfee", "cofee", {9: "cof"})
+seq(P, "officeBBBBfice", "ofice", {10: "o"})
+seq(P, "missionBBBBsion", "mision", {11: "mi"})
+seq(P, "coffeeBBBfee", "cofee", {9: "co"})
 seq(P, "happyBBpy", "happy", {7: "hap"})
 seq(P, "happyBBBppy", "happy", {8: "ha"})
 seq(P, "databaseBBBBbase", "database", {12: "data"})
@@ -178,7 +195,13 @@ seq(P, "dodoriBi", "đổi", {7: "đổ"})
 seq(P, "luxBBlus", "lú", {5: ""})
 seq(P, "happyBBBBBoffice", "ofice", {10: ""})
 seq(P, "affuckBBBBfuck", "afuck", {10: "a"})
-seq(P, "officeBBBBBfice", "ofice", {11: "o"})
+seq(P, "officeBBBBBfice", "fice", {11: ""})
+# DEL dung 1 ky tu hien thi, chot tien to giu doi marker da chung minh
+seq(P, "officeB ", "offic ")
+seq(P, "officeBBB ", "off ")
+seq(P, "missionBBB ", "miss ")
+seq(P, "coffeeBB ", "coff ")
+seq(P, "officeBBc ", "offic ")
 
 # G space/commit/dau cau
 P = "G_space_commit"

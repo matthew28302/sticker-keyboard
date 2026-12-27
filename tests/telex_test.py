@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
-"""Meowlish Keyboard v5.3 — parser Telex xác định (oracle đồng nhất r58,
-sửa basic v5.2: ee+dấu không coda đọc tiếng Việt pheej=phệ).
+"""Meowlish Keyboard v5.4 — parser Telex xác định (oracle đồng nhất r58,
+sửa basic v5.2: ee+dấu không coda đọc tiếng Việt pheej=phệ;
+v5.4: z cuối token gỡ dấu trong compose, z giữa token là chữ
+literal nên horizon/freeze/crazy identity khi gõ thật, Service
+không removeTone lúc append z nữa; sim DEL xóa đúng 1 ký tự
+hiển thị như Service, không còn DEL no-op ở office/mission).
 
 Một hàm duy nhất của chuỗi phím, không từ điển Anh, không trọng số:
 - Đôi chữ không-marker (pp/ll/mm/tt/...) identity từng phím, khóa literal.
@@ -634,11 +638,14 @@ def _compose_lower(s, commit):
     return "".join(out)
 
 def _whole_token(s):
-    # z-escape: testz=test, luxz=lux (bo z, giu nguyen van phan truoc)
-    if len(s) >= 2 and s[-1] == "z" and s[-2] not in VOWELS:
+    # z cuoi token go dau thanh: casz=ca, testz=tet, luxz=lu,
+    # tieengsz=tieng. z giua token la chu literal (horizon,
+    # freeze, caszebra identity) vi raw mang z, compose doc
+    # ca token; muon z literal cuoi token thi zz (hertzz=hertz).
+    if len(s) >= 2 and s[-1] == "z":
         p = _parse_syllable(s[:-1])
         if p is not None and p.tone:
-            return s[:-1]
+            return ("đ" if p.dd else p.onset) + p.rendered + p.coda
     p = _parse_syllable(s)
     if p is not None:
         return p.output
@@ -916,15 +923,18 @@ MAX_COMPOSING_RAW = 48
 
 class KeyboardSim:
     """Mo phong Service: buffer tho + text da chot, tran buffer 48.
-    Backspace xoa mot ky tu dang chot (commit form), khoa literal
-    tien to con lai; go lai dung duoi da xoa thi khoi phuc snapshot
-    nhu go thang (office/mission/coffee/affuck/database)."""
+    Backspace xoa dung 1 ky tu HIEN THI (invariant v5.1 cua
+    Service backspaceTelexBuffer), khoa literal tien to hien thi
+    con lai + nho dang chot cua tien to do (office DEL ra ofic,
+    chot offic; DEL tiep ofi/of/o/'' khong DEL no-op); go lai
+    dung duoi hien thi da xoa thi khoi phuc snapshot nhu go
+    thang (office/mission/coffee/affuck/database)."""
     def __init__(self):
         self.buffer = ""
         self.committed = ""
         self._history = []
-        self._locked = None      # commit-form prefix sau backspace
-        self._del = None         # [buffer, commit, deleted_tail, typed]
+        self._locked = None      # display prefix sau backspace
+        self._del = None         # [buffer, commit, deleted_tail, typed, disp]
 
     @property
     def composing(self):
@@ -933,9 +943,18 @@ class KeyboardSim:
     def display(self):
         if self._locked is not None:
             typed = self._del[3] if self._del else ""
-            return self.committed + _literal_chunk(
-                self._locked + typed, False)
+            return self.committed + self._locked + typed
         return self.committed + compose(self.buffer)
+
+    def _commit_prefix(self, disp_len):
+        # Dang chot cua tien to hien thi dai disp_len: commit chi
+        # khac display o doi marker khoi phuc, moi site restore
+        # nam trong tien to cong 1 ky tu commit.
+        orig_buffer, orig_commit = self._del[0], self._del[1]
+        extra = sum(1 for _k, idx, restore, _c
+                    in tone_cancel_sessions(orig_buffer)
+                    if restore and idx < disp_len)
+        return orig_commit[:disp_len + extra]
 
     def press(self, ch):
         if self._del is not None:
@@ -971,8 +990,8 @@ class KeyboardSim:
     def _commit(self, sep):
         if self._locked is not None:
             typed = self._del[3] if self._del else ""
-            out = self._locked + typed
-            raw = out
+            out = self._commit_prefix(len(self._locked) + len(typed))
+            raw = self._del[0] if not self._del[2][len(typed):] else out
         else:
             out = compose_for_commit(self.buffer)
             raw = self.buffer
@@ -993,19 +1012,28 @@ class KeyboardSim:
         return self._commit("\n")
 
     def backspace_key(self):
-        if self._locked is not None or self.buffer:
-            commit = self._locked if self._locked is not None \
-                else compose_for_commit(self.buffer)
-            if not commit:
-                self._locked = None
-                self._del = None
+        if self._del is not None and self._del[3]:
+            # xoa ky tu vua go lai, chua dong vao tien to khoa
+            self._del[3] = self._del[3][:-1]
+            return self.display()
+        if self._locked:
+            self._del[2] = self._locked[-1] + self._del[2]
+            self._locked = self._locked[:-1]
+            self.buffer = self._locked
+            return self.display()
+        if self._locked is not None:
+            # da xoa het token: DEL tiep xoa text da chot truoc do
+            self._locked = None
+            self._del = None
+            self.buffer = ""
+        elif self.buffer:
+            disp = compose(self.buffer)
+            if not disp:
                 self.buffer = ""
                 return self.display()
-            if self._del is None:
-                self._del = [self.buffer, commit, "", ""]
-            self._del[2] = commit[-1] + self._del[2]
-            self._del[3] = ""
-            self._locked = commit[:-1]
+            self._del = [self.buffer, compose_for_commit(self.buffer),
+                         disp[-1], "", disp]
+            self._locked = disp[:-1]
             self.buffer = self._locked
             return self.display()
         if self._history:
