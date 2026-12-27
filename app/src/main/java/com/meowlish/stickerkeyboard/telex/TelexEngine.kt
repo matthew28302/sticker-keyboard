@@ -1,7 +1,7 @@
 package com.meowlish.stickerkeyboard.telex
 
 /**
- * Meowlish Keyboard v5.2 — parser Telex xac dinh (oracle dong nhat r58,
+ * Meowlish Keyboard v5.3 — parser Telex xac dinh (oracle dong nhat r58,
  * sua basic v5.2: ee+dau khong coda doc tieng Viet pheej=phe nang).
  * Mirror 1:1 cua tests/telex_test.py, mot ham duy nhat cua chuoi phim,
  * khong tu dien Anh, khong trong so:
@@ -27,9 +27,12 @@ package com.meowlish.stickerkeyboard.telex
  *   nhat la dd hoac ee khong mo trong token con nhom nguyen am
  *   ngoai segment, tru khi am tiet phuc: dau+coda, dau+luot, coda
  *   ng/nh/ch, nucleus phuc (ie/uye co mu), hoac kem loai marker
- *   khac (dodori dd+oo). address/middle/ladder/sudden/seenlesson
- *   identity (address con ss cuoi theo rule doi marker, addresss
- *   moi ra address); nguyen/tieng/dang/bien segment van mo.
+ *   khac (dodori dd+oo). address/middle/ladder/sudden/
+ *   seenlesson/pheejlesson identity o segment (address con ss
+ *   cuoi theo rule doi marker, addresss moi ra address);
+ *   nguyeenx/tieeng/ddaang/bieen segment van mo. v5.3 chi toi
+ *   uu toc do/bo code chet, hanh vi giu nguyen v5.2 (differential
+ *   fuzz so snapshot v5.2 lech 0).
  *   Toan token mot am tiet Viet doc tieng Viet ke ca ee+dau
  *   khong coda (pheej=phe nang, deer=de hoi, bees=be sac).
  */
@@ -45,10 +48,9 @@ object TelexEngine {
     private const val VOWELS = "aeiouy"
     private const val TONE_KEYS = "sfrxj"
     private const val MARKER_KEYS = "sfrxjz"
-    private val NONMARKER_DOUBLES = setOf(
-        "bb", "cc", "gg", "hh", "kk", "ll", "mm", "nn",
-        "pp", "qq", "tt", "vv", "yy",
-    )
+    // Chu co doi khong-marker khoa literal: bb cc gg hh kk ll mm
+    // nn pp qq tt vv yy (doi = hai chu giong nhau thuoc tap nay)
+    private const val NONMARKER_DOUBLE_LETTERS = "bcghklmnpqtvy"
     private val TONE_TABLE = mapOf(
         'a' to "aáàảãạ", 'ă' to "ăắằẳẵặ", 'â' to "âấầẩẫậ",
         'e' to "eéèẻẽẹ", 'ê' to "êếềểễệ", 'i' to "iíìỉĩị",
@@ -180,7 +182,17 @@ object TelexEngine {
             return Parse("đ", explicit = true, complex = true,
                 onset = "d", dd = true)
         }
+        // Doi khong-marker (pp/ll/yy...) khong the la onset/coda/
+        // cluster va phim dau/dd khong xoa duoc chung (ke ca echo:
+        // echo can chu cuoi a/e/o, doi duy nhat tan cung nguyen am
+        // la yy ma rendered khong co base map ra y).
+        for (i in 0 until s.length - 1) {
+            if (s[i] == s[i + 1] && s[i] in NONMARKER_DOUBLE_LETTERS) return null
+        }
         val tonePos = s.indices.filter { s[it] in TONE_KEYS }
+        // Chi dinh toi da 2 phim dau, phan con lai phai nam trong
+        // onset ma onset chua toi da 1 chu sfrxj (s/f/r/x/j don).
+        if (tonePos.size >= 4) return null
         val designations = mutableListOf<List<Int>>(emptyList())
         for (i in tonePos) designations.add(listOf(i))
         for (a in tonePos.indices) {
@@ -243,7 +255,13 @@ object TelexEngine {
                 tone = s[des[1]]
             }
         }
-        val rest = s.filterIndexed { i, _ -> i !in des }
+        val rest = when (des.size) {
+            0 -> s
+            1 -> s.substring(0, des[0]) + s.substring(des[0] + 1)
+            else -> s.substring(0, des[0]) +
+                s.substring(des[0] + 1, des[1]) +
+                s.substring(des[1] + 1)
+        }
         val dPositions = rest.indices.filter { rest[it] == 'd' }
         val variants = mutableListOf(rest to false)
         if (dPositions.size == 2) {
@@ -278,9 +296,8 @@ object TelexEngine {
 
     private fun parseBody(body: String, tone: Char, dd: Boolean): Parse? {
         val n = body.length
-        val starts = body.indices.filter { body[it] in VOWELS || body[it] == 'w' }
-        if (starts.isEmpty()) return null
-        val i0 = starts[0]
+        val i0 = body.indexOfFirst { it in VOWELS || it == 'w' }
+        if (i0 < 0) return null
         var i1 = i0
         while (i1 < n && (body[i1] in VOWELS || body[i1] == 'w')) i1++
         var onset = body.substring(0, i0)
@@ -361,14 +378,14 @@ object TelexEngine {
         val out = StringBuilder()
         var i = 0
         val n = s.length
+        var seenVowel = false
         while (i < n) {
             val c = s[i]
             if (c in MARKER_KEYS) {
                 var j = i
                 while (j < n && s[j] == c) j++
                 val run = j - i
-                val hasVowelBefore = s.substring(0, i).any { it in VOWELS }
-                if (run >= 2 && hasVowelBefore) {
+                if (run >= 2 && seenVowel) {
                     if (run == 2 && commit && restoreDouble(s, i)) {
                         out.append(c).append(c)
                     } else {
@@ -381,6 +398,7 @@ object TelexEngine {
                 i = j
                 continue
             }
+            if (c in VOWELS) seenVowel = true
             out.append(c)
             i++
         }
@@ -394,13 +412,14 @@ object TelexEngine {
         var disp = 0
         var i = 0
         val n = s.length
+        var seenVowel = false
         while (i < n) {
             val c = s[i]
             if (c in MARKER_KEYS) {
                 var j = i
                 while (j < n && s[j] == c) j++
                 val run = j - i
-                if (run >= 2 && s.substring(0, i).any { it in VOWELS }) {
+                if (run >= 2 && seenVowel) {
                     sites.add(Site(c, disp, run == 2 && restoreDouble(s, i)))
                     disp += run - 1
                 } else {
@@ -408,6 +427,7 @@ object TelexEngine {
                 }
                 i = j
             } else {
+                if (c in VOWELS) seenVowel = true
                 disp++
                 i++
             }
@@ -442,16 +462,16 @@ object TelexEngine {
     // ra run-1 chu literal, thang moi parse Viet (asss=ass).
     private fun tripleMarkerRun(s: String): Triple<Int, Int, Char>? {
         var i = 0
+        var seenVowel = false
         while (i < s.length) {
             val c = s[i]
             if (c in MARKER_KEYS) {
                 var j = i
                 while (j < s.length && s[j] == c) j++
-                if (j - i >= 3 &&
-                    s.substring(0, i).any { it in VOWELS }
-                ) return Triple(i, j, c)
+                if (j - i >= 3 && seenVowel) return Triple(i, j, c)
                 i = j
             } else {
+                if (c in VOWELS) seenVowel = true
                 i++
             }
         }
@@ -463,12 +483,10 @@ object TelexEngine {
     // dau+luot, coda ng/nh/ch, nucleus phuc). Kem marker khac
     // (dodori dd+oo) khong bi chan.
     private fun ddEeOnlySegmentBlocked(p: Parse): Boolean {
-        val types = mutableSetOf<String>()
-        if (p.dd) types.add("dd")
-        for (c in p.rendered) {
-            if (c in "ăâêôơư") types.add(c.toString())
-        }
-        if (types != setOf("dd") && types != setOf("ê")) return false
+        val hasE = 'ê' in p.rendered
+        val hasOther = p.rendered.any { it in "ăâôơư" }
+        // types == {"dd"} hoac {"ê"}: marker duy nhat dd / e-mu
+        if (hasOther || (p.dd && hasE) || (!p.dd && !hasE)) return false
         if (p.tone != '\u0000' && p.coda.isNotEmpty()) return false
         if (p.tone != '\u0000' && p.rendered in GLIDE_NUCLEI) {
             return false
@@ -480,42 +498,74 @@ object TelexEngine {
         return true
     }
 
+    // v5.3: prefix-count O(1) thay scan substring, cat candidate
+    // chac chan bi chan boi rule segment truoc khi parse; thu tu
+    // escape-truoc/chan-sau giu nguyen v5.2.
     private fun candidatesUncached(s: String): Map<Int, List<Cand>> {
         val n = s.length
         val cand = HashMap<Int, MutableList<Cand>>()
-        val lockEnds = mutableListOf<Int>()
-        for (i in 0 until n - 1) {
-            if (s.substring(i, i + 2) in NONMARKER_DOUBLES) {
-                lockEnds.add(i + 2)
-            }
+        val vow = IntArray(n + 1)
+        val dcnt = IntArray(n + 1)
+        val wcnt = IntArray(n + 1)
+        val dbl2 = IntArray(n + 1)
+        val dbl3 = IntArray(n + 1)
+        val lockcnt = IntArray(n + 1)
+        val lockStart = BooleanArray(n)
+        for (i in 0 until n) {
+            val c = s[i]
+            vow[i + 1] = vow[i] + if (c in VOWELS) 1 else 0
+            dcnt[i + 1] = dcnt[i] + if (c == 'd') 1 else 0
+            wcnt[i + 1] = wcnt[i] + if (c == 'w') 1 else 0
+            dbl2[i + 1] = dbl2[i] + if (c in "aeo" && i + 1 < n &&
+                s[i + 1] == c
+            ) 1 else 0
+            dbl3[i + 1] = dbl3[i] + if (c in "aeo" && i + 2 < n &&
+                s[i + 1] in TONE_KEYS && s[i + 2] == c
+            ) 1 else 0
+            lockStart[i] = i + 1 < n && s[i + 1] == c &&
+                c in NONMARKER_DOUBLE_LETTERS
+            lockcnt[i + 1] = lockcnt[i] + if (lockStart[i]) 1 else 0
         }
         for (i in 0 until n) {
+            val iVowel = s[i] in VOWELS
+            val inLock = i > 0 && lockStart[i - 1] // le=i+1: le-2<i<le
+            val lockBefore = i >= 2 && lockcnt[i - 1] > 0
             for (j in i + 2..minOf(n, i + 12)) {
-                val sub = s.substring(i, j)
-                val esc = escapeParse(sub)
-                if (esc != null) {
-                    cand.getOrPut(i) { mutableListOf() }
-                        .add(Cand(j, esc, '\u0000'))
-                    continue
+                // Escape chi tra khi hai phim cuoi bang nhau (aeowd/ww)
+                if (s[j - 1] == s[j - 2] && s[j - 1] in "aeowd") {
+                    val esc = escapeParse(s.substring(i, j))
+                    if (esc != null) {
+                        cand.getOrPut(i) { mutableListOf() }
+                            .add(Cand(j, esc, '\u0000'))
+                        continue
+                    }
                 }
-                if (!hasExplicitMarker(sub)) continue
-                val p = parseSyllable(sub) ?: continue
-                if (!p.explicit) continue
-                if (ddEeOnlySegmentBlocked(p) &&
-                    (s.substring(0, i) + s.substring(j))
-                        .any { it in VOWELS }
+                // Parse am tiet toi da 11 phim (onset 3 + cluster 4 +
+                // coda 2 + dau 1 + echo 1; cluster 5 la luot)
+                if (j - i > 11) continue
+                if (i > 0 && iVowel) continue
+                if (j < n && s[j] in VOWELS) continue
+                if (j < n - 1 && lockStart[j]) continue
+                if (inLock) continue
+                // Marker tuong minh trong s[i:j] (tuong duong
+                // hasExplicitMarker, O(1) bang prefix count)
+                if (!(wcnt[j] > wcnt[i] || dcnt[j] - dcnt[i] >= 2 ||
+                        dbl2[j - 1] - dbl2[i] > 0 ||
+                        (j - i >= 3 && dbl3[j - 2] - dbl3[i] > 0))
                 ) continue
-                val weak = !p.complex
-                if (weak && !(i == 0 && j == n)) continue
+                if (vow[j] == vow[i] && wcnt[j] == wcnt[i] &&
+                    !(j - i == 2 && s[i] == 'd' && s[i + 1] == 'd')
+                ) continue
+                val p = parseSyllable(s.substring(i, j)) ?: continue
+                if (!p.explicit) continue
+                if ((p.dd || 'ê' in p.rendered) &&
+                    ddEeOnlySegmentBlocked(p) &&
+                    (vow[i] > 0 || vow[n] > vow[j])
+                ) continue
+                if (!p.complex && !(i == 0 && j == n)) continue
                 if (p.onset == "f") continue
                 if (i > 0 && p.onset.isEmpty()) continue
-                if (i > 0 && s[i] in VOWELS) continue
-                if (j < n && s[j] in VOWELS) continue
-                if (j + 2 <= n &&
-                    s.substring(j, j + 2) in NONMARKER_DOUBLES
-                ) continue
-                if (lockEnds.any { it - 2 < i && i < it }) continue
-                if (lockEnds.any { it <= i } && p.tone == '\u0000') continue
+                if (lockBefore && p.tone == '\u0000') continue
                 cand.getOrPut(i) { mutableListOf() }
                     .add(Cand(j, p.output, p.tone))
             }
@@ -541,6 +591,11 @@ object TelexEngine {
         }
         val cand = candidates(s)
         val n = s.length
+        val vow = IntArray(n + 1)
+        for (i in 0 until n) {
+            vow[i + 1] = vow[i] + if (s[i] in VOWELS) 1 else 0
+        }
+        val maxCandStart = cand.keys.maxOrNull() ?: -1
         val positions = sortedSetOf(0, n)
         for ((i, lst) in cand) {
             positions.add(i)
@@ -562,13 +617,11 @@ object TelexEngine {
                 }
             }
             for (c in cand[pos].orEmpty()) {
-                if (prevSeg is Seg.Lit) {
-                    val chunk = s.substring(prevSeg.a, prevSeg.b)
-                    if (chunk.none { it in VOWELS }) continue
-                }
-                if (c.end < n &&
-                    s.substring(c.end).none { it in VOWELS } &&
-                    cand.keys.none { it >= c.end }
+                if (prevSeg is Seg.Lit &&
+                    vow[prevSeg.b] == vow[prevSeg.a]
+                ) continue
+                if (c.end < n && vow[n] == vow[c.end] &&
+                    maxCandStart < c.end
                 ) continue
                 val key = listOf(cov + (c.end - pos), negCand - 1, negSeg - 1)
                 val old = dp[c.end]
@@ -612,7 +665,9 @@ object TelexEngine {
             if (p != null && p.tone != '\u0000') return s.dropLast(1)
         }
         parseSyllable(s)?.let { return it.output }
-        escapeParse(s)?.let { return it }
+        if (s.length >= 2 && s.last() == s[s.length - 2] &&
+            s.last() in "aeowd"
+        ) escapeParse(s)?.let { return it }
         for (k in s.length - 1 downTo 2) {
             val suffix = s.substring(k)
             if (suffix.toSet().size == 1 && suffix[0] == s[k - 1]) {
@@ -636,10 +691,23 @@ object TelexEngine {
         return resultLower
     }
 
+    // Mirror _compose_cached ben Python: buffer go lai/prefix cu
+    // khong tinh lai DP. Xoa khi qua lon nhu parse/cand cache.
+    private val composeCache = HashMap<Pair<String, Boolean>, String>()
+
+    private fun composeCached(s: String, commit: Boolean): String {
+        val key = s to commit
+        composeCache[key]?.let { return it }
+        val result = composeLower(s, commit)
+        if (composeCache.size > 8192) composeCache.clear()
+        composeCache[key] = result
+        return result
+    }
+
     fun compose(raw: String): String {
         if (raw.isEmpty()) return raw
         return try {
-            applyCase(raw, composeLower(raw.lowercase(), false))
+            applyCase(raw, composeCached(raw.lowercase(), false))
         } catch (e: RuntimeException) {
             raw
         }
@@ -648,7 +716,7 @@ object TelexEngine {
     fun composeForCommit(raw: String): String {
         if (raw.isEmpty()) return raw
         return try {
-            applyCase(raw, composeLower(raw.lowercase(), true))
+            applyCase(raw, composeCached(raw.lowercase(), true))
         } catch (e: RuntimeException) {
             raw
         }
@@ -663,6 +731,7 @@ object TelexEngine {
             var hitEnd = -1
             var hitOut: String? = null
             for (j in minOf(s.length, i + 12) downTo i + 2) {
+                if (s[j - 1] != s[j - 2] || s[j - 1] !in "aeowd") continue
                 val esc = escapeParse(s.substring(i, j))
                 if (esc != null) {
                     hitEnd = j

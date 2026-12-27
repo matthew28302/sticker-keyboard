@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Meowlish Keyboard v5.2 — parser Telex xác định (oracle đồng nhất r58,
+"""Meowlish Keyboard v5.3 — parser Telex xác định (oracle đồng nhất r58,
 sửa basic v5.2: ee+dấu không coda đọc tiếng Việt pheej=phệ).
 
 Một hàm duy nhất của chuỗi phím, không từ điển Anh, không trọng số:
@@ -26,9 +26,12 @@ Một hàm duy nhất của chuỗi phím, không từ điển Anh, không trọ
   nhất là dd hoặc ee không mở trong token còn nhóm nguyên âm ngoài
   segment, trừ khi âm tiết phức: dấu+coda, dấu+lướt, coda ng/nh/ch,
   nucleus phức (iê/uyê...), hoặc kèm loại marker khác (dodori
-  dd+oo). Nên middle/ladder/sudden/deer identity, address
-  thành addres (ss cuối theo rule đôi marker, addresss=address),
-  còn nguyễnlesson/nguyênlesson/đánglesson/biênlesson vẫn mở.
+  dd+oo). Nên middle/ladder/sudden/deerlesson/pheejlesson
+  identity ở segment, address thành addres (ss cuối theo rule
+  đôi marker, addresss=address), còn nguyeenxlesson/
+  tieenglesson/ddaanglesson/bieenlesson vẫn mở segment.
+  v5.3 chỉ tối ưu tốc độ/bỏ code chết, hành vi giữ nguyên v5.2
+  (differential fuzz so snapshot v5.2 lệch 0).
   Toàn token một âm tiết Việt đọc tiếng Việt kể cả ee+dấu
   không coda (pheej=phệ, deer=dể, bees=bế; v5.1 chặn họ này
   thành identity là lỗi basic user báo), dee=dê, seen=sên.
@@ -38,10 +41,12 @@ Một hàm duy nhất của chuỗi phím, không từ điển Anh, không trọ
 from functools import lru_cache
 
 VOWELS = "aeiouy"
+_VOWEL_SET = frozenset(VOWELS)
 TONE_KEYS = "sfrxj"
 MARKER_KEYS = "sfrxjz"
-NONMARKER_DOUBLES = ("bb", "cc", "gg", "hh", "kk", "ll", "mm", "nn",
-                     "pp", "qq", "tt", "vv", "yy")
+# chu co doi khong-marker khoa literal: bb cc gg hh kk ll mm nn
+# pp qq tt vv yy (doi = hai chu giong nhau thuoc tap nay)
+NONMARKER_DOUBLE_LETTERS = "bcghklmnpqtvy"
 
 # base vowel -> [ngang, sac, huyen, hoi, nga, nang]
 TONE_TABLE = {
@@ -157,13 +162,24 @@ def _parse_syllable(s):
     """Parse exact mot am tiet Viet tu chuoi phim thuong s.
     Tra _Parse hoac None. Moi chu tinh dung mot lan:
     onset + cluster + coda + phim dau (+ d thua cho đ)."""
-    if not s or len(s) > 14 \
-            or any(c not in "abcdefghijklmnopqrstuvwxyz" for c in s):
+    if not s or len(s) > 14 or not (s.isascii() and s.isalpha()
+                                    and s.islower()):
         return None
     if s == "dd":
         return _Parse("đ", explicit=True, complex_=True, onset="d", dd=True)
+    # Doi khong-marker (pp/ll/yy...) khong the la onset/coda/cluster
+    # va phim dau/dd khong xoa duoc chung -> khong parse (ke ca echo:
+    # echo can chu cuoi a/e/o, doi duy nhat tan cung nguyen am la yy
+    # ma rendered khong co base map ra y). Cat som substring dai.
+    for i in range(len(s) - 1):
+        if s[i] == s[i + 1] and s[i] in NONMARKER_DOUBLE_LETTERS:
+            return None
     # vi tri phim dau ung vien
     tone_pos = [i for i, c in enumerate(s) if c in TONE_KEYS]
+    if len(tone_pos) >= 4:
+        # chi dinh toi da 2 phim dau, phan con lai phai nam trong
+        # onset ma onset chua toi da 1 chu sfrxj (s/f/r/x/j don)
+        return None
     # cac cach chi dinh phim dau: khong, mot, hai (thay/huy)
     designations = [()]
     for i in tone_pos:
@@ -214,8 +230,12 @@ def _parse_with_tones(s, des):
             if des[1] != des[0] + 1:
                 return None
             tone = s[des[1]]
-    rest = [(i, c) for i, c in enumerate(s) if i not in des]
-    rest_str = "".join(c for _, c in rest)
+    if not des:
+        rest_str = s
+    elif len(des) == 1:
+        rest_str = s[:des[0]] + s[des[0] + 1:]
+    else:
+        rest_str = s[:des[0]] + s[des[0] + 1:des[1]] + s[des[1] + 1:]
     # d thua cho đ: hai chu d, mot la onset, mot thua
     d_positions = [k for k, c in enumerate(rest_str) if c == "d"]
     variants = [(rest_str, False)]
@@ -246,10 +266,13 @@ def _parse_body(body, tone, dd):
     # body = onset + cluster(vowels/w lien tuc) + coda
     n = len(body)
     # tim vung cluster: day lien tuc gom nguyen am/w
-    starts = [i for i, c in enumerate(body) if c in VOWELS or c == "w"]
-    if not starts:
+    i0 = -1
+    for i, c in enumerate(body):
+        if c in VOWELS or c == "w":
+            i0 = i
+            break
+    if i0 < 0:
         return None
-    i0 = starts[0]
     i1 = i0
     while i1 < n and body[i1] in VOWELS + "w":
         i1 += 1
@@ -259,8 +282,8 @@ def _parse_body(body, tone, dd):
     if "w" in coda:  # moc tha muon sau coda: vuonwf=vuonw+f
         cluster += "w" * coda.count("w")
         coda = coda.replace("w", "")
-    if any(c in VOWELS or c == "w" for c in coda):
-        return None
+    if not _VOWEL_SET.isdisjoint(coda):
+        return None  # w da gom vao cluster o tren
     # onset qu/gi: chu u/i thuoc onset, cluster bat dau sau no.
     # Tach truoc khi kiem onset hop le (q/g don khong qua duoc
     # _onset_ok voi cluster bat dau u/i): qua=qu+a, gia=gi+a,
@@ -278,11 +301,9 @@ def _parse_body(body, tone, dd):
     if coda not in CODAS:
         return None
     info = CLUSTERS.get(cluster)
-    implicit = False
     if info is None and cluster in IMPLICIT:
         rendered, tone_idx = IMPLICIT[cluster]
         info = (rendered, tone_idx, False)
-        implicit = True
     if info is None:
         return None
     rendered, tone_idx, explicit = info
@@ -327,6 +348,7 @@ def _literal_chunk(s, commit):
     out = []
     i = 0
     n = len(s)
+    seen_vowel = False
     while i < n:
         c = s[i]
         if c in MARKER_KEYS:
@@ -334,8 +356,7 @@ def _literal_chunk(s, commit):
             while j < n and s[j] == c:
                 j += 1
             run = j - i
-            has_vowel_before = any(ch in VOWELS for ch in s[:i])
-            if run >= 2 and has_vowel_before:
+            if run >= 2 and seen_vowel:
                 if run == 2 and commit and _restore_double(s, i):
                     out.append(c * 2)
                 else:
@@ -345,6 +366,8 @@ def _literal_chunk(s, commit):
             out.append(c * run)
             i = j
             continue
+        if c in VOWELS:
+            seen_vowel = True
         out.append(c)
         i += 1
     return "".join(out)
@@ -362,10 +385,6 @@ def _restore_double(s, i):
         k += 1
     if k >= len(rest):
         return False
-    # chunk phu am sau nguyen am do
-    m = k + 1
-    while m < len(rest) and rest[m] not in VOWELS:
-        m += 1
     chunk = rest[k + 1:]
     if chunk.startswith("ck") or chunk.startswith("tch") \
             or chunk.startswith("dge"):
@@ -379,6 +398,7 @@ def _marker_sites(s):
     disp = 0
     i = 0
     n = len(s)
+    seen_vowel = False
     while i < n:
         c = s[i]
         if c in MARKER_KEYS:
@@ -386,13 +406,15 @@ def _marker_sites(s):
             while j < n and s[j] == c:
                 j += 1
             run = j - i
-            if run >= 2 and any(ch in VOWELS for ch in s[:i]):
+            if run >= 2 and seen_vowel:
                 sites.append((c, disp, run == 2 and _restore_double(s, i)))
                 disp += run - 1
             else:
                 disp += run
             i = j
         else:
+            if c in VOWELS:
+                seen_vowel = True
             disp += 1
             i += 1
     return sites
@@ -418,16 +440,19 @@ def _triple_marker_run(s):
     Tra (start, end, key) cua run dau tien hoac None."""
     i = 0
     n = len(s)
+    seen_vowel = False
     while i < n:
         c = s[i]
         if c in MARKER_KEYS:
             j = i
             while j < n and s[j] == c:
                 j += 1
-            if j - i >= 3 and any(ch in VOWELS for ch in s[:i]):
+            if j - i >= 3 and seen_vowel:
                 return (i, j, c)
             i = j
         else:
+            if c in VOWELS:
+                seen_vowel = True
             i += 1
     return None
 
@@ -438,13 +463,10 @@ def _dd_ee_only_segment_blocked(p):
     iê/uyê...). Kem loai marker khac (dodori dd+oo) khong bi chan.
     address/middle/ladder/sudden/seenlesson identity;
     nguyen/tieng/dang/bien segment van mo."""
-    types = set()
-    if p.dd:
-        types.add("dd")
-    for c in p.rendered:
-        if c in "ăâêôơư":
-            types.add(c)
-    if types not in ({"dd"}, {"ê"}):
+    has_e = "ê" in p.rendered
+    has_other = any(c in "ăâôơư" for c in p.rendered)
+    # types == {"dd"} hoac {"ê"}: marker duy nhat dd / e-mu
+    if has_other or (p.dd and has_e) or (not p.dd and not has_e):
         return False
     if p.tone and p.coda:
         return False
@@ -456,59 +478,90 @@ def _dd_ee_only_segment_blocked(p):
         return False
     return True
 
+@lru_cache(maxsize=8192)
 def _candidates(s):
     """Segment Viet explicit-modifier / escape trong s.
-    Tra dict start -> list (end, output, tone)."""
+    Tra dict start -> list (end, output, tone). Dict chi doc,
+    khong caller nao sua (cache nhu candCache ben Kotlin).
+    v5.3: prefix-count O(1) thay scan substring, cat candidate
+    chac chan bi chan boi rule segment truoc khi parse; thu tu
+    escape-truoc/chan-sau giu nguyen v5.2."""
     n = len(s)
     cand = {}
-    # vi tri khoa literal: doi khong-marker ket thuc tai dau
-    lock_ends = []
-    for i in range(n - 1):
-        if s[i:i+2] in NONMARKER_DOUBLES:
-            lock_ends.append(i + 2)
+    # prefix counts: nguyen am, d, w, marker doi (span2/span3), khoa
+    vow = [0] * (n + 1)
+    dcnt = [0] * (n + 1)
+    wcnt = [0] * (n + 1)
+    dbl2 = [0] * (n + 1)
+    dbl3 = [0] * (n + 1)
+    lockcnt = [0] * (n + 1)
+    lock_start = [False] * n
+    for i, c in enumerate(s):
+        vow[i + 1] = vow[i] + (c in VOWELS)
+        dcnt[i + 1] = dcnt[i] + (c == "d")
+        wcnt[i + 1] = wcnt[i] + (c == "w")
+        dbl2[i + 1] = dbl2[i] + (c in "aeo" and i + 1 < n
+                                 and s[i + 1] == c)
+        dbl3[i + 1] = dbl3[i] + (c in "aeo" and i + 2 < n
+                                 and s[i + 1] in TONE_KEYS
+                                 and s[i + 2] == c)
+        lock_start[i] = i + 1 < n and s[i + 1] == c and c in NONMARKER_DOUBLE_LETTERS
+        lockcnt[i + 1] = lockcnt[i] + lock_start[i]
     for i in range(n):
+        i_vowel = s[i] in VOWELS
+        in_lock = i > 0 and lock_start[i - 1]  # le=i+1: le-2<i<le
+        lock_before = i >= 2 and lockcnt[i - 1] > 0  # doi khoa <= i-2
         for j in range(i + 2, min(n, i + 12) + 1):
-            sub = s[i:j]
-            esc = _escape_parse(sub)
-            if esc is not None and (i > 0 or j < n or True):
-                # escape chi la candidate khi khong phai toan token
-                # ngan don gian? dataa toan token van can escape.
-                cand.setdefault(i, []).append((j, esc, ""))
+            # escape chi tra khi hai phim cuoi bang nhau (aeowd/ww)
+            if s[j - 1] == s[j - 2] and s[j - 1] in "aeowd":
+                esc = _escape_parse(s[i:j])
+                if esc is not None:
+                    cand.setdefault(i, []).append((j, esc, ""))
+                    continue
+            # parse am tiet toi da 11 phim (onset 3 + cluster 4 +
+            # coda 2 + dau 1 + echo 1; cluster 5 la luot khong coda)
+            if j - i > 11:
                 continue
-            if not _has_explicit_marker(sub):
+            if i > 0 and i_vowel:
+                continue  # segment giua token khong bat dau nguyen am
+            if j < n and s[j] in VOWELS:
+                continue  # bien segment truoc nguyen am: khong dong
+            if j < n - 1 and lock_start[j]:
+                continue  # segment Viet khong dung truoc doi khoa
+            if in_lock:
+                continue  # candidate bat dau trong doi khoa
+            # marker tuong minh trong s[i:j] (tuong duong
+            # _has_explicit_marker, O(1) bang prefix count)
+            if not (wcnt[j] > wcnt[i] or dcnt[j] - dcnt[i] >= 2
+                    or dbl2[j - 1] - dbl2[i] > 0
+                    or (j - i >= 3 and dbl3[j - 2] - dbl3[i] > 0)):
                 continue
-            p = _parse_syllable(sub)
+            if vow[j] == vow[i] and wcnt[j] == wcnt[i] \
+                    and not (j - i == 2 and s[i] == "d"
+                             and s[i + 1] == "d"):
+                continue  # khong nguyen am/w: chi "dd" parse duoc
+            p = _parse_syllable(s[i:j])
             if p is None or not p.explicit:
                 continue
-            if p.kind == "cancel" and not p.explicit:
-                continue
-            if _dd_ee_only_segment_blocked(p) and any(
-                    c in VOWELS for c in s[:i] + s[j:]):
+            if (p.dd or "ê" in p.rendered) \
+                    and _dd_ee_only_segment_blocked(p) \
+                    and (vow[i] > 0 or vow[n] > vow[j]):
                 continue  # dd/ee don le khong pha token dai
-            weak = not p.complex
-            if weak and not (i == 0 and j == n):
-                continue
+            if not p.complex and not (i == 0 and j == n):
+                continue  # weak segment chi toan token
             if p.onset == "f":
                 continue  # f onset chi toan token (fas), khong segment
             if i > 0 and not p.onset:
                 continue  # segment giua token phai co onset
-            if i > 0 and s[i] in VOWELS:
-                continue
-            if j < n and s[j] in VOWELS:
-                continue  # bien segment truoc nguyen am: khong dong
-            if s[j:j+2] in NONMARKER_DOUBLES:
-                continue  # segment Viet khong dung truoc doi khoa (willow)
-            if any(le - 2 < i < le for le in lock_ends):
-                continue  # candidate bat dau trong doi khoa
-            if any(le <= i for le in lock_ends) and not p.tone:
-                continue
+            if lock_before and not p.tone:
+                continue  # sau doi khoa segment khong dau bi chan
             cand.setdefault(i, []).append((j, p.output, p.tone))
     return cand
 
 def _compose_lower(s, commit):
     if not s:
         return s
-    if any(c not in "abcdefghijklmnopqrstuvwxyz" for c in s):
+    if not (s.isascii() and s.isalpha() and s.islower()):
         return _literal_chunk(s, commit)
     esc = _triple_marker_run(s)
     if esc is not None:
@@ -521,6 +574,10 @@ def _compose_lower(s, commit):
                 + _compose_lower(s[j:], commit))
     cand = _candidates(s)
     n = len(s)
+    vow = [0] * (n + 1)
+    for i, c in enumerate(s):
+        vow[i + 1] = vow[i] + (c in VOWELS)
+    max_cand_start = max(cand) if cand else -1
     # DP tren cac vi tri: 0, dau/cuoi candidate, n
     positions = {0, n}
     for i, lst in cand.items():
@@ -544,11 +601,9 @@ def _compose_lower(s, commit):
                 dp[nxt] = (key, pos, ("lit", pos, nxt))
         for j, out, tone in cand.get(pos, []):
             if prev_seg is not None and prev_seg[0] == "lit":
-                a, b = prev_seg[1], prev_seg[2]
-                if not any(c in VOWELS for c in s[a:b]):
+                if vow[prev_seg[2]] == vow[prev_seg[1]]:
                     continue
-            if j < n and not any(c in VOWELS for c in s[j:]) \
-                    and not any(k >= j for k in cand):
+            if j < n and vow[n] == vow[j] and max_cand_start < j:
                 continue
             key = (cov + (j - pos), neg_cand - 1, neg_seg - 1)
             if j not in dp or key > dp[j][0]:
@@ -587,9 +642,10 @@ def _whole_token(s):
     p = _parse_syllable(s)
     if p is not None:
         return p.output
-    esc = _escape_parse(s)
-    if esc is not None:
-        return esc
+    if len(s) >= 2 and s[-1] == s[-2] and s[-1] in "aeowd":
+        esc = _escape_parse(s)
+        if esc is not None:
+            return esc
     # keo dai: am tiet Viet + chu lap cuoi (chusii, vuowfnn)
     for k in range(len(s) - 1, 1, -1):
         suffix = s[k:]
@@ -640,6 +696,8 @@ def collapse_literal_tail(raw, for_commit=False):
         # escape segment dai nhat bat dau tai i (toi 12 ky tu)
         hit = None
         for j in range(min(len(s), i + 12), i + 1, -1):
+            if s[j - 1] != s[j - 2] or s[j - 1] not in "aeowd":
+                continue
             esc = _escape_parse(s[i:j])
             if esc is not None:
                 hit = (j, esc)
@@ -742,7 +800,8 @@ def has_escape_canonical_segment(raw):
     if _marker_sites(s):
         return True
     cand = _candidates(s)
-    return any(j - i >= 3 for lst in cand.values() for j, _, _ in lst)
+    return any(j - i >= 3 for i, lst in cand.items()
+               for j, _, _ in lst)
 
 def compose_after_escape_boundary(raw, boundary, for_commit):
     if boundary <= 0 or boundary >= len(raw):
