@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Meowlish Keyboard v5.1 — parser Telex xác định (oracle đồng nhất r58).
+"""Meowlish Keyboard v5.2 — parser Telex xác định (oracle đồng nhất r58,
+sửa basic v5.2: ee+dấu không coda đọc tiếng Việt pheej=phệ).
 
 Một hàm duy nhất của chuỗi phím, không từ điển Anh, không trọng số:
 - Đôi chữ không-marker (pp/ll/mm/tt/...) identity từng phím, khóa literal.
@@ -28,9 +29,9 @@ Một hàm duy nhất của chuỗi phím, không từ điển Anh, không trọ
   dd+oo). Nên middle/ladder/sudden/deer identity, address
   thành addres (ss cuối theo rule đôi marker, addresss=address),
   còn nguyễnlesson/nguyênlesson/đánglesson/biênlesson vẫn mở.
-  Toàn token ee+dấu không coda cũng identity (deer/peer/cheer;
-  muốn dể gõ dewr), nhưng dee=dê, seen=sên, tieengs=tiếng,
-  ddas=đá, một âm tiết Việt giữ nguyên.
+  Toàn token một âm tiết Việt đọc tiếng Việt kể cả ee+dấu
+  không coda (pheej=phệ, deer=dể, bees=bế; v5.1 chặn họ này
+  thành identity là lỗi basic user báo), dee=dê, seen=sên.
 - Display = compose(prefix), commit = compose_for_commit(token);
   khác nhau chỉ ở khôi phục đôi marker lúc chốt.
 """
@@ -83,10 +84,11 @@ for _c, _r, _t in [
         ("woi","ươi",1),("uowu","ươu",1),("wou","ươu",1),
         ("uoo","uô",1),("uooi","uôi",1),("uee","uê",1),
         ("uaa","uâ",1),("uyee","uyê",2),("yee","yê",1),
-        ("yeeu","yêu",1),("uayw","uây",1),("owu","ơu",0),("uwow","ươ",1),
+        ("yeeu","yêu",1),("uayw","uây",1),("owu","ơu",0),("uwow","ươ",1),("uwu","ưu",0),("uuw","ưu",0),("uaay","uây",1),("uouw","ươu",1),("oiw","ơi",0),("uiw","ưi",0),("ewu","êu",0),
         ("uwowi","ươi",1),("uwowu","ươu",1)]:
     _cl(_c, _r, _t, explicit=True)
-# implicit cluster -> rendered khi co coda/dau
+# implicit cluster -> rendered ca ngang (hue=huê, chieu=chiêu:
+# uu tien am tiet Viet, khong tu dien Anh)
 IMPLICIT = {"ie": ("iê",1), "ye": ("yê",1), "uo": ("uô",1),
             "ue": ("uê",1), "ieu": ("iêu",1), "yeu": ("yêu",1),
             "uoi": ("uôi",1), "uye": ("uyê",2)}
@@ -124,7 +126,7 @@ def _coda_ok(rendered, coda):
     if coda == "nh":
         return rendered[-1] in "aeiêy" or rendered in ("uy", "oa")
     if coda == "c":
-        return rendered[-1] in "aăâoôơuưê" or rendered in ("oa", "oă", "uâ", "iê")
+        return rendered[-1] in "aăâoôơuưêie" or rendered in ("oa", "oe", "oă", "uâ", "iê")
     if coda == "ng":
         return rendered[-1] in "aăâeêioôơuư" or rendered in (
             "ia", "ua", "oa", "ươ", "iê", "uô", "uyê")
@@ -158,13 +160,6 @@ def _parse_syllable(s):
     if not s or len(s) > 14 \
             or any(c not in "abcdefghijklmnopqrstuvwxyz" for c in s):
         return None
-    # nguyen am echo cuoi: tiengse=tiengs+e (e echo cua ê)
-    if len(s) >= 4 and s[-1] in VOWELS:
-        p = _parse_syllable(s[:-1])
-        if p is not None and p.rendered:
-            base = {"â": "a", "ê": "e", "ô": "o"}
-            if any(base.get(c) == s[-1] for c in p.rendered):
-                return p
     if s == "dd":
         return _Parse("đ", explicit=True, complex_=True, onset="d", dd=True)
     # vi tri phim dau ung vien
@@ -182,12 +177,24 @@ def _parse_syllable(s):
         if p is None:
             continue
         # uu tien onset that (seen=sen, khong phai en sac),
-        # roi co dau, explicit
+        # roi co dau, explicit; hoa thi phim dau muon hon thang
+        # (rjac=rac nang: r onset j dau, khong phai j onset r dau)
         score = (len(p.onset), 1 if p.tone else 0,
-                 1 if p.explicit else 0, -len(des))
+                 1 if p.explicit else 0, -len(des), sum(des))
         if best is None or score > best[0]:
             best = (score, p)
-    return best[1] if best else None
+    if best is not None:
+        return best[1]
+    # nguyen am echo cuoi chi khi khong parse exact duoc:
+    # tiengse=tiengs+e (e echo cua ê); riee parse exact riê
+    # thang echo iể (r onset, khong bi cuop lam dau hoi)
+    if len(s) >= 4 and s[-1] in VOWELS:
+        p = _parse_syllable(s[:-1])
+        if p is not None and p.rendered:
+            base = {"â": "a", "ê": "e", "ô": "o"}
+            if any(base.get(c) == s[-1] for c in p.rendered):
+                return p
+    return None
 
 def _parse_with_tones(s, des):
     tone = ""
@@ -261,22 +268,25 @@ def _parse_body(body, tone, dd):
     # (qu, gi, gif literal).
     if onset == "q" and cluster.startswith("u") and len(cluster) > 1:
         onset, cluster = "qu", cluster[1:]
-    elif onset == "g" and cluster.startswith("i") and len(cluster) > 1:
+    elif onset == "g" and cluster.startswith("i") and len(cluster) > 1 \
+            and cluster not in ("ie", "iee", "ieu", "ieeu"):
         onset, cluster = "gi", cluster[1:]
     if onset not in ONSETS and not (dd and onset == "d"):
         return None
+    gi_i = onset == "g" and cluster in ("i", "ie", "iee", "ieu",
+                                        "ieeu")  # gi/gie/gieu
     if coda not in CODAS:
         return None
     info = CLUSTERS.get(cluster)
     implicit = False
-    if info is None and cluster in IMPLICIT and (coda or tone):
+    if info is None and cluster in IMPLICIT:
         rendered, tone_idx = IMPLICIT[cluster]
         info = (rendered, tone_idx, False)
         implicit = True
     if info is None:
         return None
     rendered, tone_idx, explicit = info
-    if not _onset_ok(onset, rendered):
+    if not gi_i and not _onset_ok(onset, rendered):
         return None
     if not _coda_ok(rendered, coda):
         return None
@@ -446,13 +456,6 @@ def _dd_ee_only_segment_blocked(p):
         return False
     return True
 
-def _ee_tone_no_coda(p):
-    """Toan token ee + dau, khong coda: identity (deer/peer/cheer,
-    hinh dang tieng Anh -eer/-ees). Muon dể go dewr. dee=dê,
-    seen=sên, tieengs=tiếng khong thuoc rule nay."""
-    return (p is not None and p.cluster == "ee" and bool(p.tone)
-            and not p.coda and not p.dd)
-
 def _candidates(s):
     """Segment Viet explicit-modifier / escape trong s.
     Tra dict start -> list (end, output, tone)."""
@@ -479,8 +482,6 @@ def _candidates(s):
                 continue
             if p.kind == "cancel" and not p.explicit:
                 continue
-            if i == 0 and j == n and _ee_tone_no_coda(p):
-                continue  # deer/peer identity, khong segment Viet
             if _dd_ee_only_segment_blocked(p) and any(
                     c in VOWELS for c in s[:i] + s[j:]):
                 continue  # dd/ee don le khong pha token dai
@@ -585,8 +586,6 @@ def _whole_token(s):
             return s[:-1]
     p = _parse_syllable(s)
     if p is not None:
-        if _ee_tone_no_coda(p):
-            return s  # deer/peer/cheer identity
         return p.output
     esc = _escape_parse(s)
     if esc is not None:

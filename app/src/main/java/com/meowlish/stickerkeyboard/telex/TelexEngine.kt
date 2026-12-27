@@ -1,7 +1,8 @@
 package com.meowlish.stickerkeyboard.telex
 
 /**
- * Meowlish Keyboard v5.1 — parser Telex xac dinh (oracle dong nhat r58).
+ * Meowlish Keyboard v5.2 — parser Telex xac dinh (oracle dong nhat r58,
+ * sua basic v5.2: ee+dau khong coda doc tieng Viet pheej=phe nang).
  * Mirror 1:1 cua tests/telex_test.py, mot ham duy nhat cua chuoi phim,
  * khong tu dien Anh, khong trong so:
  * - Doi khong-marker (pp/ll/mm/tt/...) identity tung phim, khoa literal.
@@ -29,8 +30,8 @@ package com.meowlish.stickerkeyboard.telex
  *   khac (dodori dd+oo). address/middle/ladder/sudden/seenlesson
  *   identity (address con ss cuoi theo rule doi marker, addresss
  *   moi ra address); nguyen/tieng/dang/bien segment van mo.
- *   Toan token ee+dau khong coda identity (deer/peer/cheer; muon
- *   de hoi go dewr), dee/seen/tieengs/ddas giu mot am tiet Viet.
+ *   Toan token mot am tiet Viet doc tieng Viet ke ca ee+dau
+ *   khong coda (pheej=phe nang, deer=de hoi, bees=be sac).
  */
 object TelexEngine {
 
@@ -98,6 +99,10 @@ object TelexEngine {
                 Triple("yeeu", "yêu", 1), Triple("uayw", "uây", 1),
                 Triple("owu", "ơu", 0), Triple("uwow", "ươ", 1),
                 Triple("uwowi", "ươi", 1), Triple("uwowu", "ươu", 1),
+                Triple("uwu", "ưu", 0), Triple("uuw", "ưu", 0),
+                Triple("uaay", "uây", 1), Triple("uouw", "ươu", 1),
+                Triple("oiw", "ơi", 0), Triple("uiw", "ưi", 0),
+                Triple("ewu", "êu", 0),
             )) put(c, Triple(r, t, true))
         }
     private val IMPLICIT = mapOf(
@@ -135,8 +140,8 @@ object TelexEngine {
             "ch" -> rendered.last() in "aeiê" || rendered == "uy"
             "nh" -> rendered.last() in "aeiêy" ||
                 rendered in setOf("uy", "oa")
-            "c" -> rendered.last() in "aăâoôơuưê" ||
-                rendered in setOf("oa", "oă", "uâ", "iê")
+            "c" -> rendered.last() in "aăâoôơuưêie" ||
+                rendered in setOf("oa", "oe", "oă", "uâ", "iê")
             "ng" -> rendered.last() in "aăâeêioôơuư" ||
                 rendered in setOf("ia", "ua", "oa", "ươ", "iê", "uô", "uyê")
             else -> true
@@ -171,13 +176,6 @@ object TelexEngine {
         if (s.isEmpty() || s.length > 14 ||
             s.any { it !in 'a'..'z' }
         ) return null
-        if (s.length >= 4 && s.last() in VOWELS) {
-            val p = parseSyllable(s.dropLast(1))
-            if (p != null && p.rendered.isNotEmpty()) {
-                val base = mapOf('â' to 'a', 'ê' to 'e', 'ô' to 'o')
-                if (p.rendered.any { base[it] == s.last() }) return p
-            }
-        }
         if (s == "dd") {
             return Parse("đ", explicit = true, complex = true,
                 onset = "d", dd = true)
@@ -194,11 +192,14 @@ object TelexEngine {
         var bestScore: List<Int>? = null
         for (des in designations) {
             val p = parseWithTones(s, des) ?: continue
+            // Hoa thi phim dau muon hon thang (rjac=rac nang:
+            // r onset j dau, khong phai j onset r dau)
             val score = listOf(
                 p.onset.length,
                 if (p.tone != '\u0000') 1 else 0,
                 if (p.explicit) 1 else 0,
                 -des.size,
+                des.sum(),
             )
             if (bestScore == null ||
                 compareScores(score, bestScore!!) > 0
@@ -207,7 +208,17 @@ object TelexEngine {
                 best = p
             }
         }
-        return best
+        if (best != null) return best
+        // Nguyen am echo cuoi chi khi khong parse exact duoc:
+        // tiengse=tiengs+e; riee parse exact rie thang echo ie hoi
+        if (s.length >= 4 && s.last() in VOWELS) {
+            val p = parseSyllable(s.dropLast(1))
+            if (p != null && p.rendered.isNotEmpty()) {
+                val base = mapOf('â' to 'a', 'ê' to 'e', 'ô' to 'o')
+                if (p.rendered.any { base[it] == s.last() }) return p
+            }
+        }
+        return null
     }
 
     private fun compareScores(a: List<Int>, b: List<Int>): Int {
@@ -286,23 +297,25 @@ object TelexEngine {
             onset = "qu"
             cluster = cluster.substring(1)
         } else if (onset == "g" && cluster.startsWith("i") &&
-            cluster.length > 1
+            cluster.length > 1 &&
+            cluster !in setOf("ie", "iee", "ieu", "ieeu")
         ) {
             onset = "gi"
             cluster = cluster.substring(1)
         }
         if (onset !in ONSETS && !(dd && onset == "d")) return null
+        val giI = onset == "g" && cluster in
+            setOf("i", "ie", "iee", "ieu", "ieeu") // gi/gie/gieu
         if (coda !in CODAS) return null
         var info = CLUSTERS[cluster]
-        if (info == null && cluster in IMPLICIT &&
-            (coda.isNotEmpty() || tone != '\u0000')
-        ) {
+        // Implicit ca ngang: hue=huê, chieu=chiêu (uu tien Viet)
+        if (info == null && cluster in IMPLICIT) {
             val (rendered, toneIdx) = IMPLICIT.getValue(cluster)
             info = Triple(rendered, toneIdx, false)
         }
         if (info == null) return null
         val (rendered, toneIdx, explicit) = info
-        if (!onsetOk(onset, rendered)) return null
+        if (!giI && !onsetOk(onset, rendered)) return null
         if (!codaOk(rendered, coda)) return null
         val onsetOut = if (dd) "đ" else onset
         val out = onsetOut + applyTone(rendered, toneIdx, tone) + coda
@@ -467,11 +480,6 @@ object TelexEngine {
         return true
     }
 
-    // Toan token ee + dau, khong coda: identity (deer/peer/cheer).
-    private fun eeToneNoCoda(p: Parse?): Boolean =
-        p != null && p.cluster == "ee" && p.tone != '\u0000' &&
-            p.coda.isEmpty() && !p.dd
-
     private fun candidatesUncached(s: String): Map<Int, List<Cand>> {
         val n = s.length
         val cand = HashMap<Int, MutableList<Cand>>()
@@ -493,7 +501,6 @@ object TelexEngine {
                 if (!hasExplicitMarker(sub)) continue
                 val p = parseSyllable(sub) ?: continue
                 if (!p.explicit) continue
-                if (i == 0 && j == n && eeToneNoCoda(p)) continue
                 if (ddEeOnlySegmentBlocked(p) &&
                     (s.substring(0, i) + s.substring(j))
                         .any { it in VOWELS }
@@ -604,10 +611,7 @@ object TelexEngine {
             val p = parseSyllable(s.dropLast(1))
             if (p != null && p.tone != '\u0000') return s.dropLast(1)
         }
-        parseSyllable(s)?.let {
-            if (eeToneNoCoda(it)) return s
-            return it.output
-        }
+        parseSyllable(s)?.let { return it.output }
         escapeParse(s)?.let { return it }
         for (k in s.length - 1 downTo 2) {
             val suffix = s.substring(k)

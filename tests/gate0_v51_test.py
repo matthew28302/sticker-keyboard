@@ -76,15 +76,15 @@ for d in ("bb", "cc", "gg", "hh", "kk", "ll", "mm", "nn", "pp",
     # chi chot final identity, khong identity tung phim tien to do.
     final(P, f"ye{d}ow", f"ye{d}ow")
 for raw in ("happy", "apply", "apple", "support", "copperfield",
-            "summer", "yellow", "dinner", "letter", "balloon",
+            "summer", "dinner", "letter", "balloon",
             "rabbit", "kitten", "mitten", "kettle", "hello",
             "pillow", "follow", "mummy", "dummy", "hobby",
             "lobby", "puppy", "upper", "pepper", "hammer", "common",
             "channel", "tunnel", "cappuccino"):
     identity_trace(P, raw)
-# jelly/willow/basketball: tien to w/bas nhap nhay Viet (w=ư, bas=bá
-# cung hinh dang am tiet Viet) -> chi chot final identity.
-for raw in ("jelly", "willow", "basketball"):
+# jelly/willow/basketball/yellow: tien to nhap nhay Viet (w=ư,
+# bas=bá, ye=yê implicit ngang v5.2) -> chi chot final identity.
+for raw in ("jelly", "willow", "basketball", "yellow"):
     final(P, raw, raw)
 
 # C doi marker huy dau / khoi phuc commit / escape ba phim
@@ -214,8 +214,8 @@ for raw, disp, com in (
 # I vong 2 r58: ba phim escape cuoi am tiet Viet, onset qu/gi,
 # rule dd/ee don le (segment dd/ee-only khong mo trong token nhieu
 # nhom nguyen am tru khi phuc dau+coda/dau+luot/coda ng-nh-ch/
-# nucleus phuc; toan token ee+dau khong coda identity deer/peer,
-# muon dể go dewr; dee/seen/tieengs/ddas giu mot am tiet Viet)
+# nucleus phuc; v5.2 corpus basic: toan token ee+dau khong coda
+# doc tieng Viet (pheej/deer/bees), gif=gi huyen; dee/seen/ddas)
 P = "I_r58_round2"
 for onset in ("", "t", "m", "th", "ng", "ch", "bl", "str"):
     for v in "aeiou":
@@ -231,11 +231,12 @@ for raw, exp in (
         ("quyenr", "quyển"), ("quxe", "quẽ"), ("quys", "quý"),
         ("gias", "giá"), ("giangs", "giáng"), ("giauf", "giàu"),
         ("giuwowngf", "giường"), ("giowf", "giờ"), ("giuwx", "giữ"),
-        ("gia", "gia"), ("quy", "quy"), ("gif", "gif"),
+        ("gia", "gia"), ("quy", "quy"), ("gif", "gì"),
+        ("pheej", "phệ"), ("bees", "bế"),
         ("address", "addres"), ("addresss", "address"),
         ("middle", "middle"), ("ladder", "ladder"),
-        ("sudden", "sudden"), ("deer", "deer"), ("peer", "peer"),
-        ("cheer", "cheer"), ("dee", "dê"),
+        ("sudden", "sudden"), ("deer", "dể"), ("peer", "pể"),
+        ("cheer", "chể"), ("dee", "dê"),
         ("ddas", "đá"), ("dewr", "dể"), ("ddeer", "để"),
         ("duowngsss", "dươngss"), ("nguyeenxsssle", "nguyễnssle")):
     final(P, raw, exp)
