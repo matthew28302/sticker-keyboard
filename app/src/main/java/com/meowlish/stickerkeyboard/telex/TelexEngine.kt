@@ -1,7 +1,7 @@
 package com.meowlish.stickerkeyboard.telex
 
 /**
- * Meowlish Keyboard v5.4 — parser Telex xac dinh (oracle dong nhat r58,
+ * Meowlish Keyboard v5.5 — parser Telex xac dinh (oracle dong nhat r58,
  * sua basic v5.2: ee+dau khong coda doc tieng Viet pheej=phe nang;
  * v5.4: z cuoi token go dau trong compose, z giua token la chu
  * literal nen horizon/freeze/crazy identity khi go that).
@@ -583,6 +583,15 @@ object TelexEngine {
     private fun composeLower(s: String, commit: Boolean): String {
         if (s.isEmpty()) return s
         if (s.any { it !in 'a'..'z' }) return literalChunk(s, commit)
+        // dd + phim dau cho nguyen am (ddxa=da~): onset dd da
+        // render đ o phim truoc, phim dau chua co nguyen am de
+        // gan thi giu đ + phim dau literal (đx), khong
+        // un-render thanh ddx roi render lai khi nguyen am toi.
+        // Chi dau token: segment dd sau dau literal
+        // (lessonddxa) van identity nhu cu.
+        if (s.length > 2 && s.startsWith("dd") &&
+            s.substring(2).all { it in TONE_KEYS }
+        ) return "đ" + s.substring(2)
         val esc = tripleMarkerRun(s)
         if (esc != null) {
             val (i, j, c) = esc

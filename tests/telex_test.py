@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Meowlish Keyboard v5.4 — parser Telex xác định (oracle đồng nhất r58,
+"""Meowlish Keyboard v5.5 — parser Telex xác định (oracle đồng nhất r58,
 sửa basic v5.2: ee+dấu không coda đọc tiếng Việt pheej=phệ;
 v5.4: z cuối token gỡ dấu trong compose, z giữa token là chữ
 literal nên horizon/freeze/crazy identity khi gõ thật, Service
@@ -567,6 +567,14 @@ def _compose_lower(s, commit):
         return s
     if not (s.isascii() and s.isalpha() and s.islower()):
         return _literal_chunk(s, commit)
+    # dd + phim dau cho nguyen am (ddxa=da~): onset dd da render
+    # đ o phim truoc, phim dau chua co nguyen am de gan thi giu
+    # đ + phim dau literal (đx), khong un-render thanh ddx roi
+    # render lai khi nguyen am toi. Chi dau token: segment dd
+    # sau dau literal (lessonddxa) van identity nhu cu.
+    if len(s) > 2 and s[:2] == "dd" and all(c in TONE_KEYS
+                                            for c in s[2:]):
+        return "đ" + s[2:]
     esc = _triple_marker_run(s)
     if esc is not None:
         i, j, c = esc

@@ -62,6 +62,11 @@ trace(P, "hoawjc", ["h", "ho", "hoa", "hoă", "hoặ", "hoặc"])
 # z thanh chu literal giua token, final identity.
 trace(P, "horizon", ["h", "ho", "hỏ", "hỏi", "hoi", "horizo", "horizon"])
 trace(P, "freeze", ["f", "fr", "fẻ", "fể", "fê", "freeze"])
+# dd + phim dau cho nguyen am: đ giu nguyen, khong flicker ddx (v5.5)
+trace(P, "ddxa", ["d", "đ", "đx", "đã"])
+trace(P, "ddsa", ["d", "đ", "đs", "đá"])
+trace(P, "ddx", ["d", "đ", "đx"])
+trace(P, "DDXA", ["D", "Đ", "ĐX", "ĐÃ"])
 for raw, disp, com in [
         ("office", "ofice", "office"), ("mission", "mision", "mission"),
         ("coffee", "cofee", "coffee"), ("affuck", "afuck", "afuck"),
