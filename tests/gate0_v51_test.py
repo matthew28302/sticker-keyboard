@@ -61,7 +61,10 @@ trace(P, "hoawjc", ["h", "ho", "hoa", "hoă", "hoặ", "hoặc"])
 # horizon: z cuoi tien to hoi go dau flicker hoi (v5.4), them o/n
 # z thanh chu literal giua token, final identity.
 trace(P, "horizon", ["h", "ho", "hỏ", "hỏi", "hoi", "horizo", "horizon"])
-trace(P, "freeze", ["f", "fr", "fẻ", "fể", "fê", "freeze"])
+# v5.6: onset ngoai lai f khong nhan dau truoc nguyen am, freeze
+# identity tung phim (truoc day fre/fe flicker dau hoi/huyen).
+trace(P, "freeze", ["f", "fr", "fre", "free", "freez", "freeze"])
+trace(P, "shop", ["s", "sh", "sho", "shop"])
 # dd + phim dau cho nguyen am: đ giu nguyen, khong flicker ddx (v5.5)
 trace(P, "ddxa", ["d", "đ", "đx", "đã"])
 trace(P, "ddsa", ["d", "đ", "đs", "đá"])

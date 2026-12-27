@@ -1,8 +1,14 @@
 package com.meowlish.stickerkeyboard.telex
 
 /**
- * Meowlish Keyboard v5.5 — parser Telex xac dinh (oracle dong nhat r58,
- * sua basic v5.2: ee+dau khong coda doc tieng Viet pheej=phe nang;
+ * Meowlish Keyboard v5.6 — parser Telex xac dinh (oracle dong nhat r58,
+ * sua onset v5.6: phim dau dung truoc/trong onset la chu literal,
+ * khong thanh dau thanh nguyen am phia sau — sho/shop/show/spa/
+ * snow/fly identity tung phim, dau chi an khi dung sau toan bo
+ * onset (hso, cra, phjee) hoac sau nguyen am/coda (has); onset
+ * ngoai lai f/j khong nhan dau truoc nguyen am (fre/fresh/from
+ * identity, fas van an); sa vs has phan biet.
+ * Sua basic v5.2: ee+dau khong coda doc tieng Viet pheej=phe nang;
  * v5.4: z cuoi token go dau trong compose, z giua token la chu
  * literal nen horizon/freeze/crazy identity khi go that).
  * Mirror 1:1 cua tests/telex_test.py, mot ham duy nhat cua chuoi phim,
@@ -242,6 +248,42 @@ object TelexEngine {
         return 0
     }
 
+    // v5.6: phim dau chi an khi dung sau toan bo onset trong thu
+    // tu phim that. Dau truoc/trong onset (sho, spa, squa, csha,
+    // qsua, gsia, tsra, dsda, sdda) la chu literal cua onset,
+    // khong dao thu tu thanh dau cua nguyen am phia sau. Dau sau
+    // onset (hso, cra, phjee, sfa, qusa, gisa, ddsa) va sau
+    // nguyen am/coda (has, pheej) giu nguyen tha dau tu do.
+    // Onset ngoai lai f/j khong nhan dau truoc nguyen am
+    // (fre/fresh/from/jra identity), dau sau nguyen am van an
+    // (fas, jas). Dau truoc nguyen am khong onset dung truoc
+    // (ke ca cap thay dau fre/fra) cung la chu literal.
+    private fun toneAfterOnset(
+        des: List<Int>,
+        p: Parse,
+        bodyRaw: List<Int>,
+        removedDRaw: Int,
+    ): Boolean {
+        val onsetRaw = bodyRaw.take(p.onset.length).toMutableList()
+        // Chu d thua cua đ chi thuoc onset khi dung truoc nguyen
+        // am (ddsa, dsda); d tha sau nguyen am la modifier tu do,
+        // dau dung truoc no van an (dasd, dodori).
+        if (removedDRaw >= 0 && bodyRaw.size > p.onset.length &&
+            removedDRaw < bodyRaw[p.onset.length]
+        ) onsetRaw.add(removedDRaw)
+        if (onsetRaw.isNotEmpty() && des.min() < onsetRaw.max()) {
+            return false
+        }
+        if (p.onset.isEmpty() && bodyRaw.isNotEmpty() &&
+            des.min() < bodyRaw[0]
+        ) return false
+        if ((p.onset == "f" || p.onset == "j") &&
+            bodyRaw.size > p.onset.length &&
+            des.min() < bodyRaw[p.onset.length]
+        ) return false
+        return true
+    }
+
     private fun parseWithTones(s: String, des: List<Int>): Parse? {
         var tone = '\u0000'
         var cancel = false
@@ -265,18 +307,40 @@ object TelexEngine {
                 s.substring(des[1] + 1)
         }
         val dPositions = rest.indices.filter { rest[it] == 'd' }
-        val variants = mutableListOf(rest to false)
+        // Vi tri raw cua tung chu trong rest/body de kiem thu tu
+        // dau so voi onset (v5.6); chi tinh khi co dau that, huy
+        // dau giu nguyen escape doi marker.
+        val restRaw = if (tone != '\u0000') {
+            s.indices.filter { it !in des }
+        } else {
+            emptyList()
+        }
+        data class Variant(
+            val body: String,
+            val dd: Boolean,
+            val bodyRaw: List<Int>,
+            val removedDRaw: Int,
+        )
+        val variants = mutableListOf(Variant(rest, false, restRaw, -1))
         if (dPositions.size == 2) {
             for (k in dPositions) {
                 variants.add(
-                    (rest.substring(0, k) + rest.substring(k + 1)) to true,
+                    Variant(
+                        rest.substring(0, k) + rest.substring(k + 1),
+                        true,
+                        restRaw.take(k) + restRaw.drop(k + 1),
+                        if (tone != '\u0000') restRaw[k] else -1,
+                    ),
                 )
             }
         } else if (dPositions.size > 2) {
             return null
         }
-        for ((body, dd) in variants) {
+        for ((body, dd, bodyRaw, removedDRaw) in variants) {
             val p = parseBody(body, tone, dd) ?: continue
+            if (tone != '\u0000' &&
+                !toneAfterOnset(des, p, bodyRaw, removedDRaw)
+            ) continue
             if (cancel) {
                 val out = s.substring(0, des[0]) + s.substring(des[0] + 1)
                 return Parse(

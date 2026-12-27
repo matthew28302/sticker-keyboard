@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
-"""Meowlish Keyboard v5.5 — parser Telex xác định (oracle đồng nhất r58,
-sửa basic v5.2: ee+dấu không coda đọc tiếng Việt pheej=phệ;
+"""Meowlish Keyboard v5.6 — parser Telex xác định (oracle đồng nhất r58,
+sửa onset v5.6: phím dấu đứng trước/trong onset là chữ literal,
+không thành dấu thanh nguyên âm phía sau — sho/shop/show/spa/
+snow/fly identity từng phím, dấu chỉ ăn khi đứng sau toàn bộ
+onset (hso=hó, cra=cả, phjee=phệ) hoặc sau nguyên âm/coda
+(has=há); onset ngoại lai f/j không nhận dấu trước nguyên âm
+(fre/fresh/from identity, fas=fá vẫn ăn); sa vs has phân biệt.
+Sửa basic v5.2: ee+dấu không coda đọc tiếng Việt pheej=phệ;
 v5.4: z cuối token gỡ dấu trong compose, z giữa token là chữ
 literal nên horizon/freeze/crazy identity khi gõ thật, Service
 không removeTone lúc append z nữa; sim DEL xóa đúng 1 ký tự
@@ -216,6 +222,36 @@ def _parse_syllable(s):
                 return p
     return None
 
+def _tone_after_onset(des, p, body_raw, removed_d_raw):
+    """v5.6: phim dau chi an khi dung sau toan bo onset trong
+    thu tu phim that. Dau truoc/trong onset (sho, spa, squa,
+    csha, qsua, gsia, tsra, dsda, sdda) la chu literal cua
+    onset, khong dao thu tu thanh dau cua nguyen am phia sau.
+    Dau sau onset (hso, cra, phjee, sfa, qusa, gisa, ddsa) va
+    sau nguyen am/coda (has, pheej) giu nguyen tha dau tu do.
+    Onset ngoai lai f/j (khong phai onset Viet) khong nhan dau
+    truoc nguyen am (fre/fresh/from/jra identity), dau sau
+    nguyen am van an (fas, jas)."""
+    onset_raw = body_raw[:len(p.onset)]
+    # Chu d thua cua đ chi thuoc onset khi dung truoc nguyen am
+    # (ddsa, dsda); d tha sau nguyen am la modifier tu do, dau
+    # dung truoc no van an (dasd=da sac co đ, dodori).
+    if removed_d_raw >= 0 and len(body_raw) > len(p.onset) \
+            and removed_d_raw < body_raw[len(p.onset)]:
+        onset_raw = onset_raw + [removed_d_raw]
+    if onset_raw and min(des) < max(onset_raw):
+        return False
+    if not p.onset and body_raw and min(des) < body_raw[0]:
+        # Dau (ke ca cap thay dau fre/fra) dung truoc nguyen am
+        # ma khong co onset dung truoc no: chu literal, khong
+        # thanh dau cua nguyen am sau (sa giu sa nho parse onset).
+        return False
+    if p.onset in ("f", "j") and len(body_raw) > len(p.onset):
+        # chu cluster dau tien (nguyen am/w) trong raw
+        if min(des) < body_raw[len(p.onset)]:
+            return False
+    return True
+
 def _parse_with_tones(s, des):
     tone = ""
     cancel = False
@@ -242,15 +278,24 @@ def _parse_with_tones(s, des):
         rest_str = s[:des[0]] + s[des[0] + 1:des[1]] + s[des[1] + 1:]
     # d thua cho đ: hai chu d, mot la onset, mot thua
     d_positions = [k for k, c in enumerate(rest_str) if c == "d"]
-    variants = [(rest_str, False)]
+    # Vi tri raw cua tung chu trong rest/body de kiem thu tu dau
+    # so voi onset (v5.6); chi tinh khi co dau that, huy dau giu
+    # nguyen escape doi marker.
+    rest_raw = [i for i in range(len(s)) if i not in des] if tone else []
+    variants = [(rest_str, False, rest_raw, -1)]
     if len(d_positions) == 2:
         for k in d_positions:
-            variants.append((rest_str[:k] + rest_str[k+1:], True))
+            variants.append((rest_str[:k] + rest_str[k+1:], True,
+                             rest_raw[:k] + rest_raw[k+1:],
+                             rest_raw[k] if tone else -1))
     elif len(d_positions) > 2:
         return None
-    for body, dd in variants:
+    for body, dd, body_raw, removed_d_raw in variants:
         p = _parse_body(body, tone, dd)
         if p is None:
+            continue
+        if tone and not _tone_after_onset(des, p, body_raw,
+                                          removed_d_raw):
             continue
         if cancel:
             # huy dau: bo phim dau dau, giu phim sau lam chu literal
