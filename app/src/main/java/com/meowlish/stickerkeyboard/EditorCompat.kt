@@ -69,10 +69,11 @@ object EditorCompat {
 
     /**
      * Phím cứng cho [ch], null khi không có phím vật lý tương ứng
-     * (chữ có dấu, emoji...): Service khi đó dùng
-     * KeyCharacterMap.getEvents của hệ thống, vẫn không được thì
-     * bỏ qua ký tự đó ở editor chỉ-nhận-phím (giới hạn nền tảng,
-     * không nhân đôi bằng commitText đã bị từ chối).
+     * (chữ có dấu, ký tự trang ký tự, emoji...): Service khi
+     * đó theo [keySendPlan] thử KeyCharacterMap.getEvents của
+     * hệ thống, vẫn không được thì gửi ACTION_MULTIPLE mang
+     * nguyên chuỗi ký tự, không bỏ qua lặng lẽ và không nhân
+     * đôi bằng commitText đã bị từ chối.
      */
     fun keyStrokeFor(ch: Char): KeyStroke? = when {
         ch in 'a'..'z' -> KeyStroke(KEYCODE_A + (ch - 'a'))
@@ -215,6 +216,107 @@ object EditorCompat {
         } else {
             FallbackVerdict.ALREADY_APPLIED
         }
+    }
+
+    /**
+     * Chấm commitText("", 1) xóa vùng chọn trả false, cùng
+     * nguyên tắc ảnh chụp trước/sau: [beforeSelected]/
+     * [afterSelected] là chữ được chọn đọc ngay trước/sau
+     * lệnh, [beforeAround]/[afterAround] là văn bản quanh
+     * con trỏ (trước+sau) cùng cửa sổ. Vùng chọn đã mất
+     * hoặc văn bản quanh đã đổi là đã xóa — gửi KEYCODE_DEL
+     * nữa là xóa thừa ký tự trước con trỏ. Chỉ
+     * SEND_FALLBACK khi vùng chọn còn nguyên và văn bản
+     * quanh không đổi (chứng minh lệnh chưa áp dụng);
+     * đọc null ở bất kỳ ảnh chụp nào là UNKNOWN, không DEL
+     * mù. TYPE_NULL không qua đây: Service gửi DEL thẳng.
+     */
+    fun selectionDeleteFallbackVerdict(
+        beforeSelected: String?,
+        afterSelected: String?,
+        beforeAround: String?,
+        afterAround: String?,
+    ): FallbackVerdict {
+        if (beforeSelected.isNullOrEmpty()) {
+            return FallbackVerdict.ALREADY_APPLIED
+        }
+        if (afterSelected == null || beforeAround == null ||
+            afterAround == null
+        ) {
+            return FallbackVerdict.UNKNOWN
+        }
+        if (afterSelected != beforeSelected ||
+            afterAround != beforeAround
+        ) {
+            return FallbackVerdict.ALREADY_APPLIED
+        }
+        return FallbackVerdict.SEND_FALLBACK
+    }
+
+    /**
+     * Chấm performEditorAction trả false: [beforeSnapshot]/
+     * [afterSnapshot] là văn bản quanh con trỏ + vị trí chọn
+     * chụp ngay trước/sau action. Đã đổi (gửi tin nhắn xóa ô,
+     * tìm kiếm viết lại query, con trỏ dời) là action đã làm
+     * dù trả false — gửi KEYCODE_ENTER nữa là gửi hai lần.
+     * Chỉ SEND_FALLBACK khi ảnh chụp giống hệt (chứng minh
+     * chưa làm gì); null là UNKNOWN, không gửi mù. Giới hạn
+     * còn lại: action đã làm mà không đổi văn bản/chọn (mở
+     * màn hình kết quả giữ nguyên query) không phân biệt
+     * được với chưa làm từ ngoài, vẫn gửi Enter như cũ.
+     */
+    fun editorActionFallbackVerdict(
+        beforeSnapshot: String?,
+        afterSnapshot: String?,
+    ): FallbackVerdict {
+        if (beforeSnapshot == null || afterSnapshot == null) {
+            return FallbackVerdict.UNKNOWN
+        }
+        return if (afterSnapshot == beforeSnapshot) {
+            FallbackVerdict.SEND_FALLBACK
+        } else {
+            FallbackVerdict.ALREADY_APPLIED
+        }
+    }
+
+    /** Một bước gửi phím cứng: phím vật lý, hoặc chuỗi ký tự
+     *  gửi bằng KeyEvent ACTION_MULTIPLE (characters). */
+    sealed interface KeySend {
+        data class Stroke(val stroke: KeyStroke) : KeySend
+        data class Characters(val text: String) : KeySend
+    }
+
+    /**
+     * Kế hoạch gửi [text] như phím cứng cho editor TYPE_NULL:
+     * ký tự có phím vật lý gửi [KeySend.Stroke], dãy ký tự
+     * không có phím (trang ký tự •√π÷×¶∆£¥€¢°…¡¿₫§©®™±²³½★,
+     * chữ Việt có dấu, emoji) gộp thành [KeySend.Characters]
+     * để Service thử KeyCharacterMap rồi chốt bằng
+     * ACTION_MULTIPLE mang nguyên chuỗi — không ký tự nào
+     * bị bỏ qua lặng lẽ như bản cũ khi KeyCharacterMap trả
+     * null. Thứ tự ký tự giữ nguyên, cặp surrogate emoji
+     * không bị tách.
+     */
+    fun keySendPlan(text: String): List<KeySend> {
+        val plan = mutableListOf<KeySend>()
+        val pending = StringBuilder()
+        fun flush() {
+            if (pending.isNotEmpty()) {
+                plan.add(KeySend.Characters(pending.toString()))
+                pending.clear()
+            }
+        }
+        for (ch in text) {
+            val stroke = keyStrokeFor(ch)
+            if (stroke != null) {
+                flush()
+                plan.add(KeySend.Stroke(stroke))
+            } else {
+                pending.append(ch)
+            }
+        }
+        flush()
+        return plan
     }
 
     /**

@@ -365,7 +365,16 @@ object TelexEngine {
                 !toneAfterOnset(des, p, bodyRaw, removedDRaw)
             ) continue
             if (cancel) {
-                val out = s.substring(0, des[0]) + s.substring(des[0] + 1)
+                // Huy dau doi phim: nucleus tuong minh + coda thi
+                // modifier giu nguyen, chi dau thanh bi huy
+                // (aatss=âts, tieengss=tiêngs, duowngss=dươngs,
+                // ddanss=đans); khong coda giu oracle cu
+                // (caass=caas, cass=cas).
+                val out = if (p.explicit && p.coda.isNotEmpty()) {
+                    p.output + s[des[1]]
+                } else {
+                    s.substring(0, des[0]) + s.substring(des[0] + 1)
+                }
                 return Parse(
                     out, tonePositions = des, explicit = p.explicit,
                     complex = p.complex, kind = "cancel",
@@ -682,6 +691,29 @@ object TelexEngine {
         return false
     }
 
+    // Modifier aa/ee/oo tao bang nguyen am + phim dau + cung
+    // nguyen am (bara a+r+a, coson o+s+o, charac a+r+a): bang
+    // chung yeu, phim dau thuong la phu am am tiet Anh ke tiep
+    // (ba-ra, co-son, cha-rac). Segment dang nay trong token
+    // dai khong mo (cosonba, characteristically, moronlesson
+    // identity); toan token giu nguyen theo corpus basic
+    // (bara=bẩ, casa=cấ, norson=nốn), segment modifier ke
+    // nhau manh giu nguyen (duowngsupport, nguyeenxlesson).
+    // Danh doi: concat segment echo co y phai go modifier ke
+    // nhau (coonsba thay cosonba).
+    private fun echoModifierSegment(raw: String): Boolean {
+        for (i in raw.indices) {
+            val c = raw[i]
+            if (c !in "aeo") continue
+            var j = i + 1
+            while (j < raw.length && raw[j] in TONE_KEYS) j++
+            if (j > i + 1 && j < raw.length && raw[j] == c) {
+                return true
+            }
+        }
+        return false
+    }
+
     // Rule dd/ee don le: segment marker duy nhat dd/ee khong mo
     // trong token nhieu nhom nguyen am tru khi phuc (dau+coda,
     // dau+luot, coda ng/nh/ch, nucleus phuc). Kem marker khac
@@ -762,6 +794,9 @@ object TelexEngine {
                 ) continue
                 val p = parseSyllable(s.substring(i, j)) ?: continue
                 if (!p.explicit) continue
+                if (!(i == 0 && j == n) &&
+                    echoModifierSegment(s.substring(i, j))
+                ) continue // segment echo yeu khong pha token dai
                 if ((vow[i] > 0 || vow[n] > vow[j]) &&
                     (((p.dd || 'ê' in p.rendered) &&
                         ddEeOnlySegmentBlocked(p)) ||
@@ -848,6 +883,9 @@ object TelexEngine {
         if (cov == 0) {
             val p = parseSyllable(s)
             if (p != null && p.kind == "cancel") {
+                if (p.explicit && p.coda.isNotEmpty()) {
+                    return p.output
+                }
                 return literalChunk(s, commit)
             }
             wholeToken(s)?.let { return it }
@@ -954,7 +992,9 @@ object TelexEngine {
         for (sfx in completableSuffixes) {
             if (s.length + sfx.length > 14) continue
             val p = parseSyllable(s + sfx)
-            if (p != null && accented(p.output)) return true
+            if (p != null && p.kind != "cancel" &&
+                accented(p.output)
+            ) return true
         }
         if (plen >= 5 && s.length <= 16 && tail.length <= 2 &&
             tail.all { it.isLetter() } &&
@@ -975,7 +1015,13 @@ object TelexEngine {
         stableCache[s]?.let { return it }
         val base = composeCached(s, false)
         var result = base
-        if (s.length <= 48 && s.all { it in 'a'..'z' } &&
+        // Doi phim marker cuoi la huy dau co chu y (canss=cans,
+        // caanss=câns, caass=caas): khong cuu flicker hoi dau
+        // cua tien to thanh cáns/cấns/cấs.
+        val doubleMarkerEnd = s.length >= 2 &&
+            s.last() == s[s.length - 2] && s.last() in MARKER_KEYS
+        if (!doubleMarkerEnd &&
+            s.length <= 48 && s.all { it in 'a'..'z' } &&
             !(base != s && (tonedCount(base) > 0 ||
                 s.none { it in TONE_KEYS }))
         ) {
@@ -1016,6 +1062,42 @@ object TelexEngine {
         } catch (e: RuntimeException) {
             raw
         }
+    }
+
+    /**
+     * Diem cat buffer tran 48 tai bien segment Viet hoan
+     * chinh: tien to chot duoc (composeForCommit khac raw,
+     * ket thuc dung mot candidate segment Viet) va duoi bat
+     * dau segment moi (compose duoi co dau/mu/moc, hoac duoi
+     * la onset chua nguyen am). Tra -1 khi khong co bien an
+     * toan (token Anh dai accessibilities/office: Service
+     * giu duong cu chot ca buffer + duoi literal, khong de
+     * Telex an duoi). nguyeenx lap cat sau segment nguyen
+     * ven, segment sau compose tiep thay vi cat giua segment
+     * lam mat compose. Mirror overflow_split ben Python.
+     */
+    fun overflowSplit(raw: String): Int {
+        val s = raw.lowercase()
+        if (s.length <= 48) return -1
+        for (cut in s.length - 8 downTo 16) {
+            val prefix = s.substring(0, cut)
+            val tail = s.substring(cut)
+            if (tail[0] in VOWELS) continue
+            val committed = composeCached(prefix, true)
+            if (committed == prefix) continue
+            val ends = candidates(prefix).values.flatten()
+                .filter { it.end == cut }
+                .map { it.output }
+            if (ends.isEmpty() ||
+                ends.none { committed.endsWith(it) }
+            ) continue
+            val tailDisplay = stableDisplayLower(tail)
+            if (accented(tailDisplay) ||
+                (tail.length <= 3 &&
+                    tail.none { it in VOWELS })
+            ) return cut
+        }
+        return -1
     }
 
     fun collapseLiteralTail(raw: String, forCommit: Boolean = false): String {

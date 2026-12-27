@@ -111,6 +111,72 @@ object ComposingEchoGuard {
     }
 
     /**
+     * Neo điểm bắt đầu vùng composing cho editor không báo
+     * candidates (-1): chỉ học khi neo chọn nằm đúng cuối
+     * chữ đang compose theo văn bản thật trước con trỏ
+     * ([textBeforeEndsWithComposed] do Service đọc kiểm
+     * chứng, không suy từ hình học suông — nhảy con trỏ tới
+     * chỗ khác mà chữ trước đó tình cờ giống hệt vẫn học
+     * neo tại đó, nhưng đó là vị trí con trỏ thật nên neo
+     * đúng cho các lần nhảy sau). Trả -1 khi chưa học được.
+     */
+    fun regionStartInferred(
+        composedLength: Int,
+        selStart: Int,
+        selEnd: Int,
+        textBeforeEndsWithComposed: Boolean,
+    ): Int {
+        if (composedLength <= 0 || selStart < composedLength ||
+            selEnd < selStart || !textBeforeEndsWithComposed
+        ) {
+            return -1
+        }
+        return selStart - composedLength
+    }
+
+    /**
+     * Chốt composing khi editor không báo candidates (-1) mà
+     * đã học được neo vùng ([knownRegionStart] từ
+     * [regionStartInferred] hoặc candidates trước đó): con
+     * trỏ rời cuối vùng composing kỳ vọng — nhảy giữa âm
+     * tiết, ra trước vùng, hay qua sau vùng — là nhảy thật,
+     * trừ hai dạng echo: đuôi autocomplete bôi đen (neo đúng
+     * cuối vùng, chọn kéo ra ngoài) và echo trễ neo trong
+     * vùng mà văn bản thật trước con trỏ vẫn kết thúc bằng
+     * trọn chữ đang compose ([textBeforeEndsWithComposed]
+     * true: con trỏ thật vẫn ở cuối vùng, chỉ báo cáo chọn
+     * là cũ). Nhảy thật giữa âm tiết thì văn bản trước neo
+     * chỉ là tiền tố, không kết thúc bằng trọn chữ, nên
+     * chốt. Không đọc được văn bản (null) thì tin hình học
+     * neo đã học: editor không báo candidates mà cũng không
+     * cho đọc thì echo trễ và nhảy thật không phân biệt
+     * được, chốt theo hình học còn hơn buffer dính vào vị
+     * trí mới xóa/ghi đè chữ user.
+     */
+    fun shouldFinishWithoutCandidates(
+        composedLength: Int,
+        knownRegionStart: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        textBeforeEndsWithComposed: Boolean?,
+    ): Boolean {
+        if (composedLength <= 0 || knownRegionStart < 0 ||
+            newSelStart < 0 || newSelEnd < newSelStart
+        ) {
+            return false
+        }
+        val expectedEnd = knownRegionStart + composedLength
+        if (newSelStart == expectedEnd) return false
+        if (textBeforeEndsWithComposed == true &&
+            newSelStart in knownRegionStart..expectedEnd &&
+            newSelEnd <= expectedEnd
+        ) {
+            return false
+        }
+        return true
+    }
+
+    /**
      * true khi phải chốt composing vì con trỏ thật sự rời vùng
      * đang gõ. [composedLength] là độ dài chữ hiển thị đang
      * compose (không phải buffer thô), [knownRegionStart] là

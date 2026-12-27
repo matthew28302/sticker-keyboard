@@ -325,8 +325,15 @@ def _parse_with_tones(s, des):
                                           removed_d_raw):
             continue
         if cancel:
-            # huy dau: bo phim dau dau, giu phim sau lam chu literal
-            out = s[:des[0]] + s[des[0] + 1:]
+            # Huy dau doi phim: bo phim dau dau, giu phim sau lam
+            # chu literal. Nucleus tuong minh + coda thi modifier
+            # giu nguyen, chi dau thanh bi huy (aatss=âts,
+            # tieengss=tiêngs, duowngss=dươngs, ddanss=đans);
+            # khong coda giu oracle cu (caass=caas, cass=cas).
+            if p.explicit and p.coda:
+                out = p.output + s[des[1]]
+            else:
+                out = s[:des[0]] + s[des[0] + 1:]
             return _Parse(out, tone="", tone_positions=des,
                           explicit=p.explicit, complex_=p.complex,
                           kind="cancel", onset=p.onset, coda=p.coda,
@@ -643,6 +650,28 @@ def _weak_segment_blocked(p, raw):
         return True
     return False
 
+def _echo_modifier_segment(raw):
+    """Modifier aa/ee/oo tao bang nguyen am + phim dau + cung
+    nguyen am (bara a+r+a, coson o+s+o, charac a+r+a): bang
+    chung yeu, phim dau o day thuong la phu am onset/coda cua
+    am tiet Anh ke tiep (ba-ra, co-son, cha-rac). Segment dang
+    nay trong token dai khong mo (cosonba, characteristically,
+    moronlesson identity); toan token giu nguyen theo corpus
+    basic (bara=bẩ, casa=cấ, norson=nốn la duong phim tone
+    trong nucleus), segment modifier ke nhau manh giu nguyen
+    (duowngsupport, nguyeenxlesson, baatslesson). Danh doi:
+    concat segment echo co y (cosonba muon cốn+ba) phai go
+    modifier ke nhau (coonsba)."""
+    for i, c in enumerate(raw):
+        if c not in "aeo":
+            continue
+        j = i + 1
+        while j < len(raw) and raw[j] in TONE_KEYS:
+            j += 1
+        if j > i + 1 and j < len(raw) and raw[j] == c:
+            return True
+    return False
+
 def _dd_ee_only_segment_blocked(p):
     """Rule dd/ee don le: segment marker tuong minh duy nhat la dd
     hoac ee khong mo trong token nhieu nhom nguyen am, tru khi am
@@ -730,6 +759,9 @@ def _candidates(s):
             p = _parse_syllable(s[i:j])
             if p is None or not p.explicit:
                 continue
+            if not (i == 0 and j == n) \
+                    and _echo_modifier_segment(s[i:j]):
+                continue  # segment echo yeu khong pha token dai
             if (vow[i] > 0 or vow[n] > vow[j]) and (
                     ((p.dd or "ê" in p.rendered)
                      and _dd_ee_only_segment_blocked(p))
@@ -816,6 +848,8 @@ def _compose_lower(s, commit):
         # toan token mot am tiet Viet (dau/plain/huy/z-escape)
         p = _parse_syllable(s)
         if p is not None and p.kind == "cancel":
+            if p.explicit and p.coda:
+                return p.output
             return _literal_chunk(s, commit)
         whole = _whole_token(s)
         if whole is not None:
@@ -897,7 +931,8 @@ def _completable_partial(s, plen, cp, tail):
         if len(s) + len(sfx) > 14:
             continue
         p = _parse_syllable(s + sfx)
-        if p is not None and _accented(p.output):
+        if p is not None and p.kind != "cancel" \
+                and _accented(p.output):
             return True
     if plen >= 5 and len(s) <= 16 and len(tail) <= 2 \
             and tail.isalpha() \
@@ -913,6 +948,11 @@ def _completable_partial(s, plen, cp, tail):
 @lru_cache(maxsize=8192)
 def _stable_display_lower(s):
     base = _compose_cached(s, False)
+    if len(s) >= 2 and s[-1] == s[-2] and s[-1] in MARKER_KEYS:
+        # Doi phim marker cuoi la huy dau co chu y (canss=cans,
+        # caanss=câns, caass=caas): khong cuu flicker hoi dau
+        # cua tien to (cán/cấn) thanh cáns/cấns.
+        return base
     if len(s) > 48 or not (s.isascii() and s.isalpha()
                            and s.islower()):
         return base
@@ -1181,6 +1221,39 @@ def _segment_exact(text, right_context=False):
 
 MAX_COMPOSING_RAW = 48
 
+def overflow_split(raw):
+    """Diem cat buffer tran 48 tai bien segment Viet hoan chinh:
+    tien to chot duoc (compose_for_commit khac raw, ket thuc
+    dung mot candidate segment Viet) va duoi bat dau segment
+    moi (compose duoi co dau/mu/moc, hoac duoi la onset chua
+    nguyen am). Tra cut hoac -1 khi khong co bien an toan
+    (token Anh dai accessibilities/office: giu duong cu chot
+    ca buffer + duoi literal, khong de Telex an duoi).
+    nguyeenx lap: cat sau segment nguyen ven, segment sau
+    compose tiep thay vi cat giua segment lam mat compose."""
+    s = raw.lower()
+    if len(s) <= MAX_COMPOSING_RAW:
+        return -1
+    for cut in range(len(s) - 8, 15, -1):
+        prefix, tail = s[:cut], s[cut:]
+        if tail[0] in VOWELS:
+            continue
+        committed = _compose_cached(prefix, True)
+        if committed == prefix:
+            continue
+        cand = _candidates(prefix)
+        ends = [out for lst in cand.values()
+                for end, out, _tone in lst if end == cut]
+        if not ends or not any(committed.endswith(out)
+                               for out in ends):
+            continue
+        tail_display = _stable_display_lower(tail)
+        if _accented(tail_display) or (
+                len(tail) <= 3
+                and not any(c in VOWELS for c in tail)):
+            return cut
+    return -1
+
 class KeyboardSim:
     """Mo phong Service: buffer tho + text da chot, tran buffer 48.
     Backspace xoa dung 1 ky tu HIEN THI (invariant v5.1 cua
@@ -1235,7 +1308,12 @@ class KeyboardSim:
             return self.display()
         self.buffer += ch
         if len(self.buffer) > MAX_COMPOSING_RAW:
-            cut = len(self.buffer) - 16
+            # Cat tai bien segment Viet hoan chinh neu co
+            # (nguyeenx lap khong mat compose segment sau);
+            # khong co bien an toan giu cat cu.
+            cut = overflow_split(self.buffer)
+            if cut <= 0:
+                cut = len(self.buffer) - 16
             prefix, self.buffer = self.buffer[:cut], self.buffer[cut:]
             out = compose_for_commit(prefix)
             self.committed += out
@@ -1280,6 +1358,16 @@ class KeyboardSim:
             self._del[2] = self._locked[-1] + self._del[2]
             self._locked = self._locked[:-1]
             self.buffer = self._locked
+            if not self._locked:
+                # Xoa het chu hien thi: token da het, bo
+                # snapshot de go lai dung chuoi phim nhu token
+                # moi (access xoa het go lai access ra acces/
+                # chot acces nhu go thang, stuff ra stuf; ban
+                # cu khoi phuc snapshot o phim thu 5 roi phim
+                # thu 6 thanh accesss/stufff chot doi).
+                self._locked = None
+                self._del = None
+                self.buffer = ""
             return self.display()
         if self._locked is not None:
             # da xoa het token: DEL tiep xoa text da chot truoc do
@@ -1295,6 +1383,10 @@ class KeyboardSim:
                          disp[-1], "", disp]
             self._locked = disp[:-1]
             self.buffer = self._locked
+            if not self._locked:
+                self._locked = None
+                self._del = None
+                self.buffer = ""
             return self.display()
         if self._history:
             raw, out, sep = self._history.pop()

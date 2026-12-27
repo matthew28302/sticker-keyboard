@@ -139,7 +139,10 @@ class StickerKeyboardService : InputMethodService() {
     private var composingLiteralTail = false
         set(value) {
             field = value
-            if (!value) composingLiteralTailFromBackspace = false
+            if (!value) {
+                composingLiteralTailFromBackspace = false
+                composingCancel.clearBoundary()
+            }
         }
     // v5.0: trạng thái nhớ phiên hủy dấu của từ đang gõ.
     // Đúp phím dấu kề nhau là phím chức năng: mơ hồ hiện chữ
@@ -162,9 +165,25 @@ class StickerKeyboardService : InputMethodService() {
             var key: Char,
             var index: Int,
             var proven: Boolean,
+            var commitDouble: Boolean = false,
+        )
+
+        class Snapshot(
+            val entries: List<Entry>,
+            val literalBoundary: Int,
+            val literalPrefixCommit: String,
         )
 
         val entries = mutableListOf<Entry>()
+        // v5.1 vòng 4: biên tiền tố hiển thị khóa literal
+        // sau xóa (buffer = tiền tố hiển thị + đuôi thô gõ
+        // lại) và dạng chốt của tiền tố đó. Tiền tố không
+        // bao giờ compose lại (conooffic không nuốt o),
+        // đuôi chỉ compose độc lập khi có site segment,
+        // chốt tiền tố giữ chữ đôi segment (casy->cassy,
+        // trafic->traffic, giafe->giraffe).
+        var literalBoundary: Int = -1
+        var literalPrefixCommit: String = ""
         val isEmpty: Boolean get() = entries.isEmpty()
         val key: Char
             get() = entries.lastOrNull()?.key ?: '\u0000'
@@ -172,9 +191,18 @@ class StickerKeyboardService : InputMethodService() {
             get() = entries.lastOrNull()?.index ?: -1
         val proven: Boolean
             get() = entries.lastOrNull()?.proven ?: false
+        val commitDouble: Boolean
+            get() = entries.lastOrNull()?.commitDouble ?: false
 
         fun clear() {
             entries.clear()
+            literalBoundary = -1
+            literalPrefixCommit = ""
+        }
+
+        fun clearBoundary() {
+            literalBoundary = -1
+            literalPrefixCommit = ""
         }
 
         fun add(key: Char, index: Int) {
@@ -187,16 +215,29 @@ class StickerKeyboardService : InputMethodService() {
             entries.removeAll { it.index >= displayLength }
         }
 
-        fun snapshot(): List<Entry> =
-            entries.map { Entry(it.key, it.index, it.proven) }
+        fun snapshot(): Snapshot = Snapshot(
+            entries.map {
+                Entry(
+                    it.key, it.index, it.proven,
+                    it.commitDouble,
+                )
+            },
+            literalBoundary,
+            literalPrefixCommit,
+        )
 
-        fun restore(snapshot: List<Entry>) {
+        fun restore(snapshot: Snapshot) {
             entries.clear()
             entries.addAll(
-                snapshot.map {
-                    Entry(it.key, it.index, it.proven)
+                snapshot.entries.map {
+                    Entry(
+                        it.key, it.index, it.proven,
+                        it.commitDouble,
+                    )
                 },
             )
+            literalBoundary = snapshot.literalBoundary
+            literalPrefixCommit = snapshot.literalPrefixCommit
         }
 
         fun replaceAll(
@@ -204,17 +245,48 @@ class StickerKeyboardService : InputMethodService() {
         ) {
             entries.clear()
             entries.addAll(
-                states.map { Entry(it.key, it.index, it.proven) },
+                states.map {
+                    Entry(
+                        it.key, it.index, it.proven,
+                        it.commitDouble,
+                    )
+                },
             )
         }
     }
     private val composingCancel = ToneCancelSession()
+    // Vòng 19: xóa ký tự cuối là phím thoát đã hủy
+    // (mamaa/dataa/canss/canww/dadd) thì nhớ buffer/
+    // phiên trước xóa; gõ lại đúng phím đó khôi phục
+    // nguyên trạng như gõ thẳng, phím khác bỏ nhớ.
+    private var pendingEscapeKey: Char = '\u0000'
+    private var pendingEscapeDisplay: String = ""
+    private var pendingEscapeBuffer: String = ""
+    private var pendingEscapeLiteralTail: Boolean = false
+    private var pendingEscapeFromBackspace: Boolean = false
+    private var pendingEscapeSession:
+        ToneCancelSession.Snapshot? = null
+    private var pendingEscapeJustBackspaced = false
+
+    private fun clearPendingEscape() {
+        pendingEscapeKey = '\u0000'
+        pendingEscapeDisplay = ""
+        pendingEscapeBuffer = ""
+        pendingEscapeSession = null
+    }
+
     // Điểm bắt đầu vùng composing trong editor, học từ candidates
     // của onUpdateSelection (-1 = chưa biết). ComposingEchoGuard
     // dùng để phân biệt echo app báo trễ lúc gõ nhanh với nhảy
     // con trỏ thật (v3.1: echo trễ từng chốt tách la|fm, ga|fan).
     // Xóa ở mọi biên token cùng composingLiteralTail.
     private var composingRegionStart = -1
+    // Editor không báo candidates (-1): số lần đọc văn bản
+    // trước con trỏ trả null khi học neo vùng composing.
+    // Quá vài lần null liên tiếp thì ngừng học neo trong
+    // token này để không thêm IPC vô hạn vào đường gõ;
+    // học được neo hoặc hết token thì đặt lại.
+    private var composingAnchorUnknownReads = 0
     // Editor từ chối composing (setComposingText trả false và chữ
     // thật sự không vào editor, kiểm chứng bằng văn bản trước con
     // trỏ): chuyển sang commit-viết-lại cho phiên ô này — mỗi
@@ -473,7 +545,10 @@ class StickerKeyboardService : InputMethodService() {
     private var searchLiteralTail = false
         set(value) {
             field = value
-            if (!value) searchLiteralTailFromBackspace = false
+            if (!value) {
+                searchLiteralTailFromBackspace = false
+                searchCancel.clearBoundary()
+            }
         }
     private val searchCancel = ToneCancelSession()
     private var stickerAdapter: StickerAdapter? = null
@@ -562,6 +637,8 @@ class StickerKeyboardService : InputMethodService() {
     private var composedCacheValue: String = ""
     private var composedCacheLiteralTail: Boolean = false
     private var composedCacheFromBackspace: Boolean = false
+    private var composedCacheBoundary: Int = -1
+    private var composedCachePrefixCommit: String = ""
 
     // Từ đã học: cache bộ nhớ là nguồn sự thật (LearnedWordsState,
     // sửa B1 audit v2.5 — bản cũ refresh đọc prefs cũ revert cache,
@@ -897,7 +974,10 @@ class StickerKeyboardService : InputMethodService() {
     private var translateLiteralTail = false
         set(value) {
             field = value
-            if (!value) translateLiteralTailFromBackspace = false
+            if (!value) {
+                translateLiteralTailFromBackspace = false
+                translateCancel.clearBoundary()
+            }
         }
     private val translateCancel = ToneCancelSession()
     private var translateResult: String = ""
@@ -1549,34 +1629,56 @@ class StickerKeyboardService : InputMethodService() {
         return cachedKeyEventsOnly
     }
 
-    /** Gửi [text] như phím cứng: phím vật lý cho ASCII, còn lại
-     *  KeyCharacterMap của hệ thống dịch (chữ có dấu khi editor
-     *  từ chối cả composing lẫn commit). */
+    /** Gửi [text] như phím cứng theo [EditorCompat.keySendPlan]:
+     *  phím vật lý cho ASCII; dãy ký tự không có phím vật lý
+     *  (trang ký tự •√π÷×¶∆£¥€¢°…¡¿₫§©®™±²³½★, chữ Việt có
+     *  dấu, emoji) thử KeyCharacterMap của hệ thống, map trả
+     *  null/rỗng thì gửi KeyEvent ACTION_MULTIPLE mang nguyên
+     *  chuỗi ký tự — đường editor chỉ-nhận-phím (terminal,
+     *  view tự vẽ) nhận chữ qua characters, không ký tự nào
+     *  rớt lặng lẽ như bản cũ chỉ dựa KeyCharacterMap. */
     private fun sendTextAsKeyEvents(text: String) {
         val ic = currentInputConnection ?: return
-        for (ch in text) {
-            val stroke = EditorCompat.keyStrokeFor(ch)
-            if (stroke != null) {
-                val now = android.os.SystemClock.uptimeMillis()
-                ic.sendKeyEvent(
-                    android.view.KeyEvent(
-                        now, now,
-                        android.view.KeyEvent.ACTION_DOWN,
-                        stroke.keyCode, 0, stroke.metaState,
-                    ),
-                )
-                ic.sendKeyEvent(
-                    android.view.KeyEvent(
-                        now, now,
-                        android.view.KeyEvent.ACTION_UP,
-                        stroke.keyCode, 0, stroke.metaState,
-                    ),
-                )
-            } else {
-                val events = android.view.KeyCharacterMap.load(
-                    android.view.KeyCharacterMap.VIRTUAL_KEYBOARD,
-                ).getEvents(charArrayOf(ch))
-                events?.forEach { ic.sendKeyEvent(it) }
+        for (step in EditorCompat.keySendPlan(text)) {
+            when (step) {
+                is EditorCompat.KeySend.Stroke -> {
+                    val stroke = step.stroke
+                    val now = android.os.SystemClock.uptimeMillis()
+                    ic.sendKeyEvent(
+                        android.view.KeyEvent(
+                            now, now,
+                            android.view.KeyEvent.ACTION_DOWN,
+                            stroke.keyCode, 0, stroke.metaState,
+                        ),
+                    )
+                    ic.sendKeyEvent(
+                        android.view.KeyEvent(
+                            now, now,
+                            android.view.KeyEvent.ACTION_UP,
+                            stroke.keyCode, 0, stroke.metaState,
+                        ),
+                    )
+                }
+                is EditorCompat.KeySend.Characters -> {
+                    val events = android.view.KeyCharacterMap.load(
+                        android.view.KeyCharacterMap.VIRTUAL_KEYBOARD,
+                    ).getEvents(step.text.toCharArray())
+                    if (!events.isNullOrEmpty()) {
+                        events.forEach { ic.sendKeyEvent(it) }
+                    } else {
+                        val now =
+                            android.os.SystemClock.uptimeMillis()
+                        // Constructor public mang characters:
+                        // KeyEvent(downTime, characters,
+                        // deviceId, flags) tao ACTION_MULTIPLE
+                        // KEYCODE_UNKNOWN chua nguyen chuoi.
+                        ic.sendKeyEvent(
+                            android.view.KeyEvent(
+                                now, step.text, 0, 0,
+                            ),
+                        )
+                    }
+                }
             }
         }
     }
@@ -1735,7 +1837,7 @@ class StickerKeyboardService : InputMethodService() {
         // trỏ thật (v3.1 Telegram, v4.7 Firefox). Chỉ học điểm
         // bắt đầu vùng khi đang composing: echo sau khi chốt
         // token không được để lại điểm bắt đầu cũ cho token sau.
-        if (composing.isNotEmpty() &&
+        var finishForCursorJump = composing.isNotEmpty() &&
             ComposingEchoGuard.shouldFinishComposing(
                 composingRawLength = composing.length,
                 composedLength = composedText().length,
@@ -1745,7 +1847,75 @@ class StickerKeyboardService : InputMethodService() {
                 candidatesStart = candidatesStart,
                 candidatesEnd = candidatesEnd,
             )
+        if (!finishForCursorJump && composing.isNotEmpty() &&
+            candidatesStart < 0 && newSelStart >= 0
         ) {
+            // Editor không báo candidates (-1, contenteditable
+            // WebView/GeckoView): bản cũ không bao giờ chốt
+            // buffer khi nhảy con trỏ giữa âm tiết, phím sau
+            // ghi đè/xóa nhầm ở vị trí mới. Học neo vùng bằng
+            // văn bản thật trước con trỏ (chữ đang compose
+            // nằm ngay trước neo chọn), sau đó con trỏ rời
+            // cuối vùng kỳ vọng là nhảy thật trừ echo trễ
+            // kiểm chứng được bằng văn bản, xem
+            // ComposingEchoGuard.shouldFinishWithoutCandidates.
+            val composed = composedText()
+            val ic = currentInputConnection
+            if (composingRegionStart < 0) {
+                if (composingRewriteMode &&
+                    newSelStart >= composed.length
+                ) {
+                    // Editor viết-lại: chữ đã commit, neo chọn
+                    // là cuối chữ âm tiết, suy ra đầu vùng như
+                    // bản cũ kể cả khi không đọc được văn bản.
+                    composingRegionStart =
+                        newSelStart - composed.length
+                    composingAnchorUnknownReads = 0
+                } else if (ic != null &&
+                    newSelStart >= composed.length &&
+                    composingAnchorUnknownReads < 4
+                ) {
+                    val before = readTextBeforeCursor(
+                        ic, composed.length,
+                    )
+                    if (before == null) {
+                        composingAnchorUnknownReads++
+                    } else {
+                        composingRegionStart =
+                            ComposingEchoGuard
+                                .regionStartInferred(
+                                    composed.length, newSelStart,
+                                    newSelEnd,
+                                    before.endsWith(
+                                        composed,
+                                        ignoreCase = true,
+                                    ),
+                                )
+                        if (composingRegionStart >= 0) {
+                            composingAnchorUnknownReads = 0
+                        }
+                    }
+                }
+            } else if (newSelStart !=
+                composingRegionStart + composed.length
+            ) {
+                val before = ic?.let {
+                    readTextBeforeCursor(it, composed.length)
+                }
+                finishForCursorJump = ComposingEchoGuard
+                    .shouldFinishWithoutCandidates(
+                        composed.length, composingRegionStart,
+                        newSelStart, newSelEnd,
+                        before?.endsWith(
+                            composed, ignoreCase = true,
+                        ),
+                    )
+            }
+        }
+        if (composing.isEmpty()) {
+            composingAnchorUnknownReads = 0
+        }
+        if (finishForCursorJump) {
             // Nhảy con trỏ: chốt giữ chữ (ý định 1), không xóa.
             finishComposingKeepText()
             refreshSuggestions()
@@ -2594,6 +2764,7 @@ class StickerKeyboardService : InputMethodService() {
      * xuống (v2.5).
      */
     private fun onTextKey(key: String): Int {
+        pendingEscapeJustBackspaced = false
         if (imeMode == ImeMode.SEARCH) {
             return onSearchTextKey(key)
         }
@@ -2736,10 +2907,37 @@ class StickerKeyboardService : InputMethodService() {
             refreshSuggestions()
             return 0
         }
+        if (pendingEscapeSession != null) {
+            val pendKey = pendingEscapeKey
+            val pendDisplay = pendingEscapeDisplay
+            val pendBuffer = pendingEscapeBuffer
+            val pendLiteral = pendingEscapeLiteralTail
+            val pendFromBs = pendingEscapeFromBackspace
+            val pendSession = pendingEscapeSession
+            clearPendingEscape()
+            if (ch.length == 1 &&
+                ch[0].lowercaseChar() == pendKey &&
+                pendDisplay.isNotEmpty() &&
+                composedText() == pendDisplay.dropLast(1)
+            ) {
+                composing.clear()
+                composing.append(pendBuffer)
+                composingLiteralTail = pendLiteral
+                composingLiteralTailFromBackspace = pendFromBs
+                if (pendSession != null) {
+                    composingCancel.restore(pendSession)
+                }
+                updateComposing()
+                refreshSuggestions()
+                return 0
+            }
+        }
         composingLiteralTail = appendTelexKey(
             composing, ch, composingLiteralTail,
             composingLiteralTailFromBackspace, composingCancel,
-        ) { commitComposing() }
+        ) { prefix ->
+            commitComposingOverflowPrefix(prefix)
+        }
         updateComposing()
         refreshSuggestions()
         return 0
@@ -2790,7 +2988,36 @@ class StickerKeyboardService : InputMethodService() {
             }
         }
         val rawAfter = TelexEngine.readoptBuffer(word, ch[0])
-            ?: return false
+        if (rawAfter == null) {
+            // Phím thoát w lặp sau chữ đã chốt (canw + w):
+            // nối literal như cans + s, không composing ư.
+            if (!TelexEngine.isEscapeRepeatLiteral(word, ch[0])) {
+                return false
+            }
+            val selectedNow = ic.getSelectedText(0)
+            if (selectedNow == null) {
+                if (editorSelStart >= 0 &&
+                    editorSelEnd > editorSelStart
+                ) {
+                    return false
+                }
+            } else if (selectedNow.isNotEmpty()) {
+                val wordEndsWithCoda =
+                    word.last().lowercaseChar() in
+                        "bcdfghjklmnpqrstvwxzđ"
+                val autocompleteSuffix =
+                    selectedNow[0].isWhitespace() ||
+                        (selectedNow[0].isLetter() &&
+                            wordEndsWithCoda)
+                if (!autocompleteSuffix) return false
+            }
+            // Commit qua đường kiểm chứng: editor trả false
+            // nhưng đã chèn mà caller gõ tiếp phím này là
+            // nhân đôi; chưa chèn chứng minh được mới gửi
+            // phím cứng, không đọc được thì không gửi mù.
+            commitTextOrKeyEvents(ic, ch)
+            return true
+        }
         // Vùng chọn hiện tại: rỗng thì readopt như cũ; có chữ
         // được chọn thì chỉ readopt khi đó là đuôi
         // autocomplete sau một chữ trọn vẹn — đuôi bắt đầu
@@ -2815,7 +3042,42 @@ class StickerKeyboardService : InputMethodService() {
                 (selected[0].isLetter() && wordEndsWithCoda)
             if (!autocompleteSuffix) return false
         }
-        if (!ic.deleteSurroundingText(word.length, 0)) return false
+        if (!ic.deleteSurroundingText(word.length, 0)) {
+            // false không đồng nghĩa chưa xóa: editor lạ có
+            // thể đã xóa chữ rồi mới trả false, bản cũ trả
+            // false luôn làm chữ đã chốt biến mất và phím dấu
+            // thành token mới. Đối chiếu ảnh chụp trước/sau
+            // cùng cửa sổ 24 ký tự như fallback xóa v5.8: đã
+            // đổi là đã xóa, nạp buffer như thường; không đổi
+            // chứng minh được và không có vùng chọn đuôi
+            // autocomplete thì xóa bằng KEYCODE_DEL rồi kiểm
+            // chứng lại mới nạp; không đọc được thì không nạp
+            // mù (nạp khi chữ cũ còn đó là nhân đôi chữ).
+            val after = readTextBeforeCursor(ic, before.length)
+            val verdict = EditorCompat.deleteFallbackVerdict(
+                word.length, before, after,
+            )
+            when (verdict) {
+                EditorCompat.FallbackVerdict.ALREADY_APPLIED ->
+                    Unit
+                EditorCompat.FallbackVerdict.SEND_FALLBACK -> {
+                    if (selected?.isNotEmpty() == true) {
+                        return false
+                    }
+                    repeat(word.length) {
+                        sendDownUpKeyEvents(
+                            android.view.KeyEvent.KEYCODE_DEL,
+                        )
+                    }
+                    val afterDel = readTextBeforeCursor(
+                        ic, before.length,
+                    ) ?: return false
+                    if (afterDel == before) return false
+                }
+                EditorCompat.FallbackVerdict.UNKNOWN ->
+                    return false
+            }
+        }
         composing.clear()
         composing.append(rawAfter)
         composingLiteralTail = false
@@ -2858,7 +3120,13 @@ class StickerKeyboardService : InputMethodService() {
             }
         }
         val rawAfter = TelexEngine.readoptBuffer(word, ch[0])
-            ?: return false
+        if (rawAfter == null) {
+            if (!TelexEngine.isEscapeRepeatLiteral(word, ch[0])) {
+                return false
+            }
+            query.append(ch)
+            return true
+        }
         query.delete(start, query.length)
         buffer.append(rawAfter)
         val cancelIndex = TelexEngine.toneCancelDisplayIndex(word, ch[0])
@@ -2879,18 +3147,149 @@ class StickerKeyboardService : InputMethodService() {
         buffer: StringBuilder,
         session: ToneCancelSession,
     ) {
+        if (session.literalBoundary >= 0) {
+            val boundary = session.literalBoundary
+            val prefix = session.entries.filter {
+                it.index < boundary
+            }
+            val suffix = if (boundary <= buffer.length) {
+                buffer.substring(boundary)
+            } else {
+                ""
+            }
+            val suffixSessions =
+                TelexEngine.toneCancelSegmentSessions(suffix)
+                    .map {
+                        ToneCancelSession.Entry(
+                            it.key, it.index + boundary,
+                            it.proven, it.commitDouble,
+                        )
+                    }
+            session.entries.clear()
+            session.entries.addAll(prefix + suffixSessions)
+            return
+        }
         if (session.isEmpty || buffer.isEmpty()) return
-        val multi = TelexEngine.toneCancelSessions(
+        val sessions = TelexEngine.toneCancelSegmentSessions(
             buffer.toString(),
         )
-        if (multi.isNotEmpty()) {
-            session.replaceAll(multi)
+        if (sessions.isNotEmpty()) {
+            session.replaceAll(sessions)
         } else {
             session.entries.last().proven =
                 TelexEngine.isToneCancelProvenDouble(
                     buffer.toString(),
                 )
         }
+    }
+
+    /** Biên segment thoát đã khớp trong phiên (cans/data/
+     *  canw/dad/cǎs): buffer literal sau xóa giữ tiền tố
+     *  segment thoát, đuôi gõ lại compose độc lập. Buffer
+     *  xóa giữ chữ đôi tiền tố canonical (cansoffic/
+     *  datacas) đã có phiên site đuôi nên không qua đây,
+     *  hiển thị literal nguyên văn. */
+    /** Nguyên âm hiển thị kể cả mũ/móc/dấu (cuôis: ô+i
+     *  trước phím thoát s là cụm đã modifier). */
+    private fun isDisplayVowel(c: Char): Boolean =
+        c in "aeiouy" ||
+            c in "ăâêôơưáàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệ" +
+            "íìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ"
+
+    private fun escapeBoundary(
+        buffer: StringBuilder,
+        session: ToneCancelSession,
+    ): Int? {
+        if (session.entries.size != 1) return null
+        val buf = buffer.toString().lowercase()
+        for (entry in session.entries) {
+            val index = entry.index
+            if (index < 1 || index >= buf.length ||
+                buf[index] != entry.key
+            ) {
+                continue
+            }
+            val before = buf[index - 1]
+            val escape = entry.key in "aeowd" ||
+                before !in "aeiouy" || before in "ăâêôơư" ||
+                (index >= 2 && isDisplayVowel(buf[index - 2]))
+            if (!escape) continue
+            if (session.entries.any { it.index >= index + 1 }) {
+                return null
+            }
+            return index + 1
+        }
+        return null
+    }
+
+    /** Phiên cuối là site thoát không canonical đã khớp
+     *  segment: phím dấu segment canonical sau là site
+     *  mới độc lập, không nuốt như hủy dấu cùng segment
+     *  (asa+f+f, officea+s+s phiên canonical nguyên âm
+     *  đơn vẫn nuốt). */
+    private fun escapeSegmentComplete(
+        buffer: StringBuilder,
+        session: ToneCancelSession,
+    ): Boolean {
+        if (session.isEmpty) return false
+        val buf = buffer.toString().lowercase()
+        val index = session.index
+        if (index < 1 || index >= buf.length ||
+            buf[index] != session.key
+        ) {
+            return false
+        }
+        if (session.key in "aeowd") return true
+        val before = buf[index - 1]
+        return before !in "aeiouy" || before in "ăâêôơư" ||
+            (index >= 2 && isDisplayVowel(buf[index - 2]))
+    }
+
+    /** Hiển thị/chốt buffer literal sau xóa: segment
+     *  thoát/canonical trong buffer (officecanss gõ lại
+     *  sau xóa) compose theo segment; đuôi gõ lại sau
+     *  biên segment thoát (cans+office, data+cassy)
+     *  compose độc lập khi đã có cặp site; còn lại
+     *  literal nguyên văn (ofice/afu/cansoffic). */
+    private fun literalDisplay(
+        buffer: StringBuilder,
+        session: ToneCancelSession,
+        forCommit: Boolean,
+    ): String {
+        val raw = buffer.toString()
+        if (session.literalBoundary >= 0) {
+            val boundary = minOf(
+                session.literalBoundary, raw.length,
+            )
+            val prefix = raw.substring(0, boundary)
+            val suffix = raw.substring(boundary)
+            if (!forCommit) {
+                return TelexEngine.composeAfterEscapeBoundary(
+                    raw, boundary, false,
+                ) ?: raw
+            }
+            val prefixCommit =
+                session.literalPrefixCommit.ifEmpty { prefix }
+            if (suffix.isEmpty()) return prefixCommit
+            return TelexEngine.composeAfterEscapeBoundary(
+                prefixCommit + suffix,
+                prefixCommit.length, true,
+            ) ?: (prefixCommit + suffix)
+        }
+        if (TelexEngine.hasEscapeCanonicalSegment(raw)) {
+            return if (forCommit) {
+                TelexEngine.composeForCommit(raw)
+            } else {
+                TelexEngine.compose(raw)
+            }
+        }
+        val boundary = escapeBoundary(buffer, session)
+        if (boundary != null) {
+            TelexEngine.composeAfterEscapeBoundary(
+                raw, boundary, forCommit,
+            )?.let { return it }
+        }
+        return raw
     }
 
     /**
@@ -2920,7 +3319,9 @@ class StickerKeyboardService : InputMethodService() {
                 buffer.toString(), forCommit = true,
             )
         }
-        if (literalTail) return buffer.toString()
+        if (literalTail) {
+            return literalDisplay(buffer, session, true)
+        }
         return TelexEngine.composeForCommit(buffer.toString())
     }
 
@@ -2937,6 +3338,16 @@ class StickerKeyboardService : InputMethodService() {
         session: ToneCancelSession,
     ): Boolean {
         if (!session.isEmpty) {
+            // Vòng 4: biên segment sau xóa, phím đầu segment
+            // sau trùng phím hủy segment trước
+            // (dataa+affix, conoo+office, dadd+dataa) là
+            // onset segment mới, không mở khóa. Chỉ mở khóa
+            // âm tiết hủy dấu ngắn (af+f/of+f/pus+s).
+            if (session.literalBoundary >= 0 &&
+                (buffer.length > 3 || session.key in "aeowd")
+            ) {
+                return false
+            }
             // Chỉ mở khóa khi buffer thô dựng lại đúng dạng
             // hiển thị literal (af+f=af, of+f=of, pus+s=pus).
             // Tiền tố nhiều site (asaf+f, officeas+s) dựng
@@ -2950,6 +3361,24 @@ class StickerKeyboardService : InputMethodService() {
                     buffer.toString() + ch,
                 ) == buffer.toString()
         }
+        if (session.literalBoundary == buffer.length &&
+            buffer.isNotEmpty() &&
+            buffer[buffer.length - 1].lowercaseChar()
+            in "aeowd" &&
+            TelexEngine.compose(
+                buffer.toString() +
+                    buffer[buffer.length - 1]
+                        .lowercaseChar(),
+            ) == buffer.toString() &&
+            ch.lowercaseChar() !in "aeiou"
+        ) {
+            // Tiền tố hiển thị kết phím thoát aeowd
+            // (quungw/dadd/data/cans) + onset segment
+            // sau: giữ biên literal, segment sau compose
+            // độc lập (quungw+duowng), không mở khóa đọc
+            // w/d/a/e/o thành modifier segment trước.
+            return false
+        }
         return TelexEngine.shouldResumeTelexAfterBackspace(
             buffer.toString(), ch,
         )
@@ -2962,6 +3391,86 @@ class StickerKeyboardService : InputMethodService() {
     )
 
     /**
+     * v5.1: DEL xóa đúng 1 ký tự HIỂN THỊ, mọi họ buffer.
+     * Cơ chế gốc họ lỗi xóa (depressi DEL ra dêps mất 4
+     * ký tự, papay DEL ra pâp, cuố DEL ra cuổ đổi dấu,
+     * uých DEL ra uych, dataabase DEL hồi chữ thoát
+     * dataabas): hiển thị là hàm mất mát của buffer thô
+     * (modifier hấp thụ/unwind/phím thoát bị nuốt), dựng
+     * lại buffer từ phím thô còn lại không bảo toàn tiền
+     * tố hiển thị khi xóa qua biên hấp thụ/unwind. Rule ở
+     * tầng cơ chế: kết quả xóa phải hiển thị đúng tiền tố
+     * hiển thị bỏ ký tự cuối; không đạt thì buffer thành
+     * đúng tiền tố đó khóa literal (phiên marker giữ chốt
+     * literal khi tiền tố tự nó trùng chuỗi Telex như
+     * papa/depress), gõ tiếp nối literal, xóa tiếp từng
+     * ký tự. Áp mọi buffer composing/tìm/dịch qua hàm này.
+     */
+    private fun backspaceTelexBuffer(
+        buffer: StringBuilder,
+        literalTail: Boolean,
+        literalTailFromBackspace: Boolean,
+        session: ToneCancelSession,
+    ): TelexBackspaceResult {
+        fun displayOf(
+            raw: String,
+            tail: Boolean,
+            fromBackspace: Boolean,
+        ): String = when {
+            raw.isEmpty() -> ""
+            tail && !fromBackspace ->
+                TelexEngine.collapseLiteralTail(raw)
+            tail -> literalDisplay(
+                StringBuilder(raw), session, false,
+            )
+            else -> TelexEngine.compose(raw)
+        }
+        val before = displayOf(
+            buffer.toString(), literalTail,
+            literalTailFromBackspace,
+        )
+        val beforeCommit = commitWord(
+            buffer, literalTail, literalTailFromBackspace,
+            session,
+        )
+        val result = backspaceTelexBufferInner(
+            buffer, literalTail, literalTailFromBackspace,
+            session,
+        )
+        if (before.isEmpty()) return result
+        val target = before.dropLast(1)
+        val after = displayOf(
+            result.next, result.literalTail,
+            result.literalTailFromBackspace,
+        )
+        if (after == target) return result
+        session.literalBoundary = if (target.isNotEmpty()) {
+            target.length
+        } else {
+            -1
+        }
+        session.literalPrefixCommit = if (target.isNotEmpty()) {
+            TelexEngine.prefixCommitForDisplayPrefix(
+                beforeCommit, target, before,
+            )
+        } else {
+            ""
+        }
+        session.prune(target.length)
+        if (session.isEmpty && target.isNotEmpty() &&
+            TelexEngine.composeForCommit(target) != target
+        ) {
+            session.add(
+                target[target.length - 1].lowercaseChar(),
+                target.length - 1,
+            )
+        }
+        return TelexBackspaceResult(
+            target, target.isNotEmpty(), target.isNotEmpty(),
+        )
+    }
+
+    /**
      * Xóa 1 ký tự hiển thị của buffer Telex, gồm phiên hủy
      * dấu v5.0: đuôi đã khóa literal (affuck/pussh) hoặc
      * đang mơ hồ chưa chứng minh (traffic/offic) thì buffer
@@ -2972,13 +3481,43 @@ class StickerKeyboardService : InputMethodService() {
      * (offic/offi/off/of) rồi gõ lại đuôi literal chữ đơn
      * được. Xóa qua vị trí hủy (còn a/o) thì xóa phiên.
      */
-    private fun backspaceTelexBuffer(
+    private fun backspaceTelexBufferInner(
         buffer: StringBuilder,
         literalTail: Boolean,
         literalTailFromBackspace: Boolean,
         session: ToneCancelSession,
     ): TelexBackspaceResult {
         val raw = buffer.toString()
+        if (!literalTail && !session.isEmpty &&
+            TelexEngine.hasEscapeCanonicalSegment(raw)
+        ) {
+            // Xóa trong token segment: buffer thành tiền tố
+            // hiển thị khóa literal + biên segment, gõ lại
+            // đuôi như segment mới (cansscoffee xóa về
+            // canscof gõ fee, cassycanss về casy gõ canss).
+            val commitFull = commitWord(
+                buffer, false, false, session,
+            )
+            val displayFull = TelexEngine.compose(raw)
+            val next = displayFull.dropLast(1)
+            session.literalBoundary = if (next.isNotEmpty()) {
+                next.length
+            } else {
+                -1
+            }
+            session.literalPrefixCommit =
+                if (next.isNotEmpty()) {
+                    TelexEngine.prefixCommitForDisplayPrefix(
+                        commitFull, next, displayFull,
+                    )
+                } else {
+                    ""
+                }
+            session.prune(next.length)
+            return TelexBackspaceResult(
+                next, next.isNotEmpty(), next.isNotEmpty(),
+            )
+        }
         // Xóa lui trong mảnh đuôi tràn trần có phiên hủy
         // dấu: xóa ký tự hiển thị collapse cuối, buffer
         // thành tiền tố literal (office -> offic,
@@ -2986,8 +3525,18 @@ class StickerKeyboardService : InputMethodService() {
         if (literalTail && !literalTailFromBackspace &&
             !session.isEmpty
         ) {
-            val next = TelexEngine.collapseLiteralTail(raw)
-                .dropLast(1)
+            val commitFull = commitWord(
+                buffer, literalTail, literalTailFromBackspace,
+                session,
+            )
+            val displayFull =
+                TelexEngine.collapseLiteralTail(raw)
+            val next = displayFull.dropLast(1)
+            session.literalBoundary = next.length
+            session.literalPrefixCommit =
+                TelexEngine.prefixCommitForDisplayPrefix(
+                    commitFull, next, displayFull,
+                )
             session.prune(next.length)
             return TelexBackspaceResult(next, true, true)
         }
@@ -3002,11 +3551,37 @@ class StickerKeyboardService : InputMethodService() {
                 TelexEngine.isToneCancelPendingSingle(raw)) &&
             raw.lowercase().contains(pair)
         ) {
-            val next = TelexEngine.compose(raw).dropLast(1)
+            val commitFull = commitWord(
+                buffer, literalTail, literalTailFromBackspace,
+                session,
+            )
+            val displayFull = TelexEngine.compose(raw)
+            val next = displayFull.dropLast(1)
+            session.literalBoundary = next.length
+            session.literalPrefixCommit =
+                TelexEngine.prefixCommitForDisplayPrefix(
+                    commitFull, next, displayFull,
+                )
             // Nhiều site: xóa qua site nào bỏ phiên site đó,
             // phiên trước vẫn còn (officeassuck -> officea).
             session.prune(next.length)
             return TelexBackspaceResult(next, true, true)
+        }
+        val displayFull = when {
+            literalTail && !literalTailFromBackspace ->
+                TelexEngine.collapseLiteralTail(raw)
+            literalTail -> literalDisplay(buffer, session, false)
+            else -> TelexEngine.compose(raw)
+        }
+        val commitFull = commitWord(
+            buffer, literalTail, literalTailFromBackspace,
+            session,
+        )
+        val deletedIndex = displayFull.length - 1
+        val sessionsBefore = session.entries.map {
+            ToneCancelSession.Entry(
+                it.key, it.index, it.proven, it.commitDouble,
+            )
         }
         var tail = literalTail
         var fromBackspace = literalTailFromBackspace
@@ -3024,8 +3599,43 @@ class StickerKeyboardService : InputMethodService() {
         } else {
             TelexEngine.backspace(raw)
         }
+        if (tail && fromBackspace &&
+            (session.literalBoundary < 0 ||
+                next.length <= session.literalBoundary)
+        ) {
+            session.literalBoundary = next.length
+            if (session.literalPrefixCommit.isNotEmpty()) {
+                var result =
+                    session.literalPrefixCommit.dropLast(1)
+                for (entry in sessionsBefore) {
+                    if (entry.index == deletedIndex &&
+                        entry.commitDouble &&
+                        result.endsWith(entry.key)
+                    ) {
+                        result = result.dropLast(1)
+                    }
+                }
+                if (next.isNotEmpty() &&
+                    (result.startsWith(next) ||
+                        (result.length < next.length &&
+                            next.startsWith(result))) &&
+                    TelexEngine.compose(result) != next &&
+                    TelexEngine.compose(result) !=
+                    next + next.last()
+                ) {
+                    result = next
+                }
+                session.literalPrefixCommit = result
+            } else if (displayFull.dropLast(1) == next) {
+                session.literalPrefixCommit =
+                    TelexEngine.prefixCommitForDisplayPrefix(
+                        commitFull, next, displayFull,
+                    )
+            }
+        }
         if (next.isEmpty() && fromBackspace) {
             tail = false
+            session.clearBoundary()
         }
         val displayLength = when {
             next.isEmpty() -> 0
@@ -3033,8 +3643,9 @@ class StickerKeyboardService : InputMethodService() {
             else -> TelexEngine.compose(next).length
         }
         session.prune(displayLength)
-        if (pair.isNotEmpty() &&
-            next.lowercase().contains(pair)
+        if (session.literalBoundary >= 0 ||
+            (pair.isNotEmpty() &&
+                next.lowercase().contains(pair))
         ) {
             // Buffer tiền tố literal (offic) không còn cặp
             // đúp trong buffer thô để engine chứng minh,
@@ -3050,13 +3661,22 @@ class StickerKeyboardService : InputMethodService() {
     /**
      * Thêm 1 phím chữ vào buffer Telex [buffer] (composing chính
      * hoặc ô tìm KLIPY), gồm 'z' gỡ dấu và trần buffer. Trả về cờ
-     * đuôi literal mới: buffer đạt [MAX_COMPOSING_RAW] thì chốt
-     * phần đầu qua [commitOverflow] và phần đuôi của cùng token
-     * giữ nguyên văn ([literalTail] true: append thẳng, 'z' cũng
-     * là chữ z) — token dài hơn trần không bị Telex ăn đuôi như
-     * trần 12 cũ (accessibilities -> accessibilitiế, audit r3),
-     * đồng thời buffer không phình vô hạn làm compose/
-     * setComposingText toàn chuỗi mỗi phím chậm dần.
+     * đuôi literal mới. Buffer đạt [MAX_COMPOSING_RAW]: nếu có
+     * biên segment Việt hoàn chỉnh ([TelexEngine.overflowSplit],
+     * không phiên hủy dấu, không đuôi literal) thì chốt tiền tố
+     * tới biên qua [commitOverflow] và đuôi segment sau compose
+     * tiếp như token mới — nguyeenx lặp không bị cắt giữa
+     * segment làm segment sau mất compose. Không có biên an
+     * toàn (token Anh dài) thì chốt cả buffer qua
+     * [commitOverflow] và phần đuôi giữ nguyên văn
+     * ([literalTail] true: append thẳng, 'z' cũng là chữ z) —
+     * token dài hơn trần không bị Telex ăn đuôi như trần 12 cũ
+     * (accessibilities -> accessibilitiế, audit r3), đồng thời
+     * buffer không phình vô hạn làm compose/setComposingText
+     * toàn chuỗi mỗi phím chậm dần. [commitOverflow] nhận chuỗi
+     * thô cần chốt (tiền tố khi split, cả buffer khi không) và
+     * tự xóa buffer của caller; đường split đặt lại buffer
+     * thành đuôi sau khi callback chạy.
      */
     private fun appendTelexKey(
         buffer: StringBuilder,
@@ -3064,29 +3684,64 @@ class StickerKeyboardService : InputMethodService() {
         literalTail: Boolean,
         literalTailFromBackspace: Boolean,
         session: ToneCancelSession,
-        commitOverflow: () -> Unit,
+        commitOverflow: (String) -> Unit,
     ): Boolean {
         var tail = literalTail
         var fromBackspace = literalTailFromBackspace
         if (buffer.length >= MAX_COMPOSING_RAW) {
-            commitOverflow()
+            if (!tail && session.isEmpty) {
+                val raw = buffer.toString() + ch
+                val cut = TelexEngine.overflowSplit(raw)
+                if (cut > 0) {
+                    commitOverflow(raw.substring(0, cut))
+                    buffer.clear()
+                    buffer.append(raw.substring(cut))
+                    session.clear()
+                    refreshToneCancelSession(buffer, session)
+                    return false
+                }
+            }
+            commitOverflow(buffer.toString())
             session.clear()
             tail = true
             fromBackspace = false
         }
         if (tail) {
-            if (ch.length == 1 && buffer.length >= 2 &&
+            val boundarySuffix =
+                if (session.literalBoundary >= 0 &&
+                    session.literalBoundary <= buffer.length
+                ) {
+                    buffer.substring(session.literalBoundary)
+                } else {
+                    ""
+                }
+            val boundarySegmentStarted =
+                boundarySuffix.any {
+                    it.lowercaseChar() in "aeiouy"
+                } || (session.entries.size >= 2 &&
+                    session.proven &&
+                    session.index == buffer.length - 1)
+            if (!boundarySegmentStarted &&
+                !(session.literalBoundary >= 0 &&
+                    buffer.length <=
+                    session.literalBoundary) &&
+                ch.length == 1 && buffer.length >= 2 &&
                 ch[0].lowercaseChar() in "sfrxj" &&
                 buffer[buffer.length - 1].lowercaseChar() ==
                 ch[0].lowercaseChar() &&
                 buffer[buffer.length - 2].lowercaseChar() in
                 "aeiouy"
             ) {
-                if (fromBackspace && !session.isEmpty) {
+                if (fromBackspace && !session.isEmpty &&
+                    !escapeSegmentComplete(buffer, session)
+                ) {
                     // Hủy dấu site mới sau khi xóa về tiền tố
                     // literal (asa+f+f, officea+s+s, asaf+f):
                     // phím đúp là phím chức năng, nuốt nó và
                     // nhớ phiên mới, chữ đơn không đổi.
+                    // Segment thoát đã khớp (cans/data/canW/
+                    // dad) thì phím dấu segment canonical sau
+                    // là site độc lập, không nuốt.
                     session.add(
                         ch[0].lowercaseChar(), buffer.length - 1,
                     )
@@ -3107,7 +3762,9 @@ class StickerKeyboardService : InputMethodService() {
                 }
             }
             buffer.append(ch)
-            if (!fromBackspace) {
+            if (!fromBackspace ||
+                session.literalBoundary >= 0
+            ) {
                 refreshToneCancelSession(buffer, session)
             }
             return true
@@ -3117,7 +3774,7 @@ class StickerKeyboardService : InputMethodService() {
         // Chỉ kiểm khi phím dấu lặp đúng phím cuối buffer
         // (đúp kề nhau) để hot path gõ thường không replay.
         if (ch.length == 1 && buffer.isNotEmpty() &&
-            ch[0].lowercaseChar() in "sfrxj" &&
+            ch[0].lowercaseChar() in "sfrxjaeowd" &&
             buffer[buffer.length - 1].lowercaseChar() ==
             ch[0].lowercaseChar()
         ) {
@@ -3154,7 +3811,9 @@ class StickerKeyboardService : InputMethodService() {
             TelexEngine.collapseLiteralTail(
                 searchComposing.toString(),
             )
-        searchLiteralTail -> searchComposing.toString()
+        searchLiteralTail -> literalDisplay(
+            searchComposing, searchCancel, false,
+        )
         else -> TelexEngine.compose(searchComposing.toString())
     }
 
@@ -3174,6 +3833,20 @@ class StickerKeyboardService : InputMethodService() {
                 searchLiteralTailFromBackspace, searchCancel,
             ),
         )
+        searchComposing.clear()
+        searchCancel.clear()
+        searchLiteralTail = false
+    }
+
+    /** Chốt tiền tố tràn trần ô tìm: split tại biên segment
+     *  Việt thì query nhận dạng chốt của tiền tố, đuôi segment
+     *  sau compose tiếp; bằng cả buffer là đường cũ. */
+    private fun commitSearchOverflowPrefix(prefix: String) {
+        if (prefix.length >= searchComposing.length) {
+            commitSearchComposing()
+            return
+        }
+        searchQuery.append(TelexEngine.composeForCommit(prefix))
         searchComposing.clear()
         searchCancel.clear()
         searchLiteralTail = false
@@ -3239,7 +3912,9 @@ class StickerKeyboardService : InputMethodService() {
             searchLiteralTail = appendTelexKey(
                 searchComposing, ch, searchLiteralTail,
                 searchLiteralTailFromBackspace, searchCancel,
-            ) { commitSearchComposing() }
+            ) { prefix ->
+                commitSearchOverflowPrefix(prefix)
+            }
             updateSearchQueryView()
             return 0
         }
@@ -3269,20 +3944,20 @@ class StickerKeyboardService : InputMethodService() {
         var composingBefore: String = ""
         var composingLiteralTailBefore: Boolean = false
         var composingLiteralTailFromBackspaceBefore: Boolean = false
-        var composingCancelBefore: List<ToneCancelSession.Entry> =
-            emptyList()
+        var composingCancelBefore: ToneCancelSession.Snapshot =
+            ToneCancelSession().snapshot()
         var searchQueryLenBefore: Int = 0
         var searchComposingBefore: String = ""
         var searchLiteralTailBefore: Boolean = false
         var searchLiteralTailFromBackspaceBefore: Boolean = false
-        var searchCancelBefore: List<ToneCancelSession.Entry> =
-            emptyList()
+        var searchCancelBefore: ToneCancelSession.Snapshot =
+            ToneCancelSession().snapshot()
         var translateQueryLenBefore: Int = 0
         var translateComposingBefore: String = ""
         var translateLiteralTailBefore: Boolean = false
         var translateLiteralTailFromBackspaceBefore: Boolean = false
-        var translateCancelBefore: List<ToneCancelSession.Entry> =
-            emptyList()
+        var translateCancelBefore: ToneCancelSession.Snapshot =
+            ToneCancelSession().snapshot()
         var shiftBefore: ShiftState = ShiftState.OFF
         // Chữ đã chốt được nạp lại vào composing bởi phím chạm
         // xuống này (thêm dấu sau xóa cách): hoàn tác khôi phục
@@ -3430,7 +4105,11 @@ class StickerKeyboardService : InputMethodService() {
         if (cachedRaw != null && cachedRaw.length == composing.length &&
             composedCacheLiteralTail == composingLiteralTail &&
             composedCacheFromBackspace ==
-            composingLiteralTailFromBackspace
+            composingLiteralTailFromBackspace &&
+            composedCacheBoundary ==
+            composingCancel.literalBoundary &&
+            composedCachePrefixCommit ==
+            composingCancel.literalPrefixCommit
         ) {
             var same = true
             for (i in cachedRaw.indices) {
@@ -3444,18 +4123,29 @@ class StickerKeyboardService : InputMethodService() {
         val raw = composing.toString()
         // Đuôi tràn trần collapse cặp hủy trong mảnh, đuôi
         // sau xóa giữ tiền tố literal nguyên văn.
-        val composed = when {
-            composingLiteralTail &&
-                !composingLiteralTailFromBackspace ->
-                TelexEngine.collapseLiteralTail(raw)
-            composingLiteralTail -> raw
-            else -> TelexEngine.compose(raw)
+        // Lưới an toàn IME: compose lỗi bất ngờ không
+        // crash bàn phím, hiển thị nguyên văn buffer thô.
+        val composed = try {
+            when {
+                composingLiteralTail &&
+                    !composingLiteralTailFromBackspace ->
+                    TelexEngine.collapseLiteralTail(raw)
+                composingLiteralTail -> literalDisplay(
+                    composing, composingCancel, false,
+                )
+                else -> TelexEngine.compose(raw)
+            }
+        } catch (e: RuntimeException) {
+            raw
         }
         composedCacheRaw = raw
         composedCacheValue = composed
         composedCacheLiteralTail = composingLiteralTail
         composedCacheFromBackspace =
             composingLiteralTailFromBackspace
+        composedCacheBoundary = composingCancel.literalBoundary
+        composedCachePrefixCommit =
+            composingCancel.literalPrefixCommit
         return composed
     }
 
@@ -3614,6 +4304,7 @@ class StickerKeyboardService : InputMethodService() {
      * (audit v2.5: bản cũ chỉ học khi space/chạm gợi ý).
      */
     private fun commitComposing(learn: Boolean = false) {
+        clearPendingEscape()
         val ic = currentInputConnection ?: return
         if (composing.isEmpty()) {
             // Biên token (space/dấu câu/Enter...) kể cả khi đuôi
@@ -3710,6 +4401,72 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     /**
+     * Chốt tiền tố tràn trần buffer: [prefix] ngắn hơn buffer
+     * là split tại biên segment Việt ([TelexEngine.overflowSplit],
+     * không phiên hủy dấu/đuôi literal nên dạng chốt là
+     * composeForCommit thuần), commitText thay vùng composing
+     * cũ bằng dạng chốt của tiền tố rồi appendTelexKey đặt
+     * buffer thành đuôi segment sau compose tiếp. [prefix]
+     * bằng cả buffer là đường cũ chốt toàn bộ + đuôi literal.
+     * commitText trả false xử lý kiểm chứng như
+     * [commitComposing]: đúng dạng chốt thì finish giữ chữ,
+     * dạng cũ còn đó thì xóa kiểm chứng rồi gửi phím cứng,
+     * null thì finish không gửi mù nhân đôi. Chế độ viết-lại
+     * viết lại tiền tố rồi quên chữ đã hiện để đuôi viết-lại
+     * không xóa mất tiền tố vừa chốt.
+     */
+    private fun commitComposingOverflowPrefix(prefix: String) {
+        if (prefix.length >= composing.length) {
+            commitComposing()
+            return
+        }
+        val ic = currentInputConnection ?: return
+        val word = TelexEngine.composeForCommit(prefix)
+        val displayed = composedText()
+        if (composingRewriteMode) {
+            if (word != composingCommittedText) {
+                rewriteComposingInEditor(ic, word)
+            }
+            composingCommittedText = ""
+        } else if (!ic.commitText(word, 1)) {
+            val before = readTextBeforeCursor(
+                ic, maxOf(word.length, displayed.length),
+            )
+            when {
+                before == null -> ic.finishComposingText()
+                before.endsWith(word) -> ic.finishComposingText()
+                displayed.isNotEmpty() &&
+                    before.endsWith(displayed) -> {
+                    ic.finishComposingText()
+                    deleteBeforeCursorOrKeyEvents(
+                        ic, displayed.length,
+                    )
+                    val afterDelete = readTextBeforeCursor(
+                        ic, displayed.length,
+                    )
+                    if (afterDelete != null &&
+                        !afterDelete.endsWith(displayed)
+                    ) {
+                        sendTextAsKeyEvents(word)
+                    }
+                }
+                else -> {
+                    ic.finishComposingText()
+                    sendTextAsKeyEvents(word)
+                }
+            }
+        }
+        composing.clear()
+        composingCancel.clear()
+        composingLiteralTail = false
+        composingRegionStart = -1
+        composingAnchorUnknownReads = 0
+        if (!composingRewriteMode) {
+            composingCommittedText = ""
+        }
+    }
+
+    /**
      * Vùng chọn hiện tại có phải đuôi autocomplete thanh địa
      * chỉ trình duyệt bôi đen sau chữ đang compose không.
      * Đuôi đó không phải vùng chọn tay: DEL/vuốt/giữ xóa phải
@@ -3799,8 +4556,14 @@ class StickerKeyboardService : InputMethodService() {
      * chốt giữ chữ trước để commitText("") xóa vùng chọn, không
      * thay nhầm vùng composing; buffer composing bỏ hẳn vì phần
      * chữ còn lại đã thành chữ thường, gõ tiếp là token mới tại
-     * điểm xóa. commitText bị app từ chối thì gửi KEYCODE_DEL cho
-     * editor tự xóa vùng chọn như bàn phím cứng.
+     * điểm xóa. Editor chỉ-nhận-phím (TYPE_NULL) gửi
+     * KEYCODE_DEL thẳng như bàn phím cứng, commitText ở đó
+     * bị bỏ qua lặng lẽ. commitText("") trả false thì đối
+     * chiếu vùng chọn + văn bản quanh con trỏ trước/sau
+     * ([EditorCompat.selectionDeleteFallbackVerdict]): chỉ
+     * gửi KEYCODE_DEL khi chứng minh được vùng chọn còn
+     * nguyên; false-nhưng-đã-xóa mà DEL nữa là xóa thừa ký
+     * tự trước con trỏ, không đọc được thì không DEL mù.
      */
     private fun deleteSelectedText(
         ic: android.view.inputmethod.InputConnection,
@@ -3816,8 +4579,36 @@ class StickerKeyboardService : InputMethodService() {
             composingRegionStart = -1
             composingCommittedText = ""
         }
-        if (!ic.commitText("", 1)) {
+        if (isKeyEventsOnlyField()) {
             sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_DEL)
+        } else {
+            val window = count +
+                EditorCompat.FALLBACK_CONTEXT_CHARS
+            fun aroundSnapshot(): String? {
+                val before = readTextBeforeCursor(ic, window)
+                    ?: return null
+                val after = ic.getTextAfterCursor(window, 0)
+                    ?.toString() ?: return null
+                return before + "\u0001" + after
+            }
+            val beforeSelected = ic.getSelectedText(0)?.toString()
+            val beforeAround = aroundSnapshot()
+            if (!ic.commitText("", 1)) {
+                val afterAround = aroundSnapshot()
+                val verdict = EditorCompat
+                    .selectionDeleteFallbackVerdict(
+                        beforeSelected,
+                        ic.getSelectedText(0)?.toString(),
+                        beforeAround, afterAround,
+                    )
+                if (verdict ==
+                    EditorCompat.FallbackVerdict.SEND_FALLBACK
+                ) {
+                    sendDownUpKeyEvents(
+                        android.view.KeyEvent.KEYCODE_DEL,
+                    )
+                }
+            }
         }
         editorSelStart = -1
         editorSelEnd = -1
@@ -3890,7 +4681,29 @@ class StickerKeyboardService : InputMethodService() {
             // Xóa cả ký tự có dấu một lần (vd "cá"→"c", "ầ"→"", "â"→""),
             // không xóa từng phím thô (giống Gboard/Laban). Buffer hết
             // thì updateComposing xóa vùng composing khỏi editor.
-            val beforeLen = composedText().length
+            val beforeText = composedText()
+            val beforeLen = beforeText.length
+            // Vòng 19: nhớ trạng thái trước xóa khi ký
+            // tự cuối là phím thoát đã hủy chưa chứng
+            // minh, để gõ lại đúng phím khôi phục.
+            val pendKey = if (beforeText.isNotEmpty() &&
+                !pendingEscapeJustBackspaced &&
+                composingCancel.entries.any {
+                    it.index == beforeText.length - 1 &&
+                        !it.proven &&
+                        it.key ==
+                        beforeText.last().lowercaseChar()
+                }
+            ) {
+                beforeText.last().lowercaseChar()
+            } else {
+                '\u0000'
+            }
+            val pendBuffer = composing.toString()
+            val pendLiteral = composingLiteralTail
+            val pendFromBs =
+                composingLiteralTailFromBackspace
+            val pendSession = composingCancel.snapshot()
             // Xóa lùi từ token cấu trúc lạ/literal: tiền tố còn
             // lại giữ literal (congratulations xóa dần nguyên
             // văn, different -> dif không thành dì). Âm tiết
@@ -3898,6 +4711,7 @@ class StickerKeyboardService : InputMethodService() {
             // Đuôi literal xóa thẳng ký tự cuối; phiên hủy dấu
             // v5.0 (affuck/office xóa-gõ lại) trong
             // backspaceTelexBuffer.
+            pendingEscapeJustBackspaced = true
             val result = backspaceTelexBuffer(
                 composing, composingLiteralTail,
                 composingLiteralTailFromBackspace, composingCancel,
@@ -3911,6 +4725,18 @@ class StickerKeyboardService : InputMethodService() {
             updateComposing()
             val afterLen = if (next.isEmpty()) 0
                 else composedText().length
+            if (pendKey != '\u0000' &&
+                composedText() == beforeText.dropLast(1)
+            ) {
+                pendingEscapeKey = pendKey
+                pendingEscapeDisplay = beforeText
+                pendingEscapeBuffer = pendBuffer
+                pendingEscapeLiteralTail = pendLiteral
+                pendingEscapeFromBackspace = pendFromBs
+                pendingEscapeSession = pendSession
+            } else {
+                clearPendingEscape()
+            }
             count = maxOf(0, beforeLen - afterLen)
         } else {
             // Xóa theo grapheme cơ bản: emoji surrogate pair / ZWJ /
@@ -4388,15 +5214,46 @@ class StickerKeyboardService : InputMethodService() {
         else
             EnterAction.resolve(info.imeOptions, info.inputType, info.actionId, info.actionLabel)
         when (decision.kind) {
-            EnterAction.Kind.ACTION ->
-                if (!ic.performEditorAction(decision.actionId)) {
-                    // Editor khai action nhưng không xử lý (ô
-                    // controlled/search tự vẽ): gửi phím Enter
-                    // thật để app tự tìm/gửi như bàn phím cứng.
-                    sendDownUpKeyEvents(
-                        android.view.KeyEvent.KEYCODE_ENTER,
-                    )
+            EnterAction.Kind.ACTION -> {
+                // Chụp văn bản quanh con trỏ + vị trí chọn
+                // trước action: performEditorAction trả false
+                // không đồng nghĩa chưa làm, editor lạ có thể
+                // đã gửi/tìm xong rồi mới trả false, gửi
+                // KEYCODE_ENTER ngay là gửi hai lần. Chỉ gửi
+                // phím Enter khi ảnh chụp sau giống hệt trước
+                // (chứng minh chưa làm gì); đã đổi hoặc không
+                // đọc được thì không gửi mù, xem
+                // EditorCompat.editorActionFallbackVerdict.
+                fun actionSnapshot(): String? {
+                    val window =
+                        EditorCompat.FALLBACK_CONTEXT_CHARS
+                    val before = readTextBeforeCursor(ic, window)
+                        ?: return null
+                    val after = ic.getTextAfterCursor(window, 0)
+                        ?.toString() ?: return null
+                    return before + "\u0001" + after + "\u0001" +
+                        editorSelStart + ":" + editorSelEnd
                 }
+                val beforeAction = actionSnapshot()
+                if (!ic.performEditorAction(decision.actionId)) {
+                    val verdict = EditorCompat
+                        .editorActionFallbackVerdict(
+                            beforeAction, actionSnapshot(),
+                        )
+                    if (verdict ==
+                        EditorCompat.FallbackVerdict
+                            .SEND_FALLBACK
+                    ) {
+                        // Editor khai action nhưng không xử lý
+                        // (ô controlled/search tự vẽ): gửi
+                        // phím Enter thật để app tự tìm/gửi
+                        // như bàn phím cứng.
+                        sendDownUpKeyEvents(
+                            android.view.KeyEvent.KEYCODE_ENTER,
+                        )
+                    }
+                }
+            }
             EnterAction.Kind.NEWLINE ->
                 commitTextOrKeyEvents(ic, "\n")
             // Ô một dòng không action: gửi KEYCODE_ENTER cho app tự xử lý,
@@ -11742,7 +12599,9 @@ class StickerKeyboardService : InputMethodService() {
             TelexEngine.collapseLiteralTail(
                 translateComposing.toString(),
             )
-        translateLiteralTail -> translateComposing.toString()
+        translateLiteralTail -> literalDisplay(
+            translateComposing, translateCancel, false,
+        )
         else -> TelexEngine.compose(
             translateComposing.toString(),
         )
@@ -11767,6 +12626,20 @@ class StickerKeyboardService : InputMethodService() {
                 translateComposing, translateLiteralTail,
                 translateLiteralTailFromBackspace, translateCancel,
             ),
+        )
+        translateComposing.clear()
+        translateCancel.clear()
+        translateLiteralTail = false
+    }
+
+    /** Chốt tiền tố tràn trần ô dịch, như ô tìm. */
+    private fun commitTranslateOverflowPrefix(prefix: String) {
+        if (prefix.length >= translateComposing.length) {
+            commitTranslateComposing()
+            return
+        }
+        translateQuery.append(
+            TelexEngine.composeForCommit(prefix),
         )
         translateComposing.clear()
         translateCancel.clear()
@@ -11878,7 +12751,9 @@ class StickerKeyboardService : InputMethodService() {
             translateLiteralTail = appendTelexKey(
                 translateComposing, ch, translateLiteralTail,
                 translateLiteralTailFromBackspace, translateCancel,
-            ) { commitTranslateComposing() }
+            ) { prefix ->
+                commitTranslateOverflowPrefix(prefix)
+            }
             updateTranslateViews()
             scheduleAutoTranslate()
             return 0
