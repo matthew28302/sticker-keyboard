@@ -63,6 +63,10 @@ object EditorFieldPolicy {
         val telexAllowed: Boolean,
         val suggestionsAllowed: Boolean,
         val structured: Boolean,
+        // Editor chỉ nhận phím cứng (TYPE_NULL, class 0): mọi
+        // ký tự/xóa/space/Enter phải gửi KeyEvent, commitText
+        // bị InputConnection giả bỏ qua lặng lẽ (v5.8).
+        val keyEventsOnly: Boolean = false,
     )
 
     /**
@@ -92,14 +96,17 @@ object EditorFieldPolicy {
         if (password || cls != TYPE_CLASS_TEXT) {
             // Mật khẩu + TYPE_NULL/số/điện thoại/ngày giờ: commit
             // thẳng, không compose. TYPE_NULL là ô chỉ nhận phím
-            // cứng (GeckoView chưa focus editor/plugin, terminal);
-            // khi editor thật sẵn sàng app restartInput sang
-            // TYPE_CLASS_TEXT và phân loại lại lúc đó.
+            // cứng (GeckoView chưa focus editor/plugin, terminal,
+            // view tự vẽ): keyEventsOnly để Service gửi KeyEvent
+            // thay commitText bị bỏ qua; khi editor thật sẵn sàng
+            // app restartInput sang TYPE_CLASS_TEXT và phân loại
+            // lại lúc đó.
             return Policy(
                 password = password,
                 telexAllowed = false,
                 suggestionsAllowed = false,
                 structured = true,
+                keyEventsOnly = cls == TYPE_NULL,
             )
         }
         if (variation == TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
@@ -178,5 +185,103 @@ object EditorFieldPolicy {
                 label.endsWith(" $keyword") ||
                 prefixes.any { label.startsWith(it + keyword) }
         }
+    }
+
+    /**
+     * Danh tính một ô nhập để phân biệt restart cùng ô với
+     * đổi ô thật, từ các trường EditorInfo Service truyền vào.
+     * [fieldId]/[fieldName] là định danh mạnh của view khi app
+     * khai (khác 0/không rỗng); [hint]/[label]/[imeOptions]
+     * chỉ là dấu hiệu yếu: placeholder có thể đổi/mất giữa
+     * chừng khi app controlled-state restartInput sau mỗi
+     * phím, và hai ô tìm kiếm khác nhau vẫn trùng hint nhau.
+     */
+    data class FieldIdentity(
+        val packageName: String,
+        val inputType: Int,
+        val fieldId: Int = 0,
+        val fieldName: String? = null,
+        val hint: String? = null,
+        val label: String? = null,
+        val imeOptions: Int = 0,
+    )
+
+    enum class IdentityRelation {
+        /** Định danh mạnh khớp: cùng một ô, hint đổi cũng vậy. */
+        SAME,
+
+        /** Khác package/inputType hoặc định danh mạnh khác. */
+        DIFFERENT,
+
+        /**
+         * Không có định danh mạnh để kết luận: trùng
+         * package+inputType (kể cả trùng/khác hint) vẫn có thể
+         * là hai ô khác nhau trong cùng app, hoặc cùng ô đổi
+         * placeholder. Chỉ kiểm chứng chữ trong editor mới
+         * phân biệt được.
+         */
+        AMBIGUOUS,
+    }
+
+    fun identityRelation(
+        previous: FieldIdentity,
+        current: FieldIdentity,
+    ): IdentityRelation {
+        if (previous.packageName != current.packageName ||
+            previous.inputType != current.inputType
+        ) {
+            return IdentityRelation.DIFFERENT
+        }
+        if (previous.fieldId != 0 && current.fieldId != 0) {
+            return if (previous.fieldId == current.fieldId) {
+                IdentityRelation.SAME
+            } else {
+                IdentityRelation.DIFFERENT
+            }
+        }
+        val previousName = previous.fieldName?.takeIf { it.isNotEmpty() }
+        val currentName = current.fieldName?.takeIf { it.isNotEmpty() }
+        if (previousName != null && currentName != null) {
+            return if (previousName == currentName) {
+                IdentityRelation.SAME
+            } else {
+                IdentityRelation.DIFFERENT
+            }
+        }
+        return IdentityRelation.AMBIGUOUS
+    }
+
+    /**
+     * Có giữ buffer composing/trạng thái viết-lại qua lần
+     * startInput này không. [containsComposing] là kiểm chứng
+     * editor hiện tại còn chứa đúng chữ đang compose ngay
+     * trước con trỏ: true/false đọc được, null không đọc được.
+     *
+     * - DIFFERENT: không bao giờ giữ, chữ của ô cũ không được
+     *   chảy sang ô mới.
+     * - SAME (định danh mạnh): giữ trừ khi đọc được mà chữ
+     *   không còn (con trỏ đã dời/nội dung đã khác); null vẫn
+     *   giữ vì đã chắc cùng ô.
+     * - AMBIGUOUS: chỉ giữ khi đọc được và chữ khớp đúng —
+     *   bằng chứng ô hiện tại đang chứa âm tiết đó. Null mà
+     *   giữ là coi hai ô trùng package+inputType là một ô:
+     *   đổi ô thật giữa hai ô tìm kiếm không cho đọc văn bản
+     *   sẽ mang buffer + trạng thái viết-lại sang ô mới và
+     *   phím tiếp theo chèn/xóa nhầm ở đó. Ngoại lệ duy nhất:
+     *   [restarting] do framework báo restartInput cùng ô,
+     *   khi đó null vẫn giữ (restart giữa âm tiết ở editor
+     *   không cho đọc, kiểu GeckoView) nhưng đọc được mà
+     *   không khớp thì vẫn chốt.
+     */
+    fun shouldKeepComposingBuffer(
+        relation: IdentityRelation,
+        restarting: Boolean,
+        containsComposing: Boolean?,
+    ): Boolean = when (relation) {
+        IdentityRelation.DIFFERENT -> false
+        IdentityRelation.SAME -> containsComposing != false
+        IdentityRelation.AMBIGUOUS ->
+            containsComposing == true ||
+                (restarting && containsComposing != false)
     }
 }

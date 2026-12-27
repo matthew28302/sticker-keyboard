@@ -22,6 +22,20 @@ Một hàm duy nhất của chuỗi phím, không từ điển Anh, không trọ
   commit khôi phục đôi chỉ khi ngay sau nguyên âm + còn nguyên âm
   phía sau trong segment + chunk sau nguyên âm đó không kết thúc
   ck/tch/dge. Ba phím marker escape ra đôi literal (stufff=stuff).
+  Ngoại lệ v5.7 (muse→musse): đôi marker + e câm (cuối chunk
+  hoặc + hậu tố biến tố s/d/ly/ful/less/ness/ment/.../
+  digit) mà bản đơn của stem tới e câm bị đọc dấu Việt thì
+  đôi là escape, commit giữ đơn (musse=muse/musses=muses/
+  mussed=mused/mussely=musely/musse2=muse2/liffe=life);
+  bản đơn đã literal (giraffe/masse/finesse/mousse, kể cả
+  +s/d) vẫn khôi phục đôi. Đánh đổi: pierre/terre (và
+  pierres/terres/pierre2, posse/posses) chốt đơn piere/tere/
+  pose vì stem đơn bị đọc dấu; muốn đôi thật gõ ba phím
+  marker (pierrre/terrres/possses). Hậu tố không biến tố
+  (mussel/russell/possess/possession/terrestrial/coffees/
+  surreal) và er/est so sánh (lesser, stem lese đọc lế)
+  không vào ngoại lệ, vẫn khôi phục đôi; musser/fixxer gõ
+  thẳng bản đơn identity.
 - Segment Việt chỉ mở khi có marker tường minh (aa/ee/oo/aw/ow/uw/dd)
   phức (có dấu/coda/lướt) trong token dài (nguyeenxlesson,
   duowngsupport); còn lại literal. Concat expected là hàm của
@@ -431,10 +445,76 @@ def _literal_chunk(s, commit):
         i += 1
     return "".join(out)
 
+def _silent_e_suffix(rest):
+    """rest sau doi marker co dang e cam + hau to bien to khong:
+    "" (musse), s/d/ly (musses/mussed/mussely), hau to phai
+    sinh ful/less/ness/ment/hood/wise/ship/dom/like (ke ca
+    noi chuoi: mussefulness), digit/_/- tail (musse2/
+    musse_2/musse-2), moi dang deu cho phep tail digit/_/-
+    va s/ly o cho hop le (mussedly/musselessly/musses2).
+    Hau to bat dau nguyen am (coffees e+es, surreal e+al,
+    musseing e+ing), hau to khong bien to (mussel e+l,
+    russell e+ll, possess e+ss, possession e+ssion,
+    terrestrial e+strial) va er/est so sanh (lesser/lessest,
+    stem lese doc le co dau) tra False de doi that van khoi
+    phuc; musser/fixxer go thang ban don identity."""
+    if not rest.startswith("e"):
+        return False
+    suffix = rest[1:]
+    if not suffix or suffix[0].isdigit() or suffix[0] in "_-":
+        return True
+
+    def tail_ok(tail, words):
+        if not tail or tail[0].isdigit() or tail[0] in "_-":
+            return True
+        for word in words:
+            if tail == word:
+                return True
+            if tail.startswith(word) and len(tail) > len(word) \
+                    and (tail[len(word)].isdigit()
+                         or tail[len(word)] in "_-"):
+                return True
+        return False
+
+    # Bien to don: s khong nhan tail s (possess/possession),
+    # d nhan ly (mussedly). Khong co r/st: lesser/lessest.
+    for core, words in (("ly", ()), ("s", ()), ("d", ("ly",))):
+        if suffix.startswith(core) \
+                and tail_ok(suffix[len(core):], words):
+            return True
+    # Phai sinh noi chuoi mot tro len, tail s/ly/digit.
+    deriv = ("less", "ness", "ment", "hood", "wise", "ship",
+             "like", "ful", "dom")
+    rest2 = suffix
+    consumed = False
+    while True:
+        for core in deriv:
+            if rest2.startswith(core):
+                rest2 = rest2[len(core):]
+                consumed = True
+                break
+        else:
+            break
+    return consumed and tail_ok(rest2, ("s", "ly"))
+
 def _restore_double(s, i):
     """Doi marker tai i (run dung 2) khoi phuc khi commit:
     ngay sau nguyen am + con nguyen am phia sau trong segment +
-    chunk phu am sau nguyen am dau tien do khong bat dau ck/tch/dge."""
+    chunk phu am sau nguyen am dau tien do khong bat dau ck/tch/dge.
+    Ngoai le escape e cam (v5.7 muse->musse, vong 2 hau to):
+    doi marker + e cam + hau to bien to (_silent_e_suffix) ma
+    ban don-marker cua stem toi e cam bi doc thanh dau Viet
+    (compose don-stem != display doi-stem; xet stem vi ban don
+    + hau to tu no da literal, muses identity) thi doi la phim
+    thoat huy dau, commit giu chu don (musse=muse, musses=
+    muses, mussed=mused, mussely=musely, musse2=muse2, liffe=
+    life, liffed=lifed); ban don-stem da literal (giraffe/
+    masse/finesse/mousse/amusse, ke ca giraffes/masses) thi
+    doi la chu doi that, van khoi phuc. Danh doi: pierre/terre
+    va pierres/terres/pierre2/posse/posses chot don piere/
+    tere/pieres/teres/piere2/pose/poses vi stem don bi doc
+    dau; muon doi that go ba phim marker (pierrre/terrres/
+    possses)."""
     if i == 0 or s[i - 1] not in VOWELS:
         return False
     rest = s[i + 2:]
@@ -448,6 +528,17 @@ def _restore_double(s, i):
     if chunk.startswith("ck") or chunk.startswith("tch") \
             or chunk.startswith("dge"):
         return False
+    if _silent_e_suffix(rest):
+        # x/j/z doi truoc e cam khong co chinh ta Anh that
+        # (ajje/cajje/mazze/axxe, ke ca +s/d/ly/digit):
+        # doi luon la escape huy dau.
+        if s[i] in "xjz":
+            return False
+        single = s[:i + 1] + "e"
+        stem = s[:i + 2] + "e"
+        if _compose_cached(single, False) \
+                != _literal_chunk(stem, False):
+            return False
     return True
 
 def _marker_sites(s):

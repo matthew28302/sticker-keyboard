@@ -21,7 +21,19 @@ package com.meowlish.stickerkeyboard.telex
  * - Doi marker ss/ff/rr/xx/jj/zz: huy dau, display don khong hoi chu;
  *   commit khoi phuc doi chi khi ngay sau nguyen am + con nguyen am
  *   phia sau trong segment + khong ket thuc ck/tch/dge. Ba phim
- *   marker escape ra doi literal (stufff).
+ *   marker escape ra doi literal (stufff). Ngoai le v5.7
+ *   (muse->musse): doi marker + e cam (cuoi chunk hoac + hau
+ *   to bien to s/d/ly/ful/less/ness/ment/.../digit) ma ban don
+ *   cua stem toi e cam bi doc dau Viet thi doi la escape,
+ *   commit giu don (musse=muse/musses=muses/mussed=mused/
+ *   mussely=musely/musse2=muse2); ban don da literal
+ *   (giraffe/masse/finesse/mousse, ke ca +s/d) van khoi phuc
+ *   doi. Danh doi: pierre/terre (va pierres/terres/pierre2,
+ *   posse/posses) chot don piere/tere/pose; muon doi that go
+ *   ba phim marker (pierrre/terrres/possses). Hau to khong
+ *   bien to (mussel/russell/possess/possession/terrestrial/
+ *   coffees/surreal) va er/est so sanh (lesser) khong vao
+ *   ngoai le, van khoi phuc doi.
  * - Segment Viet chi mo khi marker tuong minh phuc trong token dai
  *   (nguyeenxlesson, duowngsupport); con lai literal. Concat la ham
  *   cua chuoi phim, khong ghep expected segment.
@@ -437,6 +449,64 @@ object TelexEngine {
         return null
     }
 
+    // rest sau doi marker co dang e cam + hau to bien to khong:
+    // "" (musse), s/d/ly (musses/mussed/mussely), hau to phai
+    // sinh ful/less/ness/ment/hood/wise/ship/dom/like (ke ca
+    // noi chuoi: mussefulness), digit/_/- tail (musse2/
+    // musse_2/musse-2), tail digit/_/- va s/ly o cho hop le
+    // (mussedly/musselessly/musses2). Hau to bat dau nguyen am
+    // (coffees e+es, surreal e+al, musseing e+ing), hau to
+    // khong bien to (mussel e+l, russell e+ll, possess e+ss,
+    // possession e+ssion, terrestrial e+strial) va er/est so
+    // sanh (lesser/lessest) tra false de doi that van khoi
+    // phuc; musser/fixxer go thang ban don identity.
+    private fun silentESuffix(rest: String): Boolean {
+        if (!rest.startsWith("e")) return false
+        val suffix = rest.substring(1)
+        if (suffix.isEmpty() || suffix[0].isDigit() ||
+            suffix[0] in "_-"
+        ) return true
+        fun tailOk(tail: String, words: List<String>): Boolean {
+            if (tail.isEmpty() || tail[0].isDigit() ||
+                tail[0] in "_-"
+            ) return true
+            for (word in words) {
+                if (tail == word) return true
+                if (tail.startsWith(word) &&
+                    tail.length > word.length &&
+                    (tail[word.length].isDigit() ||
+                        tail[word.length] in "_-")
+                ) return true
+            }
+            return false
+        }
+        // Bien to don: s khong nhan tail s (possess/
+        // possession), d nhan ly (mussedly). Khong r/st: lesser.
+        for ((core, words) in listOf(
+            "ly" to emptyList<String>(),
+            "s" to emptyList<String>(),
+            "d" to listOf("ly"),
+        )) {
+            if (suffix.startsWith(core) &&
+                tailOk(suffix.substring(core.length), words)
+            ) return true
+        }
+        // Phai sinh noi chuoi mot tro len, tail s/ly/digit.
+        val deriv = listOf(
+            "less", "ness", "ment", "hood", "wise", "ship",
+            "like", "ful", "dom",
+        )
+        var rest2 = suffix
+        var consumed = false
+        while (true) {
+            val core = deriv.firstOrNull { rest2.startsWith(it) }
+                ?: break
+            rest2 = rest2.substring(core.length)
+            consumed = true
+        }
+        return consumed && tailOk(rest2, listOf("s", "ly"))
+    }
+
     private fun restoreDouble(s: String, i: Int): Boolean {
         if (i == 0 || s[i - 1] !in VOWELS) return false
         val rest = s.substring(i + 2)
@@ -444,8 +514,35 @@ object TelexEngine {
         while (k < rest.length && rest[k] !in VOWELS) k++
         if (k >= rest.length) return false
         val chunk = rest.substring(k + 1)
-        return !chunk.startsWith("ck") && !chunk.startsWith("tch") &&
-            !chunk.startsWith("dge")
+        if (chunk.startsWith("ck") || chunk.startsWith("tch") ||
+            chunk.startsWith("dge")
+        ) return false
+        // Escape e cam (v5.7 muse->musse, vong 2 hau to): doi
+        // marker + e cam + hau to bien to (silentESuffix) ma
+        // ban don-marker cua stem toi e cam bi doc thanh dau
+        // Viet (compose don-stem != display doi-stem; xet stem
+        // vi ban don + hau to tu no da literal, muses identity)
+        // thi doi la phim thoat huy dau, commit giu chu don
+        // (musse=muse, musses=muses, mussed=mused, mussely=
+        // musely, musse2=muse2, liffe=life, liffed=lifed); ban
+        // don-stem da literal (giraffe/masse/finesse/mousse/
+        // amusse, ke ca giraffes/masses) thi doi la chu doi
+        // that, van khoi phuc. Danh doi: pierre/terre va
+        // pierres/terres/pierre2/posse/posses chot don piere/
+        // tere/pieres/teres/piere2/pose/poses; muon doi that
+        // go ba phim marker (pierrre/terrres/possses).
+        if (silentESuffix(rest)) {
+            // x/j/z doi truoc e cam khong co chinh ta Anh that
+            // (ajje/cajje/mazze/axxe, ke ca +s/d/ly/digit):
+            // doi luon la escape huy dau.
+            if (s[i] in "xjz") return false
+            val single = s.substring(0, i + 1) + "e"
+            val stem = s.substring(0, i + 2) + "e"
+            if (composeCached(single, false) !=
+                literalChunk(stem, false)
+            ) return false
+        }
+        return true
     }
 
     private fun literalChunk(s: String, commit: Boolean): String {
