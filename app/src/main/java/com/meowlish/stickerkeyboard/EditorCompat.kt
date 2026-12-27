@@ -320,6 +320,246 @@ object EditorCompat {
     }
 
     /**
+     * Phán quyết kiểm chứng một lần cập nhật composing bằng
+     * ảnh chụp văn bản trước/sau lệnh (v6.0, editor
+     * controlled-state kiểu ô tìm kiếm RN/Flutter/WebView:
+     * chữ thường append được nhưng biến đổi dấu cùng độ dài
+     * a->á, aa->â, dd->đ bị nuốt/hoàn lại/nhân đôi).
+     *
+     * Điểm mù bản cũ: cửa sổ đọc max(composed, previous) +
+     * endsWith(composed) nên editor chèn á SAU a thay vì thay
+     * span (text "aá") vẫn HONORED. Ảnh chụp rộng kèm ngữ
+     * cảnh trước âm tiết phân biệt được: kỳ vọng sau lệnh là
+     * ngữ cảnh + composed, "aá" khác kỳ vọng "á" là
+     * DISCARDED với staleInEditor="aá" để viết-lại xóa đúng
+     * phần thừa rồi commit, không chồng thêm. Âm tiết trước
+     * thật sự là "a" rồi âm tiết này "á" thì ảnh chụp trước
+     * là "aa", kỳ vọng "aá" khớp nên vẫn HONORED.
+     */
+    enum class SnapshotVerdict { HONORED, DISCARDED, UNKNOWN }
+
+    data class TransformJudgement(
+        val verdict: SnapshotVerdict,
+        /** Chữ âm tiết thật sự đang nằm trước con trỏ khi bị
+         *  nuốt/hoàn/nhân đôi ("" nếu bị xóa sạch), để
+         *  viết-lại xóa đúng phần đó. */
+        val staleInEditor: String = "",
+    )
+
+    private fun removeSuffixIgnoreCase(
+        text: String,
+        suffix: String,
+    ): String? = if (suffix.isEmpty()) {
+        text
+    } else if (text.endsWith(suffix, ignoreCase = true)) {
+        text.dropLast(suffix.length)
+    } else {
+        null
+    }
+
+    /** Ảnh chụp sau có khớp kỳ vọng không, xét cửa sổ đọc
+     *  [window] có thể cắt mất ngữ cảnh phía trước. */
+    private fun snapshotMatches(
+        expected: String,
+        after: String,
+        window: Int,
+    ): Boolean {
+        if (after.equals(expected, ignoreCase = true)) return true
+        if (window <= 0) return false
+        if (expected.length > window) {
+            return after.equals(
+                expected.takeLast(window), ignoreCase = true,
+            )
+        }
+        // Cua so bi cat: sau con chua ky tu truoc ngu canh da
+        // chup, chi doi khop hau to ky vong day du.
+        return after.length >= window &&
+            after.endsWith(expected, ignoreCase = true)
+    }
+
+    fun judgeTransformSnapshot(
+        beforeSnapshot: String?,
+        previous: String,
+        composed: String,
+        afterSnapshot: String?,
+        window: Int,
+    ): TransformJudgement {
+        if (beforeSnapshot == null || afterSnapshot == null) {
+            return TransformJudgement(SnapshotVerdict.UNKNOWN)
+        }
+        val context = removeSuffixIgnoreCase(
+            beforeSnapshot, previous,
+        )
+        if (context == null) {
+            // Anh chup truoc khong chua chu am tiet truoc (con
+            // tro da doi/autocomplete viet lai): chi ket luan
+            // khi chu moi nam dung truoc con tro.
+            return if (afterSnapshot.endsWith(
+                    composed, ignoreCase = true,
+                )
+            ) {
+                TransformJudgement(SnapshotVerdict.HONORED)
+            } else {
+                TransformJudgement(SnapshotVerdict.UNKNOWN)
+            }
+        }
+        val expected = context + composed
+        if (snapshotMatches(expected, afterSnapshot, window)) {
+            return TransformJudgement(SnapshotVerdict.HONORED)
+        }
+        // Editor ton trong composed nhung sua ngu canh phia
+        // truoc (autocorrect tu truoc): khong phai nuot dau,
+        // tru khi nhan doi previous+composed chung minh bang
+        // anh chup (expected khac after o tren).
+        val duplicated = previous.isNotEmpty() &&
+            afterSnapshot.endsWith(
+                previous + composed, ignoreCase = true,
+            )
+        if (!duplicated &&
+            afterSnapshot.endsWith(composed, ignoreCase = true)
+        ) {
+            return TransformJudgement(SnapshotVerdict.HONORED)
+        }
+        val stale = when {
+            afterSnapshot.startsWith(context, ignoreCase = true) &&
+                context.length <= afterSnapshot.length ->
+                afterSnapshot.drop(context.length)
+            duplicated -> previous + composed
+            previous.isNotEmpty() && afterSnapshot.endsWith(
+                previous, ignoreCase = true,
+            ) -> previous
+            else -> ""
+        }
+        return TransformJudgement(
+            SnapshotVerdict.DISCARDED, stale,
+        )
+    }
+
+    /**
+     * Kiểm chứng echo bất đồng bộ sau biến đổi dấu (v6.0):
+     * lần đọc đồng bộ ngay sau setComposingText có thể thấy
+     * chữ mới (native buffer) rồi controlled-state render
+     * lại hoàn về chữ cũ, nhất là biến đổi cùng độ dài con
+     * trỏ không dời nên onUpdateSelection có thể không báo
+     * hoặc báo giống hệt. Service giữ ảnh chụp trước biến
+     * đổi + chữ trước/sau, kiểm lại khi echo tới, sau một
+     * khoảng trễ ngắn, và trước khi chốt space/finish/xóa.
+     * User đã gõ tiếp (currentComposed dài hơn
+     * pendingComposed) thì stale kỳ vọng là previous + phần
+     * gõ thêm, nhân đôi là previous + currentComposed.
+     * Chỉ REVERTED khi chứng minh được chữ cũ/thừa nằm
+     * trước con trỏ; còn lại UNKNOWN, không viết-lại mù.
+     */
+    fun judgeEcho(
+        beforeSnapshot: String?,
+        previous: String,
+        pendingComposed: String,
+        currentComposed: String,
+        afterSnapshot: String?,
+        window: Int,
+    ): TransformJudgement {
+        if (afterSnapshot == null || currentComposed.isEmpty()) {
+            return TransformJudgement(SnapshotVerdict.UNKNOWN)
+        }
+        if (beforeSnapshot != null) {
+            val judged = judgeTransformSnapshot(
+                beforeSnapshot, previous, currentComposed,
+                afterSnapshot, window,
+            )
+            if (judged.verdict != SnapshotVerdict.UNKNOWN) {
+                return judged
+            }
+        }
+        val suffix = if (currentComposed.startsWith(
+                pendingComposed,
+            )
+        ) {
+            currentComposed.drop(pendingComposed.length)
+        } else {
+            ""
+        }
+        val staleCandidates = listOf(
+            previous + currentComposed,
+            previous + suffix,
+            previous,
+        ).filter { it.isNotEmpty() }.distinct()
+        if (afterSnapshot.endsWith(
+                currentComposed, ignoreCase = true,
+            ) && staleCandidates.none {
+                it.length > currentComposed.length &&
+                    afterSnapshot.endsWith(it, ignoreCase = true)
+            }
+        ) {
+            return TransformJudgement(SnapshotVerdict.HONORED)
+        }
+        val stale = staleCandidates.firstOrNull {
+            afterSnapshot.endsWith(it, ignoreCase = true)
+        }
+        return if (stale != null) {
+            TransformJudgement(SnapshotVerdict.DISCARDED, stale)
+        } else {
+            TransformJudgement(SnapshotVerdict.UNKNOWN)
+        }
+    }
+
+    /**
+     * Hậu kiểm lệnh xóa/commit ở chế độ viết-lại (v6.0):
+     * editor controlled có thể trả true nhưng nuốt lệnh lặng
+     * lẽ — deleteSurroundingText bị bỏ qua mà commit ngay là
+     * nhân đôi "aá", commitText bị bỏ qua là mất dấu. So ảnh
+     * chụp trước/sau cùng cửa sổ: không đổi là SWALLOWED
+     * (Service gửi lại bằng phím cứng DEL/ký tự), khớp kỳ
+     * vọng là APPLIED, null/khác lạ là UNKNOWN không gửi mù.
+     */
+    enum class AppliedVerdict { APPLIED, SWALLOWED, UNKNOWN }
+
+    fun deleteAppliedVerdict(
+        beforeSnapshot: String?,
+        deletedText: String,
+        afterSnapshot: String?,
+        window: Int,
+    ): AppliedVerdict {
+        if (beforeSnapshot == null || afterSnapshot == null ||
+            deletedText.isEmpty()
+        ) {
+            return AppliedVerdict.UNKNOWN
+        }
+        val context = removeSuffixIgnoreCase(
+            beforeSnapshot, deletedText,
+        ) ?: return AppliedVerdict.UNKNOWN
+        return when {
+            afterSnapshot.equals(
+                beforeSnapshot, ignoreCase = true,
+            ) -> AppliedVerdict.SWALLOWED
+            snapshotMatches(context, afterSnapshot, window) ->
+                AppliedVerdict.APPLIED
+            else -> AppliedVerdict.UNKNOWN
+        }
+    }
+
+    fun commitAppliedVerdict(
+        beforeSnapshot: String?,
+        committedText: String,
+        afterSnapshot: String?,
+        window: Int,
+    ): AppliedVerdict {
+        if (beforeSnapshot == null || afterSnapshot == null ||
+            committedText.isEmpty()
+        ) {
+            return AppliedVerdict.UNKNOWN
+        }
+        val expected = beforeSnapshot + committedText
+        return when {
+            afterSnapshot.equals(
+                beforeSnapshot, ignoreCase = true,
+            ) -> AppliedVerdict.SWALLOWED
+            snapshotMatches(expected, afterSnapshot, window) ->
+                AppliedVerdict.APPLIED
+            else -> AppliedVerdict.UNKNOWN
+        }
+    }
+
+    /**
      * Kiểm chứng composing có thật sự nằm trong editor không,
      * theo phiên ô nhập. Editor controlled-state có thể tôn
      * trọng composing mấy âm tiết đầu rồi mới nuốt khi
@@ -360,7 +600,18 @@ object EditorCompat {
          *  để bộ đếm dò định kỳ trong token dài chạy đúng. */
         fun shouldProbe(previous: String, composed: String): Boolean {
             if (discarded || composed.isEmpty()) return false
-            if (consecutiveUnknown >= MAX_CONSECUTIVE_UNKNOWN) {
+            // v6.0: phim bien doi (a->á, aa->â, dd->đ, tiêng->
+            // tiếng) luon do, ke ca khi da qua tran null: editor
+            // controlled co the ton trong append (chu thuong an)
+            // nhung nuot/hoan bien doi cung do dai, va lan doc
+            // dong bo truoc echo co the null/chua cap nhat.
+            // Tran null chi ap cho append de khong them IPC vo
+            // han vao duong go nhanh o editor khong cho doc.
+            val transform = previous.isNotEmpty() &&
+                !composed.startsWith(previous)
+            if (!transform &&
+                consecutiveUnknown >= MAX_CONSECUTIVE_UNKNOWN
+            ) {
                 return false
             }
             updatesSinceHonoredProbe++
@@ -372,8 +623,7 @@ object EditorCompat {
                 transformHonored = false
                 return true
             }
-            val transform = !composed.startsWith(previous)
-            if (transform && !transformHonored) return true
+            if (transform) return true
             if (!transform && !appendHonored) return true
             // Đã tôn trọng cả append lẫn transform trong âm
             // tiết/token này: chỉ dò lại định kỳ, phòng editor
@@ -418,8 +668,47 @@ object EditorCompat {
             return Verdict.HONORED
         }
 
+        /**
+         * Chấm dò bằng ảnh chụp trước/sau lệnh (v6.0): phân
+         * biệt thay span thật với chèn nhân đôi "aá", hoàn về
+         * chữ cũ và xóa sạch — endsWith suông không phân
+         * biệt được. Cập nhật trạng thái probe như [judge].
+         */
+        fun judgeSnapshot(
+            previous: String,
+            composed: String,
+            beforeSnapshot: String?,
+            afterSnapshot: String?,
+            window: Int,
+        ): TransformJudgement {
+            val judged = judgeTransformSnapshot(
+                beforeSnapshot, previous, composed,
+                afterSnapshot, window,
+            )
+            when (judged.verdict) {
+                SnapshotVerdict.UNKNOWN -> consecutiveUnknown++
+                SnapshotVerdict.DISCARDED -> {
+                    consecutiveUnknown = 0
+                    discarded = true
+                }
+                SnapshotVerdict.HONORED -> {
+                    consecutiveUnknown = 0
+                    updatesSinceHonoredProbe = 0
+                    val transform = previous.isNotEmpty() &&
+                        !composed.startsWith(previous)
+                    if (transform) {
+                        transformHonored = true
+                        appendHonored = true
+                    } else {
+                        appendHonored = true
+                    }
+                }
+            }
+            return judged
+        }
+
         companion object {
-            /** Null liên tiếp tối đa trước khi ngừng dò. */
+            /** Null liên tiếp tối đa trước khi ngừng dò append. */
             const val MAX_CONSECUTIVE_UNKNOWN = 4
 
             /** Dò lại sau chừng này lần cập nhật composing kể

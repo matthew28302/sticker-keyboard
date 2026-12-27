@@ -168,10 +168,10 @@ object KeyboardSettings {
         val cornerDp: Float,
         val flat: Boolean,
     ) {
-        ROUNDED("rounded", 7f, false),
+        ROUNDED("rounded", 10f, false),
         SQUARE("square", 2f, false),
         PILL("pill", 18f, false),
-        FLAT("flat", 7f, true);
+        FLAT("flat", 10f, true);
 
         companion object {
             fun fromStorage(value: String?): KeyStyle =
@@ -249,25 +249,28 @@ object KeyboardSettings {
     )
 
     fun paletteFor(theme: ThemeId): Palette = when (theme) {
-        // Sáng kiểu Gboard (v2.6): nền xám-xanh, phím trắng, chức năng
-        // tông xám, không hộp hồng/kem của v2.5 bị chê xấu.
+        // v6.0 redesign mac dinh: kem am Meowlish (nen kem,
+        // phim trang am, chuc nang nau nhat, accent teal),
+        // thay xam-xanh Gboard v2.6 bi che chua dep. Tuong
+        // phan: chu phim tren trang am >12, muted/hint tren
+        // nen kem/trang >4,6, trang tren accent >5.
         ThemeId.CREAM -> Palette(
-            keyboardBg = Color.parseColor("#EEF0F4"),
-            keyBg = Color.parseColor("#FFFFFF"),
-            keyPressed = Color.parseColor("#D3DAE6"),
-            keyText = Color.parseColor("#202124"),
-            keyStroke = Color.parseColor("#D8DEE8"),
-            funcBg = Color.parseColor("#DDE3EC"),
-            funcPressed = Color.parseColor("#C4CFDE"),
-            funcText = Color.parseColor("#3C4043"),
+            keyboardBg = Color.parseColor("#F3EADF"),
+            keyBg = Color.parseColor("#FFFCF7"),
+            keyPressed = Color.parseColor("#E9DCC6"),
+            keyText = Color.parseColor("#2B2118"),
+            keyStroke = Color.parseColor("#E0D0B8"),
+            funcBg = Color.parseColor("#E7D9C4"),
+            funcPressed = Color.parseColor("#D8C3A3"),
+            funcText = Color.parseColor("#4A3A2A"),
             accent = Color.parseColor("#0F766E"),
             accentPressed = Color.parseColor("#0B5E57"),
             onAccent = Color.WHITE,
-            panelBg = Color.parseColor("#EEF0F4"),
-            mutedText = Color.parseColor("#5F6368"),
-            divider = Color.parseColor("#C9D2DE"),
-            hintText = Color.parseColor("#66707E"),
-            keyShadow = Color.parseColor("#1F000000"),
+            panelBg = Color.parseColor("#F3EADF"),
+            mutedText = Color.parseColor("#66543F"),
+            divider = Color.parseColor("#D9C6A8"),
+            hintText = Color.parseColor("#75624A"),
+            keyShadow = Color.parseColor("#26000000"),
         )
         ThemeId.TEAL -> Palette(
             keyboardBg = Color.parseColor("#E3EFEC"),

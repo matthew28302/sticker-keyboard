@@ -491,7 +491,8 @@ class KeyboardCanvasView(context: Context) : View(context) {
             if (!snapshot.keyStyle.flat) {
                 fillPaint.color = pal.keyShadow
                 shadowScratch.set(
-                    r.left, r.top + dp(1f), r.right, r.bottom + dp(1f),
+                    r.left, r.top + dp(1.5f), r.right,
+                    r.bottom + dp(1.5f),
                 )
                 canvas.drawRoundRect(
                     shadowScratch, radius, radius, fillPaint,
@@ -507,6 +508,18 @@ class KeyboardCanvasView(context: Context) : View(context) {
                 else -> pal.keyBg
             }
             canvas.drawRoundRect(r, radius, radius, fillPaint)
+            // v6.0: vien phim mong cung tong theme cho mat phim
+            // tach nen ro ma khong cung nhu vien xam cu; hinh
+            // hoc vung cham giu nguyen luoi 10u v5.7.
+            if (!snapshot.keyStyle.flat &&
+                cell.kind != Kind.ENTER
+            ) {
+                linePaint.color = pal.keyStroke
+                linePaint.strokeWidth = dp(1f)
+                linePaint.style = Paint.Style.STROKE
+                canvas.drawRoundRect(r, radius, radius, linePaint)
+                linePaint.style = Paint.Style.FILL
+            }
             drawKeyLabel(canvas, cell, r, pal)
         }
         drawPreview(canvas, pal)
@@ -577,6 +590,12 @@ class KeyboardCanvasView(context: Context) : View(context) {
             cell.key == "?123" || cell.key == "ABC" || cell.key == "=\\<"
         ) {
             Typeface.DEFAULT_BOLD
+        } else if (cell.kind == Kind.NORMAL &&
+            cell.key != "SPACE"
+        ) {
+            // Chu phim medium (v6.0) doc ro hon regular o co
+            // nho, khong dam nhu bold.
+            Typeface.create("sans-serif-medium", Typeface.NORMAL)
         } else {
             Typeface.DEFAULT
         }
@@ -595,6 +614,24 @@ class KeyboardCanvasView(context: Context) : View(context) {
             label
         }
         canvas.drawText(shownLabel, r.centerX(), baseline, textPaint)
+        if (cell.key == "SPACE") {
+            // Dau chan meo Meowlish canh nhan space (v6.0),
+            // ve bang hinh tron accent, khong emoji.
+            val pawX = r.centerX() -
+                textPaint.measureText(shownLabel) / 2f - dp(16f)
+            val pawY = r.centerY()
+            fillPaint.color = pal.accent
+            canvas.drawOval(
+                pawX - dp(5f), pawY - dp(1f),
+                pawX + dp(5f), pawY + dp(6f), fillPaint,
+            )
+            for (dx in listOf(-6f, 0f, 6f)) {
+                canvas.drawCircle(
+                    pawX + dp(dx), pawY - dp(5f), dp(2.4f),
+                    fillPaint,
+                )
+            }
+        }
         val hint = cell.hint
         // Nhãn phụ là ký tự nhấn giữ: tắt nhấn giữ thì ẩn nhãn
         // (không hứa thao tác không có), bật thì hiện như Gboard
@@ -662,14 +699,17 @@ class KeyboardCanvasView(context: Context) : View(context) {
             }
             return
         }
-        // Gợi ý: 3 ô chữ thường, vạch dọc ngăn, ô giữa đậm (Gboard).
+        // Goi y: 3 o, o giua la pill funcBg (v6.0) thay vach
+        // doc, tu chinh noi bat mem hon; o ben chu thuong.
         val cellW = width / 3f
-        linePaint.color = pal.divider
-        linePaint.strokeWidth = dp(1f)
-        for (i in 1..2) {
-            canvas.drawLine(
-                cellW * i, dp(10f), cellW * i, stripH - dp(10f),
-                linePaint,
+        if (suggestions.getOrNull(1) != null) {
+            fillPaint.color = pal.funcBg
+            stripScratch.set(
+                cellW + dp(6f), dp(5f),
+                cellW * 2 - dp(6f), stripH - dp(5f),
+            )
+            canvas.drawRoundRect(
+                stripScratch, dp(18f), dp(18f), fillPaint,
             )
         }
         textPaint.textSize = dp(snapshot.keyFontSize.suggestionSp)

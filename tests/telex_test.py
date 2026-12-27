@@ -134,6 +134,22 @@ for _c, _r, _t in [
 IMPLICIT = {"ie": ("iê",1), "ye": ("yê",1), "uo": ("uô",1),
             "ue": ("uê",1), "ieu": ("iêu",1), "yeu": ("yêu",1),
             "uoi": ("uôi",1), "uye": ("uyê",2)}
+# v6.0 tha modifier tu do: doi nguyen am mu (aa/ee/oo) bi tach
+# boi mot chu luot (keue = keeu = keu, modifier e tha sau u),
+# va moi hoan vi cua ewu (w la modifier mu). Chi dang tach
+# X-Y-X + hoan vi w cua eu, khong hoan vi tu do moi cluster
+# (eye/ya/yu giu literal). uee mo ho eu/ue: xu ly theo onset
+# trong _parse_body (kuee=keu vi k khong dung truoc ue,
+# huee=hue giu nguyen).
+FREE_CLUSTER_ALIASES = {
+    "eue": ("êu", 0), "euw": ("êu", 0), "uew": ("êu", 0),
+    "weu": ("êu", 0), "wue": ("êu", 0), "uwe": ("êu", 0),
+    "aua": ("âu", 0), "aya": ("ây", 0), "oio": ("ôi", 0),
+    "eie": ("iê", 1), "ieue": ("iêu", 1), "eieu": ("iêu", 1),
+    "ueye": ("uyê", 2), "ouo": ("uô", 1),
+    "ouoi": ("uôi", 1), "uoio": ("uôi", 1),
+    "auay": ("uây", 1), "uaya": ("uây", 1),
+}
 GLIDE_NUCLEI = {"ai","ao","au","ay","eo","io","iu","oi","ui","âu","ây",
                 "êu","ôi","ơi","ươi","ươu","iêu","yêu","oai","oay",
                 "uai","uay","iao","oeo","ưi","ưe","uôi","uây","ưu","ơu"}
@@ -387,8 +403,16 @@ def _parse_body(body, tone, dd):
     if info is None and cluster in IMPLICIT:
         rendered, tone_idx = IMPLICIT[cluster]
         info = (rendered, tone_idx, False)
+    if info is None and cluster in FREE_CLUSTER_ALIASES:
+        rendered, tone_idx = FREE_CLUSTER_ALIASES[cluster]
+        info = (rendered, tone_idx, True)
     if info is None:
         return None
+    if cluster == "uee" and not _onset_ok(onset, info[0]) \
+            and _onset_ok(onset, "êu"):
+        # kuee/ghuee: onset khong dung truoc uê nhung dung
+        # truoc êu -> hoan vi thu ba cua êu (keeu/keue/kuee).
+        info = ("êu", 0, True)
     rendered, tone_idx, explicit = info
     if not gi_i and not _onset_ok(onset, rendered):
         return None
@@ -537,6 +561,20 @@ def _restore_double(s, i):
     chunk = rest[k + 1:]
     if chunk.startswith("ck") or chunk.startswith("tch") \
             or chunk.startswith("dge"):
+        return False
+    # v6.0 escape gn (dessign -> design): doi marker sau
+    # onset+nguyen am, rest la nguyen am + "gn" (onset cum
+    # cua am tiet sau kieu sign) thi doi la phim thoat huy
+    # dau nhu ho e cam, commit giu chu don o moi marker
+    # (dessign/ressign/deffign/derrign + hau to s/ed/ing/
+    # er/ment/ate...). Nguyen am tran truoc doi (assign/
+    # arraign, ke ca helloassign nguyen am truoc a) van
+    # khoi phuc doi that; mission/office/coffee/possible/
+    # assistant khong co gn sau nguyen am dau tien nen
+    # khong doi. Muon doi that go ba phim (desssign).
+    if (len(rest) >= 3 and rest[0] in VOWELS
+            and rest[1:3] == "gn" and i >= 2
+            and s[i - 2] not in VOWELS):
         return False
     if _silent_e_suffix(rest):
         # x/j/z doi truoc e cam khong co chinh ta Anh that

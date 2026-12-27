@@ -138,6 +138,21 @@ object TelexEngine {
                 Triple("ewu", "êu", 0),
             )) put(c, Triple(r, t, true))
         }
+    // v6.0 tha modifier tu do: doi nguyen am mu (aa/ee/oo) bi
+    // tach boi mot chu luot (keue = keeu = keu), moi hoan vi
+    // cua ewu. uee mo ho eu/ue xu ly theo onset o parseBody
+    // (kuee=keu, huee=hue). Khong hoan vi tu do moi cluster.
+    private val FREE_CLUSTER_ALIASES = mapOf(
+        "eue" to ("êu" to 0), "euw" to ("êu" to 0),
+        "uew" to ("êu" to 0), "weu" to ("êu" to 0),
+        "wue" to ("êu" to 0), "uwe" to ("êu" to 0),
+        "aua" to ("âu" to 0), "aya" to ("ây" to 0),
+        "oio" to ("ôi" to 0), "eie" to ("iê" to 1),
+        "ieue" to ("iêu" to 1), "eieu" to ("iêu" to 1),
+        "ueye" to ("uyê" to 2), "ouo" to ("uô" to 1),
+        "ouoi" to ("uôi" to 1), "uoio" to ("uôi" to 1),
+        "auay" to ("uây" to 1), "uaya" to ("uây" to 1),
+    )
     private val IMPLICIT = mapOf(
         "ie" to ("iê" to 1), "ye" to ("yê" to 1), "uo" to ("uô" to 1),
         "ue" to ("uê" to 1), "ieu" to ("iêu" to 1), "yeu" to ("yêu" to 1),
@@ -428,7 +443,18 @@ object TelexEngine {
             val (rendered, toneIdx) = IMPLICIT.getValue(cluster)
             info = Triple(rendered, toneIdx, false)
         }
+        if (info == null && cluster in FREE_CLUSTER_ALIASES) {
+            val (rendered, toneIdx) =
+                FREE_CLUSTER_ALIASES.getValue(cluster)
+            info = Triple(rendered, toneIdx, true)
+        }
         if (info == null) return null
+        if (cluster == "uee" && !onsetOk(onset, info.first) &&
+            onsetOk(onset, "êu")
+        ) {
+            // kuee: hoan vi thu ba cua êu (keeu/keue/kuee).
+            info = Triple("êu", 0, true)
+        }
         val (rendered, toneIdx, explicit) = info
         if (!giI && !onsetOk(onset, rendered)) return null
         if (!codaOk(rendered, coda)) return null
@@ -543,6 +569,17 @@ object TelexEngine {
         // pierres/terres/pierre2/posse/posses chot don piere/
         // tere/pieres/teres/piere2/pose/poses; muon doi that
         // go ba phim marker (pierrre/terrres/possses).
+        // v6.0 escape gn (dessign -> design): doi marker sau
+        // onset+nguyen am, rest la nguyen am + "gn" thi doi la
+        // phim thoat huy dau o moi marker (dessign/ressign/
+        // deffign + hau to). Nguyen am tran truoc doi (assign/
+        // helloassign) van khoi phuc doi that; mission/office/
+        // coffee/possible/assistant khong doi. Ba phim marker
+        // ra doi that (desssign).
+        if (rest.length >= 3 && rest[0] in VOWELS &&
+            rest.substring(1, 3) == "gn" && i >= 2 &&
+            s[i - 2] !in VOWELS
+        ) return false
         if (silentESuffix(rest)) {
             // x/j/z doi truoc e cam khong co chinh ta Anh that
             // (ajje/cajje/mazze/axxe, ke ca +s/d/ly/digit):
