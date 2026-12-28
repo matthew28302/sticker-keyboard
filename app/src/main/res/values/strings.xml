@@ -176,6 +176,9 @@
     <string name="sticker_preview_send">Gửi sticker</string>
     <string name="sticker_preview_close">Đóng</string>
     <string name="sticker_delete_option">Xóa sticker này</string>
+    <string name="sticker_preview_send_short">Gửi</string>
+    <string name="sticker_preview_share_short">Chia sẻ</string>
+    <string name="sticker_preview_delete_short">Xóa</string>
     <string name="sticker_deleted">Đã xóa sticker</string>
     <string name="mine_empty">Chưa có sticker tự tạo nào.\nTạo sticker từ ảnh của bạn, tách nền kiểu iMessage, rồi gửi từ đây. Nhấn giữ sticker để xem trước lớn, gửi, chia sẻ hoặc xóa.</string>
     <string name="mine_create_sticker">Tạo sticker của tôi</string>

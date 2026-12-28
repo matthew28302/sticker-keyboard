@@ -10,9 +10,13 @@ import android.content.SharedPreferences
 import android.util.Log
 import android.view.WindowManager
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.BitmapFactory
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.StateListDrawable
@@ -86,6 +90,92 @@ import java.security.MessageDigest
 import java.util.ArrayDeque
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Icon chip fitCenter trong hop vuong co dinh (v6.3 vong 2):
+ * bounds luon boxPx x boxPx de chip khong nhay rong khi icon
+ * tai xong, nhung anh con ve theo ti le goc can giua trong
+ * hop, khong keo meo vuong nhu setBounds thang len drawable
+ * khong vuong. Callback chuyen tiep de GIF dong van dong.
+ */
+private class FitCenterDrawable(
+    private val child: Drawable,
+    private val boxPx: Int,
+) : Drawable(), Drawable.Callback {
+
+    init {
+        child.callback = this
+    }
+
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        if (b.width() <= 0 || b.height() <= 0) return
+        val iw = child.intrinsicWidth.takeIf { it > 0 }
+            ?: b.width()
+        val ih = child.intrinsicHeight.takeIf { it > 0 }
+            ?: b.height()
+        val scale = min(
+            b.width().toFloat() / iw,
+            b.height().toFloat() / ih,
+        )
+        val w = (iw * scale).roundToInt().coerceAtLeast(1)
+        val h = (ih * scale).roundToInt().coerceAtLeast(1)
+        val left = b.left + (b.width() - w) / 2
+        val top = b.top + (b.height() - h) / 2
+        child.setBounds(left, top, left + w, top + h)
+        child.draw(canvas)
+    }
+
+    override fun setAlpha(alpha: Int) {
+        child.alpha = alpha
+    }
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {
+        child.colorFilter = colorFilter
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+
+    override fun getIntrinsicWidth(): Int = boxPx
+
+    override fun getIntrinsicHeight(): Int = boxPx
+
+    override fun setVisible(
+        visible: Boolean,
+        restart: Boolean,
+    ): Boolean {
+        val changed = super.setVisible(visible, restart)
+        child.setVisible(visible, restart)
+        return changed
+    }
+
+    override fun isStateful(): Boolean = child.isStateful
+
+    override fun setState(stateSet: IntArray): Boolean =
+        child.setState(stateSet)
+
+    override fun invalidateDrawable(who: Drawable) {
+        invalidateSelf()
+    }
+
+    override fun scheduleDrawable(
+        who: Drawable,
+        what: Runnable,
+        `when`: Long,
+    ) {
+        scheduleSelf(what, `when`)
+    }
+
+    override fun unscheduleDrawable(
+        who: Drawable,
+        what: Runnable,
+    ) {
+        unscheduleSelf(what)
+    }
+}
 
 /**
  * Bàn phím IME v2.0: gõ Telex chuẩn (UniKey/Laban) + panel sticker.
@@ -8829,13 +8919,25 @@ class StickerKeyboardService : InputMethodService() {
             // v6.3: icon sticker dai dien 30dp + ten ngan de
             // nhan bo bang hinh truoc khi doc chu. Thumbnail
             // dung co icon, khong decode full-size; GIF dong
-            // van dong tren chip. Loi tai icon thi chip chi
-            // con ten, khong vo layout.
+            // van dong tren chip. Vong 2: chừa cho co dinh
+            // bang placeholder trong suot cung bounds 30dp
+            // ngay tu dau va icon ve fitCenter trong hop do
+            // (FitCenterDrawable), chip khong nhay rong khi
+            // icon tai xong va anh khong vuong khong meo.
+            // Loi tai icon giu placeholder, chip chi con ten
+            // nhung be rong khong doi.
             if (iconFile != null) {
                 setPadding(dp(10), 0, dp(14), 0)
                 compoundDrawablePadding = dp(6)
                 val chip = this
                 val iconPx = dp(PanelGeometry.CHIP_ICON_DP)
+                fun chipPlaceholder(): Drawable =
+                    ColorDrawable(Color.TRANSPARENT).apply {
+                        setBounds(0, 0, iconPx, iconPx)
+                    }
+                chip.setCompoundDrawables(
+                    chipPlaceholder(), null, null, null,
+                )
                 val target = object : CustomTarget<Drawable>(
                     iconPx, iconPx,
                 ) {
@@ -8843,9 +8945,21 @@ class StickerKeyboardService : InputMethodService() {
                         resource: Drawable,
                         transition: Transition<in Drawable>?,
                     ) {
-                        resource.setBounds(0, 0, iconPx, iconPx)
+                        val icon = FitCenterDrawable(
+                            resource, iconPx,
+                        ).apply {
+                            setBounds(0, 0, iconPx, iconPx)
+                        }
                         chip.setCompoundDrawables(
-                            resource, null, null, null,
+                            icon, null, null, null,
+                        )
+                    }
+
+                    override fun onLoadFailed(
+                        errorDrawable: Drawable?,
+                    ) {
+                        chip.setCompoundDrawables(
+                            chipPlaceholder(), null, null, null,
                         )
                     }
 
@@ -8853,7 +8967,7 @@ class StickerKeyboardService : InputMethodService() {
                         placeholder: Drawable?,
                     ) {
                         chip.setCompoundDrawables(
-                            null, null, null, null,
+                            chipPlaceholder(), null, null, null,
                         )
                     }
                 }
@@ -8865,6 +8979,7 @@ class StickerKeyboardService : InputMethodService() {
                 }
                 Glide.with(chip)
                     .load(iconFile)
+                    .fitCenter()
                     .override(iconPx, iconPx)
                     .transition(
                         DrawableTransitionOptions()
@@ -8926,24 +9041,32 @@ class StickerKeyboardService : InputMethodService() {
             pruneRecentPaths()
         }
         val pinned = unifiedPinned()
+        // Signature cache hang chip gom pinned + recent o
+        // MOI cap (v6.3 vong 2): ghim doi thu tu/nhan/icon
+        // dai dien cap cha, recent doi icon chip Gan day
+        // (so luong + file dau) ke ca khi tap bo khong doi;
+        // thieu mot trong hai thi hang chip cu bi dung lai
+        // voi icon/nhan cu.
+        val pinRecentSignature = "|pin:" +
+            pinned.joinToString(",") + "|recent:" +
+            recentPaths().size + ":" +
+            (recentPaths().firstOrNull() ?: "")
         val signature = when (chipLevel) {
             ChipLevel.PARENT -> "parent:" + currentPack + "|" +
                 parentsPresent().joinToString(",") { it.id } +
                 "|" + (selectedParentId ?: "") +
-                "|recent:" + recentPaths().size
+                pinRecentSignature
             ChipLevel.CHILD -> "child:" + currentPack + "|" +
                 (selectedParentId ?: "") + "|" +
                 childrenOf(selectedParentId ?: "")
                     .joinToString(",") {
                         "${it.id}:${it.items.size}"
-                    } + "|pin:" + pinned.joinToString(",") +
-                "|recent:" + recentPaths().size + ":" +
-                (recentPaths().firstOrNull() ?: "")
+                    } + pinRecentSignature
             ChipLevel.SEARCH -> "search:" + currentPack + "|" +
                 localSearchPackIds.joinToString(",") +
                 "|dl:" + localSearchDownloadHints
                     .joinToString(",") { it.first } +
-                "|pin:" + pinned.joinToString(",")
+                pinRecentSignature
         }
         if (signature == builtGroupSignature &&
             container.childCount > 0
@@ -10598,11 +10721,28 @@ class StickerKeyboardService : InputMethodService() {
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                 ).apply { topMargin = dp(8) }
             }
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
+            // Nut preview gon (v6.3 vong 2): nhan ngan
+            // Gui/Chia se/Xoa/Dong (mo ta day du o
+            // contentDescription), 4 nut xep 2x2 thay vi
+            // chen 4 nut nhan dai trong be ngang anh 220dp;
+            // 2-3 nut mot hang. Moi nut van cham cao 48dp.
+            val deletable = item is
+                StickerAdapter.Item.FileItem &&
+                ("/stickers/mine/" in item.file.absolutePath ||
+                    "/stickers/imported/" in
+                    item.file.absolutePath)
+            val buttonCount = 2 +
+                (if (item is StickerAdapter.Item.FileItem) {
+                    1
+                } else {
+                    0
+                }) + (if (deletable) 1 else 0)
+            val buttonsPerRow = if (buttonCount > 3) 2 else 3
+            val rows = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    dp(48),
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
                 ).apply { topMargin = dp(12) }
             }
             val root = LinearLayout(this).apply {
@@ -10615,19 +10755,41 @@ class StickerKeyboardService : InputMethodService() {
                 }
                 addView(image)
                 addView(name)
-                addView(row)
+                addView(rows)
             }
             val dialog = AlertDialog.Builder(this)
                 .setView(root)
                 .create()
+            var buttonIndex = 0
+            var currentRow: LinearLayout? = null
             fun addButton(
                 label: String,
+                description: String,
                 primary: Boolean,
                 action: () -> Unit,
             ) {
+                if (buttonIndex % buttonsPerRow == 0) {
+                    currentRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams =
+                            LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams
+                                    .MATCH_PARENT,
+                                dp(48),
+                            ).apply {
+                                if (buttonIndex > 0) {
+                                    topMargin = dp(8)
+                                }
+                            }
+                    }
+                    rows.addView(currentRow)
+                }
+                buttonIndex++
                 val btn = Button(this).apply {
                     text = label
+                    contentDescription = description
                     textSize = 14f
+                    setPadding(dp(8), 0, dp(8), 0)
                     layoutParams = LinearLayout.LayoutParams(
                         0, dp(48), 1f,
                     ).apply {
@@ -10656,9 +10818,12 @@ class StickerKeyboardService : InputMethodService() {
                         action()
                     }
                 }
-                row.addView(btn)
+                currentRow?.addView(btn)
             }
             addButton(
+                getString(
+                    R.string.sticker_preview_send_short,
+                ),
                 getString(R.string.sticker_preview_send),
                 primary = true,
             ) {
@@ -10675,14 +10840,18 @@ class StickerKeyboardService : InputMethodService() {
             }
             if (item is StickerAdapter.Item.FileItem) {
                 addButton(
+                    getString(
+                        R.string.sticker_preview_share_short,
+                    ),
                     getString(R.string.sticker_share_option),
                     primary = false,
                 ) { shareStickerFile(item) }
-                val path = item.file.absolutePath
-                if ("/stickers/mine/" in path ||
-                    "/stickers/imported/" in path
-                ) {
+                if (deletable) {
                     addButton(
+                        getString(
+                            R.string
+                                .sticker_preview_delete_short,
+                        ),
                         getString(
                             R.string.sticker_delete_option,
                         ),
@@ -10691,6 +10860,7 @@ class StickerKeyboardService : InputMethodService() {
                 }
             }
             addButton(
+                getString(R.string.sticker_preview_close),
                 getString(R.string.sticker_preview_close),
                 primary = false,
             ) { }

@@ -857,11 +857,85 @@ def _candidates(s):
             cand.setdefault(i, []).append((j, p.output, p.tone))
     return cand
 
+def _elongation_parse(s):
+    """Keo dai nguyen am sau am tiet co dau thanh (v6.3 vong 2,
+    user: go dajaaaaa khong ra daaaaaa co dau nang, trong khi
+    ddasiii=da iii dung). Run cung mot nguyen am o cuoi token
+    dai >= 2 ma tien to con lai parse dung mot am tiet co dau
+    thanh (kind viet, moi modifier/coda/luot, moi vi tri phim
+    dau trong tien to) thi run la keo dai: giu nguyen am tiet
+    co dau + run nguyen am tran, khong hoan literal/mat dau o
+    bat ky phim lap nao tu phim lap thu hai (dajaaaaa=daaaaaa
+    nang, dasaaa=daaaa sac, dusuuu=duuuu sac, dysyyy=dyyyy sac,
+    ddisiii=di iii sac, hoajaaa=hoaaaa nang, tansaaa=tanaaa
+    sac, nguyeenxeee=nguyen eee, daasaaa=daaaa sac mu,
+    taisiii=taiiii sac). Nguyen am keo dai bat ky (da iii/
+    da eee), khong chi nguyen am cuoi nucleus.
+
+    Danh doi trung gian (xung dot oracle, chot v6.3 vong 2):
+    phim lap DAU tien giu oracle cu de corpus basic 0 fail --
+    daja=da nang mu (modifier sau dau), casa=ca sac mu,
+    dasa=da sac mu, dusu=duu sac, ddasi=dai sac (luot),
+    dysy/ddisi/hoaja/tansa literal nhu cu; tu phim lap thu
+    hai reinterpret toan bo run thanh keo dai, ke ca escape
+    cu casaa=casa bi thay bang casaa=caaa sac. Am tiet ngang
+    (ke ca mu/moc khong dau thanh) khong vao rule: escape
+    daaa=daa, seee=see, aaa=aa giu nguyen. Duong phim echo
+    mo (daja=da mu nang roi lap aa trung raw voi da nang+aaa)
+    doc theo reinterpret keo dai cua am tiet tran; muon keo
+    dai am tiet mu thi go dau sau modifier (daajaa=daa mu
+    nang). Thu split run dai nhat truoc (tien to ngan nhat)
+    de reinterpret thang modifier echo."""
+    if len(s) < 4 or s[-1] not in VOWELS:
+        return None
+    v = s[-1]
+    run = 0
+    for c in reversed(s):
+        if c != v:
+            break
+        run += 1
+    if run < 2:
+        return None
+    for r in range(run, 1, -1):
+        prefix = s[:-r]
+        if len(prefix) < 2:
+            break
+        p = _parse_syllable(prefix)
+        if p is None or not p.tone or p.kind != "viet":
+            continue
+        # Run aa/ee/oo khac nguyen am cuoi nucleus co the la
+        # modifier tao nucleus kep sau dau (isee=ie sac,
+        # usoo=uo sac, usee=ue sac, usaa=ua sac mu,
+        # uysee=uye sac): corpus basic thang, khong keo dai
+        # o split nay. Run dai hon thi split ngan hon doc
+        # am tiet kep + keo dai (iseee=ie sac + ee). Run
+        # cung nguyen am cuoi (dasaa) hoac run i/u/y
+        # (ddasiii) va run khong tao nucleus hop le
+        # (ddasee=da sac + ee) van keo dai.
+        if v in "aeo" and ((p.rendered, v) in (
+                ("i", "e"), ("y", "e"), ("u", "o"),
+                ("u", "e"), ("u", "a"), ("uy", "e"))
+                or (p.rendered == "i" and p.onset == "g"
+                    and v in "ao")):
+            # gi + aa/oo = gia mu/gio mu (gisaa, gisoo)
+            # Chi nucleus kep implicit iê/yê/uô/uê/uâ/uyê;
+            # alias luot tu do (aua=âu, oio=ôi, uwe=êu) ma
+            # compose thuong tra escape literal (ausaa=ausa)
+            # thi keo dai thang (ausaa=auaa sac).
+            q = _parse_syllable(prefix + v * 2)
+            if q is not None and q.tone and q.kind == "viet":
+                continue
+        return p.output + v * r
+    return None
+
 def _compose_lower(s, commit):
     if not s:
         return s
     if not (s.isascii() and s.isalpha() and s.islower()):
         return _literal_chunk(s, commit)
+    elong = _elongation_parse(s)
+    if elong is not None:
+        return elong
     # dd + phim dau cho nguyen am (ddxa=da~): onset dd da render
     # đ o phim truoc, phim dau chua co nguyen am de gan thi giu
     # đ + phim dau literal (đx), khong un-render thanh ddx roi

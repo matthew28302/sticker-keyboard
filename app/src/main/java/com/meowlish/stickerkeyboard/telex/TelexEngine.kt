@@ -893,9 +893,63 @@ object TelexEngine {
         data class Viet(val a: Int, val b: Int, val output: String) : Seg()
     }
 
+    // Keo dai nguyen am sau am tiet co dau thanh (v6.3 vong
+    // 2, user dajaaaaa khong ra daaaaaa nang): run cung mot
+    // nguyen am cuoi token >= 2 ma tien to parse dung mot am
+    // tiet co dau (moi modifier/coda/luot/vi tri dau) thi
+    // giu am tiet co dau + run tran, khong mat dau tu phim
+    // lap thu hai (dasaaa/dusuuu/dysyyy/ddisiii/hoajaaa/
+    // tansaaa/nguyeenxeee/daasaaa/taisiii). Danh doi trung
+    // gian: phim lap dau giu oracle cu (daja=da mu nang,
+    // casa=ca mu sac, dusu, ddasi luot, dysy/ddisi/hoaja/
+    // tansa literal) de corpus basic 0 fail; tu lap thu hai
+    // reinterpret keo dai, escape cu casaa=casa thanh
+    // casaa=caaa sac. Ngang (ke ca mu/moc) khong vao rule:
+    // daaa=daa/seee=see giu escape. Echo mo daja+aa trung
+    // raw da nang+aaa doc keo dai tran; keo dai am tiet mu
+    // go dau sau modifier (daajaa). Run aa/ee/oo khac
+    // nguyen am cuoi tao nucleus kep sau dau (isee=ie sac,
+    // usoo=uo sac, uysee=uye sac) la corpus, khong keo dai
+    // o split do; run dai hon doc am tiet kep + keo dai.
+    // Mirror _elongation_parse ben Python.
+    private fun elongationParse(s: String): String? {
+        if (s.length < 4 || s.last() !in VOWELS) return null
+        val v = s.last()
+        var run = 0
+        for (i in s.length - 1 downTo 0) {
+            if (s[i] != v) break
+            run++
+        }
+        if (run < 2) return null
+        for (r in run downTo 2) {
+            val prefix = s.dropLast(r)
+            if (prefix.length < 2) break
+            val p = parseSyllable(prefix) ?: continue
+            if (p.tone == '\u0000' || p.kind != "viet") continue
+            // Chi nucleus kep implicit ie/ye/uo/ue/ua/uye;
+            // alias luot tu do (aua, oio, uwe) compose
+            // thuong tra escape literal thi keo dai thang.
+            if (v in "aeo" && ((p.rendered to v) in setOf(
+                    "i" to 'e', "y" to 'e', "u" to 'o',
+                    "u" to 'e', "u" to 'a', "uy" to 'e',
+                ) || (p.rendered == "i" && p.onset == "g" &&
+                    v in "ao"))
+            ) {
+                val q = parseSyllable(prefix + v.toString()
+                    .repeat(2))
+                if (q != null && q.tone != '\u0000' &&
+                    q.kind == "viet"
+                ) continue
+            }
+            return p.output + v.toString().repeat(r)
+        }
+        return null
+    }
+
     private fun composeLower(s: String, commit: Boolean): String {
         if (s.isEmpty()) return s
         if (s.any { it !in 'a'..'z' }) return literalChunk(s, commit)
+        elongationParse(s)?.let { return it }
         // dd + phim dau cho nguyen am (ddxa=da~): onset dd da
         // render đ o phim truoc, phim dau chua co nguyen am de
         // gan thi giu đ + phim dau literal (đx), khong

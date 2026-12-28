@@ -56,12 +56,13 @@ for base, tone_key, elong, n in PERM_BASES:
     check(f"invariant elong1-before {base}{elong}{tone_key}",
           invariant(base + elong + tone_key), True)
 
-# Oracle hien hanh ho keo dai + residual (khong doi v6.2).
+# Oracle hien hanh ho keo dai v6.3 vong 2 (run >=2 sau am
+# tiet co dau = keo dai giu dau) + residual.
 for raw, want in [
-    ("meofoo", "meofo"), ("meooof", "meooof"),
-    ("mefooo", "mefoo"), ("cuowifii", "cuowifii"),
-    ("depjpp", "depjpp"), ("casaaa", "casaa"),
-    ("chusuu", "chusuu"), ("casaa", "casa"),
+    ("meofoo", "mèooo"), ("meooof", "meooof"),
+    ("mefooo", "mèooo"), ("cuowifii", "cườiii"),
+    ("depjpp", "depjpp"), ("casaaa", "cáaaa"),
+    ("chusuu", "chúuu"), ("casaa", "cáaa"),
     ("class", "clas"), ("access", "acces"),
     ("stuff", "stuf"), ("visa", "vía"), ("muse", "muế"),
     ("bathroom", "bathổm"), ("cheese", "chế"),

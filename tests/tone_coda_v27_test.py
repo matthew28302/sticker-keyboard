@@ -162,7 +162,7 @@ for raw, expected in [("beef", "bề"), ("door", "dổ"),
                       ("downs", "dớn"), ("ddos", "đó")]:
     check(f"Việt {raw} -> {expected}",
           compose(raw) == expected)
-check("keo dai casaa -> casa (v6.2)", compose("casaa") == "casa")
+check("keo dai casaa -> caaa sac (v6.3)", compose("casaa") == "cáaa")
 check("keo dai meooof literal (v6.2)", compose("meooof") == "meooof")
 # mays=máy/trais=trái/vias=vía và chaos=cháo/hair=hải/
 # chair=chải/vary=vảy/days=dáy/pays=páy/says=sáy/bays=báy
