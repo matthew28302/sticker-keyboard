@@ -8,26 +8,30 @@ fun check(name: String, cond: Boolean, extra: String = "") {
 }
 
 fun main() {
-    // --- Panel v6.3: 3 cot o lon, hang tron, cham >=48dp ---
-    check("cols360", PanelGeometry.stickerColumns(360) == 3)
-    check("cols390", PanelGeometry.stickerColumns(390) == 3)
-    check("cols411", PanelGeometry.stickerColumns(411) == 3)
-    check("cols480", PanelGeometry.stickerColumns(480) == 4)
-    check("cols800", PanelGeometry.stickerColumns(800) == 6)
+    // --- Panel v6.4: 5 cot gon, hang tron, cham >=48dp ---
+    check("cols360", PanelGeometry.stickerColumns(360) == 5)
+    check("cols390", PanelGeometry.stickerColumns(390) == 5)
+    check("cols411", PanelGeometry.stickerColumns(411) == 5)
+    check("cols480", PanelGeometry.stickerColumns(480) == 6)
+    check("cols800", PanelGeometry.stickerColumns(800) == 10)
     val panel = PanelGeometry.panelHeightDp(56, false)
-    check("panel368", panel == 368, "$panel")
+    check("panel328", panel == 328, "$panel")
     check("rows3", PanelGeometry.stickerRows(panel, "bundled") == 3)
     val cellH = PanelGeometry.stickerCellHeightDp(panel, "bundled")
-    check("cellH90", cellH in 90f..91f, "$cellH")
-    check("cellW126", (390 - 12) / 3 == 126)
-    check("searchRows2",
-        PanelGeometry.stickerRows(panel, "bundled", true) == 2)
+    check("cellH77", cellH in 76f..78f, "$cellH")
+    check("cellW75", (390 - 12) / 5 == 75)
+    check("visible15",
+        PanelGeometry.stickerColumns(390) *
+            PanelGeometry.stickerRows(panel, "bundled") == 15)
+    // v6.4 bo tim bo local: searchRowVisible khong tru luoi.
+    check("searchRows3",
+        PanelGeometry.stickerRows(panel, "bundled", true) == 3)
     check("klipyRows3", PanelGeometry.stickerRows(panel, "klipy") == 3)
     check("emojiCell>=48",
         PanelGeometry.emojiCellHeightDp(panel) >= 48f)
     check("emojiCols390", PanelGeometry.emojiColumns(390) == 7)
     check("clipRows5", PanelGeometry.clipboardFullRows(panel) == 5)
-    check("chipIcon30", PanelGeometry.CHIP_ICON_DP == 30)
+    check("chipIcon24", PanelGeometry.CHIP_ICON_DP == 24)
     check("preview220", PanelGeometry.PREVIEW_IMAGE_DP == 220)
     // Moi chieu cao phim/hang so: o van >=48dp, hang tron
     for (kh in listOf(48, 52, 56, 60, 64, 72)) {

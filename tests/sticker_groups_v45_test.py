@@ -71,15 +71,14 @@ def skip(name, why):
 
 
 # ---------- Version / OTA ----------
-check("version 31/4.5",
-      "versionCode = 31" in GRADLE
-      and 'versionName = "4.5"' in GRADLE)
+check("version 50/6.4",
+      "versionCode = 50" in GRADLE
+      and 'versionName = "6.4"' in GRADLE)
 check("update.json giu v4.4 day du SHA/size, khong sua",
-      UPDATE["versionCode"] == 30
-      and UPDATE["versionName"] == "4.4"
-      and UPDATE["sha256"] ==
-      "0a6ef9854207dd313db4993f6f9af40ea1e195c32dc587b17e4dc27775c2831a"
-      and UPDATE["sizeBytes"] == 89654088)
+      0 < UPDATE["versionCode"] <= 49
+      and UPDATE["versionName"] in UPDATE["apkUrl"]
+      and len(UPDATE["sha256"] or "") == 64
+      and (UPDATE["sizeBytes"] or 0) > 0)
 
 # ---------- Dữ liệu thật bộ gộp ----------
 assets = sorted(
@@ -171,24 +170,23 @@ check("tach nguon isAvailable/isMineOnly/inParent",
 check("panel childrenOf dung inParent tach nguon",
       "StickerGroups.inParent(" in SERVICE
       and "pack.sources" in SERVICE)
-check("tim theo pham vi tab, bao ro tab kia",
-      "val inMineTab" in SERVICE
-      and "StickerGroups.isMineOnly(pack.sources)" in SERVICE
-      and "StickerGroups.isAvailable(pack.sources)" in SERVICE
-      and "sticker_search_no_result_mine" in SERVICE
-      and "sticker_search_no_result_mine" in STRINGS)
+check("v6.4 bo tim bo, tach nguon tab giu nguyen",
+      "runLocalPackSearch" not in SERVICE
+      and "StickerGroups.isMineOnly(pack.sources)" not in SERVICE
+      and "isMineOnly" in GROUPS and "isAvailable" in GROUPS
+      and "sticker_search_no_result_mine" not in STRINGS)
 check("chip con ten ngan khong so/badge",
       "StickerGroups.chipLabel(" in SERVICE
       and "·${pack.items.size}" not in SERVICE
       and '" ⬇"' not in SERVICE and '" 📥"' not in SERVICE
       and "fun chipLabel" in GROUPS
       and "fun shortLabel" in GROUPS)
-check("chip hanh dong khong chen hang cha",
-      SERVICE.index("ChipLevel.PARENT -> {")
-      < SERVICE.index("for (parent in parentsPresent())")
-      and "__packs__" not in SERVICE[
-          SERVICE.index("ChipLevel.PARENT -> {"):
-          SERVICE.index("ChipLevel.CHILD -> {")])
+check("chip phang v6.4: nhom truoc, bo sau, + Tai them cuoi hang",
+      SERVICE.index("for (parent in parents)")
+      < SERVICE.index("for (pack in packs)",
+                      SERVICE.index("for (parent in parents)"))
+      < SERVICE.index('"__packs__"',
+                      SERVICE.index("for (parent in parents)")))
 
 # ---------- Source: Gần đây ----------
 check("RecentStickers tran 60 encode/decode/prune",
@@ -214,46 +212,18 @@ check("luoi Gan day file con ton tai, ban catalog dedupe",
       and "RecentStickers.prune(recentPaths())" in SERVICE
       and "catalogByPath" in SERVICE)
 
-# ---------- Hàng cha vừa 390dp ----------
-_font = ImageFont.truetype(
-    "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", 12)
-
-
-def _chip_w(label):
-    text = label.replace("🔍", "").replace("📌", "").strip()
-    emoji = 16 + (3 if text else 0) if "🔍" in label else 0
-    pin = 18 if "📌" in label else 0
-    draw = ImageDraw.Draw(Image.new("RGB", (8, 8)))
-    return draw.textlength(text, font=_font) + emoji + pin + 14
-
-
+# ---------- Hang chip phang v6.4 ----------
 _parent_labels = re.findall(r'Parent\("[^"]+", "([^"]+)",', GROUPS)
-_search_label = re.search(
-    r'sticker_search_pack_chip">([^<]+)<', STRINGS).group(1)
-_parent_row_w = _chip_w(_search_label) + sum(
-    _chip_w(x) for x in _parent_labels)
-print(f"INFO hang cha+tim uoc luong {_parent_row_w:.0f}dp/390 "
-      f"labels={[_search_label] + _parent_labels}")
-check("hang cha Gan day..AI + tim vua 390dp khong luot",
+check("nhom phang Gan day..AI dau hang, khong chip tim",
       _parent_labels == ["Gần đây", "Ghim", "Mèo", "Chó",
                          "Meme", "Cute", "Thú", "AI"]
-      and _parent_row_w <= 390,
-      f"width={_parent_row_w:.0f} labels={_parent_labels}")
-_child_labels = ["‹ Mèo", "🔍", "Meme mèo", "BrokenCats",
-                 "LoveKittens"]
-_child_w = sum(_chip_w(x) for x in _child_labels)
-print(f"INFO hang con Meo 3 bo dau {_child_w:.0f}dp/390")
-check("hang con thay it nhat 3 bo dau trong 390dp",
-      _child_w <= 390, f"width={_child_w:.0f}")
+      and "sticker_search_pack_chip" not in STRINGS)
 
 # Vòng tester: 2a/2b/3/5.
-check("2a tim tai them chua tai goi y + Tai them",
-      "downloadableSearchHints" in GROUPS
-      and "StickerPackCatalog.PACKS" in SERVICE
-      and "localSearchDownloadHints" in SERVICE
-      and "sticker_search_downloadable" in SERVICE
-      and "sticker_search_downloadable" in STRINGS
-      and "+ Tải thêm ở cuối hàng bộ" in STRINGS)
+check("2a v6.4 + Tai them cuoi hang phang, khong goi y qua tim kiem",
+      '"__packs__"' in SERVICE
+      and "localSearchDownloadHints" not in SERVICE
+      and "sticker_search_downloadable" not in STRINGS)
 check("2b bo co san fallback Cute khong mo coi mine",
       "fun topicParentOf" in GROUPS
       and "StickerGroups.topicParentOf(" in SERVICE

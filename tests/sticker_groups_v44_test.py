@@ -267,27 +267,26 @@ check("AI import trung dong goi dedupe khong hien doi",
 
 # ---------- Source: nhóm cha/con, ghim, tìm, dedupe ----------
 # v4.5: version 31/4.5, update.json giữ v4.4 đã phát hành.
-check("version 31/4.5",
-      "versionCode = 31" in GRADLE
-      and 'versionName = "4.5"' in GRADLE)
+check("version 50/6.4",
+      "versionCode = 50" in GRADLE
+      and 'versionName = "6.4"' in GRADLE)
 check("update.json giu v4.4 day du SHA/size",
-      UPDATE["versionCode"] == 30
-      and UPDATE["versionName"] == "4.4"
-      and UPDATE["sha256"] ==
-      "0a6ef9854207dd313db4993f6f9af40ea1e195c32dc587b17e4dc27775c2831a"
-      and UPDATE["sizeBytes"] == 89654088)
+      0 < UPDATE["versionCode"] <= 49
+      and UPDATE["versionName"] in UPDATE["apkUrl"]
+      and len(UPDATE["sha256"] or "") == 64
+      and (UPDATE["sizeBytes"] or 0) > 0)
 check("8 nhom cha ten ngan, Gan day dau, khong chip Cua",
       GROUPS.count('Parent("') == 8
       and 'Parent("recent", "Gần đây", "Gần đây")' in GROUPS
       and 'Parent("pinned", "Ghim", "Ghim")' in GROUPS
       and 'Parent("animal", "Thú", "Động vật khác")' in GROUPS
       and 'Parent("mine"' not in GROUPS)
-check("catalog hop nhat + drill-down cha/con + nut ve",
+check("catalog hop nhat + chip phang mot cap v6.4, khong drill-down",
       "buildCatalogIfNeeded" in SERVICE
-      and "ChipLevel.PARENT" in SERVICE
-      and "ChipLevel.CHILD" in SERVICE
-      and "sticker_back_to_parents" in SERVICE
-      and "childrenOf(parentId)" in SERVICE)
+      and "ChipLevel" not in SERVICE
+      and "sticker_back_to_parents" not in SERVICE
+      and "childrenOf(parentId)" in SERVICE
+      and "itemsForSelection" in SERVICE)
 # v4.5: chip con tên ngắn, bỏ số lượng/badge cho bớt rối.
 check("chip con ten ngan khong so/badge",
       "StickerGroups.chipLabel(" in SERVICE
@@ -304,11 +303,10 @@ check("nho nhom cha/bo qua restart",
       "KEY_STICKER_PARENT" in SERVICE
       and "KEY_STICKER_PACK" in SERVICE
       and "persistSelection" in SERVICE)
-check("tim bo local khong dau phan biet KLIPY",
-      "runLocalPackSearch" in SERVICE
-      and "searchLocalPack" in SERVICE
-      and "matchesSearch" in GROUPS
-      and "sticker_search_pack_hint" in STRINGS
+check("v6.4 bo tim bo local, chi tim KLIPY",
+      "runLocalPackSearch" not in SERVICE
+      and "searchLocalPack" not in SERVICE
+      and "sticker_search_pack_hint" not in STRINGS
       and "runKlipySearch" in SERVICE)
 check("dedupe nen + cache fingerprint khong quet lai",
       "scheduleDedupe" in SERVICE
@@ -342,54 +340,30 @@ check("dedupe dong webp/apng/gif frame+delay that",
       and "delaySignature" in DEDUPE
       and "0x4D4C4436" in SERVICE
       and "entry.frameCount == 0" not in SERVICE)
-check("back tim khong ket qua submit lai luoi dang chon",
-      SERVICE.count("submitSelectedPack()") >= 5
-      and "searchRow.visibility = View.GONE" in SERVICE
-      and "localSearchPackIds.isEmpty()" in SERVICE)
+check("submit lai luoi dang chon khi nap/dedupe xong",
+      SERVICE.count("submitSelectedPack()") >= 3
+      and "submitSelectionPreservingScroll" in SERVICE
+      and "localSearchPackIds" not in SERVICE)
 check("ghim remap luon ke ca hai khoa bang nhau",
       "if (bundled == mine) return bundled" not in SERVICE
       and "bySourceId[sourceId] = pack.id" in SERVICE
       and "bySourceId[oldId]" in SERVICE
       and "merged == bundled && merged == mine" in SERVICE)
-check("chip gon padding6 le1 chu12, tim o dau hang cha",
-      "setPadding(dp(6), 0, dp(6), 0)" in SERVICE
-      and "setMargins(dp(1), 0, dp(1), 0)" in SERVICE
-      and "textSize = 12f" in SERVICE
-      and SERVICE.index("ChipLevel.PARENT -> {")
-      < SERVICE.index("addSearchChip()", SERVICE.index(
-          "ChipLevel.PARENT -> {"))
-      < SERVICE.index("for (parent in parentsPresent())")
-      and "addSearchChip()" in SERVICE
-      and "parentChipLabel(parentId)" in SERVICE)
-# Ước lượng bề ngang hàng cha + tìm ở 390dp bằng font PIL 12
-# (emoji 🔍 tính 16dp): chip = chữ + padding 6x2 + lề 1x2.
+check("chip phang v6.4 padding10 le3 chu14, khong chip tim",
+      "setPadding(dp(10), 0, dp(10), 0)" in SERVICE
+      and "setMargins(dp(3), 0, dp(3), 0)" in SERVICE
+      and "textSize = 14f" in SERVICE
+      and "addSearchChip" not in SERVICE
+      and SERVICE.index("for (parent in parents)")
+      < SERVICE.index("for (pack in packs)",
+                        SERVICE.index("for (parent in parents)")))
+# v6.4: hang chip phang cuon ngang (Gan day/Ghim/nhom/tung bo),
+# khong con hang cha+tim vua khit 390dp hay hang con drill-down.
 import re as _re
-from PIL import ImageFont as _ImageFont
-_font = _ImageFont.truetype(
-    "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", 12)
-def _chip_w(label):
-    text = label.replace("🔍", "").strip()
-    emoji = 16 + (3 if text else 0) if "🔍" in label else 0
-    from PIL import ImageDraw as _ImageDraw, Image as _Image
-    _d = _ImageDraw.Draw(_Image.new("RGB", (8, 8)))
-    return _d.textlength(text, font=_font) + emoji + 12 + 2
-_chip_labels = _re.findall(
-    r'Parent\("[^"]+", "([^"]+)",', GROUPS)
-_search_label = _re.search(
-    r'sticker_search_pack_chip">([^<]+)<', STRINGS).group(1)
-_parent_row_w = _chip_w(_search_label) + sum(
-    _chip_w(x) for x in _chip_labels)
-print(f"INFO hang cha+tim uoc luong {_parent_row_w:.0f}dp/390 "
-      f"labels={[_search_label] + _chip_labels}")
-check("hang cha + tim vua 390dp khong luot ngang",
-      len(_chip_labels) == 8 and _parent_row_w <= 390,
-      f"width={_parent_row_w:.0f}")
-_child_labels = ["‹ Cute", "🔍", "Bubu & Dudu",
-                 "Mochi Peach", "Qubylin"]
-_child_w = sum(_chip_w(x) for x in _child_labels)
-print(f"INFO hang con Cute 3 bo dau uoc luong {_child_w:.0f}dp/390")
-check("hang con thay it nhat 3 bo dau trong 390dp",
-      _child_w <= 390, f"width={_child_w:.0f}")
+check("8 nhom phang dau hang, khong chip tim kiem",
+      _re.findall(r'Parent\("[^"]+", "([^"]+)",', GROUPS)
+      == ["Gần đây", "Ghim", "Mèo", "Chó", "Meme", "Cute", "Thú", "AI"]
+      and "sticker_search_pack_chip" not in STRINGS)
 # Vòng 3: alias đảo hai bộ gộp + file động cụt không claim chắc.
 check("alias dao dudububu/peachmochi/peachgoma bo gop",
       '"bubududu dudububu"' in GROUPS

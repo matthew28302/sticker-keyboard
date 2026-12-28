@@ -102,10 +102,10 @@ def zip_picker_is_multi():
 def source_contract():
     m_code = re.search(r"versionCode\s*=\s*(\d+)", GRADLE)
     m_name = re.search(r'versionName\s*=\s*"([^"]+)"', GRADLE)
-    check("versionCode 31 / versionName 4.5",
+    check("versionCode 50 / versionName 6.4",
           bool(m_code and m_name)
-          and m_code.group(1) == "31"
-          and m_name.group(1) == "4.5",
+          and m_code.group(1) == "50"
+          and m_name.group(1) == "6.4",
           f"hien tai code={m_code.group(1) if m_code else '?'} "
           f"name={m_name.group(1) if m_name else '?'}")
 
@@ -207,11 +207,12 @@ def grouping_contract():
           and "GROUP_LABELS" not in chips
           and "groupLabel" not in chips,
           f"con={emotion_in_chips}")
-    check("chip cha/con theo catalog hop nhat dong goi+tai+import",
-          "StickerGroups.PARENTS" in chips
-          and "childrenOf(parentId)" in chips
-          and "ChipLevel.PARENT" in SERVICE_KT
-          and "ChipLevel.CHILD" in SERVICE_KT)
+    # v6.4: chip phang mot cap tu catalog hop nhat, khong drill-down.
+    check("chip phang theo catalog hop nhat dong goi+tai+import",
+          "parentsPresent()" in chips
+          and "childrenOf(parent.id)" in chips
+          and "ChipLevel" not in SERVICE_KT
+          and "itemsForSelection" in SERVICE_KT)
     check("loc chon bo: catalog gop canonical Bubu/Mochi/AI, "
           "khong lan bo khac",
           "StickerGroups.canonicalPack" in filt

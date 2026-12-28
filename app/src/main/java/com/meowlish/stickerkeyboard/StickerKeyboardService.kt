@@ -721,8 +721,11 @@ class StickerKeyboardService : InputMethodService() {
     // tự tạo ở tab Của tôi. Cùng nhân vật gộp một bộ duy nhất
     // (Bubu, Mochi Peach gồm Peach Goma, Mofusand...), dedupe
     // hash + gần trùng ở tầng hiển thị (không xóa file gốc).
-    // Hàng chip một hàng drill-down cha -> con để lưới giữ 3
-    // hàng đầy đủ, quay lại nhóm cha bằng chip "‹ Nhóm".
+    // v6.4: hàng chip MỘT cấp phẳng (user: ấn Chó lại hiện
+    // các loại chó, phiền): Gần đây/Ghim/nhóm chủ đề/từng bộ
+    // cùng một hàng cuộn ngang, chọn chip nào lưới của mục
+    // đó hiện ngay (nhóm = gộp mọi bộ trong nhóm). Không còn
+    // drill-down cha -> con, không chip tìm kiếm bộ local.
     private data class LocalPack(
         val id: String,
         val label: String,
@@ -732,14 +735,12 @@ class StickerKeyboardService : InputMethodService() {
         val items: List<StickerAdapter.Item.FileItem>,
         val order: Int,
     )
-    private enum class ChipLevel { PARENT, CHILD, SEARCH }
     private var catalogPacks: List<LocalPack> = emptyList()
     private var catalogBundledRef: List<StickerAdapter.Item>? = null
     private var catalogMineRef: List<StickerAdapter.Item>? = null
     private var catalogDeduped = false
     @Volatile
     private var dedupeInFlight = false
-    private var chipLevel = ChipLevel.CHILD
     private var selectedParentId: String? = null
     private var selectedPackId: String? = null
     // Lựa chọn riêng từng tab (vòng tester v4.5): Sticker
@@ -750,11 +751,6 @@ class StickerKeyboardService : InputMethodService() {
     private var bundledTabPackId: String? = null
     private var mineTabPackId: String? = null
     private var tabSelectionsLoaded = false
-    private var localSearchPackIds: List<String> = emptyList()
-    // Gợi ý bộ tải thêm chưa tải khớp tìm kiếm tab Sticker
-    // (id/nhãn bộ logic), hiện chip + Tải thêm ở hàng tìm.
-    private var localSearchDownloadHints:
-        List<Pair<String, String>> = emptyList()
     // Bản trùng bị dedupe loại -> bản giữ lại, để Gần đây
     // không hiện hai ô cùng hình (vòng tester v4.5).
     private var dedupeMergedInto: Map<String, String> =
@@ -764,11 +760,6 @@ class StickerKeyboardService : InputMethodService() {
     // như ghim; null = chưa nạp. Nhóm Gần đây đầu hàng cha
     // tab Sticker hiện lưới này thay vì một bộ sticker.
     private var recentStickerPaths: List<String>? = null
-    // Tìm bộ local dùng chung ô tìm + bàn phím chữ của KLIPY
-    // nhưng phân biệt đích rõ ràng: true = tìm bộ trong máy,
-    // false = tìm KLIPY trên mạng như cũ.
-    private var searchLocalPack = false
-
     private var longPressPopup: PopupWindow? = null
     private val alternateButtons = mutableListOf<Button>()
     // Vị trí X thật của content popup ký tự phụ trên màn hình (sau khi
@@ -2895,11 +2886,10 @@ class StickerKeyboardService : InputMethodService() {
         (v * resources.displayMetrics.density).toInt()
 
     /**
-     * Áp hình học panel v4.8: số cột sticker theo bề ngang
-     * (4 cột ở 360-411dp), chiều cao ô emoji/sticker chia đều
-     * hàng nguyên (không cắt nửa hàng, kể cả khi hàng tìm
-     * local hiện thêm), thumbnail Glide đúng cỡ ô mới to hơn.
-     * Chỉ notify khi cỡ đổi.
+     * Áp hình học panel v6.4: số cột sticker theo bề ngang
+     * (5 cột ở 360-411dp), chiều cao ô emoji/sticker chia đều
+     * hàng nguyên (không cắt nửa hàng), thumbnail Glide đúng
+     * cỡ ô. Chỉ notify khi cỡ đổi.
      */
     private fun applyPanelGeometry() {
         val panelH = panelHeightDp()
@@ -2932,10 +2922,9 @@ class StickerKeyboardService : InputMethodService() {
                     panelH, pack, searchVisible,
                 ),
             )
-            // Thumbnail theo cạnh nhỏ hơn của ô mới (rộng
-            // ~94dp, cao ~77dp ở 390dp) trừ đệm ô 4+4dp:
-            // decode đúng cỡ hiển thị, không mờ vì phóng
-            // thumbnail 56dp cũ, không thừa như ảnh gốc.
+            // Thumbnail theo cạnh nhỏ hơn của ô v6.4 (rộng
+            // ~76dp, cao ~77dp ở 390dp) trừ đệm ô 4+4dp:
+            // decode đúng cỡ hiển thị, không decode thừa.
             val cols = PanelGeometry.stickerColumns(widthDp)
             val cellWidthDp = (widthDp - 12).toFloat() / cols
             val thumb = dpFloat(
@@ -4540,15 +4529,7 @@ class StickerKeyboardService : InputMethodService() {
         val display = searchQuery.toString() +
             if (searchComposing.isEmpty()) "" else searchComposedText()
         queryView.text = display.ifEmpty {
-            getString(
-                if (searchLocalPack && currentPack == "mine") {
-                    R.string.sticker_search_pack_hint_mine
-                } else if (searchLocalPack) {
-                    R.string.sticker_search_pack_hint
-                } else {
-                    R.string.klipy_search_hint
-                },
-            )
+            getString(R.string.klipy_search_hint)
         }
     }
 
@@ -6022,13 +6003,8 @@ class StickerKeyboardService : InputMethodService() {
         }
         if (imeMode == ImeMode.SETTINGS) return
         if (imeMode == ImeMode.SEARCH) {
-            // Enter trong ô tìm: tìm bộ local hay KLIPY theo
-            // đích đã chọn rõ ràng khi mở ô tìm (v4.4).
-            if (searchLocalPack) {
-                runLocalPackSearch()
-            } else {
-                runKlipySearch()
-            }
+            // Enter trong ô tìm KLIPY (v6.4 bỏ tìm bộ local).
+            runKlipySearch()
             return
         }
         val ic = currentInputConnection ?: return
@@ -6681,8 +6657,8 @@ class StickerKeyboardService : InputMethodService() {
             backBtn, searchBtn, clearBtn,
         )) compactButton(btn)
         stickerGrid = stickerPanel.findViewById(R.id.sticker_grid)
-        // Cột theo bề ngang v4.8 (360-411dp -> 4 cột ô to),
-        // ô cao chia đều hàng nguyên.
+        // Cột theo bề ngang v6.4 (360-411dp -> 5 cột ô
+        // ~72-82dp), ô cao chia đều hàng nguyên.
         stickerGrid.layoutManager = GridLayoutManager(
             this,
             PanelGeometry.stickerColumns(
@@ -6694,11 +6670,12 @@ class StickerKeyboardService : InputMethodService() {
         // Cuộn mượt: không animation đổi item, giữ sẵn vài ô ngoài
         // màn hình để cuộn ngược không bind/decode lại từ đầu.
         stickerGrid.itemAnimator = null
-        stickerGrid.setItemViewCacheSize(12)
-        // Pool giữ đủ holder cho 3 hàng + dự phòng: chuyển tab
-        // không inflate lại ~12 ô (ảnh đã clear khi recycle nên
-        // pool lớn không giữ bitmap, chỉ giữ view rỗng).
-        stickerGrid.recycledViewPool.setMaxRecycledViews(0, 24)
+        stickerGrid.setItemViewCacheSize(15)
+        // Pool giữ đủ holder cho 3 hàng x 5 cột + dự phòng:
+        // chuyển tab/chip không inflate lại ~15 ô (ảnh đã
+        // clear khi recycle nên pool lớn không giữ bitmap,
+        // chỉ giữ view rỗng).
+        stickerGrid.recycledViewPool.setMaxRecycledViews(0, 30)
         // Vuốt nhanh (fling): tạm dừng tải/decode thumbnail mới
         // để cuộn không tranh CPU với ảnh trôi qua màn hình;
         // dừng cuộn/kéo chậm thì tải tiếp ngay. Ảnh GIF đã hiện
@@ -6736,9 +6713,9 @@ class StickerKeyboardService : InputMethodService() {
         stickerAdapter = StickerAdapter(
             items = emptyList(),
             palette = { settings.palette },
-            // Thumbnail đúng cỡ ô lưới mới (~69dp ở 390dp,
+            // Thumbnail đúng cỡ ô lưới v6.4 (~68dp ở 390dp,
             // applyPanelGeometry chỉnh lại), không decode thừa.
-            thumbPx = dp(84),
+            thumbPx = dp(68),
             cellHeightPx = dpFloat(
                 PanelGeometry.stickerCellHeightDp(
                     panelHeightDp(), "bundled",
@@ -6816,11 +6793,7 @@ class StickerKeyboardService : InputMethodService() {
         }
         searchBtn.setOnClickListener { v ->
             haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
-            if (searchLocalPack) {
-                runLocalPackSearch()
-            } else {
-                runKlipySearch()
-            }
+            runKlipySearch()
         }
         clearBtn.setOnClickListener { v ->
             haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
@@ -6828,15 +6801,7 @@ class StickerKeyboardService : InputMethodService() {
             searchComposing.clear()
             searchLiteralTail = false
             updateSearchQueryView()
-            if (searchLocalPack) {
-                // Xóa tìm bộ local: về hàng bộ con nhóm đang chọn.
-                chipLevel = ChipLevel.CHILD
-                searchRow.visibility = View.GONE
-                setKlipyStatus(null)
-                applyPanelGeometry()
-                buildStickerChips()
-                submitSelectedPack()
-            } else if (currentPack == "klipy") {
+            if (currentPack == "klipy") {
                 klipyResults = emptyList()
                 stickerAdapter?.submitItems(emptyList())
                 setKlipyStatus(R.string.klipy_status_hint)
@@ -7235,17 +7200,9 @@ class StickerKeyboardService : InputMethodService() {
                             val firstShow =
                                 displayedStickerPack != currentPack
                             buildStickerChips()
-                            if (isRecentSelected()) {
-                                submitSelectedPack()
-                            } else {
-                                submitStickerItems(
-                                    selectedPack()?.items
-                                        ?: emptyList(),
-                                    packScrollPositions[
-                                        currentPack
-                                    ]?.first ?: 0,
-                                )
-                            }
+                            submitSelectionPreservingScroll(
+                                currentPack,
+                            )
                             displayedStickerPack = currentPack
                             if (firstShow) {
                                 restorePackScroll(currentPack)
@@ -8662,19 +8619,24 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     /**
-     * Bảo đảm nhóm cha/bộ đang chọn hợp lệ theo tab (v4.5 +
-     * vòng tester): lựa chọn nhớ riêng từng tab qua chuyển
-     * tab/restart, bộ ghim cũ Peach Goma chuyển sang Mochi
-     * Peach qua canonicalPinId, bộ vừa bị xóa/gộp hết thì về
-     * bộ đầu nhóm của đúng tab đó. Tab Sticker không bao giờ
-     * chọn bộ chỉ import, tab Của tôi không chọn bộ có sẵn,
-     * bộ có sẵn tên lạ fallback nhóm Cute không mồ côi.
+     * Bảo đảm lựa chọn chip phẳng hợp lệ theo tab (v6.4):
+     * tab Sticker chọn MỘT mục phẳng — Gần đây/nhóm chủ đề/
+     * Ghim (selectedPackId = null, lưới gộp của nhóm) hoặc
+     * một bộ cụ thể (selectedPackId != null); tab Của tôi
+     * chọn một bộ import/tự tạo. Lựa chọn nhớ riêng từng
+     * tab qua chuyển tab/restart (pack null + parent nhóm
+     * khôi phục đúng lưới gộp), bộ vừa xóa/gộp hết thì về
+     * lưới gộp nhóm của nó, không rơi về drill-down. Tab
+     * Sticker không bao giờ chọn bộ chỉ import, tab Của tôi
+     * không chọn bộ có sẵn.
      */
     private fun ensureSelection() {
         loadTabSelections()
+        if (currentPack != "bundled" && currentPack != "mine") {
+            return
+        }
         if (selectedPackId == null &&
-            selectedParentId == null &&
-            (currentPack == "bundled" || currentPack == "mine")
+            selectedParentId == null
         ) {
             restoreTabSelection(currentPack)
         }
@@ -8706,6 +8668,7 @@ class StickerKeyboardService : InputMethodService() {
         if (selectedParentId ==
             StickerGroups.RECENT_PARENT_ID
         ) {
+            selectedPackId = null
             rememberTabSelection()
             return
         }
@@ -8713,31 +8676,29 @@ class StickerKeyboardService : InputMethodService() {
         if (pack != null &&
             StickerGroups.isAvailable(pack.sources)
         ) {
-            if (selectedParentId == null ||
-                childrenOf(selectedParentId!!)
-                    .none { it.id == pack.id }
-            ) {
-                selectedParentId = pack.parentId
-            }
+            // Đang xem một bộ cụ thể: parent chỉ để nhớ nhóm
+            // của bộ, chip sáng là chip bộ (không sáng nhóm).
+            selectedParentId = pack.parentId
             rememberTabSelection()
             return
         }
-        val pinnedFirst = childrenOf("pinned").firstOrNull()
-        val parentChildren = selectedParentId?.let {
-            childrenOf(it)
-        } ?: emptyList()
-        val chosen = pinnedFirst ?: parentChildren.firstOrNull()
-            ?: catalogPacks.firstOrNull {
-                StickerGroups.isAvailable(it.sources)
-            }
-        if (chosen != null) {
-            selectedPackId = chosen.id
-            selectedParentId = when {
-                pinnedFirst != null && chosen == pinnedFirst ->
-                    "pinned"
-                parentChildren.isNotEmpty() -> selectedParentId
-                else -> chosen.parentId
-            }
+        // Không có bộ cụ thể hợp lệ: lưới gộp của nhóm đang
+        // nhớ nếu nhóm còn bộ, không thì Ghim/nhóm đầu tiên
+        // có bộ. Catalog chưa nạp xong (rỗng) thì giữ nguyên
+        // lựa chọn nhớ, nạp xong ensure lại.
+        selectedPackId = null
+        val parent = selectedParentId
+        if (parent != null &&
+            childrenOf(parent).isNotEmpty()
+        ) {
+            rememberTabSelection()
+            return
+        }
+        val fallback = parentsPresent().firstOrNull {
+            it.id != StickerGroups.RECENT_PARENT_ID
+        }
+        if (fallback != null) {
+            selectedParentId = fallback.id
         }
         rememberTabSelection()
     }
@@ -8769,49 +8730,64 @@ class StickerKeyboardService : InputMethodService() {
             .apply()
     }
 
+    /** Chọn chip nhóm phẳng (Gần đây/Ghim/Chó/Mèo/...):
+     *  lưới gộp của nhóm hiện ngay, không hiện hàng bộ con. */
     private fun selectParent(parentId: String) {
         selectedParentId = parentId
-        chipLevel = ChipLevel.CHILD
-        if (parentId != StickerGroups.RECENT_PARENT_ID) {
-            val children = childrenOf(parentId)
-            if (children.none { it.id == selectedPackId }) {
-                selectedPackId = children.firstOrNull()?.id
-            }
-        }
+        selectedPackId = null
         persistSelection()
         buildStickerChips()
         submitSelectedPack()
-        groupChipsScroll?.scrollTo(0, 0)
     }
 
+    /** Chọn chip một bộ cụ thể trong cùng hàng phẳng. */
     private fun selectPack(pack: LocalPack, parentId: String) {
         selectedParentId = parentId
         selectedPackId = pack.id
-        chipLevel = ChipLevel.CHILD
         persistSelection()
         buildStickerChips()
         submitSelectedPack()
     }
 
-    /** Lưới hiện tại: Gần đây hoặc bộ đang chọn; Gần đây
-     *  rỗng hiện trạng thái rõ thay vì lưới trống im lặng. */
-    private fun submitSelectedPack() {
-        if (isRecentSelected()) {
-            val items = recentItems()
-            submitStickerItems(items, 0)
-            if (items.isEmpty()) {
-                klipyStatus.text = getString(
-                    R.string.sticker_recent_empty,
-                )
-                klipyStatus.visibility = View.VISIBLE
-            } else {
-                setKlipyStatus(null)
+    /**
+     * Lưới của lựa chọn phẳng hiện tại (v6.4): Gần đây,
+     * lưới gộp mọi bộ của nhóm/Ghim (khử trùng theo đường
+     * dẫn, giữ thứ tự bộ ghim trước rồi thứ tự bộ), hoặc
+     * một bộ cụ thể. Gom sticker giống nhau ở catalog/
+     * dedupe giữ nguyên, import thủ công chỉ ở Của tôi vì
+     * childrenOf nhóm chủ đề/Ghim chỉ lấy bộ có sẵn.
+     */
+    private fun itemsForSelection(
+    ): List<StickerAdapter.Item> {
+        buildCatalogIfNeeded()
+        if (isRecentSelected()) return recentItems()
+        val pack = selectedPack()
+        if (pack != null) return pack.items
+        val parentId = selectedParentId ?: return emptyList()
+        val seen = HashSet<String>()
+        val result = ArrayList<StickerAdapter.Item>()
+        for (child in childrenOf(parentId)) {
+            for (item in child.items) {
+                if (seen.add(item.file.absolutePath)) {
+                    result.add(item)
+                }
             }
+        }
+        return result
+    }
+
+    /** Lưới hiện tại theo chip phẳng; Gần đây rỗng hiện
+     *  trạng thái rõ thay vì lưới trống im lặng. */
+    private fun submitSelectedPack() {
+        val items = itemsForSelection()
+        submitStickerItems(items, 0)
+        if (isRecentSelected() && items.isEmpty()) {
+            klipyStatus.text = getString(
+                R.string.sticker_recent_empty,
+            )
+            klipyStatus.visibility = View.VISIBLE
         } else {
             setKlipyStatus(null)
-            submitStickerItems(
-                selectedPack()?.items ?: emptyList(), 0,
-            )
         }
         packScrollPositions[currentPack] = 0 to 0
         if (::stickerGrid.isInitialized) {
@@ -8819,24 +8795,67 @@ class StickerKeyboardService : InputMethodService() {
         }
     }
 
-    /** Lưới hiện tại cho hâm nóng tab còn lại (v3.7). */
+    /** Submit lưới lựa chọn phẳng giữ vị trí cuộn đã nhớ
+     *  của tab (chuyển tab/nạp nền/dedupe xong), Gần đây
+     *  rỗng vẫn hiện trạng thái rõ. */
+    private fun submitSelectionPreservingScroll(packId: String) {
+        val items = itemsForSelection()
+        submitStickerItems(
+            items, packScrollPositions[packId]?.first ?: 0,
+        )
+        if (isRecentSelected() && items.isEmpty()) {
+            klipyStatus.text = getString(
+                R.string.sticker_recent_empty,
+            )
+            klipyStatus.visibility = View.VISIBLE
+        } else if (currentPack == "bundled" ||
+            currentPack == "mine"
+        ) {
+            setKlipyStatus(null)
+        }
+    }
+
+    /** Lưới tab Sticker cho hâm nóng khi đang ở tab Của tôi:
+     *  theo lựa chọn nhớ riêng của tab Sticker, không lấy
+     *  bộ Của tôi đang chọn (v6.4 sửa cả chỗ hâm nóng cũ). */
     private fun filterBundledByGroup(
         items: List<StickerAdapter.Item>,
     ): List<StickerAdapter.Item> {
         buildCatalogIfNeeded()
-        return if (isRecentSelected()) {
-            recentItems()
-        } else {
-            selectedPack()?.items ?: emptyList()
+        loadTabSelections()
+        if (bundledTabParentId ==
+            StickerGroups.RECENT_PARENT_ID
+        ) {
+            return recentItems()
         }
+        val pack = catalogPacks.firstOrNull {
+            it.id == bundledTabPackId &&
+                StickerGroups.isAvailable(it.sources)
+        }
+        if (pack != null) return pack.items
+        val parentId = bundledTabParentId ?: return emptyList()
+        val seen = HashSet<String>()
+        val result = ArrayList<StickerAdapter.Item>()
+        for (child in childrenOf(parentId)) {
+            for (item in child.items) {
+                if (seen.add(item.file.absolutePath)) {
+                    result.add(item)
+                }
+            }
+        }
+        return result
     }
 
+    /** Lưới tab Của tôi cho hâm nóng: bộ nhớ riêng của tab
+     *  Của tôi, chưa có thì bộ đầu tiên. */
     private fun filterMineByGroup(
         items: List<StickerAdapter.Item>,
     ): List<StickerAdapter.Item> {
         buildCatalogIfNeeded()
-        return childrenOf(StickerGroups.MINE_PARENT_ID)
-            .firstOrNull()?.items ?: emptyList()
+        loadTabSelections()
+        val mine = childrenOf(StickerGroups.MINE_PARENT_ID)
+        return (mine.firstOrNull { it.id == mineTabPackId }
+            ?: mine.firstOrNull())?.items ?: emptyList()
     }
 
     /** Tập nhóm hiện diện cache cũ (v3.7) không còn dùng ở
@@ -8878,9 +8897,10 @@ class StickerKeyboardService : InputMethodService() {
         return true
     }
 
-    /** Lưu hàng chip vừa dựng, bỏ hàng cũ cùng cấp. */
+    /** Lưu hàng chip vừa dựng, bỏ hàng cũ cùng tab (giữ
+     *  hàng của tab kia để chuyển qua lại không dựng lại). */
     private fun rememberChipRow(signature: String) {
-        val prefix = signature.substringBefore(':') + ":"
+        val prefix = signature.substringBefore('|') + "|"
         chipRowCache.keys
             .filter { it.startsWith(prefix) && it != signature }
             .forEach { chipRowCache.remove(it) }
@@ -8898,23 +8918,22 @@ class StickerKeyboardService : InputMethodService() {
         return Button(this).apply {
             this.text = text
             contentDescription = description
-            // Chip dễ ấn v4.8 (user: chip nhỏ khó bấm): chữ
-            // 14sp, đệm ngang 14dp, lề 4+4dp cách chip kề
-            // 8dp, rộng tối thiểu 56dp (chip 🔍 không còn
-            // bé tí), vùng chạm cao 48dp như PanelGeometry.
-            // Hàng chip cuộn ngang khi không vừa màn; Gần
-            // đây/Ghim ở đầu, chip đang chọn cuộn vào tầm
-            // nhìn sau khi dựng hàng.
+            // Chip phẳng v6.4 gọn hơn v6.3 nhưng chạm vẫn
+            // cao 48dp: chữ 14sp, đệm ngang 10dp, lề 3+3dp
+            // cách chip kề 6dp, rộng tối thiểu 56dp, icon
+            // đại diện 24dp. Hàng một cấp cuộn ngang; Gần
+            // đây/Ghim/nhóm ở đầu, chip đang chọn cuộn vào
+            // tầm nhìn sau khi dựng hàng.
             textSize = 14f
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 dp(PanelGeometry.CHIP_ROW_DP),
-            ).apply { setMargins(dp(4), 0, dp(4), 0) }
-            setPadding(dp(14), 0, dp(14), 0)
+            ).apply { setMargins(dp(3), 0, dp(3), 0) }
+            setPadding(dp(10), 0, dp(10), 0)
             compactButton(this)
             // Đặt SAU compactButton (tester v4.8): hàm đó
             // đặt minimumWidth = 0 nên đặt trước bị xóa,
-            // chip ngắn "AI"/"🔍" chỉ còn ~44dp rộng < 48dp.
+            // chip ngắn "AI" chỉ còn ~44dp rộng < 48dp.
             minimumWidth = dp(PanelGeometry.CHIP_MIN_WIDTH_DP)
             // v6.3: icon sticker dai dien 30dp + ten ngan de
             // nhan bo bang hinh truoc khi doc chu. Thumbnail
@@ -8927,8 +8946,8 @@ class StickerKeyboardService : InputMethodService() {
             // Loi tai icon giu placeholder, chip chi con ten
             // nhung be rong khong doi.
             if (iconFile != null) {
-                setPadding(dp(10), 0, dp(14), 0)
-                compoundDrawablePadding = dp(6)
+                setPadding(dp(8), 0, dp(10), 0)
+                compoundDrawablePadding = dp(5)
                 val chip = this
                 val iconPx = dp(PanelGeometry.CHIP_ICON_DP)
                 fun chipPlaceholder(): Drawable =
@@ -9017,18 +9036,19 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     /**
-     * Hàng chip hai tầng drill-down (v4.4/v4.5, chip to
-     * v4.8): cấp cha tab Sticker chỉ 🔍 + Gần đây/Ghim/Mèo/
-     * Chó/Meme/Cute/Thú/AI, chip 48dp nên hàng cuộn ngang
-     * ở màn hẹp nhưng Gần đây/Ghim luôn ở đầu thấy ngay,
-     * không chip hành động chen vào; chọn nhóm thì
-     * hàng chip thành chip bộ con tên ngắn (không số lượng/
-     * badge nguồn) với chip "‹ Nhóm" đầu hàng, "+ Tải thêm"
-     * ở cuối hàng con. Tab Của tôi một hàng phẳng: 🔍 + bộ
-     * import/tự tạo (ghim trước) + "+ Nhập sticker". Cấp tìm
-     * hiện bộ khớp trong phạm vi tab đang mở. Lưới luôn là
-     * Gần đây/bộ đang chọn nên mở panel gửi ngay, panel
-     * không nhảy chiều cao.
+     * Hàng chip MỘT cấp phẳng v6.4 (user: "ấn vào chó,
+     * hiện ra các loại sticker chó. phiền quá. bố cục lại
+     * cho gọn gàng, dễ thao tác và nhanh gọn hơn"; bỏ nút
+     * tìm kiếm vô dụng): tab Sticker một hàng cuộn ngang
+     * Gần đây, Ghim (khi có bộ ghim), Mèo/Chó/Meme/Cute/
+     * Thú/AI, rồi từng bộ có sẵn (ghim trước), cuối hàng
+     * + Tải thêm. Chọn chip nhóm là lưới gộp sticker của
+     * nhóm hiện ngay, chọn chip bộ là lưới bộ đó, không
+     * còn cấp con/chip quay lại/chip tìm kiếm. Tab Của tôi
+     * phẳng như cũ: bộ import/tự tạo (ghim trước) +
+     * + Nhập sticker ở cuối, không chip tìm kiếm. Nhấn giữ
+     * chip bộ vẫn ghim/bỏ ghim. Lưới luôn khớp chip đang
+     * sáng nên mở panel gửi ngay, panel không nhảy cao.
      */
     private fun buildStickerChips() {
         val container = groupChipsContainer ?: return
@@ -9041,33 +9061,40 @@ class StickerKeyboardService : InputMethodService() {
             pruneRecentPaths()
         }
         val pinned = unifiedPinned()
-        // Signature cache hang chip gom pinned + recent o
-        // MOI cap (v6.3 vong 2): ghim doi thu tu/nhan/icon
-        // dai dien cap cha, recent doi icon chip Gan day
-        // (so luong + file dau) ke ca khi tap bo khong doi;
-        // thieu mot trong hai thi hang chip cu bi dung lai
-        // voi icon/nhan cu.
-        val pinRecentSignature = "|pin:" +
-            pinned.joinToString(",") + "|recent:" +
-            recentPaths().size + ":" +
-            (recentPaths().firstOrNull() ?: "")
-        val signature = when (chipLevel) {
-            ChipLevel.PARENT -> "parent:" + currentPack + "|" +
-                parentsPresent().joinToString(",") { it.id } +
-                "|" + (selectedParentId ?: "") +
-                pinRecentSignature
-            ChipLevel.CHILD -> "child:" + currentPack + "|" +
-                (selectedParentId ?: "") + "|" +
-                childrenOf(selectedParentId ?: "")
-                    .joinToString(",") {
-                        "${it.id}:${it.items.size}"
-                    } + pinRecentSignature
-            ChipLevel.SEARCH -> "search:" + currentPack + "|" +
-                localSearchPackIds.joinToString(",") +
-                "|dl:" + localSearchDownloadHints
-                    .joinToString(",") { it.first } +
-                pinRecentSignature
+        val parents = if (currentPack == "mine") {
+            emptyList()
+        } else {
+            parentsPresent()
         }
+        val packs = if (currentPack == "mine") {
+            childrenOf(StickerGroups.MINE_PARENT_ID)
+        } else {
+            // Mọi bộ có sẵn trong cùng hàng phẳng, ghim
+            // trước rồi thứ tự bộ/tên như childrenOf.
+            catalogPacks.filter {
+                StickerGroups.isAvailable(it.sources)
+            }.sortedWith(
+                compareBy<LocalPack> {
+                    val index = pinned.indexOf(it.id)
+                    if (index < 0) Int.MAX_VALUE else index
+                }.thenBy { it.order }
+                    .thenBy { it.label.lowercase() },
+            )
+        }
+        // Signature cache hàng chip gồm pinned + recent +
+        // tập nhóm/bộ + có chip Xóa hết hay không: ghim đổi
+        // thứ tự/nhãn/icon, recent đổi icon chip Gần đây.
+        // KHÔNG gồm lựa chọn đang sáng: chọn chip khác chỉ
+        // đổi style, dựng lại ~35 chip + tải lại icon mỗi
+        // lần chạm là lag/nháy hàng chip (v6.4).
+        val signature = "flat:" + currentPack + "|" +
+            parents.joinToString(",") { it.id } + "|" +
+            packs.joinToString(",") { "${it.id}:${it.items.size}" } +
+            "|rclear:" + (isRecentSelected() &&
+                recentPaths().isNotEmpty()) +
+            "|pin:" + pinned.joinToString(",") +
+            "|recent:" + recentPaths().size + ":" +
+            (recentPaths().firstOrNull() ?: "")
         if (signature == builtGroupSignature &&
             container.childCount > 0
         ) {
@@ -9086,24 +9113,13 @@ class StickerKeyboardService : InputMethodService() {
             groupChipButtons.add(chip to key)
             container.addView(chip)
         }
-        fun addSearchChip() {
-            addChip(
-                makeChip(
-                    getString(R.string.sticker_search_pack_chip),
-                    getString(R.string.sticker_search_pack_desc),
-                    "__search__",
-                    onClick = { startLocalPackSearch() },
-                ),
-                "__search__",
-            )
-        }
         fun addPackChip(pack: LocalPack, parentId: String) {
             val isPinned = pack.id in pinned
             addChip(
                 makeChip(
                     text = StickerGroups.chipLabel(
                         pack.id, pack.label, isPinned,
-                        inPinnedParent = parentId == "pinned",
+                        inPinnedParent = false,
                     ),
                     description = getString(
                         if (isPinned) {
@@ -9121,241 +9137,134 @@ class StickerKeyboardService : InputMethodService() {
                 "pack:${pack.id}",
             )
         }
-        fun addBackChip(parentId: String) {
+        if (currentPack == "mine") {
+            for (pack in packs) {
+                addPackChip(pack, StickerGroups.MINE_PARENT_ID)
+            }
             addChip(
                 makeChip(
-                    "‹ " +
-                        StickerGroups.parentChipLabel(parentId),
-                    getString(R.string.sticker_back_to_parents),
-                    "parent:$parentId",
+                    getString(R.string.mine_import),
+                    getString(R.string.mine_import),
+                    "__import__",
                     onClick = {
-                        chipLevel = ChipLevel.PARENT
-                        buildStickerChips()
-                        groupChipsScroll?.scrollTo(0, 0)
+                        openMainActivity("open_import")
                     },
                 ),
-                "parent:$parentId",
+                "__import__",
             )
-        }
-        when (chipLevel) {
-            ChipLevel.PARENT -> {
-                // 🔍 ở đầu, rồi Gần đây trước Ghim và các
-                // nhóm chủ đề: chip to v4.8 nên hàng cuộn
-                // ngang, không chip tải thêm/nhập chen vào.
-                addSearchChip()
-                for (parent in parentsPresent()) {
-                    val count =
-                        if (parent.id ==
-                            StickerGroups.RECENT_PARENT_ID
-                        ) {
-                            recentPaths().size
-                        } else {
-                            childrenOf(parent.id).size
-                        }
-                    val repFile = if (parent.id ==
-                        StickerGroups.RECENT_PARENT_ID
-                    ) {
-                        recentPaths().firstOrNull()
-                            ?.let { File(it) }
-                            ?.takeIf { it.isFile }
-                    } else {
-                        childrenOf(parent.id)
-                            .firstOrNull()?.items
-                            ?.firstOrNull()?.file
-                    }
-                    addChip(
-                        makeChip(
-                            text = parent.chipLabel,
-                            description = if (parent.id ==
-                                StickerGroups.RECENT_PARENT_ID
-                            ) {
-                                getString(
-                                    R.string
-                                        .sticker_recent_chip_desc,
-                                    count,
-                                )
-                            } else {
-                                getString(
-                                    R.string
-                                        .sticker_parent_chip_desc,
-                                    parent.fullLabel, count,
-                                )
-                            },
-                            key = "parent:${parent.id}",
-                            onClick = {
-                                selectParent(parent.id)
-                            },
-                            iconFile = repFile,
-                        ),
-                        "parent:${parent.id}",
-                    )
-                }
-            }
-            ChipLevel.CHILD -> {
-                if (currentPack == "mine") {
-                    // Của tôi phẳng một hàng: chỉ bộ import/
-                    // tự tạo, ghim đứng trước, nhập ở cuối.
-                    addSearchChip()
-                    for (pack in childrenOf(
-                        StickerGroups.MINE_PARENT_ID,
-                    )) {
-                        addPackChip(
-                            pack, StickerGroups.MINE_PARENT_ID,
-                        )
-                    }
-                    addChip(
-                        makeChip(
-                            getString(R.string.mine_import),
-                            getString(R.string.mine_import),
-                            "__import__",
-                            onClick = {
-                                openMainActivity("open_import")
-                            },
-                        ),
-                        "__import__",
-                    )
+        } else {
+            for (parent in parents) {
+                val children = childrenOf(parent.id)
+                val count = if (parent.id ==
+                    StickerGroups.RECENT_PARENT_ID
+                ) {
+                    recentPaths().size
                 } else {
-                    val parentId = selectedParentId
-                        ?: StickerGroups.RECENT_PARENT_ID
-                    addBackChip(parentId)
-                    addSearchChip()
-                    if (parentId ==
-                        StickerGroups.RECENT_PARENT_ID
-                    ) {
-                        if (recentPaths().isNotEmpty()) {
-                            addChip(
-                                makeChip(
-                                    getString(
-                                        R.string
-                                            .sticker_recent_clear,
-                                    ),
-                                    getString(
-                                        R.string
-                                            .sticker_recent_clear_desc,
-                                    ),
-                                    "__recent_clear__",
-                                    onClick = {
-                                        clearRecentStickers()
-                                    },
-                                ),
-                                "__recent_clear__",
-                            )
-                        }
-                    } else {
-                        for (pack in childrenOf(parentId)) {
-                            addPackChip(pack, parentId)
-                        }
-                        addChip(
-                            makeChip(
-                                getString(R.string.packs_chip),
-                                getString(R.string.packs_chip),
-                                "__packs__",
-                                onClick = {
-                                    openMainActivity("open_packs")
-                                },
-                            ),
-                            "__packs__",
-                        )
-                    }
+                    children.sumOf { it.items.size }
                 }
-            }
-            ChipLevel.SEARCH -> {
+                val repFile = if (parent.id ==
+                    StickerGroups.RECENT_PARENT_ID
+                ) {
+                    recentPaths().firstOrNull()
+                        ?.let { File(it) }
+                        ?.takeIf { it.isFile }
+                } else {
+                    children.firstOrNull()?.items
+                        ?.firstOrNull()?.file
+                }
                 addChip(
                     makeChip(
-                        getString(
-                            R.string.sticker_back_to_parents_chip,
-                        ),
-                        getString(R.string.sticker_back_to_parents),
-                        "__back__",
-                        onClick = {
-                            // Về hàng bộ con: submit lại lưới
-                            // đang chọn + xóa trạng thái không
-                            // kết quả, không để lưới trống sau
-                            // tìm không ra (vòng 2 v4.4).
-                            chipLevel = ChipLevel.CHILD
-                            searchRow.visibility = View.GONE
-                            setKlipyStatus(null)
-                            applyPanelGeometry()
-                            buildStickerChips()
-                            submitSelectedPack()
-                            groupChipsScroll?.scrollTo(0, 0)
-                        },
-                    ),
-                    "__back__",
-                )
-                addSearchChip()
-                val results = localSearchPackIds.mapNotNull { id ->
-                    catalogPacks.firstOrNull { it.id == id }
-                }
-                if (results.isEmpty()) {
-                    addChip(
-                        makeChip(
+                        text = parent.chipLabel,
+                        description = if (parent.id ==
+                            StickerGroups.RECENT_PARENT_ID
+                        ) {
                             getString(
-                                R.string.sticker_search_no_pack,
-                            ),
-                            getString(
-                                R.string.sticker_search_no_pack,
-                            ),
-                            "__empty__",
-                            onClick = { startLocalPackSearch() },
-                        ),
-                        "__empty__",
-                    )
-                }
-                for (pack in results) {
-                    addPackChip(
-                        pack,
-                        if (currentPack == "mine") {
-                            StickerGroups.MINE_PARENT_ID
+                                R.string
+                                    .sticker_recent_chip_desc,
+                                count,
+                            )
                         } else {
-                            pack.parentId
+                            getString(
+                                R.string
+                                    .sticker_parent_chip_desc,
+                                parent.fullLabel, count,
+                            )
                         },
-                    )
-                }
-                for ((hintId, hintLabel) in
-                    localSearchDownloadHints) {
+                        key = "parent:${parent.id}",
+                        onClick = {
+                            selectParent(parent.id)
+                        },
+                        iconFile = repFile,
+                    ),
+                    "parent:${parent.id}",
+                )
+                // Đang xem Gần đây: Xóa hết ngay sau chip
+                // Gần đây trong cùng hàng phẳng, không cần
+                // vào cấp con mới thấy như bản cũ.
+                if (parent.id ==
+                    StickerGroups.RECENT_PARENT_ID &&
+                    isRecentSelected() &&
+                    recentPaths().isNotEmpty()
+                ) {
                     addChip(
                         makeChip(
                             getString(
-                                R.string
-                                    .sticker_search_downloadable_chip,
+                                R.string.sticker_recent_clear,
                             ),
                             getString(
                                 R.string
-                                    .sticker_search_downloadable,
-                                hintLabel,
+                                    .sticker_recent_clear_desc,
                             ),
-                            "__download__:$hintId",
+                            "__recent_clear__",
                             onClick = {
-                                openMainActivity("open_packs")
+                                clearRecentStickers()
                             },
                         ),
-                        "__download__:$hintId",
+                        "__recent_clear__",
                     )
                 }
             }
+            for (pack in packs) {
+                addPackChip(pack, pack.parentId)
+            }
+            addChip(
+                makeChip(
+                    getString(R.string.packs_chip),
+                    getString(R.string.packs_chip),
+                    "__packs__",
+                    onClick = {
+                        openMainActivity("open_packs")
+                    },
+                ),
+                "__packs__",
+            )
         }
         rememberChipRow(signature)
         styleStickerChips()
         scrollSelectedChipIntoView()
     }
 
+    /** Chip đang chọn: chip bộ khi xem một bộ, chip nhóm
+     *  khi xem lưới gộp/Gần đây (selectedPackId null). */
+    private fun isChipSelected(key: String): Boolean = when {
+        key.startsWith("pack:") ->
+            key.removePrefix("pack:") == selectedPackId
+        key.startsWith("parent:") ->
+            selectedPackId == null &&
+                key.removePrefix("parent:") == selectedParentId
+        else -> false
+    }
+
     /**
-     * Chip v4.8 to nên hàng cha/con cuộn ngang: sau khi dựng
-     * hoặc gắn lại hàng (chuyển tab/cấp), cuộn chip đang
-     * chọn vào tầm nhìn để user không phải tự lướt tìm nhóm
-     * đang mở. Chỉ gọi lúc dựng hàng, không gọi khi user
-     * đang tự lướt (style/theme không cuộn).
+     * Hàng chip phẳng cuộn ngang: sau khi dựng hoặc gắn lại
+     * hàng (chuyển tab/chọn chip), cuộn chip đang chọn vào
+     * tầm nhìn để user không phải tự lướt tìm mục đang mở.
+     * Chỉ gọi lúc dựng hàng, không gọi khi user đang tự
+     * lướt (style/theme không cuộn).
      */
     private fun scrollSelectedChipIntoView() {
         val selected = groupChipButtons.firstOrNull { (_, key) ->
-            when {
-                key.startsWith("parent:") ->
-                    key.removePrefix("parent:") == selectedParentId
-                key.startsWith("pack:") ->
-                    key.removePrefix("pack:") == selectedPackId
-                else -> false
-            }
+            isChipSelected(key)
         }?.first ?: return
         selected.post {
             selected.requestRectangleOnScreen(
@@ -9368,13 +9277,7 @@ class StickerKeyboardService : InputMethodService() {
     private fun styleStickerChips() {
         val pal = settings.palette
         for ((chip, key) in groupChipButtons) {
-            val selected = when {
-                key.startsWith("parent:") ->
-                    key.removePrefix("parent:") == selectedParentId
-                key.startsWith("pack:") ->
-                    key.removePrefix("pack:") == selectedPackId
-                else -> false
-            }
+            val selected = isChipSelected(key)
             chip.isSelected = selected
             val styleKey = selected to pal
             if (chip.tag == styleKey) continue
@@ -9403,110 +9306,6 @@ class StickerKeyboardService : InputMethodService() {
     private fun styleGroupChips() = styleStickerChips()
 
     private fun styleMineChips() = styleStickerChips()
-
-    // ---- Tìm bộ sticker local theo tên (v4.4) ----
-
-    /** Mở ô tìm bộ trong máy: dùng chung bàn phím chữ/ô tìm
-     *  với KLIPY nhưng nhãn rõ "Tìm bộ" và Enter tìm local,
-     *  không đụng đường KLIPY. */
-    private fun startLocalPackSearch() {
-        searchLocalPack = true
-        localSearchDownloadHints = emptyList()
-        searchQuery.clear()
-        searchComposing.clear()
-        searchLiteralTail = false
-        updateSearchQueryView()
-        panelSearchBtn?.text =
-            getString(R.string.sticker_search_pack_button)
-        searchRow.visibility = View.VISIBLE
-        enterSearchMode()
-    }
-
-    /** Tìm bộ theo tên không dấu trong phạm vi tab đang mở
-     *  (v4.5): tab Sticker chỉ bộ có sẵn, tab Của tôi chỉ bộ
-     *  import/tự tạo — Trứng Bắc Thảo import không ra ở
-     *  Sticker, Bubu/Mochi có sẵn không ra ở Của tôi. Nhảy
-     *  thẳng tới bộ khớp đầu tiên, bộ khớp còn lại ở hàng
-     *  chip để chọn tiếp; không thấy thì báo rõ bộ còn lại
-     *  nằm ở tab kia. */
-    private fun runLocalPackSearch() {
-        commitSearchComposing()
-        val query = searchQuery.toString().trim()
-        if (query.isEmpty()) {
-            if (imeMode != ImeMode.SEARCH) enterSearchMode()
-            return
-        }
-        buildCatalogIfNeeded()
-        val pinned = unifiedPinned()
-        val inMineTab = currentPack == "mine"
-        val results = catalogPacks.filter { pack ->
-            (if (inMineTab) {
-                StickerGroups.isMineOnly(pack.sources)
-            } else {
-                StickerGroups.isAvailable(pack.sources)
-            }) && StickerGroups.matchesSearch(
-                query, pack.id, pack.label, pack.sources,
-            )
-        }.sortedWith(
-            compareBy<LocalPack> {
-                val index = pinned.indexOf(it.id)
-                if (index < 0) Int.MAX_VALUE else index
-            }.thenBy { it.order }
-                .thenBy { it.label.lowercase() },
-        )
-        localSearchPackIds = results.map { it.id }
-        // Bộ tải thêm chưa tải khớp tìm ở Sticker: gợi ý tải
-        // đúng bộ đó thay vì báo sai nằm ở Của tôi.
-        localSearchDownloadHints = if (inMineTab ||
-            results.isNotEmpty()
-        ) {
-            emptyList()
-        } else {
-            StickerGroups.downloadableSearchHints(
-                query,
-                StickerPackCatalog.PACKS.map { it.id to it.name },
-                downloadedPackLabels.keys,
-            )
-        }
-        chipLevel = ChipLevel.SEARCH
-        if (imeMode == ImeMode.SEARCH) exitSearchMode()
-        searchRow.visibility = View.VISIBLE
-        applyPanelGeometry()
-        val first = results.firstOrNull()
-        if (first != null) {
-            selectedParentId = if (inMineTab) {
-                StickerGroups.MINE_PARENT_ID
-            } else {
-                first.parentId
-            }
-            selectedPackId = first.id
-            persistSelection()
-            setKlipyStatus(null)
-            buildStickerChips()
-            submitSelectedPack()
-        } else {
-            buildStickerChips()
-            submitStickerItems(emptyList(), 0)
-            val hint = localSearchDownloadHints.firstOrNull()
-            klipyStatus.text = if (hint != null) {
-                getString(
-                    R.string.sticker_search_downloadable,
-                    hint.second,
-                )
-            } else {
-                getString(
-                    if (inMineTab) {
-                        R.string.sticker_search_no_result_mine
-                    } else {
-                        R.string.sticker_search_no_result
-                    },
-                    query,
-                )
-            }
-            klipyStatus.visibility = View.VISIBLE
-        }
-        groupChipsScroll?.scrollTo(0, 0)
-    }
 
     // ---- Dedupe toàn bộ nguồn ở luồng nền (v4.4) ----
 
@@ -9898,24 +9697,9 @@ class StickerKeyboardService : InputMethodService() {
                             currentPack == "mine")
                     ) {
                         buildStickerChips()
-                        // Đang ở màn tìm không kết quả thì giữ
-                        // nguyên lưới trống + thông báo, dedupe
-                        // xong không tự đổ lưới bộ cũ vào.
-                        if (!(chipLevel == ChipLevel.SEARCH &&
-                                localSearchPackIds.isEmpty())
-                        ) {
-                            if (isRecentSelected()) {
-                                submitSelectedPack()
-                            } else {
-                                val pack = selectedPack()
-                                submitStickerItems(
-                                    pack?.items ?: emptyList(),
-                                    packScrollPositions[
-                                        currentPack
-                                    ]?.first ?: 0,
-                                )
-                            }
-                        }
+                        submitSelectionPreservingScroll(
+                            currentPack,
+                        )
                     }
                 }
             } catch (e: Exception) {
@@ -10472,10 +10256,9 @@ class StickerKeyboardService : InputMethodService() {
         updateTabs(packId)
         // Đổi tab thì rời chế độ gõ tìm (nếu đang gõ).
         if (imeMode == ImeMode.SEARCH) exitSearchMode()
-        if (packId == "klipy") searchLocalPack = false
-        searchRow.visibility = if (packId == "klipy" ||
-            (searchLocalPack && chipLevel == ChipLevel.SEARCH)
-        ) {
+        // v6.4: ô tìm kiếm chỉ còn ở tab KLIPY; tab Sticker/
+        // Của tôi không nút tìm kiếm, chip phẳng một cấp.
+        searchRow.visibility = if (packId == "klipy") {
             View.VISIBLE
         } else {
             View.GONE
@@ -10529,7 +10312,6 @@ class StickerKeyboardService : InputMethodService() {
                 // phần còn lại về dựng lại catalog (bộ gộp đủ
                 // mọi nguồn, dedupe nền).
                 if (switching) {
-                    chipLevel = ChipLevel.CHILD
                     // Khôi phục lựa chọn riêng của tab mới:
                     // Sticker Mochi -> Của tôi Trứng -> về
                     // Sticker vẫn Mochi, không rơi Gần đây.
@@ -10538,14 +10320,7 @@ class StickerKeyboardService : InputMethodService() {
                 buildCatalogIfNeeded()
                 ensureSelection()
                 buildStickerChips()
-                if (isRecentSelected()) {
-                    submitSelectedPack()
-                } else {
-                    submitStickerItems(
-                        selectedPack()?.items ?: emptyList(),
-                        packScrollPositions[packId]?.first ?: 0,
-                    )
-                }
+                submitSelectionPreservingScroll(packId)
                 displayedStickerPack = packId
                 if (switching) restorePackScroll(packId)
                 updateMineEmptyRow(mineItemsCache)
@@ -10564,17 +10339,9 @@ class StickerKeyboardService : InputMethodService() {
                                         currentPack == "mine")
                                 ) {
                                     buildStickerChips()
-                                    if (isRecentSelected()) {
-                                        submitSelectedPack()
-                                    } else {
-                                        submitStickerItems(
-                                            selectedPack()?.items
-                                                ?: emptyList(),
-                                            packScrollPositions[
-                                                currentPack
-                                            ]?.first ?: 0,
-                                        )
-                                    }
+                                    submitSelectionPreservingScroll(
+                                        currentPack,
+                                    )
                                     displayedStickerPack =
                                         currentPack
                                 }
@@ -10893,7 +10660,6 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     private fun runKlipySearch() {
-        searchLocalPack = false
         panelSearchBtn?.text = getString(R.string.klipy_search)
         commitSearchComposing()
         val key = prefs.getString(KeyboardSettings.KEY_KLIPY_API_KEY, "") ?: ""

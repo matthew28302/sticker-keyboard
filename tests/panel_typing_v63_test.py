@@ -44,11 +44,11 @@ def check(name, cond, extra=""):
         print("FAIL:", name, extra)
 
 
-check("version 49/6.3", "versionCode = 49" in GRADLE
-      and 'versionName = "6.3"' in GRADLE)
-check("geometry 3 cot", "STICKER_TARGET_COL_DP = 124" in GEO
-      and "PANEL_EXTRA_DP = 40" in GEO)
-check("chip icon", "CHIP_ICON_DP = 30" in GEO
+check("version 50/6.4", "versionCode = 50" in GRADLE
+      and 'versionName = "6.4"' in GRADLE)
+check("geometry 5 cot gon v6.4", "STICKER_TARGET_COL_DP = 78" in GEO
+      and "PANEL_EXTRA_DP = 0" in GEO)
+check("chip icon", "CHIP_ICON_DP = 24" in GEO
       and "iconFile = pack.items.firstOrNull()?.file" in SVC
       and "iconFile = repFile" in SVC)
 check("preview lon", "PREVIEW_IMAGE_DP = 220" in GEO
@@ -58,14 +58,15 @@ check("preview lon", "PREVIEW_IMAGE_DP = 220" in GEO
 check("the o tuong phan", "pill(pal.keyBg, pal.keyStroke)" in ADAPTER)
 check("fitCenter padding", 'android:scaleType="fitCenter"' in ITEM_XML
       and 'android:padding="6dp"' in ITEM_XML)
-check("recycled/thumb", "setItemViewCacheSize(12)" in SVC
+check("recycled/thumb", "setItemViewCacheSize(15)" in SVC
       and "override(thumbPx, thumbPx)" in ADAPTER
       and "onViewRecycled" in ADAPTER)
 check("gan day/ghim dau",
       GROUPS.index('"recent"') < GROUPS.index('"pinned"')
       < GROUPS.index('"cat"'))
-check("tim bo giu nguyen", "fun runLocalPackSearch" in SVC
-      and "matchesSearch" in SVC)
+check("v6.4 bo tim bo local, chi KLIPY con tim",
+      "fun runLocalPackSearch" not in SVC
+      and "fun runKlipySearch" in SVC)
 check("import chi cua toi", "isMineOnly" in GROUPS
       and "isAvailable" in GROUPS)
 check("span selection guard",

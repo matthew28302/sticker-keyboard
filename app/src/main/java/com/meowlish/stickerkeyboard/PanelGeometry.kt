@@ -11,19 +11,15 @@ import kotlin.math.roundToInt
  * đây, logic thuần để test geometry độc lập
  * (tests/panel_v48_test.py mirror đúng các hàm này).
  *
- * Nguyên tắc v4.8: MỌI phần tử bấm được có vùng chạm >= 48dp
- * (ô sticker, chip bộ/cha, tab, nút quay lại, tìm kiếm, xóa
- * hết, danh mục emoji, nút đóng gợi ý, nút clipboard). Lưới
- * sticker ít cột hơn (4 cột ở màn 360-411dp thay vì 5-6) nên
- * ô to rõ (~94x77dp ở 390dp). Để tab + chip cùng 48dp mà
- * lưới vẫn đủ 3 hàng trọn, panel cao hơn bàn phím chữ đúng
- * một hàng phím (mặc định 272 -> 328dp) thay vì khớp tuyệt
- * đối như v2.9: mở panel nhảy một hàng nhưng sticker/chip
- * bấm trúng ngay, đúng yêu cầu user. Hình vẽ pill vẫn gọn
- * hơn vùng chạm nhờ drawable inset (pill tab/chip cao 38dp).
- * Chiều cao ô lưới chia đều cho số hàng nguyên nên trạng
- * thái mặc định không cắt nửa hàng ở đáy panel, kể cả khi
- * hàng tìm kiếm local hiện thêm trên lưới.
+ * Nguyên tắc giữ từ v4.8: MỌI phần tử bấm được có vùng chạm
+ * >= 48dp (ô sticker, chip, tab, danh mục emoji, nút đóng
+ * gợi ý, clipboard; tìm kiếm chỉ còn ở tab KLIPY từ v6.4).
+ * v6.4 gọn lại theo user: lưới 5 cột x 3 hàng ô ~76x77dp ở
+ * 390dp (thấy 15 sticker thay 9 của v6.3), panel 328dp =
+ * bàn phím chữ 272dp + đúng một hàng phím, chip một cấp
+ * phẳng cuộn ngang. Hình vẽ pill vẫn gọn hơn vùng chạm nhờ
+ * drawable inset (pill tab/chip cao 38dp). Chiều cao ô lưới
+ * chia đều cho số hàng nguyên nên không cắt nửa hàng.
  */
 object PanelGeometry {
 
@@ -48,7 +44,7 @@ object PanelGeometry {
      *  khi chuyển nhóm/tab. */
     const val CHIP_ROW_DP = 48
     const val CHIP_VISUAL_DP = 38
-    const val CHIP_MIN_WIDTH_DP = 64
+    const val CHIP_MIN_WIDTH_DP = 56
     const val STICKER_PARENT_COUNT = 8
     const val STICKER_CHIP_ROWS = 1
 
@@ -78,25 +74,29 @@ object PanelGeometry {
     const val EMOJI_COLUMNS = 7
     const val EMOJI_TARGET_CELL_DP = 52
 
-    // v6.3 (user: "cach bo tri sticker kho nhin va chon
-    // qua"): 3 cot o lon o man 360-411dp thay 4 cot chat,
-    // o ~126x90dp o 390dp (truoc ~94x77dp), hang tron
-    // khong cat nua, cham toan o >= 48dp moi chieu.
-    const val STICKER_TARGET_ROW_DP = 96
-    const val STICKER_TARGET_COL_DP = 124
-    /** Panel cao them ngoai mot hang phim de luoi 3 cot
-     *  van du 3 hang tron o lon (mac dinh panel 368dp,
-     *  luoi 271dp = 3 hang x 90,3dp). Danh doi: panel
-     *  cao hon ban phim chu 96dp thay 56dp, mo panel
-     *  nhay cao hon mot chut de sticker de nhin/chon. */
-    const val PANEL_EXTRA_DP = 40
-    /** Icon sticker dai dien tren chip bo/nhom (v6.3):
-     *  anh 30dp + ten ngan, chip cham 48dp nhu cu. */
-    const val CHIP_ICON_DP = 30
+    // v6.4 (user: "phan hien thi bo cuc sticker qua to,
+    // nut tim kiem vo dung... bo cuc lai cho gon gang, de
+    // thao tac va nhanh gon hon"): luoi 5 cot o ~76x77dp o
+    // 390dp (v6.3: 3 cot 126x90dp, chi thay 9 sticker),
+    // 3 hang tron = 15 sticker thay ngay, cham toan o
+    // >= 48dp moi chieu, anh gan vuong de nhan dien nhanh.
+    const val STICKER_TARGET_ROW_DP = 76
+    const val STICKER_TARGET_COL_DP = 78
+    /** Panel khong con cao them ngoai mot hang phim
+     *  (v6.3 +40dp lam panel 368dp): mac dinh panel
+     *  328dp = ban phim chu 272dp + 1 hang phim 56dp,
+     *  luoi 231dp = 3 hang x 77dp. Danh doi: o nho hon
+     *  v6.3 va emoji con 4 hang thay 5, doi lay panel
+     *  gon, it nhay cao khi mo va thay 15 sticker. */
+    const val PANEL_EXTRA_DP = 0
+    /** Icon sticker dai dien tren chip bo/nhom (v6.4
+     *  thu 30 -> 24dp + dem chip hep lai de hang chip
+     *  phang mot cap thay duoc nhieu chip hon moi man). */
+    const val CHIP_ICON_DP = 24
     /** Canh anh xem truoc lon khi nhan giu sticker. */
     const val PREVIEW_IMAGE_DP = 220
-    const val STICKER_MIN_COLUMNS = 3
-    const val STICKER_MAX_COLUMNS = 8
+    const val STICKER_MIN_COLUMNS = 4
+    const val STICKER_MAX_COLUMNS = 10
 
     /** Clipboard: header 48dp, mỗi hàng 54dp (thẻ 50dp +
      *  lề dọc 2+2dp), nút trong hàng 48x48dp. */
@@ -154,7 +154,7 @@ object PanelGeometry {
             keyHeightDp + PANEL_EXTRA_DP
 
     /** Chiều cao lưới emoji thật: panel - tab - divider -
-     *  danh mục (mặc định 328 - 48 - 1 - 48 = 231dp). */
+     *  danh mục (mặc định v6.4: 328 - 48 - 1 - 48 = 231dp). */
     fun emojiGridHeightDp(panelHeightDp: Int): Int =
         panelHeightDp - TAB_BAR_DP - DIVIDER_DP - CATEGORY_ROW_DP
 
@@ -175,25 +175,25 @@ object PanelGeometry {
             emojiRows(panelHeightDp)
 
     /**
-     * Chiều cao lưới sticker theo tab: bundled + Của tôi có
-     * hàng chip, KLIPY có hàng tìm kiếm. Tìm bộ local ở tab
-     * bundled/mine hiện THÊM hàng tìm trên hàng chip nên
-     * phải trừ cả hai, nếu không hàng đáy bị cắt nửa khi
-     * đang xem kết quả tìm (lỗi cũ từ v4.4).
+     * Chiều cao lưới sticker theo tab v6.4: bundled + Của
+     * tôi có hàng chip phẳng, KLIPY có hàng tìm kiếm; không
+     * còn hàng tìm bộ local chồng trên hàng chip.
      */
     fun stickerGridHeightDp(
         panelHeightDp: Int,
         packId: String,
         searchRowVisible: Boolean = false,
     ): Int = panelHeightDp - TAB_BAR_DP - DIVIDER_DP - when (packId) {
-        "bundled", "mine" -> CHIP_ROW_DP +
-            if (searchRowVisible) SEARCH_ROW_DP else 0
+        // v6.4: tab Sticker/Cua toi khong con hang tim
+        // kiem (chi KLIPY co o tim), searchRowVisible giu
+        // trong chu ky cho tuong thich nhung khong tru nua.
+        "bundled", "mine" -> CHIP_ROW_DP
         "klipy" -> SEARCH_ROW_DP
         else -> 0
     }
 
     /** Số hàng sticker nguyên vừa lưới (mặc định bundled
-     *  -> 3 hàng x 77dp; đang tìm local -> 2 hàng x 91,5dp). */
+     *  -> 3 hàng x 77dp; 5 cột = 15 sticker thấy ngay). */
     fun stickerRows(
         panelHeightDp: Int,
         packId: String,
@@ -215,11 +215,11 @@ object PanelGeometry {
             stickerRows(panelHeightDp, packId, searchRowVisible)
 
     /**
-     * Số cột sticker theo bề ngang màn hình v6.3: ô đích
-     * ~124dp (320/360/390/411dp -> 3 cột, 480dp -> 4,
-     * 600dp -> 5, ngang 800dp -> 6), kẹp 3..8. Máy user
-     * ~411dp ô rộng ~133dp — sticker to, ít ô mỗi hàng
-     * nên quét mắt/chọn nhanh hơn 4 cột cũ.
+     * Số cột sticker theo bề ngang màn hình v6.4: ô đích
+     * ~78dp (320dp -> 4 cột, 360/390/411dp -> 5 cột ô
+     * rộng 72-82dp, 480dp -> 6, 600dp -> 8, ngang 800dp
+     * -> 10), kẹp 4..10. Ô vẫn >= 48dp mọi chiều nên
+     * bấm nhanh không nhầm ô kề.
      */
     fun stickerColumns(widthDp: Int): Int =
         (widthDp.toFloat() / STICKER_TARGET_COL_DP).roundToInt()

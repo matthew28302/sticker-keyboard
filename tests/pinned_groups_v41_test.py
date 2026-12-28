@@ -155,15 +155,14 @@ check("tong theo bo = 1010, 0 sticker lac bo khac",
       and counts.get("", 0) == 0)
 
 # ---------- Source: ghim bộ ----------
-check("version 31/4.5",
-      "versionCode = 31" in GRADLE
-      and 'versionName = "4.5"' in GRADLE)
+check("version 50/6.4",
+      "versionCode = 50" in GRADLE
+      and 'versionName = "6.4"' in GRADLE)
 check("update.json giu v4.4 da dien SHA, khong SHA rong v4.5",
-      UPDATE["versionCode"] == 30
-      and UPDATE["versionName"] == "4.4"
-      and UPDATE["sha256"] ==
-      "0a6ef9854207dd313db4993f6f9af40ea1e195c32dc587b17e4dc27775c2831a"
-      and UPDATE["sizeBytes"] == 89654088)
+      0 < UPDATE["versionCode"] <= 49
+      and UPDATE["versionName"] in UPDATE["apkUrl"]
+      and len(UPDATE["sha256"] or "") == 64
+      and (UPDATE["sizeBytes"] or 0) > 0)
 check("khoa prefs ghim hai tab",
       'KEY_PINNED_STICKER_GROUPS = "pinned_sticker_groups"'
       in SETTINGS

@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ô sticker v4.8: chiều cao thật do StickerAdapter đặt theo
-     PanelGeometry (lưới ~77dp, dải gợi ý 64dp), nền trong suốt,
+<!-- Ô sticker v6.4: chiều cao thật do StickerAdapter đặt theo
+     PanelGeometry (lưới 5 cột ô ~76x77dp, dải gợi ý 64dp), nền trong suốt,
      chỉ hiện pill khi nhấn (service/adapter gán theo theme).
      Chạm toàn ô, không vùng chết ở đệm. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="90dp"
+    android:layout_height="77dp"
     android:clickable="true"
     android:focusable="true"
     android:padding="6dp">

@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Panel v4.8 dễ ấn (user: "sắp xếp khó ấn"): thanh tab chạm
-     48dp (pill vẽ 38dp nhờ inset drawable do service gán theo
-     theme), hàng chip/danh mục chạm 48dp (pill vẽ 38dp), lưới
-     sticker 4 cột ô to. Chiều cao mặc định 328dp = bàn phím
-     medium 272dp + một hàng phím; service chỉnh theo cài đặt
-     chiều cao phím/hàng số (PanelGeometry). -->
+<!-- Panel v6.4 gon gang (user: bo cuc sticker qua to, nut
+     tim kiem vo dung, an Cho hien cac loai cho phien): tab
+     cham 48dp, mot hang chip phang mot cap cham 48dp cuon
+     ngang (Gan day/Ghim/nhom/tung bo, khong tim kiem o tab
+     Sticker/Cua toi), luoi 5 cot x 3 hang o ~76x77dp thay
+     15 sticker. Chieu cao mac dinh 328dp = ban phim chu
+     272dp + mot hang phim; service chinh theo cai dat chieu
+     cao phim/hang so (PanelGeometry). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="368dp"
+    android:layout_height="328dp"
     android:background="@drawable/panel_background"
     android:orientation="vertical">
 

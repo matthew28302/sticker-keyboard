@@ -33,21 +33,21 @@ fun main() {
     check("panel 328", PanelGeometry.panelHeightDp(56, false) == 328)
     check("panel hang so 384", PanelGeometry.panelHeightDp(56, true) == 384)
 
-    // Lưới sticker: 4 cột ở 360-411dp, 3 hàng trọn ô 77dp.
-    for ((w, cols) in listOf(320 to 3, 360 to 4, 390 to 4, 411 to 4,
-        480 to 5, 600 to 6, 800 to 8)) {
+    // Lưới sticker v6.4: 5 cột ở 360-411dp, 3 hàng trọn ô 77dp.
+    for ((w, cols) in listOf(320 to 4, 360 to 5, 390 to 5, 411 to 5,
+        480 to 6, 600 to 8, 800 to 10)) {
         check("sticker cols $w=$cols", PanelGeometry.stickerColumns(w) == cols)
     }
     check("grid bundled 231", PanelGeometry.stickerGridHeightDp(328, "bundled") == 231)
     check("rows bundled 3", PanelGeometry.stickerRows(328, "bundled") == 3)
     check("cell bundled 77", abs(PanelGeometry.stickerCellHeightDp(328, "bundled") - 77f) < 0.01f)
     check("grid klipy 231", PanelGeometry.stickerGridHeightDp(328, "klipy") == 231)
-    // Tìm local: trừ thêm hàng tìm, 2 hàng trọn 91,5dp.
-    check("grid search 183",
-        PanelGeometry.stickerGridHeightDp(328, "bundled", true) == 183)
-    check("rows search 2", PanelGeometry.stickerRows(328, "bundled", true) == 2)
-    check("cell search 91.5",
-        abs(PanelGeometry.stickerCellHeightDp(328, "bundled", true) - 91.5f) < 0.01f)
+    // v6.4 bo tim bo local: searchRowVisible khong tru luoi nua.
+    check("grid search 231",
+        PanelGeometry.stickerGridHeightDp(328, "bundled", true) == 231)
+    check("rows search 3", PanelGeometry.stickerRows(328, "bundled", true) == 3)
+    check("cell search 77",
+        abs(PanelGeometry.stickerCellHeightDp(328, "bundled", true) - 77f) < 0.01f)
 
     // Mọi cài đặt chiều cao phím/hàng số: ô sticker/emoji
     // >= 48dp và hàng trọn tuyệt đối (không cắt nửa hàng).
