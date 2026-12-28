@@ -336,9 +336,12 @@ def main():
          in svc and "chipPlaceholder(), null, null, null" in svc),
         ("khong setBounds meo icon",
          "resource.setBounds(0, 0, iconPx, iconPx)" not in svc),
-        ("signature pinned+recent moi cap",
-         "pinRecentSignature" in svc
-         and svc.count("pinRecentSignature") >= 4),
+        # v6.4: signature hang chip phang mot cap gom pinned
+        # + recent inline (pinRecentSignature hai cap da bo).
+        ("signature pinned+recent hang chip phang",
+         '"|pin:" + pinned.joinToString(",")' in svc
+         and '"|recent:" +' in svc
+         and "signature == builtGroupSignature" in svc),
         ("preview nhan ngan",
          "sticker_preview_send_short" in svc
          and "sticker_preview_share_short" in strings),

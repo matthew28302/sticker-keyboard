@@ -121,7 +121,7 @@ check("o tim chi hien o tab KLIPY",
 check("Enter o tim = tim KLIPY", "runKlipySearch()" in SVC)
 
 # --- Chip mot cap phang, an Cho ra luoi cho gop ngay ---
-build = SVC[SVC.index("private fun buildStickerChips()"):]
+build = SVC[SVC.index("private fun buildStickerChips("):]
 build = build[:build.index("private fun isChipSelected")]
 bundled_build = build[build.index("for (parent in parents)"):]
 check("hang chip phang: nhom truoc, tung bo sau, + Tai them cuoi",
@@ -165,6 +165,93 @@ check("thumbnail dung co o moi (thumbPx theo o)",
       "adapter.thumbPx = thumb" in SVC)
 check("cuon chip dang chon vao tam nhin",
       "scrollSelectedChipIntoView()" in SVC)
+
+# --- Vong 2 (tester FAIL 36e28e6) ca 1: chip dang chon cuon
+# vao tam nhin o duong chon/mo panel, ke ca cache-hit ---
+check("buildStickerChips co co cuon, mac dinh tat (build nen "
+      "khong giat khi user tu luot)",
+      "scrollSelectedIntoView: Boolean = false" in build)
+cache_hit = build[build.index("signature == builtGroupSignature"):]
+cache_hit = cache_hit[:cache_hit.index("attachCachedChipRow")]
+check("cache-hit: style + cuon khi co bat (an chip cat nua/"
+      "mo lai panel khong treo chip sang ngoai tam nhin)",
+      "styleStickerChips()" in cache_hit
+      and "if (scrollSelectedIntoView)" in cache_hit
+      and "scrollSelectedChipIntoView()" in cache_hit)
+check("attach cache + dung lai deu cuon theo co, khong cuon "
+      "moi build",
+      build.count("if (scrollSelectedIntoView)") == 3
+      and build.count("scrollSelectedChipIntoView()") == 3)
+sel_pack = SVC[SVC.index("private fun selectPack"):]
+sel_pack = sel_pack[:sel_pack.index("private fun itemsForSelection")]
+check("selectParent bat co cuon chip",
+      "buildStickerChips(scrollSelectedIntoView = true)"
+      in sel_parent)
+check("selectPack bat co cuon chip (chip cat nua o mep)",
+      "buildStickerChips(scrollSelectedIntoView = true)"
+      in sel_pack)
+show_pack = SVC[SVC.index("private fun showPack("):]
+show_pack = show_pack[:show_pack.index(
+    "private fun showMineStickerOptions")]
+check("showPack bat co cuon chip (chuyen tab/mo panel)",
+      "buildStickerChips(scrollSelectedIntoView = true)"
+      in show_pack)
+show_stickers = SVC[SVC.index("private fun showStickers()"):]
+show_stickers = show_stickers[:show_stickers.index(
+    "private fun scheduleWarmOtherTab")]
+check("showStickers mo lai panel di qua showPack(currentPack) "
+      "nen chip dang chon duoc cuon vao tam nhin",
+      "showPack(currentPack)" in show_stickers)
+check("chi duong chon/mo/ghim bat co cuon (4 cho), build nen "
+      "giu mac dinh tat",
+      SVC.count("buildStickerChips(scrollSelectedIntoView = true)")
+      == 4,
+      str(SVC.count(
+          "buildStickerChips(scrollSelectedIntoView = true)")))
+
+# --- Vong 2 ca 2: bo ghim khi dang xem luoi Ghim ---
+toggle = SVC[SVC.index("private fun togglePinnedPack"):]
+toggle = toggle[:toggle.index("private fun mineGroupOf")]
+check("toggle ghim ghi selection truoc + luu cuon luoi truoc "
+      "khi doi ghim",
+      "val parentBefore = selectedParentId" in toggle
+      and "val packBefore = selectedPackId" in toggle
+      and "savePackScroll(currentPack)" in toggle
+      and toggle.index("savePackScroll(currentPack)")
+      < toggle.index("persistPinned(next)"))
+check("toggle ghim dung lai chip (ensureSelection fallback "
+      "khi Ghim rong) truoc khi submit luoi",
+      toggle.index("buildStickerChips(scrollSelectedIntoView = true)")
+      < toggle.index("submitSelectionPreservingScroll(currentPack)"))
+check("selection khong doi: submit lai luoi giu cuon (bo ghim "
+      "1 bo khi con bo ghim khac, bo do roi luoi Ghim)",
+      "selectedParentId == parentBefore" in toggle
+      and "selectedPackId == packBefore" in toggle
+      and "submitSelectionPreservingScroll(currentPack)" in toggle
+      and "restorePackScroll(currentPack)" in toggle)
+check("fallback doi selection (bo ghim bo cuoi, chip sang Meo): "
+      "luu selection + submit luoi moi ve dau, khong treo luoi "
+      "Ghim cu duoi chip Meo",
+      "persistSelection()" in toggle
+      and "submitSelectedPack()" in toggle
+      and toggle.index("submitSelectionPreservingScroll(currentPack)")
+      < toggle.index("submitSelectedPack()"))
+
+# --- Vong 2 ca 3: render dung so do that, khong phong dai ---
+render = (ROOT / "tests/render_panel_v64.py").read_text()
+check("render tab 56 + 4x80,5 trong padding 6+6",
+      "tab_w = (W - 12 - 56) / 4" in render
+      and "assert tab_w == 80.5" in render)
+check("render vung anh fitCenter (o-12)x(o-12): v6.4 "
+      "63,6x65dp, canh toi da 63,6",
+      "img_w, img_h = cell_w - 12, cell_h - 12" in render
+      and "63,6" in render
+      and "min(cell_w, cell_h) - 8" not in render)
+check("render the nen o card inset 3dp bo 14 + vien keyStroke",
+      "(cell_x + 3) * S" in render
+      and "radius=14 * S" in render
+      and "outline=KEY_STROKE" in render
+      and "fill=KEY_BG" in render)
 
 # --- Version, khong dung update.json ---
 check("versionCode 50 / versionName 6.4",

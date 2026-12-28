@@ -1,14 +1,32 @@
 # -*- coding: utf-8 -*-
 """Render so sanh panel sticker v6.3 -> v6.4 bang dung so do
 layout that (dp @2x, man 390dp) + sticker cho that giai ma tu
-assets b64 trong git HEAD.
+assets b64 trong git HEAD. Khong phong dai anh: moi so do
+lay tu sticker_panel.xml / item_sticker.xml / StickerAdapter
+/ makeChip / palette kem am mac dinh.
+
+So do that o man 390dp:
+- Hang tab: padding 6+6dp, nut ABC 56dp, 4 tab con lai
+  chia deu phan con lai (390-12-56)/4 = 80,5dp moi tab;
+  cham cao 48dp, pill ve inset ngang 2dp / doc 5dp (38dp),
+  tab chua chon trong suot, ABC nen funcBg, chon accent.
+- Hang chip: container padding trai 4dp, chip le 3+3dp,
+  cham 48dp pill 38dp, chu 14sp, icon 24dp (v6.4) fitCenter
+  trong hop 24dp, dem chip co icon 8 trai / 10 phai +
+  compoundDrawablePadding 5dp, rong toi thieu 56dp.
+- Luoi v6.4: padding 6+6dp, 5 cot o (390-12)/5 = 75,6dp
+  rong x 77dp cao (231/3); the nen o card inset 3dp bo
+  14dp + vien 1dp keyStroke tren nen keyBg; vung anh
+  item_sticker padding 6dp moi phia = 63,6 x 65dp,
+  fitCenter nen canh anh toi da 63,6dp (khong keo theo o).
+- Luoi v6.3: 3 cot o 126 x 90,3dp (271/3), cung the card
+  inset 3dp + vien, vung anh 114 x 78,3dp fitCenter.
 
 v6.3: panel 368dp, chip hai cap (an Cho -> hang bo con +
-chip tim kiem), luoi 3 cot o 126x90dp, thay 9 sticker.
+chip tim kiem), thay 9 sticker.
 v6.4: panel 328dp, chip mot cap phang (Gan day/Ghim/Meo/
-Cho/Meme/Cute/Thu/AI/tung bo), khong tim kiem, luoi 5 cot
-x 3 hang o ~76x77dp, thay 15 sticker, an Cho la luoi cho
-gop hien ngay.
+Cho/Meme/Cute/Thu/AI/tung bo), khong tim kiem, 5 cot x 3
+hang thay 15 sticker, an Cho la luoi cho gop hien ngay.
 
 Chay: python3 tests/render_panel_v64.py [duong-dan-ra.png]
 """
@@ -27,10 +45,15 @@ OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else (
 )
 S = 2  # px per dp
 W = 390
-PANEL_BG = (243, 234, 223)      # #F3EADF kem am mac dinh
-FUNC_BG = (231, 217, 196)       # #E7D9C4
-ACCENT = (15, 118, 110)         # #0F766E
-TEXT = (43, 33, 24)             # #2B2118
+PANEL_BG = (243, 234, 223)      # #F3EADF panelBg
+FUNC_BG = (231, 217, 196)       # #E7D9C4 funcBg
+ACCENT = (15, 118, 110)         # #0F766E accent
+TEXT = (43, 33, 24)             # #2B2118 keyText
+FUNC_TEXT = (74, 58, 42)        # #4A3A2A funcText
+MUTED = (102, 84, 63)           # #66543F mutedText
+KEY_BG = (255, 252, 247)        # #FFFCF7 keyBg (the o)
+KEY_STROKE = (224, 208, 184)    # #E0D0B8 keyStroke (vien the)
+DIVIDER = (217, 198, 168)       # #D9C6A8 divider
 WHITE = (255, 255, 255)
 PAGE_BG = (250, 247, 242)
 
@@ -94,38 +117,65 @@ def text_center(draw, cx, cy, text, fnt, fill):
 
 
 def draw_tabs(img, ox, oy):
+    """Hang tab that: padding 6+6dp, ABC 56dp, 4 tab chia
+    deu (390-12-56)/4 = 80,5dp; cham 48dp, pill inset
+    ngang 2dp / doc 5dp cao 38dp; ABC nen funcBg chu
+    keyText dam 15sp, tab chon accent chu trang, tab chua
+    chon trong suot chu mutedText 15sp (icon bieu cam
+    24dp o tab emoji)."""
     d = ImageDraw.Draw(img)
-    tabs = [("ABC", 56, False), ("Sticker", 84, True),
-            ("☺", 84, False), ("Của tôi", 84, False),
-            ("KLIPY", 82, False)]
+    tab_w = (W - 12 - 56) / 4  # 80,5dp
+    assert tab_w == 80.5
+    tabs = [("ABC", 56, "back"), ("Sticker", tab_w, "selected"),
+            ("☺", tab_w, "plain"), ("Của tôi", tab_w, "plain"),
+            ("KLIPY", tab_w, "plain")]
     x = ox + 6
-    for label, w, selected in tabs:
-        pill(d, x + 2, oy + 5, w - 4, 38, ACCENT if selected else FUNC_BG)
-        text_center(d, x + w / 2, oy + 24, label, font(14, selected),
-                    WHITE if selected else TEXT)
+    for label, w, kind in tabs:
+        if kind == "back":
+            pill(d, x + 2, oy + 5, w - 4, 38, FUNC_BG)
+            text_center(d, x + w / 2, oy + 24, label,
+                        font(15, True), TEXT)
+        elif kind == "selected":
+            pill(d, x + 2, oy + 5, w - 4, 38, ACCENT)
+            text_center(d, x + w / 2, oy + 24, label,
+                        font(15), WHITE)
+        else:
+            # Tab chua chon: nen trong suot, khong pill.
+            text_center(d, x + w / 2, oy + 24, label,
+                        font(15), MUTED)
         x += w
+    assert abs(x - (ox + W - 6)) < 0.01
     d.line([(ox * S, (oy + 48) * S), ((ox + W) * S, (oy + 48) * S)],
-           fill=(210, 196, 175), width=S)
+           fill=DIVIDER, width=S)
 
 
-def draw_chips(img, ox, oy, chips, icon_dp, pad, margin):
-    """chips: [(nhan, dang_chon, anh_icon|None)]; hang cham
-    48dp, pill ve 38dp, cuon ngang (chip tran bi cat o mep)."""
+def draw_chips(img, ox, oy, chips, icon_dp, pad_left,
+               pad_right, margin):
+    """chips: [(nhan, dang_chon, anh_icon|None)]; container
+    padding trai 4dp, chip le margin moi phia, cham 48dp
+    pill inset doc 5dp ve 38dp, chu 14sp; chip co icon dem
+    trai pad_left / phai pad_right + icon fitCenter trong
+    hop icon_dp + compoundDrawablePadding 5dp, rong toi
+    thieu 56dp; cuon ngang (chip tran bi cat o mep)."""
     d = ImageDraw.Draw(img)
     x = ox + 4
     for label, selected, icon in chips:
         tw = d.textlength(label, font=font(14)) / S
-        w = max(56, pad * 2 + tw + (icon_dp + 5 if icon else 0))
+        w = max(56, pad_left + pad_right + tw
+                + (icon_dp + 5 if icon else 0))
         if x + margin >= ox + W:
             break
         pill(d, x + margin, oy + 5, w, 38, ACCENT if selected else FUNC_BG)
-        tx = x + margin + pad
+        tx = x + margin + pad_left
         if icon is not None:
             thumb = icon.copy()
             thumb.thumbnail((int(icon_dp * S), int(icon_dp * S)))
-            img.paste(thumb,
-                      (int(tx * S), int((oy + 24) * S - thumb.height / 2)),
-                      thumb)
+            # fitCenter: can giua icon trong hop icon_dp.
+            img.paste(
+                thumb,
+                (int((tx + icon_dp / 2) * S - thumb.width / 2),
+                 int((oy + 24) * S - thumb.height / 2)),
+                thumb)
             tx += icon_dp + 5
         if label == "Tìm":
             # Chip tim kiem v6.3 chi co icon kinh lup.
@@ -141,19 +191,37 @@ def draw_chips(img, ox, oy, chips, icon_dp, pad, margin):
             d.text((tx * S, (oy + 24) * S - (box[3] - box[1]) / 2
                     - box[1]),
                    label, font=font(14),
-                   fill=WHITE if selected else TEXT)
+                   fill=WHITE if selected else FUNC_TEXT)
         x += w + margin * 2
 
 
 def draw_grid(img, ox, oy, cols, cell_h, stickers):
+    """Luoi that: RecyclerView padding 6+6dp, o rong
+    (390-12)/cols; the nen o card inset 3dp bo 14dp nen
+    keyBg + vien 1dp keyStroke (StickerAdapter.pressedPill);
+    vung anh item_sticker padding 6dp moi phia nen anh
+    fitCenter trong (cell_w-12) x (cell_h-12)dp — v6.4
+    63,6 x 65dp, canh anh toi da 63,6dp, khong phong dai
+    theo o 75,6 x 77dp."""
+    d = ImageDraw.Draw(img)
     cell_w = (W - 12) / cols
+    img_w, img_h = cell_w - 12, cell_h - 12
     rows = int(round((len(stickers)) / cols))
     for i, sticker in enumerate(stickers[:cols * rows]):
-        cx = ox + 6 + (i % cols) * cell_w + cell_w / 2
-        cy = oy + (i // cols) * cell_h + cell_h / 2
-        box = int((min(cell_w, cell_h) - 8) * S)
+        cell_x = ox + 6 + (i % cols) * cell_w
+        cell_y = oy + (i // cols) * cell_h
+        d.rounded_rectangle(
+            [(cell_x + 3) * S, (cell_y + 3) * S,
+             (cell_x + cell_w - 3) * S,
+             (cell_y + cell_h - 3) * S],
+            radius=14 * S, fill=KEY_BG, outline=KEY_STROKE,
+            width=S)
+        cx = cell_x + cell_w / 2
+        cy = cell_y + cell_h / 2
         thumb = sticker.copy()
-        thumb.thumbnail((box, box))
+        thumb.thumbnail((int(img_w * S), int(img_h * S)))
+        assert thumb.width <= int(img_w * S) + 1
+        assert thumb.height <= int(img_h * S) + 1
         img.paste(thumb,
                   (int(cx * S - thumb.width / 2),
                    int(cy * S - thumb.height / 2)), thumb)
@@ -205,7 +273,7 @@ def main():
         ("Doge The Dog", False, stickers[0]),
         ("Meme Doge", False, stickers[5]),
         ("Corgi", False, stickers[10]),
-    ], icon_dp=30, pad=14, margin=4),
+    ], icon_dp=30, pad_left=14, pad_right=14, margin=4),
         draw_grid(layer, ox, oy + 97, 3, 271 / 3, stickers[:9])))
     notes = ["Ấn Chó → hiện các loại chó + nút tìm kiếm,",
              "phải chọn thêm một cấp nữa mới gửi được."]
@@ -216,7 +284,7 @@ def main():
     # --- Sau: v6.4 (328dp, chip phang, 5 cot x 3 hang) ---
     ox2 = 12 + W + 12
     text_center(d, ox2 + W / 2, oy - 12,
-                "SAU v6.4 — panel 328dp · ô 76×77dp · thấy 15",
+                "SAU v6.4 — panel 328dp · ô 75,6×77dp · thấy 15",
                 font(13, True), ACCENT)
     panel(img, ox2, oy, 328)
     clipped(img, ox2, oy, 328, lambda layer: (
@@ -227,7 +295,7 @@ def main():
         ("Meme", False, stickers[5]), ("Cute", False, stickers[6]),
         ("Thú", False, stickers[7]), ("AI", False, stickers[8]),
         ("Doge The Dog", False, stickers[9]),
-    ], icon_dp=24, pad=10, margin=3),
+    ], icon_dp=24, pad_left=8, pad_right=10, margin=3),
         draw_grid(layer, ox2, oy + 97, 5, 231 / 3, stickers[:15])))
     notes = ["Một hàng chip phẳng: Gần đây · Ghim · Mèo · Chó ·",
              "Meme · Cute · Thú · AI · từng bộ — ấn Chó là lưới",

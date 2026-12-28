@@ -8232,15 +8232,24 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     /**
-     * Nhấn giữ chip bộ con: ghim/bỏ ghim bộ lên nhóm 📌 Ghim
-     * đầu tiên (v4.1 + v4.4). Bộ đang chọn/lưới giữ nguyên,
-     * hàng chip dựng lại với dấu 📌 và thứ tự mới.
+     * Nhấn giữ chip bộ: ghim/bỏ ghim bộ lên nhóm 📌 Ghim
+     * đầu tiên (v4.1 + v4.4), hàng chip dựng lại với dấu 📌
+     * và thứ tự mới. Lưới submit lại ngay (vòng 2 v6.4):
+     * đang xem lưới Ghim mà bỏ ghim thì bộ đó rời lưới, bỏ
+     * ghim bộ cuối thì Ghim rỗng, ensureSelection fallback
+     * chip sáng sang nhóm đầu tiên (Mèo) — lưới cũ không
+     * được treo dưới chip mới. Selection không đổi thì giữ
+     * vị trí cuộn lưới, fallback đổi selection thì về đầu
+     * lưới như chọn chip mới.
      */
     private fun togglePinnedPack(pack: LocalPack) {
         val next = PinnedStickerGroups.toggle(
             unifiedPinned(), pack.id,
         )
         if (next == unifiedPinned()) return
+        val parentBefore = selectedParentId
+        val packBefore = selectedPackId
+        savePackScroll(currentPack)
         pinnedBundledGroups = next
         pinnedMineGroups = next
         persistPinned(next)
@@ -8256,7 +8265,20 @@ class StickerKeyboardService : InputMethodService() {
             ),
             Toast.LENGTH_SHORT,
         ).show()
-        buildStickerChips()
+        // Thứ tự chip đổi theo ghim: cuộn chip đang chọn vào
+        // tầm nhìn như đường chọn chip. buildStickerChips
+        // chạy ensureSelection nên fallback (Ghim rỗng) đã
+        // đổi selectedParentId tại đây nếu có.
+        buildStickerChips(scrollSelectedIntoView = true)
+        if (selectedParentId == parentBefore &&
+            selectedPackId == packBefore
+        ) {
+            submitSelectionPreservingScroll(currentPack)
+            restorePackScroll(currentPack)
+        } else {
+            persistSelection()
+            submitSelectedPack()
+        }
     }
 
     /** Nhóm của 1 sticker Của tôi: "mine" (tự tạo) hoặc id nhóm nhập. */
@@ -8736,7 +8758,9 @@ class StickerKeyboardService : InputMethodService() {
         selectedParentId = parentId
         selectedPackId = null
         persistSelection()
-        buildStickerChips()
+        // Ấn chip bị cắt nửa ở mép: cuộn chip vừa chọn vào
+        // trọn tầm nhìn (cache-hit cũng cuộn, vòng 2 v6.4).
+        buildStickerChips(scrollSelectedIntoView = true)
         submitSelectedPack()
     }
 
@@ -8745,7 +8769,7 @@ class StickerKeyboardService : InputMethodService() {
         selectedParentId = parentId
         selectedPackId = pack.id
         persistSelection()
-        buildStickerChips()
+        buildStickerChips(scrollSelectedIntoView = true)
         submitSelectedPack()
     }
 
@@ -9049,8 +9073,19 @@ class StickerKeyboardService : InputMethodService() {
      * + Nhập sticker ở cuối, không chip tìm kiếm. Nhấn giữ
      * chip bộ vẫn ghim/bỏ ghim. Lưới luôn khớp chip đang
      * sáng nên mở panel gửi ngay, panel không nhảy cao.
+     *
+     * [scrollSelectedIntoView] chỉ bật ở đường user chủ ý
+     * chọn/mở (selectParent/selectPack/showPack — mở lại
+     * panel qua showStickers cũng vào showPack — và ghim/
+     * bỏ ghim làm đổi thứ tự chip): chip đang chọn, kể cả
+     * khi ấn chip bị cắt nửa ở mép hay mở lại panel với
+     * hàng chip cache-hit, được cuộn vào trọn tầm nhìn.
+     * Build nền (nạp cache/dedupe/gần đây/theme) để mặc
+     * định false, không giật hàng chip khi user tự lướt.
      */
-    private fun buildStickerChips() {
+    private fun buildStickerChips(
+        scrollSelectedIntoView: Boolean = false,
+    ) {
         val container = groupChipsContainer ?: return
         buildCatalogIfNeeded()
         ensureSelection()
@@ -9098,12 +9133,21 @@ class StickerKeyboardService : InputMethodService() {
         if (signature == builtGroupSignature &&
             container.childCount > 0
         ) {
+            // Cache-hit vẫn phải cuộn khi đường chọn/mở panel
+            // yêu cầu: ấn chip cắt nửa/mở lại panel mà chỉ
+            // đổi style thì chip sáng vẫn nằm ngoài tầm nhìn
+            // (tester vòng 2 v6.4).
             styleStickerChips()
+            if (scrollSelectedIntoView) {
+                scrollSelectedChipIntoView()
+            }
             return
         }
         if (attachCachedChipRow(container, signature)) {
             styleStickerChips()
-            scrollSelectedChipIntoView()
+            if (scrollSelectedIntoView) {
+                scrollSelectedChipIntoView()
+            }
             return
         }
         builtGroupSignature = signature
@@ -9241,7 +9285,9 @@ class StickerKeyboardService : InputMethodService() {
         }
         rememberChipRow(signature)
         styleStickerChips()
-        scrollSelectedChipIntoView()
+        if (scrollSelectedIntoView) {
+            scrollSelectedChipIntoView()
+        }
     }
 
     /** Chip đang chọn: chip bộ khi xem một bộ, chip nhóm
@@ -9256,11 +9302,14 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     /**
-     * Hàng chip phẳng cuộn ngang: sau khi dựng hoặc gắn lại
-     * hàng (chuyển tab/chọn chip), cuộn chip đang chọn vào
-     * tầm nhìn để user không phải tự lướt tìm mục đang mở.
-     * Chỉ gọi lúc dựng hàng, không gọi khi user đang tự
-     * lướt (style/theme không cuộn).
+     * Hàng chip phẳng cuộn ngang: cuộn chip đang chọn vào
+     * trọn tầm nhìn để user không phải tự lướt tìm mục
+     * đang mở. Chỉ gọi qua buildStickerChips với cờ
+     * scrollSelectedIntoView ở đường chọn chip/mở panel/
+     * chuyển tab/ghim, không gọi ở build nền hay khi user
+     * đang tự lướt (style/theme không cuộn). Chip đã trọn
+     * trong tầm nhìn thì requestRectangleOnScreen không
+     * cuộn thêm.
      */
     private fun scrollSelectedChipIntoView() {
         val selected = groupChipButtons.firstOrNull { (_, key) ->
@@ -10319,7 +10368,10 @@ class StickerKeyboardService : InputMethodService() {
                 }
                 buildCatalogIfNeeded()
                 ensureSelection()
-                buildStickerChips()
+                // Mở panel (showStickers -> showPack) và chuyển
+                // tab: cuộn chip đang chọn vào tầm nhìn kể cả
+                // hàng chip cache-hit.
+                buildStickerChips(scrollSelectedIntoView = true)
                 submitSelectionPreservingScroll(packId)
                 displayedStickerPack = packId
                 if (switching) restorePackScroll(packId)
