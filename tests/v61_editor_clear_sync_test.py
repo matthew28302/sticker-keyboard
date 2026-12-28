@@ -20,7 +20,11 @@ Sua tong quat moi editor (khong theo package): buffer chi
 song khi editor con chua chu composing; ngu canh mat /
 selection rong + o trong / restart ma chu khong con la
 DISCARD (xoa buffer + span sot), Shopee nuot dau (ngu canh
-con nguyen, echo vua bien doi) giu duong viet-lai v6.0.
+con nguyen, echo vua bien doi) giu duong viet-lai v6.0:
+wipe co ngu canh "afuck ga" -> "afuck " / nhan doi
+"afuck gaga" pending tuoi 40ms + contextGone=false phai
+KEEP o ca selection lan restart cho verifyPendingEcho,
+chi DISCARD khi ngu canh mat/pending cu.
 
 Mo phong editor + harness Kotlin that + assert source wiring.
 Chay: python3 tests/v61_editor_clear_sync_test.py
@@ -57,9 +61,14 @@ PENDING_FRESH_MS = 180
 
 def sync_on_selection(composed_len, region_start, sel, cand,
                       editor_empty, before_ends, at_expected,
-                      has_context, pending_age):
+                      has_context, pending_age,
+                      context_gone=True):
     if composed_len <= 0:
         return "KEEP"
+    if pending_age is not None and \
+            0 <= pending_age < PENDING_FRESH_MS and \
+            not context_gone and editor_empty is not True:
+        return "KEEP"  # wipe/nhan doi, cho verifyPendingEcho
     cand_start, cand_end = cand
     span_alive = cand_start >= 0 and \
         cand_end - cand_start == composed_len
@@ -83,9 +92,14 @@ def sync_on_selection(composed_len, region_start, sel, cand,
 
 
 def sync_on_restart(relation, restarting, contains, empty,
-                    still_present, has_context, pending_age):
+                    still_present, has_context, pending_age,
+                    context_gone=True):
     if relation == "DIFFERENT":
         return "FINISH_KEEP"
+    if pending_age is not None and \
+            0 <= pending_age < PENDING_FRESH_MS and \
+            not context_gone and empty is not True:
+        return "KEEP"  # wipe/nhan doi, cho verifyPendingEcho
     if empty:
         if has_context:
             return "DISCARD"
@@ -152,12 +166,19 @@ class Keyboard:
         self.region_start = -1
         self.pending_age = None
         self.rewrite = False
+        self.context_text = ""
 
     def type_displayed(self, displayed, region_start):
         self.buffer = displayed
         self.displayed = displayed
         self.region_start = region_start
+        self.context_text = self.ed.text[:region_start]
         self.ed.set_composing(displayed)
+
+    def context_gone(self):
+        if not self.context_text:
+            return False
+        return not self.ed.text.startswith(self.context_text)
 
     def discard(self):
         # Xoa buffer + span sot trong editor, khong hoi chu.
@@ -197,6 +218,7 @@ class Keyboard:
                 == self.displayed),
             has_context=self.region_start > 0,
             pending_age=self.pending_age,
+            context_gone=self.context_gone(),
         )
         if action == "DISCARD":
             self.discard()
@@ -214,6 +236,7 @@ class Keyboard:
             if self.displayed else False,
             has_context=self.region_start > 0,
             pending_age=self.pending_age,
+            context_gone=self.context_gone(),
         )
         if action == "DISCARD":
             self.discard()
@@ -278,6 +301,81 @@ check("controlled wipe fresh keeps buffer",
 ed.set_composing("á")  # verifyPendingEcho viet-lai
 check("controlled wipe tone lands", ed.text == "á", repr(ed.text))
 
+# 5b) Shopee wipe co ngu canh: "afuck ga" -> "afuck ",
+# pending tuoi 40ms, contextGone=false. Selection lan
+# restart deu KEEP buffer, verifyPendingEcho viet-lai "ga".
+for mode in ("selection", "restart"):
+    ed = Editor("afuck ")
+    kb = Keyboard(ed)
+    kb.type_displayed("gà", 6)
+    kb.pending_age = 40
+    ed.text = "afuck "  # controlled wipe am tiet
+    ed.span = None
+    ed.sel = (6, 6)
+    action = kb.on_selection() if mode == "selection" \
+        else kb.on_restart()
+    check(f"controlled wipe context {mode} keeps",
+          action == "KEEP" and kb.buffer == "gà",
+          repr((action, kb.buffer)))
+    ed.set_composing("gà")  # verifyPendingEcho viet-lai
+    check(f"controlled wipe context {mode} tone lands",
+          ed.text == "afuck gà", repr(ed.text))
+
+# 5c) Shopee nhan doi co ngu canh: "afuck gaga", pending
+# tuoi, contextGone=false: KEEP, viet-lai xoa "gaga" thua.
+for mode in ("selection", "restart"):
+    ed = Editor("afuck ")
+    kb = Keyboard(ed)
+    kb.type_displayed("gà", 6)
+    kb.pending_age = 40
+    ed.text = "afuck gaga"
+    ed.span = None
+    ed.sel = (10, 10)
+    action = kb.on_selection() if mode == "selection" \
+        else kb.on_restart()
+    check(f"controlled duplicate context {mode} keeps",
+          action == "KEEP" and kb.buffer == "gà",
+          repr((action, kb.buffer)))
+    ed.text = "afuck "  # rewrite xoa stale "gaga"
+    ed.sel = (6, 6)
+    ed.set_composing("gà")
+    check(f"controlled duplicate context {mode} tone lands",
+          ed.text == "afuck gà", repr(ed.text))
+
+# 5d) Wipe/nhan doi pending cu -> DISCARD; gui sach tuoi
+# (ngu canh mat) -> DISCARD; tuoi ma ngu canh mat mot
+# phan -> DISCARD.
+ed = Editor("afuck ")
+kb = Keyboard(ed)
+kb.type_displayed("gà", 6)
+kb.pending_age = 900
+ed.text = "afuck "
+ed.span = None
+ed.sel = (6, 6)
+check("wipe context stale pending discard",
+      kb.on_selection() == "DISCARD" and kb.buffer == ""
+      and ed.text == "afuck ", repr((ed.text, kb.buffer)))
+
+ed = Editor("afuck ")
+kb = Keyboard(ed)
+kb.type_displayed("gà", 6)
+kb.pending_age = 40
+ed.clear_all()
+check("send clear fresh context gone discard",
+      kb.on_selection() == "DISCARD" and ed.text == ""
+      and kb.buffer == "", repr((ed.text, kb.buffer)))
+
+ed = Editor("afuck ")
+kb = Keyboard(ed)
+kb.type_displayed("gà", 6)
+kb.pending_age = 40
+ed.text = "af"
+ed.span = None
+ed.sel = (2, 2)
+check("fresh pending context gone discard",
+      kb.on_restart() == "DISCARD" and kb.buffer == "",
+      repr((ed.text, kb.buffer)))
+
 # 6) Nhay con tro that: chu con trong editor, khong discard.
 ed = Editor("afuck ")
 kb = Keyboard(ed)
@@ -314,6 +412,10 @@ check("restart sync wired",
       and "syncActionOnRestart" in GUARD)
 check("context gone guard",
       "contextGone" in COMPAT and "contextGone" in SVC)
+check("context gone wired selection+restart",
+      SVC.count("contextGone = pendingContextGone(ic)") >= 2
+      and "fun pendingContextGone" in SVC
+      and GUARD.count("contextGone: Boolean") >= 2)
 check("finish keep write guard",
       "displayedStillInEditor" in SVC)
 check("pending age tracked", "pendingEchoAtMs" in SVC)

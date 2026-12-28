@@ -36,6 +36,7 @@ fun main() {
             textBeforeEndsWithComposed = false,
             composedAtExpectedRegion = false,
             hasContext = true, pendingTransformAgeMs = 30,
+            contextGone = true,
         ) == discard,
     )
     // Gui mot tu "ga" roi xoa sach, khong pending / pending
@@ -63,6 +64,57 @@ fun main() {
             1, 0, 0, 0, -1, -1, true, false, false,
             hasContext = false, pendingTransformAgeMs = 40,
         ) == keep,
+    )
+    // Shopee controlled co ngu canh "afuck ga": editor wipe
+    // am tiet thanh "afuck " (sel 6, candidates mat, chu
+    // khong con o vung cu) trong 40ms sau phim dau, ngu
+    // canh con nguyen -> KEEP cho verifyPendingEcho viet-
+    // lai "ga", khong DISCARD mat chu truoc khi kiem echo.
+    check(
+        "controlled wipe with context fresh keeps",
+        ComposingEchoGuard.syncActionOnSelection(
+            2, 6, 6, 6, -1, -1, false, false, false,
+            hasContext = true, pendingTransformAgeMs = 40,
+            contextGone = false,
+        ) == keep,
+    )
+    // Nhan doi "afuck gaga" (sel 10): cung KEEP tuoi +
+    // ngu canh con nguyen.
+    check(
+        "controlled duplicate with context fresh keeps",
+        ComposingEchoGuard.syncActionOnSelection(
+            2, 6, 10, 10, -1, -1, false, false, false,
+            hasContext = true, pendingTransformAgeMs = 40,
+            contextGone = false,
+        ) == keep,
+    )
+    // Wipe/nhan doi ma pending da cu: editor tu xoa mot
+    // phan that -> DISCARD nhu cu.
+    check(
+        "wipe with context stale pending discards",
+        ComposingEchoGuard.syncActionOnSelection(
+            2, 6, 6, 6, -1, -1, false, false, false,
+            hasContext = true, pendingTransformAgeMs = 900,
+            contextGone = false,
+        ) == discard,
+    )
+    check(
+        "duplicate with context stale pending discards",
+        ComposingEchoGuard.syncActionOnSelection(
+            2, 6, 10, 10, -1, -1, false, false, false,
+            hasContext = true, pendingTransformAgeMs = 900,
+            contextGone = false,
+        ) == discard,
+    )
+    // Pending tuoi nhung ngu canh da mat mot phan ("af",
+    // sel 2, o con chu): gui/xoa that -> DISCARD.
+    check(
+        "fresh pending context gone discards",
+        ComposingEchoGuard.syncActionOnSelection(
+            2, 6, 2, 2, -1, -1, false, false, false,
+            hasContext = true, pendingTransformAgeMs = 40,
+            contextGone = true,
+        ) == discard,
     )
     // Editor xoa tien to, span composing sot lai o 0..2
     // (region cu 6): DISCARD + xoa span sot, khong finish-keep.
@@ -200,6 +252,56 @@ fun main() {
             hasContext = false, pendingTransformAgeMs = 40,
         ) == keep,
     )
+    // Restart sau wipe co ngu canh "afuck " / nhan doi
+    // "afuck gaga", pending tuoi 40ms, ngu canh con nguyen:
+    // KEEP cho verifyPendingEcho, khong DISCARD mat "ga".
+    check(
+        "restart wipe with context fresh keeps",
+        ComposingEchoGuard.syncActionOnRestart(
+            same, restarting = true, containsComposing = false,
+            editorEmpty = false, composedStillPresent = false,
+            hasContext = true, pendingTransformAgeMs = 40,
+            contextGone = false,
+        ) == keep,
+    )
+    check(
+        "restart duplicate with context fresh keeps",
+        ComposingEchoGuard.syncActionOnRestart(
+            same, restarting = true, containsComposing = false,
+            editorEmpty = false, composedStillPresent = false,
+            hasContext = true, pendingTransformAgeMs = 40,
+            contextGone = false,
+        ) == keep,
+    )
+    // Restart wipe/nhan doi pending cu, hoac tuoi ma ngu
+    // canh mat, hoac gui sach o trong tuoi: DISCARD.
+    check(
+        "restart wipe stale pending discards",
+        ComposingEchoGuard.syncActionOnRestart(
+            same, restarting = true, containsComposing = false,
+            editorEmpty = false, composedStillPresent = false,
+            hasContext = true, pendingTransformAgeMs = 900,
+            contextGone = false,
+        ) == discard,
+    )
+    check(
+        "restart fresh context gone discards",
+        ComposingEchoGuard.syncActionOnRestart(
+            same, restarting = true, containsComposing = false,
+            editorEmpty = false, composedStillPresent = false,
+            hasContext = true, pendingTransformAgeMs = 40,
+            contextGone = true,
+        ) == discard,
+    )
+    check(
+        "restart send clear fresh discards",
+        ComposingEchoGuard.syncActionOnRestart(
+            same, restarting = true, containsComposing = false,
+            editorEmpty = true, composedStillPresent = false,
+            hasContext = true, pendingTransformAgeMs = 40,
+            contextGone = true,
+        ) == discard,
+    )
 
     // judgeTransform/judgeEcho: ngu canh mat = editor tu
     // gui/xoa, UNKNOWN + contextGone, khong DISCARDED de
@@ -239,6 +341,38 @@ fun main() {
         EditorCompat.judgeTransformSnapshot(
             "a", "a", "á", "aá", w,
         ).verdict == EditorCompat.SnapshotVerdict.DISCARDED,
+    )
+    // Wipe/nhan doi co ngu canh: contextGone=false va
+    // judgeEcho DISCARDED voi stale dung phan thua, de
+    // verifyPendingEcho viet-lai "ga" nhu v6.0.
+    check(
+        "context not gone when wiped",
+        !EditorCompat.contextGone("afuck ga", "ga", "afuck ", w),
+    )
+    check(
+        "context not gone when duplicated",
+        !EditorCompat.contextGone(
+            "afuck ga", "ga", "afuck gaga", w,
+        ),
+    )
+    val wiped = EditorCompat.judgeEcho(
+        "afuck ga", "ga", "gà", "gà", "afuck ", w,
+    )
+    check(
+        "shopee wiped with context discarded",
+        wiped.verdict == EditorCompat.SnapshotVerdict.DISCARDED &&
+            wiped.staleInEditor == "",
+        "$wiped",
+    )
+    val duplicated = EditorCompat.judgeEcho(
+        "afuck ga", "ga", "gà", "gà", "afuck gaga", w,
+    )
+    check(
+        "shopee duplicated with context discarded",
+        duplicated.verdict ==
+            EditorCompat.SnapshotVerdict.DISCARDED &&
+            duplicated.staleInEditor == "gaga",
+        "$duplicated",
     )
     check(
         "context not gone when reverted",

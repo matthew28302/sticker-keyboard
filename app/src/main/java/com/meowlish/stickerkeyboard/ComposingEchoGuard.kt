@@ -58,20 +58,26 @@ object ComposingEchoGuard {
      *   còn ở editor hiện tại).
      * - [KEEP]: echo trễ, đuôi autocomplete, restart cùng ô
      *   chữ còn đó/không đọc được, và editor controlled nuốt
-     *   biến đổi dấu âm tiết đứng một mình trong
-     *   [PENDING_TRANSFORM_FRESH_MS] sau phím dấu (ô trống
-     *   tạm thời, đường verifyPendingEcho viết-lại dấu như
-     *   v6.0): giữ buffer. Gửi/xóa thật bằng tay chạm nút
-     *   gửi đến sau khoảng tươi đó, hoặc ngữ cảnh trước âm
-     *   tiết đã mất, thì DISCARD kể cả pending còn tươi.
+     *   biến đổi dấu trong [PENDING_TRANSFORM_FRESH_MS] sau
+     *   phím dấu khi ngữ cảnh trước âm tiết còn nguyên
+     *   (contextGone=false): âm tiết đứng một mình bị wipe
+     *   thành ô trống tạm thời, hoặc có ngữ cảnh mà editor
+     *   wipe âm tiết ("afuck gà" -> "afuck ") / nhân đôi
+     *   ("afuck gaga") trong lúc ô vẫn còn chữ. Giữ buffer
+     *   để verifyPendingEcho phán quyết viết-lại như v6.0,
+     *   không DISCARD trước khi kiểm chứng echo. Chỉ DISCARD
+     *   khi ngữ cảnh đã mất (gửi/xóa sạch, contextGone=true)
+     *   hoặc pending đã cũ/không có pending.
      */
     enum class SyncAction { KEEP, FINISH_KEEP, DISCARD }
 
-    /** Echo controlled hoàn/nuốt dấu đến trong khoảng này
-     *  sau phím biến đổi; chạm nút gửi của app bằng tay
-     *  thường đến muộn hơn. Chỉ dùng khi âm tiết không có
-     *  ngữ cảnh trước nó (có ngữ cảnh mà mất là bằng chứng
-     *  gửi/xóa bất kể tuổi pending). */
+    /** Echo controlled hoàn/nuốt/wipe/nhân đôi dấu đến
+     *  trong khoảng này sau phím biến đổi; chạm nút gửi của
+     *  app bằng tay thường đến muộn hơn. Pending còn tươi
+     *  mà ngữ cảnh trước âm tiết còn nguyên (contextGone=
+     *  false) thì KEEP chờ verifyPendingEcho kể cả ô còn
+     *  chữ/restart; ngữ cảnh mất là bằng chứng gửi/xóa bất
+     *  kể tuổi pending. */
     const val PENDING_TRANSFORM_FRESH_MS = 180L
 
     private fun pendingFresh(pendingTransformAgeMs: Long?): Boolean =
@@ -85,9 +91,15 @@ object ComposingEchoGuard {
      * Service (null = không đọc được, không discard mù);
      * [hasContext] = có văn bản trước vùng composing (điểm
      * đầu vùng > 0 hoặc ảnh chụp pending có ngữ cảnh).
-     * Nhảy con trỏ thật mà candidates còn báo vùng cũ, hoặc
-     * chữ còn đúng vị trí cũ ở editor không candidates, trả
-     * KEEP để đường [shouldFinishComposing] cũ finish-keep.
+     * [contextGone] = ngữ cảnh trước âm tiết đã mất khỏi
+     * editor (EditorCompat.contextGone; mặc định true =
+     * chưa chứng minh ngữ cảnh còn nguyên). Pending tươi +
+     * contextGone=false + ô chưa chứng minh trống là echo
+     * controlled wipe/nhân đôi âm tiết, KEEP chờ
+     * verifyPendingEcho thay vì DISCARD mất chữ. Nhảy con
+     * trỏ thật mà candidates còn báo vùng cũ, hoặc chữ còn
+     * đúng vị trí cũ ở editor không candidates, trả KEEP để
+     * đường [shouldFinishComposing] cũ finish-keep.
      */
     fun syncActionOnSelection(
         composedLength: Int,
@@ -101,8 +113,19 @@ object ComposingEchoGuard {
         composedAtExpectedRegion: Boolean?,
         hasContext: Boolean,
         pendingTransformAgeMs: Long?,
+        contextGone: Boolean = true,
     ): SyncAction {
         if (composedLength <= 0) return SyncAction.KEEP
+        if (pendingFresh(pendingTransformAgeMs) && !contextGone &&
+            editorEmpty != true
+        ) {
+            // "afuck gà" -> "afuck " (wipe) / "afuck gaga"
+            // (nhân đôi): ngữ cảnh còn, echo vừa biến đổi,
+            // chữ composing không còn đúng vị trí cũ nhưng
+            // đây là editor controlled nuốt dấu, không phải
+            // gửi/xóa. KEEP để verifyPendingEcho viết-lại.
+            return SyncAction.KEEP
+        }
         val spanAlive = candidatesStart >= 0 &&
             candidatesEnd - candidatesStart == composedLength
         if (spanAlive && knownRegionStart >= 0 &&
@@ -149,7 +172,11 @@ object ComposingEchoGuard {
      * ở onStartInput nên buffer sống nguyên). [containsComposing]
      * = chữ composing còn ngay trước con trỏ,
      * [composedStillPresent] = chữ còn ở vị trí vùng cũ,
-     * null = không đọc được.
+     * null = không đọc được. [contextGone] như
+     * [syncActionOnSelection]: pending tươi + ngữ cảnh còn
+     * nguyên + ô chưa chứng minh trống thì KEEP chờ
+     * verifyPendingEcho, kể cả restart sau wipe/nhân đôi
+     * âm tiết; chỉ DISCARD khi ngữ cảnh mất/pending cũ.
      */
     fun syncActionOnRestart(
         relation: EditorFieldPolicy.IdentityRelation,
@@ -159,11 +186,17 @@ object ComposingEchoGuard {
         composedStillPresent: Boolean?,
         hasContext: Boolean,
         pendingTransformAgeMs: Long?,
+        contextGone: Boolean = true,
     ): SyncAction {
         if (relation ==
             EditorFieldPolicy.IdentityRelation.DIFFERENT
         ) {
             return SyncAction.FINISH_KEEP
+        }
+        if (pendingFresh(pendingTransformAgeMs) && !contextGone &&
+            editorEmpty != true
+        ) {
+            return SyncAction.KEEP
         }
         if (editorEmpty == true) {
             if (hasContext) return SyncAction.DISCARD

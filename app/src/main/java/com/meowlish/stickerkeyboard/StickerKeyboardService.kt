@@ -318,12 +318,13 @@ class StickerKeyboardService : InputMethodService() {
     private var pendingEchoWindow = 0
     private var pendingEchoSelectionChecked = false
     // v6.1: tuoi pending echo de phan biet editor controlled
-    // nuot bien doi am tiet dung mot minh (echo toi trong
-    // 180ms sau phim dau, o trong tam thoi, giu buffer viet-
-    // lai dau) voi user cham nut gui/xoa cua app sau khi go
-    // dau (selection rong + o trong la gui/xoa that, discard
-    // buffer). Co ngu canh truoc am tiet ma ngu canh mat thi
-    // discard bat ke tuoi pending.
+    // nuot bien doi (echo toi trong 180ms sau phim dau, ngu
+    // canh truoc am tiet con nguyen ke ca wipe "afuck ga"
+    // -> "afuck " / nhan doi "afuck gaga", giu buffer de
+    // verifyPendingEcho viet-lai dau) voi user cham nut
+    // gui/xoa cua app sau khi go dau (o trong/ngu canh mat
+    // la gui/xoa that, discard buffer bat ke tuoi pending;
+    // pending cu cung discard).
     private var pendingEchoAtMs = 0L
     private val pendingEchoRunnable = Runnable {
         verifyPendingEcho(fromSelection = false)
@@ -354,6 +355,32 @@ class StickerKeyboardService : InputMethodService() {
         if (composingRegionStart > 0) return true
         val snapshot = pendingEchoBeforeSnapshot ?: return false
         return snapshot.length > pendingEchoPrevious.length
+    }
+
+    /** Ngữ cảnh trước âm tiết pending đã mất khỏi editor
+     *  chưa (gửi/xóa sạch), đọc ảnh chụp hiện tại cùng cửa
+     *  sổ verifyPendingEcho. False = ngữ cảnh còn nguyên
+     *  (editor controlled wipe/nhân đôi âm tiết, "afuck gà"
+     *  -> "afuck "/"afuck gaga") hoặc không chứng minh được
+     *  đã mất; syncActionOnSelection/Restart dùng cùng
+     *  pending tươi để KEEP chờ verifyPendingEcho thay vì
+     *  DISCARD mất chữ trước khi kiểm chứng echo. Ô trống
+     *  chứng minh được vẫn DISCARD ở guard kể cả false. */
+    private fun pendingContextGone(
+        ic: android.view.inputmethod.InputConnection?,
+    ): Boolean {
+        if (ic == null || pendingEchoComposed.isEmpty()) {
+            return false
+        }
+        val window = maxOf(
+            pendingEchoWindow,
+            composedText().length + pendingEchoPrevious.length +
+                EditorCompat.FALLBACK_CONTEXT_CHARS,
+        )
+        return EditorCompat.contextGone(
+            pendingEchoBeforeSnapshot, pendingEchoPrevious,
+            readTextBeforeCursor(ic, window), window,
+        )
     }
 
     private fun schedulePendingEcho(
@@ -1602,11 +1629,14 @@ class StickerKeyboardService : InputMethodService() {
      * onStartInputView. Trả true khi giữ buffer + trạng thái
      * viết-lại đi kèm. Phán quyết ở
      * ComposingEchoGuard.syncActionOnRestart: ô trống/ngữ
-     * cảnh mất/chữ không còn ở vị trí cũ là DISCARD, đổi ô
-     * hoặc con trỏ dời mà chữ còn là FINISH_KEEP (finish-
-     * keep có khóa displayedStillInEditor, không chen chữ
-     * cũ sang ô mới/ô đã xóa), restart cùng ô chữ còn đó
-     * hoặc không đọc được là KEEP như GeckoView.
+     * cảnh mất/pending cũ mà chữ không còn ở vị trí cũ là
+     * DISCARD, đổi ô hoặc con trỏ dời mà chữ còn là
+     * FINISH_KEEP (finish-keep có khóa
+     * displayedStillInEditor, không chen chữ cũ sang ô
+     * mới/ô đã xóa), restart cùng ô chữ còn đó/không đọc
+     * được là KEEP như GeckoView, pending tươi + ngữ cảnh
+     * còn nguyên (wipe/nhân đôi âm tiết) là KEEP chờ
+     * verifyPendingEcho viết-lại.
      */
     private fun syncComposingOnStartInput(
         identity: EditorFieldPolicy.FieldIdentity,
@@ -1647,6 +1677,7 @@ class StickerKeyboardService : InputMethodService() {
             },
             hasContext = composingHasContext(),
             pendingTransformAgeMs = pendingEchoAgeMs(),
+            contextGone = pendingContextGone(ic),
         )
         return when (action) {
             ComposingEchoGuard.SyncAction.KEEP -> true
@@ -2276,6 +2307,7 @@ class StickerKeyboardService : InputMethodService() {
                             composedAtExpectedRegion(ic, composed),
                         hasContext = composingHasContext(),
                         pendingTransformAgeMs = pendingEchoAgeMs(),
+                        contextGone = pendingContextGone(ic),
                     )
                 if (action ==
                     ComposingEchoGuard.SyncAction.DISCARD
