@@ -451,6 +451,29 @@ object EditorCompat {
         ) {
             return false
         }
+        // v6.3 cau dai bao hoa cua so (video user: cau 65 ky
+        // tu, go tiep "fix" mat chu): anh chup truoc bi cat
+        // mat dau ngu canh, anh chup sau cung cua so truot
+        // di vai ky tu nen khong con bat dau bang ngu canh
+        // da chup du ngu canh con nguyen trong editor.
+        // Ngu canh da chup con nam trong anh chup sau, chi
+        // con duoi ngan sau no (am tiet moi/wipe), la ngu
+        // canh con nguyen o moi do dai doan, khong phai
+        // gui/xoa. Gui giu am tiet ("... nao " -> "fi")
+        // khong chua ngu canh dai, van DISCARD nhu cu.
+        if (window > 0 && beforeSnapshot.length >= window &&
+            context.length >= 8
+        ) {
+            val at = afterSnapshot.indexOf(
+                context, ignoreCase = true,
+            )
+            if (at >= 0 &&
+                afterSnapshot.length - (at + context.length) <=
+                previous.length + 16
+            ) {
+                return false
+            }
+        }
         return true
     }
 
@@ -525,6 +548,15 @@ object EditorCompat {
                 previous, ignoreCase = true,
             ) -> previous
             else -> ""
+        }
+        // v6.3: stale hop le toi da la chu cu + chu moi
+        // (nhan doi). Anh chup truoc/sau lech nguon doc
+        // (cua so cat khac nhau o cau dai) lam stale dai
+        // hon the thi khong chung minh duoc editor nuot
+        // dau: UNKNOWN, tuyet doi khong viet-lai xoa stale
+        // dai an mat duoi cau cua user.
+        if (stale.length > previous.length + composed.length) {
+            return TransformJudgement(SnapshotVerdict.UNKNOWN)
         }
         return TransformJudgement(
             SnapshotVerdict.DISCARDED, stale,

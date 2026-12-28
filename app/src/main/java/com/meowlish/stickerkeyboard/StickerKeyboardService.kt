@@ -38,6 +38,8 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageView
+import android.graphics.drawable.Drawable
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.ScrollView
@@ -52,6 +54,9 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
+import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions
+import com.bumptech.glide.request.target.CustomTarget
+import com.bumptech.glide.request.transition.Transition
 import com.meowlish.stickerkeyboard.stickers.PinnedStickerGroups
 import com.meowlish.stickerkeyboard.stickers.RecentStickers
 import com.meowlish.stickerkeyboard.stickers.StickerPackCatalog
@@ -604,6 +609,10 @@ class StickerKeyboardService : InputMethodService() {
     private var downloadedPackLabels: Map<String, String> = emptyMap()
     private var lastPacksSignature: String? = null
     private val groupChipButtons = mutableListOf<Pair<Button, String>>()
+    // Giu tham chieu manh target Glide icon chip (v6.3):
+    // CustomTarget khong gan view bi GC thi icon khong ve.
+    private val chipIconTargets =
+        mutableListOf<CustomTarget<Drawable>>()
     // Ghim bộ/nhóm sticker lên đầu hàng chip (v4.1, user 02:18
     // 19/12/2026): nhấn giữ chip tên bộ/nhóm để ghim/bỏ ghim,
     // chip ghim có dấu 📌 và đứng đầu hàng (ghim mới nhất trước
@@ -2846,7 +2855,7 @@ class StickerKeyboardService : InputMethodService() {
                     ),
                     cellWidthDp,
                 ) - 8f,
-            ).coerceIn(dp(56), dp(96))
+            ).coerceIn(dp(56), dp(112))
             if (adapter.cellHeightPx != cell ||
                 adapter.thumbPx != thumb
             ) {
@@ -3292,7 +3301,23 @@ class StickerKeyboardService : InputMethodService() {
         if (editorSelStart >= 0 && editorSelEnd <= editorSelStart) {
             return false
         }
+        // v6.3: editor bao tron span composing la vung chon
+        // (echo controlled o cau dai) khong phai boi den tay:
+        // phim dau tiep theo di vao buffer Telex, khong thay
+        // mat am tiet ("fi" + x thanh "x", "chu" + x mat
+        // "u" co dau). Chi boi den mot phan trong vung moi
+        // thay nhu v6.2.
+        if (ComposingEchoGuard.isComposingSpanSelection(
+                composedText().length, composingRegionStart,
+                editorSelStart, editorSelEnd,
+            )
+        ) {
+            return false
+        }
         val ic = currentInputConnection ?: return false
+        if (ic.getSelectedText(0)?.toString() == composedText()) {
+            return false
+        }
         selectedTextLength(ic) ?: return false
         if (composingRegionStart >= 0 && editorSelStart >= 0 &&
             (editorSelStart < composingRegionStart ||
@@ -5221,8 +5246,25 @@ class StickerKeyboardService : InputMethodService() {
             return null
         }
         if (hasAutocompleteSuffixSelection(ic)) return null
+        // v6.3: vung chon dung tron chu dang compose la echo
+        // span cua editor, khong phai boi den tay: DEL xoa
+        // ky tu composing phia truoc nhu thuong, khong xoa
+        // tron vung + giet buffer.
+        if (composing.isNotEmpty() &&
+            ComposingEchoGuard.isComposingSpanSelection(
+                composedText().length, composingRegionStart,
+                editorSelStart, editorSelEnd,
+            )
+        ) {
+            return null
+        }
         val selected = ic.getSelectedText(0)
         if (selected != null) {
+            if (composing.isNotEmpty() &&
+                selected.toString() == composedText()
+            ) {
+                return null
+            }
             return if (selected.isEmpty()) null else selected.length
         }
         return if (editorSelEnd > editorSelStart && editorSelStart >= 0) {
@@ -6606,7 +6648,7 @@ class StickerKeyboardService : InputMethodService() {
             palette = { settings.palette },
             // Thumbnail đúng cỡ ô lưới mới (~69dp ở 390dp,
             // applyPanelGeometry chỉnh lại), không decode thừa.
-            thumbPx = dp(72),
+            thumbPx = dp(84),
             cellHeightPx = dpFloat(
                 PanelGeometry.stickerCellHeightDp(
                     panelHeightDp(), "bundled",
@@ -6620,23 +6662,10 @@ class StickerKeyboardService : InputMethodService() {
                 else if (item is StickerAdapter.Item.KlipyItem) onKlipyClicked(item)
             },
             onLongClick = { item ->
-                // Sticker file: pack Của tôi có Chia sẻ/Xóa, pack mèo
-                // chia sẻ. KLIPY: không nuốt thao tác (trả false).
-                if (item is StickerAdapter.Item.FileItem) {
-                    // Catalog hợp nhất v4.4: sticker tự tạo/import
-                    // xóa được ở mọi tab, đóng gói/tải thêm chỉ chia sẻ.
-                    val path = item.file.absolutePath
-                    if ("/stickers/mine/" in path ||
-                        "/stickers/imported/" in path
-                    ) {
-                        showMineStickerOptions(item)
-                    } else {
-                        shareStickerFile(item)
-                    }
-                    true
-                } else {
-                    false
-                }
+                // v6.3: nhan giu xem truoc lon, bam Gui moi
+                // gui; Chia se/Xoa nam trong xem truoc.
+                showStickerPreview(item)
+                true
             },
             onTouchDown = { item ->
                 // Chạm xuống là đưa GIF lên đầu hàng đợi chuẩn bị
@@ -8774,6 +8803,7 @@ class StickerKeyboardService : InputMethodService() {
         key: String,
         onClick: () -> Unit,
         onLongClick: (() -> Unit)? = null,
+        iconFile: File? = null,
     ): Button {
         return Button(this).apply {
             this.text = text
@@ -8796,6 +8826,52 @@ class StickerKeyboardService : InputMethodService() {
             // đặt minimumWidth = 0 nên đặt trước bị xóa,
             // chip ngắn "AI"/"🔍" chỉ còn ~44dp rộng < 48dp.
             minimumWidth = dp(PanelGeometry.CHIP_MIN_WIDTH_DP)
+            // v6.3: icon sticker dai dien 30dp + ten ngan de
+            // nhan bo bang hinh truoc khi doc chu. Thumbnail
+            // dung co icon, khong decode full-size; GIF dong
+            // van dong tren chip. Loi tai icon thi chip chi
+            // con ten, khong vo layout.
+            if (iconFile != null) {
+                setPadding(dp(10), 0, dp(14), 0)
+                compoundDrawablePadding = dp(6)
+                val chip = this
+                val iconPx = dp(PanelGeometry.CHIP_ICON_DP)
+                val target = object : CustomTarget<Drawable>(
+                    iconPx, iconPx,
+                ) {
+                    override fun onResourceReady(
+                        resource: Drawable,
+                        transition: Transition<in Drawable>?,
+                    ) {
+                        resource.setBounds(0, 0, iconPx, iconPx)
+                        chip.setCompoundDrawables(
+                            resource, null, null, null,
+                        )
+                    }
+
+                    override fun onLoadCleared(
+                        placeholder: Drawable?,
+                    ) {
+                        chip.setCompoundDrawables(
+                            null, null, null, null,
+                        )
+                    }
+                }
+                chipIconTargets.add(target)
+                if (chipIconTargets.size > 240) {
+                    chipIconTargets.subList(
+                        0, chipIconTargets.size - 240,
+                    ).clear()
+                }
+                Glide.with(chip)
+                    .load(iconFile)
+                    .override(iconPx, iconPx)
+                    .transition(
+                        DrawableTransitionOptions()
+                            .dontTransition(),
+                    )
+                    .into(target)
+            }
             setOnClickListener { v ->
                 haptic(v, HapticFeedbackConstants.KEYBOARD_TAP)
                 onClick()
@@ -8917,6 +8993,7 @@ class StickerKeyboardService : InputMethodService() {
                     key = "pack:${pack.id}",
                     onClick = { selectPack(pack, parentId) },
                     onLongClick = { togglePinnedPack(pack) },
+                    iconFile = pack.items.firstOrNull()?.file,
                 ),
                 "pack:${pack.id}",
             )
@@ -8952,6 +9029,17 @@ class StickerKeyboardService : InputMethodService() {
                         } else {
                             childrenOf(parent.id).size
                         }
+                    val repFile = if (parent.id ==
+                        StickerGroups.RECENT_PARENT_ID
+                    ) {
+                        recentPaths().firstOrNull()
+                            ?.let { File(it) }
+                            ?.takeIf { it.isFile }
+                    } else {
+                        childrenOf(parent.id)
+                            .firstOrNull()?.items
+                            ?.firstOrNull()?.file
+                    }
                     addChip(
                         makeChip(
                             text = parent.chipLabel,
@@ -8974,6 +9062,7 @@ class StickerKeyboardService : InputMethodService() {
                             onClick = {
                                 selectParent(parent.id)
                             },
+                            iconFile = repFile,
                         ),
                         "parent:${parent.id}",
                     )
@@ -9812,12 +9901,10 @@ class StickerKeyboardService : InputMethodService() {
                 }
             },
             onLongClick = { item ->
-                if (item is StickerAdapter.Item.FileItem) {
-                    shareStickerFile(item)
-                    true
-                } else {
-                    false
-                }
+                showStickerPreview(
+                    item, fromEmojiSuggestion = true,
+                )
+                true
             },
             onTouchDown = { item ->
                 if (item is StickerAdapter.Item.FileItem) {
@@ -10401,32 +10488,7 @@ class StickerKeyboardService : InputMethodService() {
                     if (which == 0) {
                         shareStickerFile(item)
                     } else {
-                        Thread {
-                            val deleted =
-                                StickerStore.deleteMySticker(this, item.file)
-                            mainHandler.post {
-                                if (deleted) {
-                                    mineItemsCache = null
-                                    mineCacheSignature = null
-                                    filteredMineCacheItems = null
-                                    filteredMineCache.clear()
-                                    Toast.makeText(
-                                        this,
-                                        R.string.sticker_deleted,
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                    if (currentPack == "mine") {
-                                        showPack("mine")
-                                    }
-                                } else {
-                                    Toast.makeText(
-                                        this,
-                                        R.string.klipy_error,
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                }
-                            }
-                        }.start()
+                        deleteMineSticker(item)
                     }
                 }
                 .create()
@@ -10441,6 +10503,210 @@ class StickerKeyboardService : InputMethodService() {
         } catch (e: Exception) {
             Log.w("MeowlishKeyboard", "mine options dialog failed", e)
             shareStickerFile(item)
+        }
+    }
+
+
+    /** Xoa sticker tu tao/import (dung chung dialog tuy
+     *  chon cu va xem truoc lon v6.3). */
+    private fun deleteMineSticker(item: StickerAdapter.Item.FileItem) {
+        Thread {
+            val deleted =
+                StickerStore.deleteMySticker(this, item.file)
+            mainHandler.post {
+                if (deleted) {
+                    mineItemsCache = null
+                    mineCacheSignature = null
+                    filteredMineCacheItems = null
+                    filteredMineCache.clear()
+                    Toast.makeText(
+                        this,
+                        R.string.sticker_deleted,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    if (currentPack == "mine") {
+                        showPack("mine")
+                    }
+                } else {
+                    Toast.makeText(
+                        this,
+                        R.string.klipy_error,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        }.start()
+    }
+
+    /**
+     * Xem truoc lon khi nhan giu sticker (v6.3, user: kho
+     * nhin va chon): anh 220dp fitCenter khong cat cut,
+     * GIF dong van dong, nut Gui gui ngay qua dung duong
+     * cham gui (file/KLIPY, goi y emoji xoa trigger nhu
+     * cu), Chia se/Xoa giu nguyen cho sticker file (xoa
+     * chi bo tu tao/import nhu truoc), Dong/bam ngoai de
+     * quay lai luoi khong gui. Cham thuong van gui ngay.
+     */
+    private fun showStickerPreview(
+        item: StickerAdapter.Item,
+        fromEmojiSuggestion: Boolean = false,
+    ) {
+        try {
+            val pal = settings.palette
+            val image = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    dp(PanelGeometry.PREVIEW_IMAGE_DP),
+                    dp(PanelGeometry.PREVIEW_IMAGE_DP),
+                ).apply { gravity = Gravity.CENTER_HORIZONTAL }
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = when (item) {
+                    is StickerAdapter.Item.FileItem ->
+                        item.displayName
+                    is StickerAdapter.Item.KlipyItem -> "KLIPY"
+                }
+            }
+            val request = when (item) {
+                is StickerAdapter.Item.FileItem ->
+                    Glide.with(image).load(item.file)
+                        .signature(item.glideSignature)
+                is StickerAdapter.Item.KlipyItem ->
+                    Glide.with(image).load(item.result.thumbUrl)
+            }
+            request
+                .override(
+                    dp(PanelGeometry.PREVIEW_IMAGE_DP),
+                    dp(PanelGeometry.PREVIEW_IMAGE_DP),
+                )
+                .transition(
+                    DrawableTransitionOptions().dontTransition(),
+                )
+                .into(image)
+            val name = TextView(this).apply {
+                text = when (item) {
+                    is StickerAdapter.Item.FileItem ->
+                        item.displayName
+                    is StickerAdapter.Item.KlipyItem -> "KLIPY"
+                }
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setTextColor(pal.mutedText)
+                maxLines = 1
+                ellipsize = android.text.TextUtils
+                    .TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(8) }
+            }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(48),
+                ).apply { topMargin = dp(12) }
+            }
+            val root = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(20).toFloat()
+                    setColor(pal.panelBg)
+                }
+                addView(image)
+                addView(name)
+                addView(row)
+            }
+            val dialog = AlertDialog.Builder(this)
+                .setView(root)
+                .create()
+            fun addButton(
+                label: String,
+                primary: Boolean,
+                action: () -> Unit,
+            ) {
+                val btn = Button(this).apply {
+                    text = label
+                    textSize = 14f
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, dp(48), 1f,
+                    ).apply {
+                        marginStart = dp(3)
+                        marginEnd = dp(3)
+                    }
+                    compactButton(this)
+                    background = pillBackground(
+                        if (primary) pal.accent else pal.funcBg,
+                        if (primary) {
+                            pal.accentPressed
+                        } else {
+                            pal.funcPressed
+                        },
+                        0, 4, 20,
+                    )
+                    setTextColor(
+                        if (primary) pal.onAccent else pal.funcText,
+                    )
+                    setOnClickListener { v ->
+                        haptic(
+                            v,
+                            HapticFeedbackConstants.KEYBOARD_TAP,
+                        )
+                        dialog.dismiss()
+                        action()
+                    }
+                }
+                row.addView(btn)
+            }
+            addButton(
+                getString(R.string.sticker_preview_send),
+                primary = true,
+            ) {
+                when (item) {
+                    is StickerAdapter.Item.FileItem ->
+                        onStickerFileClicked(
+                            item, fromEmojiSuggestion,
+                        )
+                    is StickerAdapter.Item.KlipyItem ->
+                        onKlipyClicked(
+                            item, fromEmojiSuggestion,
+                        )
+                }
+            }
+            if (item is StickerAdapter.Item.FileItem) {
+                addButton(
+                    getString(R.string.sticker_share_option),
+                    primary = false,
+                ) { shareStickerFile(item) }
+                val path = item.file.absolutePath
+                if ("/stickers/mine/" in path ||
+                    "/stickers/imported/" in path
+                ) {
+                    addButton(
+                        getString(
+                            R.string.sticker_delete_option,
+                        ),
+                        primary = false,
+                    ) { deleteMineSticker(item) }
+                }
+            }
+            addButton(
+                getString(R.string.sticker_preview_close),
+                primary = false,
+            ) { }
+            dialog.window?.setType(
+                WindowManager.LayoutParams
+                    .TYPE_APPLICATION_ATTACHED_DIALOG,
+            )
+            window?.window?.attributes?.token?.let { token ->
+                dialog.window?.attributes?.token = token
+            }
+            dialog.show()
+        } catch (e: Exception) {
+            Log.w("MeowlishKeyboard", "sticker preview failed", e)
+            if (item is StickerAdapter.Item.FileItem) {
+                shareStickerFile(item)
+            }
         }
     }
 

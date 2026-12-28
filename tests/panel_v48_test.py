@@ -80,7 +80,7 @@ def rnd(x):
 
 def panel_h(key_h, number_row=False):
     # bàn phím (strip 44 + hàng phím + đệm 4) + 1 hàng phím
-    return 44 + (4 + (1 if number_row else 0)) * key_h + 4 + key_h
+    return 44 + (4 + (1 if number_row else 0)) * key_h + 4 + key_h + 40  # v6.3 PANEL_EXTRA
 
 
 def sticker_grid(ph, pack, search=False):
@@ -114,28 +114,28 @@ def emoji_cols(w):
 check("tab/chip/danh mục/tìm/clipboard header 48dp",
       (TAB, CHIP, CAT, SEARCH, CLIP_H) == (48, 48, 48, 48, 48))
 check("ABC 56 rộng, chip min 56, danh mục 52, gợi ý thumb 64",
-      (BACK_W, CHIP_MIN_W, CAT_W, THUMB) == (56, 56, 52, 64))
+      (BACK_W, CHIP_MIN_W, CAT_W, THUMB) == (56, 64, 52, 64))
 check("dải gợi ý 113 = 1 + 48 tiêu đề + 64 thumb",
       SUGGEST == 1 + 48 + THUMB and const("SUGGEST_STATUS_DP") == 49)
 
 # --- Panel + lưới mặc định ---
 ph = panel_h(56)
-check("panel mặc định 328dp (bàn phím 272 + 56)", ph == 328)
-check("lưới bundled/mine/klipy 231dp, 3 hàng ô 77dp",
-      all(sticker_grid(ph, p) == 231 and sticker_rows(ph, p) == 3
-          and abs(sticker_grid(ph, p) / 3 - 77) < 0.01
+check("panel mặc định 368dp v6.3 (bàn phím 272 + 56 + 40)", ph == 368)
+check("lưới bundled/mine/klipy 271dp, 3 hàng ô 90,3dp v6.3",
+      all(sticker_grid(ph, p) == 271 and sticker_rows(ph, p) == 3
+          and abs(sticker_grid(ph, p) / 3 - 90.333) < 0.01
           for p in ("bundled", "mine", "klipy")))
-check("đang tìm local lưới 183dp, 2 hàng trọn 91,5dp",
-      sticker_grid(ph, "bundled", True) == 183
+check("đang tìm local lưới 223dp, 2 hàng trọn 111,5dp v6.3",
+      sticker_grid(ph, "bundled", True) == 223
       and sticker_rows(ph, "bundled", True) == 2)
-for w, want in [(320, 3), (360, 4), (390, 4), (411, 4),
-                (480, 5), (600, 6), (800, 8)]:
+for w, want in [(320, 3), (360, 3), (390, 3), (411, 3),
+                (480, 4), (600, 5), (800, 6)]:  # v6.3 3 cot o lon
     check(f"sticker màn {w}dp = {want} cột, ô rộng "
           f"{(w - 12) / want:.1f}dp >= 48",
           sticker_cols(w) == want and (w - 12) / want >= 48)
-check("390dp thấy 12 ô trọn 4x3, ô 94,5x77dp",
-      sticker_cols(390) * sticker_rows(ph, "bundled") == 12
-      and abs((390 - 12) / 4 - 94.5) < 0.01)
+check("390dp thấy 9 ô trọn 3x3, ô 126x90dp v6.3",
+      sticker_cols(390) * sticker_rows(ph, "bundled") == 9
+      and abs((390 - 12) / 3 - 126) < 0.01)
 # Mọi cài đặt: hàng trọn tuyệt đối + ô >= 48dp.
 for key_h in (48, 56, 64, 72):
     for num in (False, True):
@@ -155,8 +155,8 @@ for key_h in (48, 56, 64, 72):
 for w, want in [(320, 6), (360, 6), (390, 7), (411, 7), (800, 12)]:
     check(f"emoji màn {w}dp = {want} cột ô rộng >= 48",
           emoji_cols(w) == want and (w - 12) / want >= 48)
-check("emoji mặc định 4 hàng x 7 = 28 ô, ô 54x57,75dp",
-      emoji_rows(ph) == 4 and emoji_cols(390) == 7)
+check("emoji mặc định 5 hàng x 7 = 35 ô v6.3 panel cao hơn",
+      emoji_rows(ph) == 5 and emoji_cols(390) == 7)
 check("clipboard mặc định 5 hàng trọn",
       (ph - CLIP_H - DIV - 4) // CLIP_R == 5)
 check("geometry có searchRowVisible trừ hàng tìm",
@@ -182,7 +182,7 @@ def attr(el, name):
     return el.get(f"{{{ns['android']}}}{name}")
 
 
-check("panel XML mặc định 328dp", attr(tree, "layout_height") == "328dp")
+check("panel XML mặc định 368dp v6.3", attr(tree, "layout_height") == "368dp")
 back = by_id("btn_back_keyboard")
 check("ABC 56x48dp chữ 15sp",
       (attr(back, "layout_width"), attr(back, "layout_height"),
@@ -216,9 +216,9 @@ check("hàng key KLIPY 48dp, nút tạo sticker 48dp",
       and attr(by_id("btn_create_sticker"), "layout_height") == "48dp")
 check("không còn vùng chạm 40/44dp trong panel XML",
       "40dp" not in PANEL_XML and "44dp" not in PANEL_XML)
-check("ô sticker mặc định 77dp đệm 4dp chạm toàn ô",
-      'android:layout_height="77dp"' in ITEM_XML
-      and 'android:padding="4dp"' in ITEM_XML
+check("ô sticker mặc định 90dp đệm 6dp chạm toàn ô v6.3",
+      'android:layout_height="90dp"' in ITEM_XML
+      and 'android:padding="6dp"' in ITEM_XML
       and 'android:clickable="true"' in ITEM_XML)
 
 # --- Service: chip/tab to, thumbnail ô mới, cuộn chip chọn ---
@@ -229,7 +229,7 @@ for token in ["textSize = 14f",
               "scrollSelectedChipIntoView()",
               "requestRectangleOnScreen",
               "val searchVisible = ::searchRow.isInitialized",
-              "coerceIn(dp(56), dp(96))",
+              "coerceIn(dp(56), dp(112))",
               "dp(PanelGeometry.CATEGORY_ITEM_WIDTH_DP)",
               "pillBackground(pal.accent, pal.accentPressed, 0, 5, 19)",
               "pillBackground(pal.accent, pal.accentPressed, 2, 5, 19)"]:
@@ -250,7 +250,7 @@ check("makeChip: minimumWidth đặt sau compactButton",
 for label, text_w in [("AI", 16), ("🔍", 18), ("Mèo", 34)]:
     # rộng chip = max(min 56, chữ + đệm ngang 14+14)
     check(f"chip ngắn {label} rộng >= 56dp",
-          max(CHIP_MIN_W, text_w + 28) >= 56 and CHIP_MIN_W == 56)
+          max(CHIP_MIN_W, text_w + 28) >= 56 and CHIP_MIN_W == 64)
 # Ca 2: credit KLIPY không clickable (không vùng chết nuốt
 # chạm sticker góc dưới-phải), cả XML lẫn service.
 credit = by_id("klipy_credit")
@@ -299,8 +299,8 @@ check("thumbnail Glide đúng cỡ + recycle hủy request",
       and "onViewRecycled" in STICKER_ADAPTER)
 
 # --- Version / OTA / render ---
-check("version 48/6.2", "versionCode = 48" in GRADLE
-      and 'versionName = "6.2"' in GRADLE)
+check("version 49/6.3", "versionCode = 49" in GRADLE
+      and 'versionName = "6.3"' in GRADLE)
 check("update.json giữ nguyên v4.7 đầy đủ SHA",
       0 < UPDATE["versionCode"] <= 48 and UPDATE["versionName"] in UPDATE["apkUrl"]
       and len(UPDATE["sha256"] or "") == 64

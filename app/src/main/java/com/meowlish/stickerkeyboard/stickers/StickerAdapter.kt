@@ -1,7 +1,6 @@
 package com.meowlish.stickerkeyboard.stickers
 
 import android.content.Context
-import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
@@ -300,25 +299,35 @@ class StickerAdapter(
         super.onViewRecycled(holder)
     }
 
-    /** Pill nhấn inset 2dp bo 12dp; thường trong suốt. */
+    /**
+     * Thẻ ô sticker v6.3: nền trắng ấm (keyBg) + viền nhẹ
+     * (keyStroke) inset 3dp bo 14dp trên nền panel kem ấm,
+     * mỗi sticker một thẻ tách rõ để quét mắt/chọn, nhấn
+     * thì funcPressed. Trước đây nền trong suốt nên sticker
+     * trong suốt/nền trắng lẫn vào panel, khó phân biệt ô.
+     * Chạm vẫn toàn ô (inset chỉ là hình vẽ).
+     */
     private fun pressedPill(view: View): StateListDrawable {
         val density = view.resources.displayMetrics.density
         fun dp(v: Int): Int = (v * density).toInt()
         val pal = palette()
-        fun pill(color: Int): InsetDrawable {
+        fun pill(color: Int, stroke: Int?): InsetDrawable {
             val shape = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(12).toFloat()
+                cornerRadius = dp(14).toFloat()
                 setColor(color)
+                if (stroke != null) {
+                    setStroke(maxOf(1, dp(1)), stroke)
+                }
             }
-            return InsetDrawable(shape, dp(2), dp(2), dp(2), dp(2))
+            return InsetDrawable(shape, dp(3), dp(3), dp(3), dp(3))
         }
         return StateListDrawable().apply {
             addState(
                 intArrayOf(android.R.attr.state_pressed),
-                pill(pal.funcPressed),
+                pill(pal.funcPressed, pal.keyStroke),
             )
-            addState(intArrayOf(), pill(Color.TRANSPARENT))
+            addState(intArrayOf(), pill(pal.keyBg, pal.keyStroke))
         }
     }
 

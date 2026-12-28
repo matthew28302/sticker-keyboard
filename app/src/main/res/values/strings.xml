@@ -173,9 +173,11 @@
     <string name="sticker_clipboard_fallback">App này không nhận sticker, đã copy ảnh — dán vào khung chat nhé.</string>
     <string name="clipboard_pin_full">Đã đủ 50 đoạn ghim. Bỏ ghim đoạn cũ trước rồi ghim đoạn này nhé.</string>
     <string name="sticker_share_option">Chia sẻ sticker</string>
+    <string name="sticker_preview_send">Gửi sticker</string>
+    <string name="sticker_preview_close">Đóng</string>
     <string name="sticker_delete_option">Xóa sticker này</string>
     <string name="sticker_deleted">Đã xóa sticker</string>
-    <string name="mine_empty">Chưa có sticker tự tạo nào.\nTạo sticker từ ảnh của bạn, tách nền kiểu iMessage, rồi gửi từ đây. Nhấn giữ sticker để chia sẻ hoặc xóa.</string>
+    <string name="mine_empty">Chưa có sticker tự tạo nào.\nTạo sticker từ ảnh của bạn, tách nền kiểu iMessage, rồi gửi từ đây. Nhấn giữ sticker để xem trước lớn, gửi, chia sẻ hoặc xóa.</string>
     <string name="mine_create_sticker">Tạo sticker của tôi</string>
     <string name="maker_loading">Đang đọc ảnh…</string>
     <string name="maker_picked">Đã chọn ảnh. Bấm “Tách nền” để lấy chủ thể như iMessage.</string>

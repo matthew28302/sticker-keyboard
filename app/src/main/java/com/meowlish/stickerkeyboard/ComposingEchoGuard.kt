@@ -296,6 +296,36 @@ object ComposingEchoGuard {
      * điểm đầu vùng thì trả false, Service kiểm chứng bằng văn
      * bản trước con trỏ thay thế.
      */
+    /**
+     * Vùng chọn có đúng trọn vùng composing không (v6.3,
+     * video user câu dài: gõ "fi" rồi phím x thay mất "fi"
+     * thành "x", "chư" + x mất "ữ"): một số editor
+     * controlled báo chính span composing là vùng chọn
+     * trong echo chọn vùng, nhất là khi văn bản dài qua
+     * cửa sổ ngữ cảnh kiểm chứng. Đó không phải bôi đen
+     * tay: phím tiếp theo phải đi vào buffer Telex như
+     * thường, không thay trọn âm tiết bằng phím đó. Bôi
+     * đen tay một phần trong vùng (ngắn hơn trọn vùng)
+     * vẫn là vùng chọn thật để thay/xóa như v6.2; đánh
+     * đổi: bôi đen tay đúng trọn âm tiết đang compose rồi
+     * gõ sẽ append Telex thay vì thay, xóa bằng DEL vẫn
+     * xóa từng ký tự composing như thường.
+     */
+    fun isComposingSpanSelection(
+        composedLength: Int,
+        knownRegionStart: Int,
+        selStart: Int,
+        selEnd: Int,
+    ): Boolean {
+        if (composedLength <= 0 || selStart < 0 ||
+            selEnd - selStart != composedLength
+        ) {
+            return false
+        }
+        return knownRegionStart < 0 ||
+            selStart == knownRegionStart
+    }
+
     fun isAutocompleteSuffixSelection(
         composedLength: Int,
         knownRegionStart: Int,

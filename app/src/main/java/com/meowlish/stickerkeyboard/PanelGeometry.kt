@@ -48,7 +48,7 @@ object PanelGeometry {
      *  khi chuyển nhóm/tab. */
     const val CHIP_ROW_DP = 48
     const val CHIP_VISUAL_DP = 38
-    const val CHIP_MIN_WIDTH_DP = 56
+    const val CHIP_MIN_WIDTH_DP = 64
     const val STICKER_PARENT_COUNT = 8
     const val STICKER_CHIP_ROWS = 1
 
@@ -78,8 +78,23 @@ object PanelGeometry {
     const val EMOJI_COLUMNS = 7
     const val EMOJI_TARGET_CELL_DP = 52
 
-    const val STICKER_TARGET_ROW_DP = 80
-    const val STICKER_TARGET_COL_DP = 96
+    // v6.3 (user: "cach bo tri sticker kho nhin va chon
+    // qua"): 3 cot o lon o man 360-411dp thay 4 cot chat,
+    // o ~126x90dp o 390dp (truoc ~94x77dp), hang tron
+    // khong cat nua, cham toan o >= 48dp moi chieu.
+    const val STICKER_TARGET_ROW_DP = 96
+    const val STICKER_TARGET_COL_DP = 124
+    /** Panel cao them ngoai mot hang phim de luoi 3 cot
+     *  van du 3 hang tron o lon (mac dinh panel 368dp,
+     *  luoi 271dp = 3 hang x 90,3dp). Danh doi: panel
+     *  cao hon ban phim chu 96dp thay 56dp, mo panel
+     *  nhay cao hon mot chut de sticker de nhin/chon. */
+    const val PANEL_EXTRA_DP = 40
+    /** Icon sticker dai dien tren chip bo/nhom (v6.3):
+     *  anh 30dp + ten ngan, chip cham 48dp nhu cu. */
+    const val CHIP_ICON_DP = 30
+    /** Canh anh xem truoc lon khi nhan giu sticker. */
+    const val PREVIEW_IMAGE_DP = 220
     const val STICKER_MIN_COLUMNS = 3
     const val STICKER_MAX_COLUMNS = 8
 
@@ -136,7 +151,7 @@ object PanelGeometry {
      */
     fun panelHeightDp(keyHeightDp: Int, numberRow: Boolean): Int =
         keyboardHeightDp(keyHeightDp, numberRow, stripVisible = true) +
-            keyHeightDp
+            keyHeightDp + PANEL_EXTRA_DP
 
     /** Chiều cao lưới emoji thật: panel - tab - divider -
      *  danh mục (mặc định 328 - 48 - 1 - 48 = 231dp). */
@@ -200,11 +215,11 @@ object PanelGeometry {
             stickerRows(panelHeightDp, packId, searchRowVisible)
 
     /**
-     * Số cột sticker theo bề ngang màn hình v4.8: ô đích
-     * ~96dp (320dp -> 3 cột, 360/390/411dp -> 4 cột,
-     * 480dp -> 5, 600dp -> 6, ngang 800dp -> 8), kẹp 3..8.
-     * Máy user ~411dp từ 6 cột (ô ~65dp) xuống 4 cột
-     * (ô ~98dp rộng) — sticker to và bấm trúng dễ hơn hẳn.
+     * Số cột sticker theo bề ngang màn hình v6.3: ô đích
+     * ~124dp (320/360/390/411dp -> 3 cột, 480dp -> 4,
+     * 600dp -> 5, ngang 800dp -> 6), kẹp 3..8. Máy user
+     * ~411dp ô rộng ~133dp — sticker to, ít ô mỗi hàng
+     * nên quét mắt/chọn nhanh hơn 4 cột cũ.
      */
     fun stickerColumns(widthDp: Int): Int =
         (widthDp.toFloat() / STICKER_TARGET_COL_DP).roundToInt()
