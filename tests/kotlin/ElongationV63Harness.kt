@@ -1,7 +1,7 @@
 import com.meowlish.stickerkeyboard.telex.TelexEngine
 
 // Harness Kotlin that cho keo dai nguyen am sau am tiet co
-// dau (v6.3 vong 2): mirror oracle Python
+// dau (v6.3 vong 2-3): mirror oracle Python
 // tests/elongation_toned_v63_test.py o muc named cases +
 // moi tone/modifier/onset mau, display = commit.
 fun main() {
@@ -37,6 +37,17 @@ fun main() {
         "isee" to "iế", "usoo" to "uố", "usee" to "uế",
         "usaa" to "uấ", "uysee" to "uyế",
         "gisaa" to "giấ", "gisoo" to "giố",
+        "doajaaa" to "doạaaa", "dojaaa" to "doạaa",
+        "djoaaa" to "doạaa", "doajaa" to "doạaa",
+        "dojaa" to "dọaa", "khoreee" to "khoẻee",
+        "thusyyy" to "thuýyy", "gisuuu" to "giúuu",
+        "gisyyy" to "giýyy", "uasaaa" to "úaaaa",
+        "ieseee" to "iếeee",
+        "ascii" to "ascii", "estee" to "este",
+        "tansaa" to "tansa", "nguyeenxee" to "nguyeenxe",
+        "tieengsaa" to "tiêngsaa",
+        "duowngsoo" to "duowngso",
+        "ddiscii" to "đícii", "uscwuu" to "ứcuu",
         "shop" to "shop", "pheej" to "phệ",
         "keue" to "kêu", "dessign" to "design",
         "musse" to "muse", "welcome" to "welcome",
@@ -72,10 +83,35 @@ fun main() {
         Triple("dduowngs", "đướng", 'o'),
         Triple("nguyeenx", "nguyễn", 'e'),
     )
+    // Co coda (dduowngs/nguyeenx) run 2 khong reinterpret:
+    // fallback exact, run >= 3 keo dai.
+    val coda2 = mapOf(
+        "dduowngs" to "dduowngso",
+        "nguyeenx" to "nguyeenxe",
+    )
     for ((base, wantBase, v) in mods) {
         for (r in 2..8) {
-            expect(base + v.toString().repeat(r),
-                wantBase + v.toString().repeat(r))
+            if (r == 2 && base in coda2) {
+                expect(base + v.toString().repeat(r),
+                    coda2.getValue(base))
+            } else {
+                expect(base + v.toString().repeat(r),
+                    wantBase + v.toString().repeat(r))
+            }
+        }
+    }
+    // Luot mo moi vi tri dau: oa/oe/uy lap 2-8 exact
+    for ((paths, wantBase, v) in listOf(
+        Triple(listOf("doaj", "doja", "djoa"), "doạ", 'a'),
+        Triple(listOf("khoer", "khore", "khroe"), "khoẻ", 'e'),
+        Triple(listOf("thuys", "thusy", "thsuy"), "thuý", 'y'),
+        Triple(listOf("hoaj", "hoja", "hjoa"), "hoạ", 'a'),
+    )) {
+        for (path in paths) {
+            for (r in 2..8) {
+                expect(path + v.toString().repeat(r),
+                    wantBase + v.toString().repeat(r))
+            }
         }
     }
     println("ElongationV63Harness checks=$checks failures=$failures")

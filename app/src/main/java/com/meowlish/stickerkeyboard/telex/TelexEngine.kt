@@ -911,6 +911,12 @@ object TelexEngine {
     // nguyen am cuoi tao nucleus kep sau dau (isee=ie sac,
     // usoo=uo sac, uysee=uye sac) la corpus, khong keo dai
     // o split do; run dai hon doc am tiet kep + keo dai.
+    // Vong 3: co coda run phai >= 3 (ascii/estee cuu lai,
+    // tansaaa giu); am tiet mo luot/kep dau som/giua
+    // (djoa/doja+aa) khong bi cuop nguyen am cuoi nucleus
+    // thanh keo dai am tiet don (dojaaa=doaaaa nang, nhu
+    // khoreee/thusyyy/gisuuu), modifier don aa/ee/oo
+    // khong nhuong (daaaaaa/casaa giu).
     // Mirror _elongation_parse ben Python.
     private fun elongationParse(s: String): String? {
         if (s.length < 4 || s.last() !in VOWELS) return null
@@ -926,6 +932,8 @@ object TelexEngine {
             if (prefix.length < 2) break
             val p = parseSyllable(prefix) ?: continue
             if (p.tone == '\u0000' || p.kind != "viet") continue
+            // Vong 3: co coda + run 2 khong reinterpret.
+            if (r < 3 && p.coda.isNotEmpty()) continue
             // Chi nucleus kep implicit ie/ye/uo/ue/ua/uye;
             // alias luot tu do (aua, oio, uwe) compose
             // thuong tra escape literal thi keo dai thang.
@@ -940,6 +948,32 @@ object TelexEngine {
                 if (q != null && q.tone != '\u0000' &&
                     q.kind == "viet"
                 ) continue
+            }
+            // Luot/kep mo: prefix+v nucleus tran them dung
+            // v (o->oa, u->uy, i->ie) thi nhuong split r-1;
+            // echo/modifier cung nucleus tran khong nhuong.
+            // Onset gi: gis+u=giu sac.
+            if (r > 2 && p.coda.isEmpty()) {
+                val q = parseSyllable(prefix + v)
+                if (q != null && q.tone != '\u0000' &&
+                    q.kind == "viet" && q.coda.isEmpty()
+                ) {
+                    fun plain(t: String) = t.map { c ->
+                        when (c) {
+                            'ă', 'â' -> 'a'
+                            'ê' -> 'e'
+                            'ô', 'ơ' -> 'o'
+                            'ư' -> 'u'
+                            else -> c
+                        }
+                    }.joinToString("")
+                    val pp = plain(p.rendered)
+                    val qq = plain(q.rendered)
+                    if (qq == pp + v || (p.onset == "g" &&
+                            q.onset == "gi" && qq == v.toString() &&
+                            v in "aouy")
+                    ) continue
+                }
             }
             return p.output + v.toString().repeat(r)
         }

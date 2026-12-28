@@ -885,7 +885,32 @@ def _elongation_parse(s):
     doc theo reinterpret keo dai cua am tiet tran; muon keo
     dai am tiet mu thi go dau sau modifier (daajaa=daa mu
     nang). Thu split run dai nhat truoc (tien to ngan nhat)
-    de reinterpret thang modifier echo."""
+    de reinterpret thang modifier echo.
+
+    Vong 3 thu hep: am tiet co coda thi run keo dai phai
+    >= 3 moi reinterpret; run 2 co coda tra ve compose
+    thuong de cuu tu Anh ascii=ascii (asc+ii), estee=este
+    (est+ee). Khong coda run >= 2 nhu cu (casaa=caaa sac);
+    co coda run >= 3 van keo dai (tansaaa=tanaaa sac,
+    nguyeenxeee, tieengsaaa).
+
+    Am tiet mo luot/kep (user: doajaaa=doaaaa nang, rule
+    tong quat khong rieng daaaa): dau dat som/giua nucleus
+    (djoa/doja) roi lap nguyen am cuoi thi nguyen am cuoi
+    nucleus khong bi split run dai nhat cuop thanh keo dai
+    cua am tiet don (djoaaa khong phai doaaa nang tren o).
+    Split r > 2 ma prefix+v parse dung am tiet mo co dau
+    nucleus tran them dung v (o->oa, u->uy, i->ie, moi
+    tone/vi tri dau) thi nhuong split
+    r-1: dojaaa=djoaaa=doajaaa=doaaaa nang, khoreee=
+    khoeeee hoi, thusyyy=thuyyyy sac. Con lai sau nucleus
+    kep van >= 2 phim lap moi nhuong; r = 2 giu doc am
+    tiet don + keo dai (dojaa=doaa nang tren o, nhu
+    dajaa=daaa nang). Nucleus modifier don aa/ee/oo
+    (a/e/o mu, rendered 1) khong nhuong: reinterpret
+    daaaaaa/casaa giu nguyen, muon keo dai mu go dau sau
+    modifier (daajaa). Am tiet co coda khong nhuong
+    (nguyeenxeee giu nguyen + eee)."""
     if len(s) < 4 or s[-1] not in VOWELS:
         return None
     v = s[-1]
@@ -902,6 +927,10 @@ def _elongation_parse(s):
             break
         p = _parse_syllable(prefix)
         if p is None or not p.tone or p.kind != "viet":
+            continue
+        # Vong 3: co coda + run 2 khong reinterpret
+        # (ascii/estee); run >= 3 moi keo dai.
+        if r < 3 and p.coda:
             continue
         # Run aa/ee/oo khac nguyen am cuoi nucleus co the la
         # modifier tao nucleus kep sau dau (isee=ie sac,
@@ -925,6 +954,26 @@ def _elongation_parse(s):
             q = _parse_syllable(prefix + v * 2)
             if q is not None and q.tone and q.kind == "viet":
                 continue
+        # Luot/kep mo: prefix+v la am tiet mo ma nucleus
+        # tran them dung v o cuoi (o->oa, u->uy, i->ie)
+        # thi v dau run thuoc nucleus, khong cuop thanh
+        # keo dai am tiet don (djoaaa/dojaaa). Echo/modifier
+        # cung nucleus tran (iees+e=ie sac, uas+a=ua sac
+        # mu) khong nhuong. Onset gi: gis+u=giu sac.
+        if r > 2 and not p.coda:
+            q = _parse_syllable(prefix + v)
+            if q is not None and q.tone and q.kind == "viet" \
+                    and not q.coda:
+                plain = {"ă": "a", "â": "a", "ê": "e",
+                         "ô": "o", "ơ": "o", "ư": "u"}
+                pp = "".join(plain.get(c, c)
+                             for c in p.rendered)
+                qq = "".join(plain.get(c, c)
+                             for c in q.rendered)
+                if qq == pp + v or (p.onset == "g"
+                        and q.onset == "gi" and qq == v
+                        and v in "aouy"):
+                    continue
         return p.output + v * r
     return None
 
