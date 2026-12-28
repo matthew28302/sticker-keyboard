@@ -346,12 +346,21 @@ def _parse_with_tones(s, des):
             # giu nguyen, chi dau thanh bi huy (aatss=âts,
             # tieengss=tiêngs, duowngss=dươngs, ddanss=đans);
             # khong coda giu oracle cu (caass=caas, cass=cas).
-            if p.explicit and p.coda:
+            # v6.2: co coda thi nucleus giu nguyen ke ca
+            # implicit (tiecss=tiêcs, tiengss=tiêngs nhu
+            # explicit tieengss); khong coda oracle cu
+            # (caass=caas, cass=cas).
+            if p.coda and des[1] == len(s) - 1:
+                # Chi khi cap huy dau o cuoi am tiet (tiecss);
+                # ss giua token (tesst=test) giu literal drop.
                 out = p.output + s[des[1]]
             else:
                 out = s[:des[0]] + s[des[0] + 1:]
             return _Parse(out, tone="", tone_positions=des,
-                          explicit=p.explicit, complex_=p.complex,
+                          explicit=p.explicit or (
+                              bool(p.coda)
+                              and des[1] == len(s) - 1),
+                          complex_=p.complex,
                           kind="cancel", onset=p.onset, coda=p.coda,
                           dd=dd, rendered=p.rendered,
                           cluster=p.cluster)
@@ -778,8 +787,6 @@ def _candidates(s):
                 continue
             if i > 0 and i_vowel:
                 continue  # segment giua token khong bat dau nguyen am
-            if j < n and s[j] in VOWELS:
-                continue  # bien segment truoc nguyen am: khong dong
             if j < n - 1 and lock_start[j]:
                 continue  # segment Viet khong dung truoc doi khoa
             if in_lock:
@@ -797,6 +804,36 @@ def _candidates(s):
             p = _parse_syllable(s[i:j])
             if p is None or not p.explicit:
                 continue
+            # v6.2 segment truoc chunk bat dau nguyen am: am
+            # tiet da khep bang coda + bang chung manh (dau
+            # thanh, moc w, dd ke) thi chunk sau la tu moi
+            # (nguyeenxoffice/vieetjoffice/duowngoffice/
+            # tieengsoffice); aa/ee/oo ngang khong dau van
+            # chan (cooperate khong thanh côperate).
+            if j < n and s[j] in VOWELS and not (
+                    p.coda and (p.tone or "w" in s[i:j]
+                                or "dd" in s[i:j])):
+                continue
+            # Segment ket bang phim dau truoc chunk nguyen am:
+            # phim dau co the la onset cua chunk sau
+            # (duowngsupport = duowng + support, khong phai
+            # duowngs + upport). Chi mo khi chunk sau co doi
+            # marker Anh (office ff) chung minh bien tu:
+            # tieengsoffice/nguyeenxoffice/vieetjoffice.
+            if j < n and s[j] in VOWELS and p.tone \
+                    and s[j - 1] == p.tone and not any(
+                        s[k] == s[k + 1]
+                        and s[k] in MARKER_KEYS
+                        for k in range(j, min(n - 1, j + 4))):
+                continue
+            # v6.2 segment dd tach + nucleus implicit trong
+            # token dai la duoi Anh -died (studied), khong mo
+            # segment; toan token died=điê giu corpus, dd ke
+            # (ddieu...) van mo.
+            if not (i == 0 and j == n) and p.dd \
+                    and p.cluster in IMPLICIT \
+                    and "dd" not in s[i:j]:
+                continue
             if not (i == 0 and j == n) \
                     and _echo_modifier_segment(s[i:j]):
                 continue  # segment echo yeu khong pha token dai
@@ -811,8 +848,12 @@ def _candidates(s):
                 continue  # f onset chi toan token (fas), khong segment
             if i > 0 and not p.onset:
                 continue  # segment giua token phai co onset
-            if lock_before and not p.tone:
-                continue  # sau doi khoa segment khong dau bi chan
+            if lock_before and not p.tone and p.coda not in (
+                    "ng", "nh", "ch"):
+                # sau doi khoa segment khong dau bi chan, tru
+                # coda manh ng/nh/ch (v6.2 supportduowng/
+                # helloduowng mo nhu windowduowng)
+                continue
             cand.setdefault(i, []).append((j, p.output, p.tone))
     return cand
 
@@ -829,6 +870,14 @@ def _compose_lower(s, commit):
     if len(s) > 2 and s[:2] == "dd" and all(c in TONE_KEYS
                                             for c in s[2:]):
         return "đ" + s[2:]
+    # v6.2: z cuoi token go dau ca khi DP segment se an tien
+    # to truoc (dduowisz=đươi, dduowusz=đươu; truoc day
+    # segment dduo=đuô + wisz literal). Chi khi toan tien to
+    # la mot am tiet co dau; z giua token khong vao day.
+    if len(s) >= 2 and s[-1] == "z":
+        p = _parse_syllable(s[:-1])
+        if p is not None and p.tone:
+            return ("đ" if p.dd else p.onset) + p.rendered + p.coda
     esc = _triple_marker_run(s)
     if esc is not None:
         i, j, c = esc
@@ -886,7 +935,7 @@ def _compose_lower(s, commit):
         # toan token mot am tiet Viet (dau/plain/huy/z-escape)
         p = _parse_syllable(s)
         if p is not None and p.kind == "cancel":
-            if p.explicit and p.coda:
+            if p.coda:
                 return p.output
             return _literal_chunk(s, commit)
         whole = _whole_token(s)
@@ -894,11 +943,25 @@ def _compose_lower(s, commit):
             return whole
         return _literal_chunk(s, commit)
     out = []
+    lit_start = None
+    lit_end = None
     for seg in segs:
         if seg[0] == "lit":
-            out.append(_literal_chunk(s[seg[1]:seg[2]], commit))
-        else:
-            out.append(seg[3])
+            # Gop lit ke nhau truoc _literal_chunk: DP cat lit
+            # tuy y theo vi tri candidate, cat giua doi marker
+            # (of|fice) lam mat khoi phuc doi khi chot
+            # (nguyeenxoffice chot nguyễnofice thay office).
+            if lit_start is None:
+                lit_start = seg[1]
+            lit_end = seg[2]
+            continue
+        if lit_start is not None:
+            out.append(_literal_chunk(s[lit_start:lit_end],
+                                      commit))
+            lit_start = lit_end = None
+        out.append(seg[3])
+    if lit_start is not None:
+        out.append(_literal_chunk(s[lit_start:lit_end], commit))
     return "".join(out)
 
 def _whole_token(s):
@@ -1021,11 +1084,55 @@ def compose(raw):
     except Exception:
         return raw
 
+
+def _restore_only_diff(commit, display):
+    """commit -> display bang cach xoa chu thu hai cua cap
+    marker doi (office -> ofice), khong doi chu nao khac."""
+    # DP nho: (i, j) commit[:i] khop display[:j]
+    seen = {(0, 0)}
+    frontier = [(0, 0)]
+    while frontier:
+        i, j = frontier.pop()
+        if (i, j) == (len(commit), len(display)):
+            return True
+        nxt = []
+        if i < len(commit) and j < len(display) \
+                and commit[i] == display[j]:
+            nxt.append((i + 1, j + 1))
+        if i > 0 and i < len(commit) \
+                and commit[i] == commit[i - 1] \
+                and commit[i] in MARKER_KEYS:
+            nxt.append((i + 1, j))
+        for state in nxt:
+            if state not in seen:
+                seen.add(state)
+                frontier.append(state)
+    return False
+
 def compose_for_commit(raw):
     if not raw:
         return raw
     try:
-        return _apply_case(raw, _compose_cached(raw.lower(), True))
+        lower = raw.lower()
+        commit = _compose_cached(lower, True)
+        display = _stable_display_lower(lower)
+        if commit != display:
+            # v6.2: chot dung chu tren man hinh. Khac biet duy
+            # nhat duoc phep la khoi phuc doi marker (office:
+            # hien ofice, chot office); con lai display cuu
+            # flicker (tuowtfd=tườtd, nguyeenxl=nguyễnl) phai
+            # la dang chot, khong nhay nguoc ve literal o space.
+            # Dang chot chi khac display o chu marker doi
+            # khoi phuc: xoa dung so chu doi do (chu thu hai
+            # cua cap marker) khoi dang chot phai ra display.
+            # Vi tri site tinh theo raw khong dung duoc khi
+            # segment truoc collapse (nguyeenxoffice).
+            restores = sum(1 for _k, _i, r in _marker_sites(lower)
+                           if r)
+            if len(commit) - len(display) != restores or \
+                    not _restore_only_diff(commit, display):
+                commit = display
+        return _apply_case(raw, commit)
     except Exception:
         return raw
 
@@ -1189,6 +1296,7 @@ def readopt_buffer(word, key):
         if lower[i] == lower[i-1] and lower[i] in TONE_KEYS:
             return None
     raw_lower = []
+    existing_tone = ""
     for c in lower:
         if c == "đ":
             raw_lower.append("dd")
@@ -1199,7 +1307,8 @@ def readopt_buffer(word, key):
             mapped = {"ă": "aw", "â": "aa", "ê": "ee", "ô": "oo",
                       "ơ": "ow", "ư": "uw"}.get(base, base)
             if tone > 0:
-                mapped += "sfrxj"[tone - 1]
+                existing_tone = "sfrxj"[tone - 1]
+                mapped += existing_tone
             raw_lower.append(mapped)
         else:
             return None
@@ -1221,11 +1330,25 @@ def readopt_buffer(word, key):
         raw_after = remove_tone(cased)
         if raw_after is None:
             return None
+    elif existing_tone and key_lower in TONE_KEYS:
+        # v6.2: chu da co dau, phim dau moi THAY dau cu nhu
+        # trong buffer (ám+f=àm, tiếng+f=tièng, nguyễn+f=
+        # nguyền, việt+s=viết, đổi+r=đôi cung dau thi huy).
+        # Ban cu noi phim moi sau raw chua dau cu nam giua
+        # (asm+f, tieesng+f) thanh literal. Raw sau = raw
+        # bo phim dau cu + phim moi o cuoi.
+        base_raw = remove_tone(cased)
+        if base_raw is None:
+            return None
+        raw_after = (base_raw if key_lower == existing_tone
+                     else base_raw + key_cased)
     else:
         raw_after = cased + key_cased
     result = compose(raw_after)
     if result == word or result == word + key \
-            or (key_lower != "z" and result == raw_after) \
+            or (key_lower != "z" and result == raw_after
+                and not (existing_tone
+                         and key_lower == existing_tone)) \
             or len(result) < len(word):
         return None
     return raw_after
@@ -1260,35 +1383,41 @@ def _segment_exact(text, right_context=False):
 MAX_COMPOSING_RAW = 48
 
 def overflow_split(raw):
-    """Diem cat buffer tran 48 tai bien segment Viet hoan chinh:
-    tien to chot duoc (compose_for_commit khac raw, ket thuc
-    dung mot candidate segment Viet) va duoi bat dau segment
-    moi (compose duoi co dau/mu/moc, hoac duoi la onset chua
-    nguyen am). Tra cut hoac -1 khi khong co bien an toan
-    (token Anh dai accessibilities/office: giu duong cu chot
-    ca buffer + duoi literal, khong de Telex an duoi).
-    nguyeenx lap: cat sau segment nguyen ven, segment sau
-    compose tiep thay vi cat giua segment lam mat compose."""
+    """Diem cat buffer tran 48 (v6.2): chi cat khi dang chot
+    va dang hien thi cua tien to + duoi ghep lai dung bang
+    cua toan chuoi — cat giua echo/segment lam mat chu
+    (nguyeenxhello lap: cat cu ...nguyeenxhe nuot e thanh
+    nguyễnh) bi loai boi dang thuc ghep. Tien to phai da
+    compose khac raw (co segment Viet) de token Anh dai
+    giu duong duoi literal, khong cat roi Telex an duoi
+    (accessibilities...tions). Duoi bat dau phu am de
+    segment sau compose tiep nhu token moi."""
     s = raw.lower()
     if len(s) <= MAX_COMPOSING_RAW:
         return -1
-    for cut in range(len(s) - 8, 15, -1):
-        prefix, tail = s[:cut], s[cut:]
-        if tail[0] in VOWELS:
-            continue
-        committed = _compose_cached(prefix, True)
-        if committed == prefix:
-            continue
-        cand = _candidates(prefix)
-        ends = [out for lst in cand.values()
-                for end, out, _tone in lst if end == cut]
-        if not ends or not any(committed.endswith(out)
-                               for out in ends):
-            continue
-        tail_display = _stable_display_lower(tail)
-        if _accented(tail_display) or (
-                len(tail) <= 3
-                and not any(c in VOWELS for c in tail)):
+    whole_commit = _compose_cached(s, True)
+    whole_display = _stable_display_lower(s)
+    # Hai luot: uu tien diem cat ma duoi da compose khac raw
+    # (segment moi da hinh thanh, on dinh khi go tiep:
+    # nguyeenx*6+n cat 40 duoi nguyeenxn -> nguyen n, khong
+    # cat 46 duoi nxn literal lam segment sau khong bao gio
+    # ghep lai duoc). Luot hai giu rule ghep dang thuc cu.
+    for require_tail_segment in (True, False):
+        for cut in range(len(s) - 2, 15, -1):
+            prefix, tail = s[:cut], s[cut:]
+            if tail[0] in VOWELS:
+                continue
+            prefix_commit = _compose_cached(prefix, True)
+            if prefix_commit == prefix:
+                continue
+            tail_commit = _compose_cached(tail, True)
+            if require_tail_segment and tail_commit == tail:
+                continue
+            if prefix_commit + tail_commit != whole_commit:
+                continue
+            if _stable_display_lower(prefix) \
+                    + _stable_display_lower(tail) != whole_display:
+                continue
             return cut
     return -1
 
@@ -1310,6 +1439,19 @@ class KeyboardSim:
     @property
     def composing(self):
         return self.buffer
+
+    @property
+    def literal_tail(self):
+        # API cu suite v4.2: dang khoa literal sau backspace.
+        return self._locked is not None
+
+    def _commit_word(self):
+        # API cu suite v5.1: dang chot cua buffer hien tai.
+        if self._locked is not None:
+            typed = self._del[3] if self._del else ""
+            return self._commit_prefix(
+                len(self._locked) + len(typed))
+        return compose_for_commit(self.buffer)
 
     def display(self):
         if self._locked is not None:

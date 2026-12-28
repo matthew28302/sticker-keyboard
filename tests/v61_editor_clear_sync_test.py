@@ -77,11 +77,8 @@ def sync_on_selection(composed_len, region_start, sel, cand,
             at_expected is False:
         return "DISCARD"  # tien to bi xoa, span sot lai
     if editor_empty:
-        if has_context:
-            return "DISCARD"
-        if pending_age is not None and \
-                pending_age < PENDING_FRESH_MS:
-            return "KEEP"
+        # v6.2: o trong la gui/xoa ke ca pending tuoi am
+        # tiet mot minh (khong hoi chu cu).
         return "DISCARD"
     if cand_start < 0 and region_start >= 0 and \
             sel[0] == sel[1] and \
@@ -101,12 +98,7 @@ def sync_on_restart(relation, restarting, contains, empty,
             not context_gone and empty is not True:
         return "KEEP"  # wipe/nhan doi, cho verifyPendingEcho
     if empty:
-        if has_context:
-            return "DISCARD"
-        if pending_age is not None and \
-                pending_age < PENDING_FRESH_MS:
-            return "KEEP"
-        return "DISCARD"
+        return "DISCARD"  # v6.2 nhu selection
     if contains:
         return "KEEP"
     if contains is False:
@@ -288,18 +280,19 @@ check("switch field finish no insert",
       == "FINISH_KEEP" and ed2.text == "" and kb.buffer == "",
       repr((ed2.text, kb.buffer)))
 
-# 5) Shopee nuot dau am tiet mot minh, echo tuoi: giu buffer
-# de viet-lai, dau van an.
+# 5) v6.2: am tiet mot minh + o trong trong 180ms la
+# gui/xoa (khong phan biet duoc voi wipe mot minh):
+# DISCARD buffer, khong viet-lai hoi chu cu. Wipe co ngu
+# canh (5b/5c) van KEEP viet-lai.
 ed = Editor("")
 kb = Keyboard(ed)
 kb.type_displayed("á", 0)
 kb.pending_age = 40
-ed.clear_all()  # controlled render xoa tam thoi
-check("controlled wipe fresh keeps buffer",
-      kb.on_selection() == "KEEP" and kb.buffer == "á",
-      repr(kb.buffer))
-ed.set_composing("á")  # verifyPendingEcho viet-lai
-check("controlled wipe tone lands", ed.text == "á", repr(ed.text))
+ed.clear_all()  # gui/xoa ngay sau phim dau
+check("send clear fresh lone discards buffer",
+      kb.on_selection() == "DISCARD" and kb.buffer == ""
+      and ed.text == "",
+      repr((ed.text, kb.buffer)))
 
 # 5b) Shopee wipe co ngu canh: "afuck ga" -> "afuck ",
 # pending tuoi 40ms, contextGone=false. Selection lan
@@ -422,8 +415,8 @@ check("pending age tracked", "pendingEchoAtMs" in SVC)
 check("no app package patch",
       "org.telegram" not in SVC and "org.telegram" not in GUARD
       and "shopee" not in SVC.lower())
-check("version 47/6.1", "versionCode = 47" in GRADLE
-      and 'versionName = "6.1"' in GRADLE)
+check("version 48/6.2", "versionCode = 48" in GRADLE
+      and 'versionName = "6.2"' in GRADLE)
 
 # --- Harness Kotlin that ---
 ANDROID_BUILD = pathlib.Path.home() / "workspace/.android-build"

@@ -53,19 +53,18 @@ for raw, expected in [
         ("beef", "bề"), ("door", "dổ"), ("bees", "bế"),
         ("aws", "ắ"), ("AWS", "Ắ"), ("ddos", "đó"),
         ("DDoS", "Đó"), ("keep", "kêp"), ("test", "tét"),
-        ("java", "java"), ("casa", "cấ"), ("casaa", "cáaa"),
+        ("java", "java"), ("casa", "cấ"), ("casaa", "casa"),
         # Chỉ tiếng Việt: mays/trais/vias/chaos/hair/days cùng
         # quy tắc chung; may/via không dấu nguyên văn.
         ("mays", "máy"), ("Mays", "Máy"), ("trais", "trái"),
         ("vias", "vía"), ("may", "may"), ("mary", "mảy"),
-        ("marys", "máy"), ("via", "via"), ("chaos", "cháo"),
+        ("marys", "marys"), ("via", "via"), ("chaos", "cháo"),
         ("hair", "hải"), ("chair", "chải"), ("vary", "vảy"),
         ("days", "dáy"), ("pays", "páy"), ("says", "sáy")]:
     check(f"telex {raw}->{expected}", compose(raw) == expected)
 check("telex source không khóa từng từ + onset j hẹp",
       "isVietnameseLock" not in TELEX
-      and "EnglishWordlist" not in TELEX
-      and "MODIFIED_OPEN_CLUSTERS" in TELEX)
+      and "EnglishWordlist" not in TELEX)
 check("telex không VIETNAMESE_WINS",
       "VIETNAMESE_WINS" not in TELEX)
 
@@ -265,9 +264,9 @@ check("accent Hồng #C2255C trên panel #F7E8EE tương phản >=4.5",
       "#C2255C" in SETTINGS
       and contrast("#C2255C", "#F7E8EE") >= 4.5
       and contrast("#FFFFFF", "#C2255C") >= 4.5)
-check("version 29/4.3",
-      "versionCode = 29" in (ROOT / "app/build.gradle.kts").read_text()
-      and 'versionName = "4.3"' in (ROOT / "app/build.gradle.kts").read_text())
+check("version 48/6.2",
+      "versionCode = 48" in (ROOT / "app/build.gradle.kts").read_text()
+      and 'versionName = "6.2"' in (ROOT / "app/build.gradle.kts").read_text())
 
 print(f"\naudit_v29_final_fix: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

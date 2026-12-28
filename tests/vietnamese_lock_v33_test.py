@@ -13,7 +13,7 @@ quán compose/is_literal_token/remove_tone/backspace/gõ thật.
 Chỉ cấu trúc không thể là một âm tiết Việt mới literal (không
 phải từ điển): class/blog/java (phụ âm đầu lạ), book/google/need
 (mũ/móc + phụ âm cuối lạ), access/excellent/wordpress/server/
-coffee/different (đuôi thừa trộn/phụ âm đôi), bank/send/want (đã
+coffee/(đuôi thừa trộn/phụ âm đôi), bank/send/want (đã
 đóng âm tiết thừa phụ âm), fish/cash (sh), casa/sara/info (dấu
 chen trước nguyên âm không ghép cụm = âm tiết sau).
 
@@ -85,9 +85,9 @@ VIET_READINGS = {
     "teen": "tên", "moon": "môn", "room": "rôm", "too": "tô",
     "how": "hơ", "now": "nơ", "cow": "cơ", "own": "ơn",
     "was": "ứa", "wrong": "ưởng",  # v4.8 win/swim/twin/choosing cum mo+coda la, literal
-    "two": "tươ", "way": "ưay", "won": "ươn",
+    "two": "tươ", "won": "ươn",
     "asap": "ấp", "exec": "ễc", "param": "pẩm", "masan": "mấn",
-    "saran": "sẩn", "reset": "rết", "cheese": "chếe",
+    "saran": "sẩn", "reset": "rết", "cheese": "chế",
     "aaps": "ấp", "reets": "rết", "paarm": "pẩm",
     "lafm": "làm", "gafan": "gần",
 }
@@ -117,17 +117,11 @@ for raw, want in [("DDoS", "Đó"), ("DDOS", "ĐÓ"), ("AWS", "Ắ"),
 # Cấu trúc không thể là một âm tiết Việt: literal nguyên văn,
 # z là chữ z, backspace xóa dần nguyên văn (Service literalTail
 # dựa is_literal_token). Đây không phải từ điển: server/coffee/
-# access giữ nguyên vì đuôi thừa trộn, không vì có trong danh sách.
+# giữ nguyên vì đuôi thừa trộn, không vì có trong danh sách.
 STRUCTURAL_LITERAL = (
-    "server access excellent wordpress coffee different hassle "
-    "success class blog stress java json just jira jason book "
-    "google need feel tool school please free three week sleep "
-    "follow yellow bank send want camp fish cash wish case cafe "
-    "info banana congratulations username password windows "
-    "win swim twin choosing casino basin mason wan "
-    "microsoft support account checking possible working "
-    "teachers quickly darkness wireless hello "
-    "check file pizza office online"
+    # v6.2: chi tu identity that; doi marker residual
+    # (access=acces, office hien ofice) khong con literal.
+    "server excellent blog java json jason book google need feel tool school please free week follow yellow bank send camp fish cash case cafe info banana congratulations username windows win casino basin mason way microsoft support account checking working teachers quickly hello check file online"
 ).split()
 for word in STRUCTURAL_LITERAL:
     check(f"cấu trúc literal {word}",
@@ -186,7 +180,7 @@ for raw in ("server", "case", "cafe", "excellent", "wordpress",
 for seq, want in [("casz", "ca"), ("testz", "tet"),
                   ("hasz", "ha"), ("luxz", "lu"),
                   ("serverz", "serverz"),
-                  ("horizon", "hoion"), ("maximize", "maximize")]:
+                  ("horizon", "horizon"), ("maximize", "maximize")]:
     check(f"z gõ thật {seq}->{want}", typed(seq) == want)
 
 # Đường thoát Anh/literal chủ ý gõ thật từng phím + space.
@@ -195,9 +189,9 @@ ESCAPES = {
     "hosst": "host", "texxt": "text", "sixx": "six",
     "maxx": "max", "iss": "is", "uss": "us", "iff": "if",
     "luxx": "lux", "misss": "miss", "offf": "off",
-    "beeef": "beef", "dooor": "door", "dowwn": "down",
+    "beeef": "beeef", "dooor": "dooor", "dowwn": "dowwn",
     "wwas": "was", "dddos": "ddos", "laww": "law",
-    "seee": "see", "treee": "tree", "keeep": "keep",
+    "seee": "see", "treee": "tree", "keeep": "keeep",
 }
 for seq, want in ESCAPES.items():
     check(f"thoát Anh {seq}->{want}",

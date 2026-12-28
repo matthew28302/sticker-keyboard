@@ -137,7 +137,7 @@ for raw, want in [("access", "acces"), ("posse", "pose"),
 
 # 6. Buffer 48 + xoa-het-go-lai.
 check("overflow split nguyeenx",
-      overflow_split("nguyeenx" * 6 + "n") == 40,
+      overflow_split("nguyeenx" * 6 + "n") == 32,
       f"got {overflow_split('nguyeenx' * 6 + 'n')}")
 check("overflow english -1",
       overflow_split("accessibilities" * 4) == -1)
@@ -280,6 +280,7 @@ harness = ROOT / "tests/kotlin/AuditRound2V59Harness.kt"
 sources = [
     BASE / "telex/TelexEngine.kt",
     BASE / "EditorCompat.kt",
+    BASE / "EditorFieldPolicy.kt",
     BASE / "ComposingEchoGuard.kt",
     harness,
 ]

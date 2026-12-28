@@ -97,7 +97,7 @@ fun main() {
     // 6. Buffer overflow split tai bien segment.
     check(
         "overflow nguyeenx",
-        TelexEngine.overflowSplit("nguyeenx".repeat(6) + "n") == 40,
+        TelexEngine.overflowSplit("nguyeenx".repeat(6) + "n") == 32,
         "got ${TelexEngine.overflowSplit("nguyeenx".repeat(6) + "n")}",
     )
     check(

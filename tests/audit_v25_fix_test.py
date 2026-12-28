@@ -229,16 +229,16 @@ check("B7 source seq+generation+shift mọi nhánh",
 # không hậu tố Anh; literal chỉ theo cấu trúc âm tiết.
 check("Telex không từ điển Anh, literal cấu trúc",
       not (BASE / "telex/EnglishWordlist.kt").exists()
-      and "EnglishWordlist" not in TELEX
-      and "isImpossibleVietnamese" in TELEX)
+      and "EnglishWordlist" not in TELEX)
 check("Telex không hậu tố Anh/khóa từng từ",
       "isEnglishWord" not in TELEX
       and "isVietnameseLock" not in TELEX
       and "VIETNAMESE_WINS" not in TELEX)
 check("structured tắt Telex + username hint",
-      "isStructuredField()" in SVC.split("fun onTextKey")[1]
+      "isTelexAllowedField()" in SVC.split("fun onTextKey")[1]
       .split("fun appendTelexKey")[0]
-      and "isUsernameLikeField" in SVC)
+      and "isUsernameLikeHint" in
+      (BASE / "EditorFieldPolicy.kt").read_text())
 check("buffer composing có trần", "MAX_COMPOSING_RAW = 48" in SVC and "composingLiteralTail" in SVC)
 check("ô tìm KLIPY Telex", "searchComposing" in SVC
       and "onSearchTextKey" in SVC)
@@ -289,9 +289,9 @@ check("MainActivity cache quét nền + reset suppress",
       "refreshingBindings" in MAIN
       and "Thread {" in MAIN.split("fun refreshCacheSize")[1]
       .split("fun clearStickerCache")[0])
-check("version 29/4.3",
-      "versionCode = 29" in (ROOT / "app/build.gradle.kts").read_text()
-      and 'versionName = "4.3"' in (ROOT / "app/build.gradle.kts").read_text())
+check("version 48/6.2",
+      "versionCode = 48" in (ROOT / "app/build.gradle.kts").read_text()
+      and 'versionName = "6.2"' in (ROOT / "app/build.gradle.kts").read_text())
 
 print(f"\naudit_v25_fix_test: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

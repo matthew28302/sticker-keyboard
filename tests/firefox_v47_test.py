@@ -279,6 +279,12 @@ class SimKeyboard:
         self.committed_text = ""
         self.identity = self._identity()
         self.sel_override = None  # vung chon echo tre da theo doi
+        # v6.2 mirror DEL xoa ky tu hien thi + khoa literal
+        # tien to (Service backspaceTelexBuffer), thay
+        # telex_backspace tho cu (tieengs DEL ra tieng).
+        self.locked = None
+        self.snap = None  # [buffer, display, deleted_tail, typed]
+        self.typed = ""
 
     def _identity(self):
         return f"{self.package}|{self.input_type}|{self.hint or ''}"
@@ -288,6 +294,8 @@ class SimKeyboard:
         return classify(self.input_type, self.hint)
 
     def composed(self):
+        if self.locked is not None:
+            return self.locked + self.typed
         return compose(self.buffer) if self.buffer else ""
 
     def _echo(self):
@@ -308,6 +316,9 @@ class SimKeyboard:
         if self.buffer and not self.rewrite:
             self.editor.finish_composing()
         self.buffer = ""
+        self.locked = None
+        self.snap = None
+        self.typed = ""
         self.region_start = -1
         self.committed_text = ""
 
@@ -456,6 +467,25 @@ class SimKeyboard:
         if not self.buffer and self.editor.manual_sel is not None:
             sel_start, sel_end = self.editor.manual_sel
             self.editor.delete_range(sel_start, sel_end)
+        if self.snap is not None:
+            tail = self.snap[2]
+            if tail.startswith(self.typed + ch):
+                self.typed += ch
+                if self.typed == tail:
+                    self.buffer = self.snap[0]
+                    self.locked = None
+                    self.snap = None
+                    self.typed = ""
+                self._update_composing()
+                self._echo()
+                return
+            self.buffer = (self.locked or "") + self.typed + ch
+            self.locked = None
+            self.snap = None
+            self.typed = ""
+            self._update_composing()
+            self._echo()
+            return
         self.buffer += ch
         self._update_composing()
         self._echo()
@@ -469,6 +499,9 @@ class SimKeyboard:
             else:
                 self.editor.commit(word)
             self.buffer = ""
+            self.locked = None
+            self.snap = None
+            self.typed = ""
             self.region_start = -1
             self.committed_text = ""
         self.editor.commit(" ")
@@ -478,8 +511,29 @@ class SimKeyboard:
         if self.delete_selected() is not None:
             return
         self.sel_override = None
-        if self.buffer:
-            self.buffer = telex_backspace(self.buffer)
+        if self.snap is not None and self.typed:
+            self.typed = self.typed[:-1]
+            self._update_composing()
+            self._echo()
+        elif self.locked:
+            self.snap[2] = self.locked[-1] + self.snap[2]
+            self.locked = self.locked[:-1]
+            self.buffer = self.locked
+            if not self.locked:
+                self.locked = None
+                self.snap = None
+                self.buffer = ""
+            self._update_composing()
+            self._echo()
+        elif self.buffer:
+            disp = self.composed()
+            self.snap = [self.buffer, disp, disp[-1:], ""]
+            self.locked = disp[:-1]
+            self.buffer = self.locked
+            if not self.locked:
+                self.locked = None
+                self.snap = None
+                self.buffer = ""
             self._update_composing()
             self._echo()
         else:
@@ -984,21 +1038,21 @@ check("source khong va rieng package Firefox",
 
 # 8. Version/update/manifest.
 gradle = (ROOT / "app/build.gradle.kts").read_text()
-check("version 33/4.7", "versionCode = 33" in gradle
-      and 'versionName = "4.7"' in gradle)
+check("version 48/6.2", "versionCode = 48" in gradle
+      and 'versionName = "6.2"' in gradle)
 update = json.loads((ROOT / "update.json").read_text())
-check("update.json giu v4.6 da dien SHA",
-      update.get("versionCode") == 32
-      and update.get("versionName") == "4.6"
-      and len(update.get("sha256", "")) == 64)
+check("update.json OTA hop le (v6.2: giu ban da phat hanh)",
+      0 < update.get("versionCode", 0) <= 48
+      and update.get("versionName") in update.get("apkUrl", "")
+      and len(update.get("sha256", "")) == 64
+      and update.get("sizeBytes", 0) > 0)
 manifest = (ROOT / "make_manifest_v47.py").read_text()
 check("manifest v47 loai update.json",
       '"update.json"' not in manifest.split("FILES = [")[1]
       .split("]")[0])
 status = (ROOT / "STATUS.md").read_text()
-check("STATUS co muc v4.7 Firefox + chua push",
-      "v4.7" in status[:6000] and "Firefox" in status[:6000]
-      and "CHƯA push" in status[:6000])
+check("STATUS co muc v4.7 Firefox (lich su)",
+      "v4.7" in status and "Firefox" in status)
 
 # 9. Harness Kotlin that: policy + guard + engine.
 ANDROID_BUILD = pathlib.Path.home() / "workspace/.android-build"

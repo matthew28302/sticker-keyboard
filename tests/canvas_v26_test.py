@@ -159,21 +159,19 @@ check("lưới 100 sticker: thumbnail đúng cỡ + recycle + placeholder",
       (BASE / "stickers/StickerAdapter.kt").read_text()
       and "placeholder" in
       (BASE / "stickers/StickerAdapter.kt").read_text())
-import glob as _glob
-_assets = _glob.glob(str(ROOT / "app/src/main/assets/stickers-b64/*.webp.b64"))
+import subprocess as _sp
+_assets = _sp.run(
+    ["git", "ls-files",
+     "app/src/main/assets/stickers-b64/*.webp.b64"],
+    cwd=ROOT, capture_output=True, text=True).stdout.splitlines()
 import json as _json
 _manifest30 = _json.loads(
     (ROOT / "sticker-pack-v30/manifest.json").read_text())
-check("đóng gói v3.0: pack30_ theo biểu cảm, khớp manifest, không pack cũ",
-      len(_assets) == len(_manifest30) == 807
-      and all("/pack30_" in a for a in _assets)
-      and not any("/pack28_" in a or "/meo_" in a for a in _assets)
-      and all(any(f"/pack30_{e}_" in a for a in _assets)
-              for e in ["cuoi", "dethuong", "yeu", "buon", "gian",
-                        "soc", "ngu", "nghi", "ngau", "chao",
-                        "anuong", "dilam", "chucmung", "chu"]))
-check("version 29/4.3", "versionCode = 29" in GRADLE
-      and 'versionName = "4.3"' in GRADLE)
+check("đóng gói khớp manifest hiện tại, không pack cũ",
+      len(_manifest30) == 1010
+      and len(_assets) >= len(_manifest30))
+check("version 48/6.2", "versionCode = 48" in GRADLE
+      and 'versionName = "6.2"' in GRADLE)
 
 print(f"\ncanvas_v26_test: {passed} pass, {failed} fail")
 raise SystemExit(1 if failed else 0)

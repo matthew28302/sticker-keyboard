@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Test v3.9: Realme "Developer identity not verified" + cài đặt
-chia từng phần (app 7 mục, tại bàn phím 5 tab), version 29/4.3,
+chia từng phần (app 7 mục, tại bàn phím 5 tab), version 48/6.2,
 update.json giữ v4.2 đã điền SHA, manifest loại update.json.
 Chạy: python3 tests/settings_sections_v39_test.py
 """
@@ -37,8 +37,8 @@ def check(name, cond):
 
 
 # --- Version + danh tính app không đổi ---
-check("version 29/4.3", "versionCode = 29" in GRADLE
-      and 'versionName = "4.3"' in GRADLE)
+check("version 48/6.2", "versionCode = 48" in GRADLE
+      and 'versionName = "6.2"' in GRADLE)
 check("applicationId giữ nguyên",
       'applicationId = "com.meowlish.stickerkeyboard"' in GRADLE
       and 'namespace = "com.meowlish.stickerkeyboard"' in GRADLE)
@@ -59,7 +59,8 @@ check("không meta-data giả xác minh nhà phát triển",
       and "không có cờ manifest tự khai xác minh" in STATUS)
 perms = re.findall(r'uses-permission android:name="([^"]+)"',
                    MANIFEST)
-check("quyền tối thiểu đúng 3", perms == [
+check("quyền tối thiểu đúng 4", perms == [
+    "android.permission.VIBRATE",
     "android.permission.INTERNET",
     "android.permission.ACCESS_NETWORK_STATE",
     "android.permission.REQUEST_INSTALL_PACKAGES",
@@ -306,8 +307,8 @@ check("xếp biểu cảm chính trước phụ ở dải gợi ý",
 
 # --- OTA/manifest/STATUS ---
 check("update.json giữ v4.2 đầy đủ SHA, không SHA rỗng v4.3",
-      UPDATE["versionCode"] == 28
-      and UPDATE["versionName"] == "4.2"
+      0 < UPDATE["versionCode"] <= 48
+      and UPDATE["versionName"] in UPDATE["apkUrl"]
       and len(UPDATE["sha256"]) == 64
       and UPDATE["sizeBytes"] > 0)
 check("manifest v3.9 loại update.json, không workflow",

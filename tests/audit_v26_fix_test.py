@@ -324,12 +324,13 @@ check("B1 regression space rollover a SPACE↓ b↓ ra 'a b'",
       run([("down", "a"), ("down", "SPACE", 1), ("down", "b", 2),
            ("up", "SPACE", 1)]) == "a b")
 # Lịch repeat tăng tốc: 350ms bắt đầu, delay giảm dần sàn 30ms
-delays = [max(30, 90 - c * 4) for c in range(1, 25)]
-check("B1 repeat tăng tốc delay giảm sàn 30ms",
-      delays[0] == 86 and delays[-1] == 30
-      and all(delays[i] >= delays[i + 1] for i in range(len(delays) - 1))
+# v6.2: pha ky tu san 40ms, pha tu san 160ms/tu
+delays = [160 if c >= 10 else max(40, 90 - c * 4)
+          for c in range(1, 25)]
+check("B1 repeat delay pha tu san 160ms",
+      delays[0] == 86 and delays[-1] == 160
       and "postDelayed(backspaceRepeatRunnable, 350L)" in SVC
-      and "maxOf(30L, 90L - backspaceRepeatCount * 4L)" in SVC)
+      and "EditorCompat.deleteRepeatDelayMs" in SVC)
 
 # --- B1 khẳng định source ---
 check("B1 flushPendingDelete tiêu thụ cử chỉ + hủy repeat",
@@ -540,9 +541,9 @@ check("onDraw không cấp phát RectF/list pressed",
       and "pressedScratch" in ondraw)
 check("ellipsize gợi ý + nhãn Enter",
       CANVAS.count("TextUtils.ellipsize(") == 2)
-check("version 29/4.3, không key KLIPY cứng",
-      "versionCode = 29" in (ROOT / "app/build.gradle.kts").read_text()
-      and 'versionName = "4.3"' in (ROOT / "app/build.gradle.kts").read_text())
+check("version 48/6.2, không key KLIPY cứng",
+      "versionCode = 48" in (ROOT / "app/build.gradle.kts").read_text()
+      and 'versionName = "6.2"' in (ROOT / "app/build.gradle.kts").read_text())
 
 print(f"\naudit_v26_fix_test: {passed} pass, {failed} fail")
 raise SystemExit(1 if failed else 0)

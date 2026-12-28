@@ -169,6 +169,7 @@ object EditorCompat {
         beforeSnapshot: String?,
         after: String?,
         textAfterCursor: String? = null,
+        window: Int = 0,
     ): FallbackVerdict {
         if (text.isEmpty()) return FallbackVerdict.ALREADY_APPLIED
         if (after == null) return FallbackVerdict.UNKNOWN
@@ -187,6 +188,12 @@ object EditorCompat {
         if (textAfterCursor?.startsWith(text, ignoreCase = true) == true) {
             return FallbackVerdict.ALREADY_APPLIED
         }
+        if (window > 0 && beforeSnapshot.length >= window) {
+            // Anh chup bao hoa: commit that trong day ky tu
+            // giong het cung khong doi anh chup, gui lai la
+            // nhan doi.
+            return FallbackVerdict.UNKNOWN
+        }
         return FallbackVerdict.SEND_FALLBACK
     }
 
@@ -203,6 +210,7 @@ object EditorCompat {
         count: Int,
         beforeSnapshot: String?,
         after: String?,
+        window: Int = 0,
     ): FallbackVerdict {
         if (count <= 0) return FallbackVerdict.ALREADY_APPLIED
         if (beforeSnapshot == null || after == null) {
@@ -211,11 +219,28 @@ object EditorCompat {
         if (beforeSnapshot.length < count) {
             return FallbackVerdict.UNKNOWN
         }
-        return if (after == beforeSnapshot) {
-            FallbackVerdict.SEND_FALLBACK
-        } else {
-            FallbackVerdict.ALREADY_APPLIED
+        if (after != beforeSnapshot) {
+            return FallbackVerdict.ALREADY_APPLIED
         }
+        if (window > 0 && beforeSnapshot.length >= window) {
+            return FallbackVerdict.UNKNOWN
+        }
+        return FallbackVerdict.SEND_FALLBACK
+    }
+
+    /**
+     * Nhip giu xoa (v6.2): pha ky tu tang toc 90ms -> 40ms,
+     * pha xoa tu (tu lan lap [wordDeleteAfter]) co san
+     * 160ms/tu nhu Gboard thay vi 30ms/tu cu (giu 3s xoa
+     * 66 tu, lo tay). [repeatCount] la so lan lap sap chay.
+     */
+    fun deleteRepeatDelayMs(
+        repeatCount: Int,
+        wordDeleteAfter: Int,
+    ): Long = if (repeatCount >= wordDeleteAfter) {
+        maxOf(160L, 90L - repeatCount * 4L)
+    } else {
+        maxOf(40L, 90L - repeatCount * 4L)
     }
 
     /**
@@ -410,6 +435,17 @@ object EditorCompat {
         if (afterSnapshot.startsWith(context, ignoreCase = true)) {
             return false
         }
+        // v6.2 ngu canh lap ("ga ga" xoa phan sau con "ga"):
+        // anh chup sau la tien to ngan hon ngu canh nghia la
+        // ngu canh cung bi an mot phan, khong phai wipe am
+        // tiet (wipe giu nguyen ngu canh: "afuck ga" ->
+        // "afuck " bang dung context). endsWith(previous)
+        // ben duoi tung che ca nay vi "ga" trung previous.
+        if (afterSnapshot.length < context.length &&
+            context.startsWith(afterSnapshot, ignoreCase = true)
+        ) {
+            return true
+        }
         if (previous.isNotEmpty() &&
             afterSnapshot.endsWith(previous, ignoreCase = true)
         ) {
@@ -447,6 +483,14 @@ object EditorCompat {
         val expected = context + composed
         if (snapshotMatches(expected, afterSnapshot, window)) {
             return TransformJudgement(SnapshotVerdict.HONORED)
+        }
+        if (context.isEmpty() && afterSnapshot.isEmpty()) {
+            // v6.2: am tiet dung mot minh + o trong khong
+            // phan biet duoc editor controlled wipe (can
+            // viet-lai) voi app gui/xoa (viet-lai la hoi chu
+            // cu). UNKNOWN de Service discard buffer theo
+            // o trong, khong viet-lai vao o trong.
+            return TransformJudgement(SnapshotVerdict.UNKNOWN)
         }
         // Editor ton trong composed nhung sua ngu canh phia
         // truoc (autocorrect tu truoc): khong phai nuot dau,
@@ -521,6 +565,19 @@ object EditorCompat {
             if (judged.verdict != SnapshotVerdict.UNKNOWN) {
                 return judged
             }
+            // v6.2: ngu canh da mat (ke ca lap "ga ga" con
+            // "ga") thi UNKNOWN la ket luan cuoi, khong de
+            // stale-candidate ben duoi lat thanh DISCARDED
+            // roi Service viet-lai hoi am tiet cu.
+            if (contextGone(
+                    beforeSnapshot, previous, afterSnapshot,
+                    window,
+                )
+            ) {
+                return TransformJudgement(
+                    SnapshotVerdict.UNKNOWN,
+                )
+            }
         }
         val suffix = if (currentComposed.startsWith(
                 pendingComposed,
@@ -582,7 +639,17 @@ object EditorCompat {
         return when {
             afterSnapshot.equals(
                 beforeSnapshot, ignoreCase = true,
-            ) -> AppliedVerdict.SWALLOWED
+            ) -> if (window > 0 &&
+                beforeSnapshot.length >= window
+            ) {
+                // v6.2: anh chup bao hoa cua so doc, day ky
+                // tu giong het dai hon cua so thi xoa that
+                // cung cho anh chup khong doi: UNKNOWN,
+                // khong DEL thua / nhan doi.
+                AppliedVerdict.UNKNOWN
+            } else {
+                AppliedVerdict.SWALLOWED
+            }
             snapshotMatches(context, afterSnapshot, window) ->
                 AppliedVerdict.APPLIED
             else -> AppliedVerdict.UNKNOWN
@@ -604,7 +671,13 @@ object EditorCompat {
         return when {
             afterSnapshot.equals(
                 beforeSnapshot, ignoreCase = true,
-            ) -> AppliedVerdict.SWALLOWED
+            ) -> if (window > 0 &&
+                beforeSnapshot.length >= window
+            ) {
+                AppliedVerdict.UNKNOWN
+            } else {
+                AppliedVerdict.SWALLOWED
+            }
             snapshotMatches(expected, afterSnapshot, window) ->
                 AppliedVerdict.APPLIED
             else -> AppliedVerdict.UNKNOWN

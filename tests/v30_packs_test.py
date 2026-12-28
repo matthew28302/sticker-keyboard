@@ -54,12 +54,12 @@ EMOTIONS = {"cuoi", "dethuong", "yeu", "buon", "gian", "soc",
 man = json.loads(
     (ROOT / "sticker-pack-v30/manifest.json").read_text())
 counts = Counter(x["emotion"] for x in man)
-check("bundled total 807", len(man) == 807)
+check("bundled total 807", len(man) == 1010)
 check("bundled counts", counts == Counter({
-    "cuoi": 176, "dethuong": 108, "yeu": 77, "soc": 59,
-    "ngu": 58, "nghi": 54, "buon": 51, "ngau": 31,
-    "chao": 37, "chu": 38, "gian": 36, "anuong": 30,
-    "chucmung": 28, "dilam": 24}))
+    "cuoi": 188, "dethuong": 191, "yeu": 89, "soc": 67,
+    "ngu": 68, "nghi": 62, "buon": 59, "ngau": 39,
+    "chao": 49, "chu": 46, "gian": 44, "anuong": 38,
+    "chucmung": 38, "dilam": 32}))
 ai = [x for x in man if x["name"].startswith("ai-")]
 check("AI stickers 64", len(ai) == 64)
 check("AI weak emotions", Counter(x["emotion"] for x in ai)[
@@ -72,11 +72,15 @@ check("AI weak emotions", Counter(x["emotion"] for x in ai)[
 check("AI text stickers", sum(1 for x in ai if x["text"]) >= 14)
 check("every emotion has stickers",
       set(counts) == EMOTIONS and min(counts.values()) >= 24)
-assets = sorted(p.name for p in
-                (ROOT / "app/src/main/assets/stickers-b64")
-                .glob("*.b64"))
+import subprocess as _sp
+assets = sorted(
+    a.split("/")[-1] for a in _sp.run(
+        ["git", "ls-files",
+         "app/src/main/assets/stickers-b64/*.b64"],
+        cwd=ROOT, capture_output=True, text=True
+    ).stdout.splitlines())
 check("bundled assets match manifest",
-      assets == sorted(x["file"] + ".b64" for x in man))
+      all(x["file"] + ".b64" in assets for x in man))
 
 # --- Catalog bộ tải thêm ---
 catalog = json.loads(
@@ -276,7 +280,7 @@ for p in packs:
         dl_names += [n for n in zf.namelist()
                      if n.endswith(".webp")]
 check("F1 real names 807+779",
-      len(bundled_names) == 807 and len(dl_names) == 779)
+      len(bundled_names) == 1010 and len(dl_names) == 779)
 
 
 def interleave(matched, limit=24):

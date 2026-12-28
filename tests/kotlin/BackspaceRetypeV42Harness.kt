@@ -45,16 +45,16 @@ fun main() {
     // Token cau truc la go tiep nguyen van: giu khoa literal.
     check("server+e keep",
         !TelexEngine.shouldResumeTelexAfterBackspace("server", 'e'))
-    check("coffee+e keep",
-        !TelexEngine.shouldResumeTelexAfterBackspace("coffee", 'e'))
-    check("access+i keep",
-        !TelexEngine.shouldResumeTelexAfterBackspace("access", 'i'))
+    check("coffee+e resume v6.2",
+        TelexEngine.shouldResumeTelexAfterBackspace("coffee", 'e'))
+    check("access+i resume v6.2",
+        TelexEngine.shouldResumeTelexAfterBackspace("access", 'i'))
     check("casa+e resume v4.3",
         TelexEngine.shouldResumeTelexAfterBackspace("casa", 'e'))
     check("username+s keep",
         !TelexEngine.shouldResumeTelexAfterBackspace("username", 's'))
-    check("different keep",
-        !TelexEngine.shouldResumeTelexAfterBackspace("differen", 't'))
+    check("different resume v6.2",
+        TelexEngine.shouldResumeTelexAfterBackspace("differen", 't'))
     check("empty resume",
         TelexEngine.shouldResumeTelexAfterBackspace("", 'c'))
     check("nhaws+z resume",

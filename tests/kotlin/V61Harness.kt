@@ -55,15 +55,15 @@ fun main() {
             hasContext = false, pendingTransformAgeMs = 900,
         ) == discard,
     )
-    // Shopee controlled nuot bien doi am tiet dung mot minh:
-    // echo trong 180ms sau phim dau, o trong tam thoi ->
-    // KEEP de verifyPendingEcho viet-lai dau.
+    // v6.2: am tiet mot minh + o trong trong 180ms la
+    // gui/xoa, DISCARD khong hoi chu cu (wipe co ngu canh
+    // van KEEP ben duoi).
     check(
-        "controlled wipe fresh pending keeps",
+        "send clear fresh lone discards",
         ComposingEchoGuard.syncActionOnSelection(
             1, 0, 0, 0, -1, -1, true, false, false,
             hasContext = false, pendingTransformAgeMs = 40,
-        ) == keep,
+        ) == discard,
     )
     // Shopee controlled co ngu canh "afuck ga": editor wipe
     // am tiet thanh "afuck " (sel 6, candidates mat, chu
@@ -245,12 +245,12 @@ fun main() {
         ) == discard,
     )
     check(
-        "restart controlled wipe fresh pending",
+        "restart send clear fresh lone discards",
         ComposingEchoGuard.syncActionOnRestart(
             same, restarting = true, containsComposing = false,
             editorEmpty = true, composedStillPresent = false,
             hasContext = false, pendingTransformAgeMs = 40,
-        ) == keep,
+        ) == discard,
     )
     // Restart sau wipe co ngu canh "afuck " / nhan doi
     // "afuck gaga", pending tuoi 40ms, ngu canh con nguyen:

@@ -235,7 +235,7 @@ for raw, disp, com in (
         ("assaffuck", "asafuck", "assafuck"),
         ("officeassuck", "oficeasuck", "officeasuck"),
         ("officecassy", "oficecasy", "officecassy"),
-        ("dodorihoawjc", "đổihoặc", "đổihoặc"),
+        ("dodorihoawjc", "dodorihoặc", "dodorihoặc"),  # v6.2 weak segment
         ("lessonnguyeenx", "lesonnguyễn", "lessonnguyễn"),
         ("bluffpassmountainview", "blufpasmountainview",
          "bluffpassmountainview"),

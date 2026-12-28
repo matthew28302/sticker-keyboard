@@ -143,10 +143,14 @@ object ComposingEchoGuard {
             return SyncAction.DISCARD
         }
         if (editorEmpty == true) {
-            if (hasContext) return SyncAction.DISCARD
-            if (pendingFresh(pendingTransformAgeMs)) {
-                return SyncAction.KEEP
-            }
+            // v6.2: o trong chung minh duoc la DISCARD ke ca
+            // pending tuoi + am tiet dung mot minh. Ban cu
+            // KEEP 180ms bao ve Shopee wipe nhung gui/xoa
+            // am tiet mot minh trong cua so do hoi chu cu
+            // (verifyPendingEcho viet-lai vao o trong, phim
+            // sau append vao raw cu). Wipe co ngu canh
+            // ("afuck ga" -> "afuck ") o chua trong, van
+            // KEEP o nhanh contextGone=false tren.
             return SyncAction.DISCARD
         }
         if (candidatesStart < 0 && knownRegionStart >= 0 &&
@@ -199,13 +203,26 @@ object ComposingEchoGuard {
             return SyncAction.KEEP
         }
         if (editorEmpty == true) {
-            if (hasContext) return SyncAction.DISCARD
-            if (pendingFresh(pendingTransformAgeMs)) {
-                return SyncAction.KEEP
-            }
+            // v6.2 nhu syncActionOnSelection: o trong la
+            // gui/xoa, DISCARD ke ca pending tuoi.
             return SyncAction.DISCARD
         }
-        if (containsComposing == true) return SyncAction.KEEP
+        if (containsComposing == true) {
+            // v6.2: AMBIGUOUS + khong restarting ma o hien
+            // tai tinh co chua dung am tiet truoc con tro
+            // (chi onStartInput, khong onStartInputView) co
+            // the la o khac trung chu: finish-keep thay vi
+            // mang buffer sang. Restarting do framework bao
+            // cung o thi giu nhu cu.
+            return if (relation ==
+                EditorFieldPolicy.IdentityRelation.AMBIGUOUS &&
+                !restarting
+            ) {
+                SyncAction.FINISH_KEEP
+            } else {
+                SyncAction.KEEP
+            }
+        }
         if (containsComposing == false) {
             return when (composedStillPresent) {
                 true -> SyncAction.FINISH_KEEP

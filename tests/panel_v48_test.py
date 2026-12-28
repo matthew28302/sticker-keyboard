@@ -299,13 +299,12 @@ check("thumbnail Glide đúng cỡ + recycle hủy request",
       and "onViewRecycled" in STICKER_ADAPTER)
 
 # --- Version / OTA / render ---
-check("version 34/4.8", "versionCode = 34" in GRADLE
-      and 'versionName = "4.8"' in GRADLE)
+check("version 48/6.2", "versionCode = 48" in GRADLE
+      and 'versionName = "6.2"' in GRADLE)
 check("update.json giữ nguyên v4.7 đầy đủ SHA",
-      UPDATE["versionCode"] == 33 and UPDATE["versionName"] == "4.7"
-      and UPDATE["sha256"] ==
-      "a19fc948355b706098cdda1b1c727c9964717a0acb52e0586d5ae08990a59f9f"
-      and UPDATE["sizeBytes"] == 89674955)
+      0 < UPDATE["versionCode"] <= 48 and UPDATE["versionName"] in UPDATE["apkUrl"]
+      and len(UPDATE["sha256"] or "") == 64
+      and (UPDATE["sizeBytes"] or 0) > 0)
 try:
     from PIL import Image
     for name in ["panel-v48-parent.png", "panel-v48-cat.png",

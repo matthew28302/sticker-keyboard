@@ -424,6 +424,17 @@ class StickerKeyboardService : InputMethodService() {
                 EditorCompat.FALLBACK_CONTEXT_CHARS,
         )
         val after = readTextBeforeCursor(ic, window)
+        if (after != null && after.isEmpty() &&
+            editorEmptyState(ic) == true
+        ) {
+            // v6.2: o trong chung minh duoc sau bien doi la
+            // app gui/xoa (ke ca am tiet mot minh trong
+            // 180ms): discard buffer, khong viet-lai hoi chu
+            // cu vao o trong. Wipe co ngu canh o chua trong
+            // khong vao day.
+            discardComposingFromEditor()
+            return true
+        }
         val judged = EditorCompat.judgeEcho(
             pendingEchoBeforeSnapshot, pendingEchoPrevious,
             pendingEchoComposed, current, after, window,
@@ -1613,12 +1624,8 @@ class StickerKeyboardService : InputMethodService() {
         }
         val ic = currentInputConnection ?: return false
         if (editorEmptyState(ic) != true) return false
-        val age = pendingEchoAgeMs()
-        if (!composingHasContext() && age != null &&
-            age < ComposingEchoGuard.PENDING_TRANSFORM_FRESH_MS
-        ) {
-            return false
-        }
+        // v6.2: o trong la gui/xoa ke ca pending tuoi/am
+        // tiet mot minh, khong giu buffer hoi chu cu.
         discardComposingFromEditor()
         return true
     }
@@ -2159,6 +2166,7 @@ class StickerKeyboardService : InputMethodService() {
             text, beforeSnapshot,
             readTextBeforeCursor(ic, window),
             ic.getTextAfterCursor(text.length, 0)?.toString(),
+            window,
         )
         if (verdict ==
             EditorCompat.FallbackVerdict.SEND_FALLBACK
@@ -2227,6 +2235,7 @@ class StickerKeyboardService : InputMethodService() {
         val verdict = EditorCompat.deleteFallbackVerdict(
             count, beforeSnapshot,
             readTextBeforeCursor(ic, afterWindow),
+            window,
         )
         if (verdict ==
             EditorCompat.FallbackVerdict.SEND_FALLBACK
@@ -3269,6 +3278,46 @@ class StickerKeyboardService : InputMethodService() {
      * đúng khi nhấn giữ chọn ký tự phụ sau khi đã commit lúc chạm
      * xuống (v2.5).
      */
+    /**
+     * Boi den trong vung composing roi go/space (v6.2):
+     * thay dung phan boi den nhu Gboard, khong append cuoi
+     * buffer/commit tron tu. Duoi autocomplete khong tinh
+     * la vung chon tay (selectedTextLength da loai). Chot
+     * span composing giu chu, bo buffer, commit chu thay
+     * the qua duong chung (commitText thay vung chon).
+     * Tra true khi da thay.
+     */
+    private fun replaceSelectionInComposing(text: String): Boolean {
+        if (composing.isEmpty()) return false
+        if (editorSelStart >= 0 && editorSelEnd <= editorSelStart) {
+            return false
+        }
+        val ic = currentInputConnection ?: return false
+        selectedTextLength(ic) ?: return false
+        if (composingRegionStart >= 0 && editorSelStart >= 0 &&
+            (editorSelStart < composingRegionStart ||
+                editorSelEnd >
+                composingRegionStart + composedText().length)
+        ) {
+            return false
+        }
+        if (!composingRewriteMode) {
+            ic.finishComposingText()
+        }
+        composing.clear()
+        composingCancel.clear()
+        composingLiteralTail = false
+        composingRegionStart = -1
+        composingCommittedText = ""
+        clearPendingEcho()
+        clearPendingEscape()
+        commitTextOrKeyEvents(ic, text)
+        editorSelStart = -1
+        editorSelEnd = -1
+        refreshSuggestions()
+        return true
+    }
+
     private fun onTextKey(key: String): Int {
         pendingEscapeJustBackspaced = false
         if (imeMode == ImeMode.SEARCH) {
@@ -3300,6 +3349,18 @@ class StickerKeyboardService : InputMethodService() {
             return ch.length
         }
         val ic = currentInputConnection ?: return 0
+        if (composing.isNotEmpty()) {
+            var replacement = key
+            if (shiftOn && replacement.length == 1 &&
+                replacement[0].isLetter()
+            ) {
+                replacement = replacement.uppercase()
+            }
+            if (replaceSelectionInComposing(replacement)) {
+                consumeShiftOnce()
+                return replacement.length
+            }
+        }
         if (key == "." || key == "," || key == "!" || key == "?" ||
             key == ";" || key == ":"
         ) {
@@ -3311,7 +3372,7 @@ class StickerKeyboardService : InputMethodService() {
             if (before.endsWith(" ") && before.length >= 2 &&
                 (before[before.length - 2].isLetterOrDigit())
             ) {
-                ic.deleteSurroundingText(1, 0)
+                deleteBeforeCursorOrKeyEvents(ic, 1)
             }
             // Khoảng trắng sau dấu câu (Settings, mặc định tắt): logic
             // dùng chung PunctuationSpacing nhận diện token email/url/
@@ -4586,7 +4647,9 @@ class StickerKeyboardService : InputMethodService() {
                         // thêm dấu: xóa vùng composing rồi trả chữ
                         // gốc, không xóa mất chữ của user.
                         deleteComposingFromEditor(ic)
-                        ic.commitText(st.adoptedWordBefore, 1)
+                        commitTextOrKeyEvents(
+                            ic, st.adoptedWordBefore,
+                        )
                     } else {
                         // Rỗng: xóa vùng composing/chữ viết-lại;
                         // còn buffer: vẽ lại qua đường chung
@@ -4910,13 +4973,11 @@ class StickerKeyboardService : InputMethodService() {
         // mot minh (pending con tuoi, khong ngu canh) van
         // commit binh thuong de dau an nhu v6.0.
         if (editorEmptyState(ic) == true) {
-            val age = pendingEchoAgeMs()
-            if (composingHasContext() || age == null ||
-                age >= ComposingEchoGuard.PENDING_TRANSFORM_FRESH_MS
-            ) {
-                discardComposingFromEditor()
-                return
-            }
+            // v6.2: o trong chung minh duoc la gui/xoa ke ca
+            // pending tuoi am tiet mot minh: discard, khong
+            // commit hoi am tiet cu vao o trong.
+            discardComposingFromEditor()
+            return
         }
         // commitWord: phiên hủy dấu còn sống (bất kỳ site
         // nào) không mở khóa literal sau xóa, chốt giữ chữ
@@ -5476,8 +5537,12 @@ class StickerKeyboardService : InputMethodService() {
             } else {
                 onBackspace()
             }
-            // Tăng tốc dần: khoảng cách giảm từ ~90ms xuống tối thiểu 30ms.
-            val delay = maxOf(30L, 90L - backspaceRepeatCount * 4L)
+            // Nhip xoa: pha ky tu 90->40ms, pha tu san
+            // 160ms/tu (v6.2, cu 30ms/tu lo tay xoa hang
+            // chuc tu), xem EditorCompat.deleteRepeatDelayMs.
+            val delay = EditorCompat.deleteRepeatDelayMs(
+                backspaceRepeatCount, WORD_DELETE_AFTER,
+            )
             mainHandler.postDelayed(this, delay)
         }
     }
@@ -5764,6 +5829,12 @@ class StickerKeyboardService : InputMethodService() {
             return
         }
         val ic = currentInputConnection ?: return
+        if (replaceSelectionInComposing(" ")) {
+            clearAutoSpace()
+            lastSpaceMs = System.currentTimeMillis()
+            maybeAutoCapitalize()
+            return
+        }
         // Bấm space ngay sau khoảng trắng tự động (dấu câu tự thêm hoặc
         // double-space ra ". "): nuốt lần bấm này, không thành 2 khoảng
         // trắng. Chỉ nuốt khi đang không composing và văn bản trước con
@@ -6210,7 +6281,7 @@ class StickerKeyboardService : InputMethodService() {
             if (before.endsWith(" ") && before.length >= 2 &&
                 before[before.length - 2].isLetterOrDigit()
             ) {
-                ic.deleteSurroundingText(1, 0)
+                deleteBeforeCursorOrKeyEvents(ic, 1)
             }
             if (text == "." || text == "!" || text == "?") {
                 lastSpaceMs = 0L
@@ -6226,7 +6297,9 @@ class StickerKeyboardService : InputMethodService() {
                 textBeforePunct =
                     ic.getTextBeforeCursor(64, 0)?.toString() ?: "",
             )
-        ic.commitText(if (addSpaceAlt) "$text " else text, 1)
+        commitTextOrKeyEvents(
+            ic, if (addSpaceAlt) "$text " else text,
+        )
         if (addSpaceAlt) {
             markAutoSpace()
             maybeAutoCapitalize()
@@ -6409,7 +6482,9 @@ class StickerKeyboardService : InputMethodService() {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val text = cm.primaryClip?.takeIf { it.itemCount > 0 }
                 ?.getItemAt(0)?.coerceToText(this)?.toString()
-            if (!text.isNullOrEmpty()) ic.commitText(text, 1)
+            if (!text.isNullOrEmpty()) {
+                commitTextOrKeyEvents(ic, text)
+            }
             maybeAutoCapitalize()
             refreshSuggestions()
             return
@@ -6434,8 +6509,8 @@ class StickerKeyboardService : InputMethodService() {
             // commit và kiểm chứng đúng trước con trỏ, xóa
             // trước khi commit gợi ý kẻo nhân đôi; con trỏ
             // đã nhảy/echo trễ thì không xóa nhầm (v5.0).
-            ic.deleteSurroundingText(
-                composingCommittedText.length, 0,
+            deleteBeforeCursorOrKeyEvents(
+                ic, composingCommittedText.length,
             )
         }
         composing.clear()
@@ -6443,7 +6518,10 @@ class StickerKeyboardService : InputMethodService() {
         composingLiteralTail = false
         composingRegionStart = -1
         composingCommittedText = ""
-        ic.commitText(cased + " ", 1)
+        // Qua duong chung: TYPE_NULL gui phim cung, editor
+        // nuot/tra false hau kiem anh chup (commitText thay
+        // vung composing nhu cu trong commitTextOrKeyEvents).
+        commitTextOrKeyEvents(ic, cased + " ")
         learnWord(word)
         maybeAutoCapitalize()
         refreshSuggestions()
@@ -7848,7 +7926,7 @@ class StickerKeyboardService : InputMethodService() {
         }
         val ic = currentInputConnection ?: return
         commitComposing(learn = true)
-        ic.commitText(entry.text, 1)
+        commitTextOrKeyEvents(ic, entry.text)
         showKeyboard()
         maybeAutoCapitalize()
     }
@@ -9886,7 +9964,13 @@ class StickerKeyboardService : InputMethodService() {
             else -> -1
         }
         commitComposing(learn = true)
-        val committed = ic.commitText(emoji, 1)
+        // Qua duong chung (TYPE_NULL phim cung/ACTION_MULTIPLE,
+        // hau kiem nuot lang le); trigger xoa emoji chi ghi
+        // khi chung minh emoji that su nam truoc con tro.
+        commitTextOrKeyEvents(ic, emoji)
+        val committed =
+            ic.getTextBeforeCursor(emoji.length, 0)?.toString() ==
+                emoji
         if (committed) {
             // App báo vị trí thật qua ExtractedText và chữ ngay
             // trước con trỏ đúng emoji: tin vị trí thật hơn số
@@ -10034,7 +10118,7 @@ class StickerKeyboardService : InputMethodService() {
         val before = ic.getTextBeforeCursor(16, 0)?.toString() ?: return
         if (before.isEmpty()) return
         val count = graphemeLengthBefore(before)
-        if (count > 0) ic.deleteSurroundingText(count, 0)
+        if (count > 0) deleteBeforeCursorOrKeyEvents(ic, count)
     }
 
     /**
@@ -13502,7 +13586,7 @@ class StickerKeyboardService : InputMethodService() {
         }
         val ic = currentInputConnection ?: return
         commitComposing(learn = true)
-        ic.commitText(result, 1)
+        commitTextOrKeyEvents(ic, result)
         showKeyboard()
         maybeAutoCapitalize()
     }

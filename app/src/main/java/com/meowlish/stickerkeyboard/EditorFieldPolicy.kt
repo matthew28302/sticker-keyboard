@@ -227,11 +227,13 @@ object EditorFieldPolicy {
         previous: FieldIdentity,
         current: FieldIdentity,
     ): IdentityRelation {
-        if (previous.packageName != current.packageName ||
-            previous.inputType != current.inputType
-        ) {
+        if (previous.packageName != current.packageName) {
             return IdentityRelation.DIFFERENT
         }
+        // v6.2: dinh danh manh thang inputType — cung fieldId/
+        // fieldName ma app doi inputType giua am tiet (bat/tat
+        // NO_SUGGESTIONS, show/hide password) van la cung o,
+        // khong finish-keep bat buffer phai readopt.
         if (previous.fieldId != 0 && current.fieldId != 0) {
             return if (previous.fieldId == current.fieldId) {
                 IdentityRelation.SAME
@@ -247,6 +249,9 @@ object EditorFieldPolicy {
             } else {
                 IdentityRelation.DIFFERENT
             }
+        }
+        if (previous.inputType != current.inputType) {
+            return IdentityRelation.DIFFERENT
         }
         return IdentityRelation.AMBIGUOUS
     }

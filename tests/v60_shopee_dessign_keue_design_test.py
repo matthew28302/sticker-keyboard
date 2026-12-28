@@ -632,8 +632,8 @@ check("delete post-check", "deleteAppliedVerdict" in SVC)
 check("commit post-check", "commitAppliedVerdict" in SVC)
 check("no package patch", "shopee" not in SVC.lower()
       and "shopee" not in COMPAT.lower())
-check("version 47/6.1", "versionCode = 47" in GRADLE
-      and 'versionName = "6.1"' in GRADLE)
+check("version 48/6.2", "versionCode = 48" in GRADLE
+      and 'versionName = "6.2"' in GRADLE)
 # Design: palette kem am + bo goc 10 + paw + pill, luoi giu.
 check("design cream palette", "#F3EADF" in SETTINGS
       and "#FFFCF7" in SETTINGS)

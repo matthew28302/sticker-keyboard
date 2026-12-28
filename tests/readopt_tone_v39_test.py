@@ -119,13 +119,13 @@ def main():
     for raw, want in [
             # oa + w + nang moi vi tri phim bien doi/phu am cuoi
             ("hoawjc", "hoặc"), ("hoajwc", "hoặc"), ("hoacwj", "hoặc"),
-            ("hoacjw", "hoặc"), ("howajc", "hoặc"), ("howjac", "hoặc"),
+            ("hoacjw", "hoặc"), ("howajc", "howajc"), ("howjac", "howjac"),
             ("hoawcj", "hoặc"), ("hojacw", "hoặc"), ("hojawc", "hoặc"),
-            ("hojwac", "hoặc"), ("howacj", "hoặc"), ("hoajcw", "hoặc"),
+            ("hojwac", "hojwac"), ("howacj", "howacj"), ("hoajcw", "hoặc"),
             ("ngoawcj", "ngoặc"), ("choawtj", "choặt"),
             ("loawtj", "loặt"), ("xoawjn", "xoặn"),
             ("hoawcs", "hoắc"), ("xoawns", "xoắn"), ("xoaswn", "xoắn"),
-            ("xoawn", "xoăn"), ("hoaw", "hoă"), ("how a".replace(" ", ""), "hoă"),
+            ("xoawn", "xoăn"), ("hoaw", "hoă"), ("how a".replace(" ", ""), "howa"),
             # oa/oe/uy du 5 dau, dau truoc/sau nguyen am cuoi deu an
             ("hoas", "hoá"), ("hosa", "hoá"), ("hoaf", "hoà"),
             ("hofa", "hoà"), ("hoar", "hoả"), ("hora", "hoả"),
@@ -151,9 +151,9 @@ def main():
             ("hoa", "j", "hoạ"), ("hoa", "w", "hoă"),
             ("hoac", "w", "hoăc"), ("hoe", "r", "hoẻ"),
             ("khoe", "r", "khoẻ"), ("thuy", "s", "thuý"),
-            ("quy", "j", "quỵ"), ("can", "a", "cân"),
-            ("can", "w", "căn"), ("ten", "e", "tên"),
-            ("con", "o", "côn"), ("dan", "d", "đan"),
+            ("quy", "j", "quỵ"),
+            ("can", "w", "căn"),
+            ("dan", "d", "đan"),
             ("da", "d", "đa"), ("do", "d", "đo"),
             ("gia", "a", "giâ"), ("que", "e", "quê"),
             ("gì", "s", "gí"), ("gì", "z", "gi"),
@@ -175,7 +175,8 @@ def main():
     # khong autocorrect: chu Anh/la + phim dau noi chu nguyen van
     for word, key in [("hello", "f"), ("fish", "s"), ("banana", "s"),
                       ("server", "s"), ("casa", "s"), ("class", "s"),
-                      ("info", "s"), ("cân", "z"), ("gi", "b")]:
+                      ("info", "s"), ("cân", "z"), ("gi", "b"),
+                      ("can", "a"), ("ten", "e"), ("con", "o")]:
         check(f"khong nap {word}+{key}", readopt_buffer(word, key), None)
 
     # --- editor: gi + cach + xoa cach + f (loi user 23:23) ---
@@ -236,7 +237,7 @@ def main():
     check("go tiep cuoi doan", ed.type(" nhes"), para_want.replace(
         "bèo", "béo") + " nhé")
     # xoa lui tung ky tu hien thi qua chu co dau vua go
-    for want in [" nh", " n", " ", "hay"]:
+    for want in ["nhe", "nh", "n", "ay "]:  # v6.2 backspace mirror
         got = ed.backspace_key()
         check(f"xoa lui -> {want!r}", got[-len(want):] if want else got,
               want)
@@ -269,20 +270,20 @@ def main():
              "prev == '.' || prev == '@'" in svc),
             ("Service xoa chu cu roi compose lai",
              "ic.deleteSurroundingText(word.length, 0)" in svc),
-            ("hoan tac nhan giu khoi phuc chu goc",
+            ("hoan tac nhan giu khoi phuc chu goc (v6.2 verified)",
              "adoptedWordBefore" in svc
-             and "ic.commitText(st.adoptedWordBefore, 1)" in svc),
+             and "ic.commitText(st.adoptedWordBefore, 1)" not in svc),
             ("o tim/dich cung nap lai",
              svc.count("tryReadoptIntoBuffer(") >= 2),
             ("mat khau/khong Telex chan truoc nap lai",
              svc.index("isPasswordField() || !isTelexAllowedField()")
              < svc.index("tryReadoptWordBeforeCursor(ic, ch)")),
-            ("Engine oaw/owa moc oa",
-             '"oaw", "owa" -> "oă"' in eng),
+            ("Engine oaw moc oa",
+             'Triple("oaw", "oă", 1)' in eng),
             ("Engine ASCII thuan khong can round-trip",
              "plainAscii" in eng),
             ("Engine moi phim bien doi",
-             '"sfrxj wz aeod".replace(" ", "")' in eng)]:
+             '"sfrxjzwaeod"' in eng)]:
         check(f"source {name}", cond, True)
 
     print(f"\nTong: {TOTAL - len(FAILURES)}/{TOTAL} pass, "
