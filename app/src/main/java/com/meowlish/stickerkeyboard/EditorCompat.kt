@@ -377,6 +377,47 @@ object EditorCompat {
             after.endsWith(expected, ignoreCase = true)
     }
 
+    /**
+     * Ngữ cảnh trước âm tiết đã mất khỏi editor chưa (v6.1):
+     * ảnh chụp trước biến đổi là ngữ cảnh + [previous], ảnh
+     * chụp sau không còn bắt đầu bằng ngữ cảnh đó và không
+     * kết thúc bằng [previous] (hoàn dấu) thì editor đã tự
+     * gửi/xóa cả phần đã chốt, không phải nuốt dấu — viết-lại
+     * âm tiết vào đó là hồi chữ của tin đã gửi vào ô trống
+     * ("afuck gà" gửi xong còn "gà"). Editor controlled nuốt
+     * dấu giữ nguyên ngữ cảnh ("afuck ga"/"afuck "/"afuck
+     * gaga") nên không khớp. Không đọc được, không có ngữ
+     * cảnh (âm tiết đứng một mình), hoặc ảnh chụp sau chạm
+     * trần cửa sổ đọc (không chứng minh được ngữ cảnh mất
+     * hay chỉ trượt khỏi cửa sổ) đều trả false.
+     */
+    fun contextGone(
+        beforeSnapshot: String?,
+        previous: String,
+        afterSnapshot: String?,
+        window: Int,
+    ): Boolean {
+        if (beforeSnapshot == null || afterSnapshot == null) {
+            return false
+        }
+        val context = removeSuffixIgnoreCase(
+            beforeSnapshot, previous,
+        ) ?: return false
+        if (context.isEmpty()) return false
+        if (window > 0 && afterSnapshot.length >= window) {
+            return false
+        }
+        if (afterSnapshot.startsWith(context, ignoreCase = true)) {
+            return false
+        }
+        if (previous.isNotEmpty() &&
+            afterSnapshot.endsWith(previous, ignoreCase = true)
+        ) {
+            return false
+        }
+        return true
+    }
+
     fun judgeTransformSnapshot(
         beforeSnapshot: String?,
         previous: String,
@@ -419,6 +460,17 @@ object EditorCompat {
             afterSnapshot.endsWith(composed, ignoreCase = true)
         ) {
             return TransformJudgement(SnapshotVerdict.HONORED)
+        }
+        if (contextGone(
+                beforeSnapshot, previous, afterSnapshot, window,
+            )
+        ) {
+            // Editor tự gửi/xóa cả ngữ cảnh đã chốt (v6.1):
+            // không phải nuốt dấu, DISCARDED ở đây làm
+            // Service viết-lại hồi âm tiết cũ vào ô trống.
+            // UNKNOWN để Service đồng bộ discard buffer theo
+            // selection/restart/ảnh chụp, không viết-lại.
+            return TransformJudgement(SnapshotVerdict.UNKNOWN)
         }
         val stale = when {
             afterSnapshot.startsWith(context, ignoreCase = true) &&

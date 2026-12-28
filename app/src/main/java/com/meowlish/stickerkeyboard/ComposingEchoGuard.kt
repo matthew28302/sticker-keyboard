@@ -42,6 +42,157 @@ package com.meowlish.stickerkeyboard
 object ComposingEchoGuard {
 
     /**
+     * Đồng bộ buffer composing với editor khi editor tự
+     * gửi/xóa/restartInput/chuyển ô (v6.1, lỗi máy thật:
+     * gõ "afuck gà", gửi xong ô nhập còn "gà" bôi đen được).
+     * Buffer chỉ sống khi editor còn chứa chữ đang compose:
+     *
+     * - [DISCARD]: editor đã tự xóa/gửi (ô trống mà ngữ cảnh
+     *   trước âm tiết đã mất, span composing sót lại sau khi
+     *   tiền tố bị xóa, candidates mất và chữ không còn ở vị
+     *   trí cũ): xóa buffer + span sót, tuyệt đối không
+     *   finish-keep/viết-lại hồi chữ cũ vào ô trống.
+     * - [FINISH_KEEP]: đổi ô/con trỏ dời mà chữ còn trong
+     *   editor: chốt giữ chữ tại chỗ, xóa buffer (Service
+     *   cấm ghi dạng chốt sang ô mới khi chữ hiển thị không
+     *   còn ở editor hiện tại).
+     * - [KEEP]: echo trễ, đuôi autocomplete, restart cùng ô
+     *   chữ còn đó/không đọc được, và editor controlled nuốt
+     *   biến đổi dấu âm tiết đứng một mình trong
+     *   [PENDING_TRANSFORM_FRESH_MS] sau phím dấu (ô trống
+     *   tạm thời, đường verifyPendingEcho viết-lại dấu như
+     *   v6.0): giữ buffer. Gửi/xóa thật bằng tay chạm nút
+     *   gửi đến sau khoảng tươi đó, hoặc ngữ cảnh trước âm
+     *   tiết đã mất, thì DISCARD kể cả pending còn tươi.
+     */
+    enum class SyncAction { KEEP, FINISH_KEEP, DISCARD }
+
+    /** Echo controlled hoàn/nuốt dấu đến trong khoảng này
+     *  sau phím biến đổi; chạm nút gửi của app bằng tay
+     *  thường đến muộn hơn. Chỉ dùng khi âm tiết không có
+     *  ngữ cảnh trước nó (có ngữ cảnh mà mất là bằng chứng
+     *  gửi/xóa bất kể tuổi pending). */
+    const val PENDING_TRANSFORM_FRESH_MS = 180L
+
+    private fun pendingFresh(pendingTransformAgeMs: Long?): Boolean =
+        pendingTransformAgeMs != null &&
+            pendingTransformAgeMs in 0 until PENDING_TRANSFORM_FRESH_MS
+
+    /**
+     * Phán quyết khi onUpdateSelection báo trạng thái mới.
+     * [editorEmpty]/[textBeforeEndsWithComposed]/
+     * [composedAtExpectedRegion] là kiểm chứng đọc thật của
+     * Service (null = không đọc được, không discard mù);
+     * [hasContext] = có văn bản trước vùng composing (điểm
+     * đầu vùng > 0 hoặc ảnh chụp pending có ngữ cảnh).
+     * Nhảy con trỏ thật mà candidates còn báo vùng cũ, hoặc
+     * chữ còn đúng vị trí cũ ở editor không candidates, trả
+     * KEEP để đường [shouldFinishComposing] cũ finish-keep.
+     */
+    fun syncActionOnSelection(
+        composedLength: Int,
+        knownRegionStart: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int,
+        editorEmpty: Boolean?,
+        textBeforeEndsWithComposed: Boolean?,
+        composedAtExpectedRegion: Boolean?,
+        hasContext: Boolean,
+        pendingTransformAgeMs: Long?,
+    ): SyncAction {
+        if (composedLength <= 0) return SyncAction.KEEP
+        val spanAlive = candidatesStart >= 0 &&
+            candidatesEnd - candidatesStart == composedLength
+        if (spanAlive && knownRegionStart >= 0 &&
+            candidatesStart < knownRegionStart &&
+            newSelEnd == candidatesEnd &&
+            composedAtExpectedRegion == false
+        ) {
+            // Tiền tố đã chốt bị editor xóa (gửi tin chỉ xóa
+            // phần đã commit), span composing sót lại lùi về
+            // đầu ô: chữ sót là của tin đã gửi, discard. Echo
+            // trễ của token trước cũng mang candidates trước
+            // vùng hiện tại, nhưng chữ thật còn đúng vị trí cũ
+            // (composedAtExpectedRegion true) nên không vào
+            // đây; không đọc được (null) cũng không discard mù.
+            return SyncAction.DISCARD
+        }
+        if (editorEmpty == true) {
+            if (hasContext) return SyncAction.DISCARD
+            if (pendingFresh(pendingTransformAgeMs)) {
+                return SyncAction.KEEP
+            }
+            return SyncAction.DISCARD
+        }
+        if (candidatesStart < 0 && knownRegionStart >= 0 &&
+            newSelStart >= 0 && newSelStart == newSelEnd &&
+            newSelStart != knownRegionStart + composedLength &&
+            textBeforeEndsWithComposed == false &&
+            composedAtExpectedRegion == false
+        ) {
+            // Candidates mất, con trỏ rời vùng, chữ composing
+            // không còn ở vị trí cũ mà ô vẫn còn chữ khác:
+            // editor tự xóa một phần. Nhảy con trỏ thật thì
+            // chữ còn ở vị trí cũ (composedAtExpectedRegion
+            // true) hoặc candidates còn báo vùng.
+            return SyncAction.DISCARD
+        }
+        return SyncAction.KEEP
+    }
+
+    /**
+     * Phán quyết khi onStartInput/onStartInputView (kể cả
+     * restarting=true: app gửi tin xong restartInput cùng ô
+     * là đường chính của lỗi v6.1, bản cũ bỏ qua restarting
+     * ở onStartInput nên buffer sống nguyên). [containsComposing]
+     * = chữ composing còn ngay trước con trỏ,
+     * [composedStillPresent] = chữ còn ở vị trí vùng cũ,
+     * null = không đọc được.
+     */
+    fun syncActionOnRestart(
+        relation: EditorFieldPolicy.IdentityRelation,
+        restarting: Boolean,
+        containsComposing: Boolean?,
+        editorEmpty: Boolean?,
+        composedStillPresent: Boolean?,
+        hasContext: Boolean,
+        pendingTransformAgeMs: Long?,
+    ): SyncAction {
+        if (relation ==
+            EditorFieldPolicy.IdentityRelation.DIFFERENT
+        ) {
+            return SyncAction.FINISH_KEEP
+        }
+        if (editorEmpty == true) {
+            if (hasContext) return SyncAction.DISCARD
+            if (pendingFresh(pendingTransformAgeMs)) {
+                return SyncAction.KEEP
+            }
+            return SyncAction.DISCARD
+        }
+        if (containsComposing == true) return SyncAction.KEEP
+        if (containsComposing == false) {
+            return when (composedStillPresent) {
+                true -> SyncAction.FINISH_KEEP
+                false -> SyncAction.DISCARD
+                null -> SyncAction.FINISH_KEEP
+            }
+        }
+        // Không đọc được: giữ policy cũ, restart cùng ô /
+        // định danh mạnh khớp thì giữ buffer (GeckoView),
+        // còn lại chốt giữ chữ + xóa buffer.
+        return if (restarting ||
+            relation == EditorFieldPolicy.IdentityRelation.SAME
+        ) {
+            SyncAction.KEEP
+        } else {
+            SyncAction.FINISH_KEEP
+        }
+    }
+
+    /**
      * Điểm bắt đầu vùng composing cập nhật từ candidates app
      * báo (âm = chưa biết). Chỉ nhận candidates khi độ dài vùng
      * candidates đúng bằng [composedLength] hiện tại — echo của
