@@ -640,6 +640,307 @@ fun main() {
         }
     }
 
+    // ---- Vong 4 FAIL: ket trung gian/duplicate lech ----
+    // Ca toi thieu nguyen van tester vong 4.
+    val r4ctxC = "c ".repeat(32)
+    val r4a = EditorCompat.judgeEcho(
+        r4ctxC.takeLast(65), "", "c", "cô",
+        (r4ctxC + "co").takeLast(65), 65,
+    )
+    check(
+        "r4-c-repeat-co",
+        r4a.verdict == discarded &&
+            r4a.staleInEditor == "co" &&
+            rewriteResult(
+                r4ctxC, r4ctxC + "co", r4a.staleInEditor, "cô",
+            ) == r4ctxC + "cô",
+        "$r4a",
+    )
+    for (len in listOf(64, 65, 100, 500)) {
+        val ctx = "meo ".repeat(126).take(len)
+        for (tail in listOf("co", "cok", "côk")) {
+            val judged = EditorCompat.judgeEcho(
+                ctx.takeLast(65), "", "c", "cook",
+                (ctx + tail).takeLast(65), 65,
+            )
+            check(
+                "r4-meo-$len-$tail",
+                judged.verdict == discarded &&
+                    judged.staleInEditor == tail,
+                "$judged",
+            )
+        }
+    }
+    val r4coc = EditorCompat.judgeEcho(
+        "x".repeat(64), "", "c", "co",
+        ("x".repeat(64) + "coc").takeLast(65), 65,
+    )
+    check(
+        "r4-current-plus-pending-coc",
+        r4coc.verdict == discarded &&
+            r4coc.staleInEditor == "coc", "$r4coc",
+    )
+    val r4wwe = EditorCompat.judgeEcho(
+        "x".repeat(63), "", "ư", "we",
+        ("x".repeat(63) + "wwe").takeLast(65), 65,
+    )
+    check(
+        "r4-insert-head-wwe",
+        r4wwe.verdict == discarded &&
+            r4wwe.staleInEditor == "wwe", "$r4wwe",
+    )
+    val r4nullCo = EditorCompat.judgeEcho(
+        null, "", "c", "cook", "co", 74,
+    )
+    check(
+        "r4-null-intermediate-co",
+        r4nullCo.verdict == discarded &&
+            r4nullCo.staleInEditor == "co", "$r4nullCo",
+    )
+    val r4nullCcook = EditorCompat.judgeEcho(
+        null, "co", "cô", "cook", "ccook", 74,
+    )
+    check(
+        "r4-null-insert-head-ccook",
+        r4nullCcook.verdict == discarded &&
+            r4nullCcook.staleInEditor == "ccook",
+        "$r4nullCcook",
+    )
+    // Autocap: stale giu case editor Cc, khong phai cc.
+    val r4cap = EditorCompat.judgeTransformSnapshot(
+        "", "", "c", "Cc", 65, synchronous = true,
+    )
+    check(
+        "r4-autocap-stale-case",
+        r4cap.verdict == discarded &&
+            r4cap.staleInEditor == "Cc", "$r4cap",
+    )
+    val r4capEcho = EditorCompat.judgeEcho(
+        null, "", "c", "co", "Cc", 74,
+    )
+    check(
+        "r4-autocap-echo-case",
+        r4capEcho.verdict == discarded &&
+            r4capEcho.staleInEditor == "Cc", "$r4capEcho",
+    )
+    // Fallback bao hoa khong biet ngu canh: khong doan.
+    val r4satNull = EditorCompat.judgeEcho(
+        null, "", "c", "cook", "x".repeat(61) + "cook", 65,
+    )
+    check(
+        "r4-fallback-saturated-unknown",
+        r4satNull.verdict == unknown, "$r4satNull",
+    )
+    // Lap thuan c bao hoa: honored/duplicate anh chup
+    // giong het ca cua so hep lan rong (chi biet duoi
+    // ngu canh c*65) -> UNKNOWN trung thuc, khong doan.
+    val r4pureC = EditorCompat.judgeEcho(
+        "c".repeat(65), "", "c", "c", "c".repeat(65), 65,
+    )
+    check(
+        "r4-pure-repeat-ambiguous",
+        r4pureC.verdict == unknown, "$r4pureC",
+    )
+
+    // Sweep pending som nhat cua so hep 65, ctx c/meo lap
+    // 60..500, duoi ket moi stage/literal/duplicate lech
+    // cook. Cua so hep: khong bao gio phan quyet sai
+    // (dung stale hoac UNKNOWN mo ho bao hoa that); cua
+    // so verify adaptive rong (beforeWindow hep 65) phai
+    // ra dung stale/honored moi ca.
+    var r4NarrowUnknown = 0
+    var r4NarrowTotal = 0
+    val cookTails = listOf(
+        "cook", "c", "co", "cô", "coo", "cok", "côk",
+        "cookcook", "côcook", "cocook", "ccook", "cookc",
+        "cookco", "", "ook", "k",
+    )
+    for (len in 60..500) {
+        for (ctx in listOf(
+            "c ".repeat(251).take(len),
+            "meo ".repeat(126).take(len),
+        )) {
+            for (tail in cookTails) {
+                r4NarrowTotal++
+                val narrow = EditorCompat.judgeEcho(
+                    ctx.takeLast(65), "", "c", "cook",
+                    (ctx + tail).takeLast(65), 65,
+                )
+                val narrowOk = if (tail == "cook") {
+                    narrow.verdict == honored ||
+                        narrow.verdict == unknown
+                } else {
+                    narrow.verdict == unknown ||
+                        (narrow.verdict == discarded &&
+                            narrow.staleInEditor == tail &&
+                            rewriteResult(
+                                ctx, ctx + tail,
+                                narrow.staleInEditor, "cook",
+                            ) == ctx + "cook")
+                }
+                if (narrow.verdict == unknown) {
+                    r4NarrowUnknown++
+                }
+                check(
+                    "r4-cook-narrow-$len-$tail", narrowOk,
+                    "$narrow ctxTail=${ctx.takeLast(12)}",
+                )
+                val wideWindow = ctx.length + tail.length + 16
+                val wide = EditorCompat.judgeEcho(
+                    ctx.takeLast(65), "", "c", "cook",
+                    ctx + tail, wideWindow, beforeWindow = 65,
+                )
+                val wideOk = if (tail == "cook") {
+                    wide.verdict == honored
+                } else {
+                    wide.verdict == discarded &&
+                        wide.staleInEditor == tail &&
+                        rewriteResult(
+                            ctx, ctx + tail,
+                            wide.staleInEditor, "cook",
+                        ) == ctx + "cook"
+                }
+                check(
+                    "r4-cook-wide-$len-$tail", wideOk,
+                    "$wide ctxTail=${ctx.takeLast(12)}",
+                )
+            }
+        }
+    }
+    println(
+        "R4 cook repetitive narrow unknown=" +
+            "$r4NarrowUnknown/$r4NarrowTotal wide exact all",
+    )
+
+    // Moi ho: stage that tu TelexEngine tung phim, duoi
+    // ket stage/literal tho/stage+phim tho con lai/
+    // duplicate lech/chen dau/wipe. Co lich su stage
+    // (Service) va khong lich su (suy prefix/literal).
+    val r4Families = listOf(
+        "cook", "drama", "shop", "pheej", "keue",
+        "dessign", "musse", "dajaaa",
+        "cook" + "x".repeat(61),
+    )
+    var r4FamilyNarrowUnknown = 0
+    var r4FamilyNarrowTotal = 0
+    for (raw in r4Families) {
+        val stages = (1..raw.length).map {
+            TelexEngine.compose(raw.take(it))
+        }
+        val pending = stages.first()
+        val current = stages.last()
+        val history = (1..raw.length).map {
+            EditorCompat.EchoStage(
+                raw.take(it), stages[it - 1],
+            )
+        }
+        val tails = mutableSetOf<String>()
+        tails += stages
+        tails += (1..raw.length).map { raw.take(it) }
+        for (i in 0 until raw.length - 1) {
+            tails += stages[i] + raw.drop(i + 1)
+            tails += raw.take(i + 1) + raw.drop(i + 1)
+        }
+        tails += current + pending
+        tails += pending + current
+        tails += current.first().toString() + current
+        tails += current + current
+        tails += ""
+        val contexts = listOf(
+            "", "x".repeat(63), "x".repeat(64),
+            "x".repeat(65), "c ".repeat(32),
+            "meo ".repeat(125), "x".repeat(500),
+        )
+        for (ctx in contexts) {
+            for (tail in tails) {
+                r4FamilyNarrowTotal++
+                val narrow = EditorCompat.judgeEcho(
+                    ctx.takeLast(65), "", pending, current,
+                    (ctx + tail).takeLast(65), 65,
+                    stageHistory = history,
+                )
+                val narrowOk = if (tail == current) {
+                    narrow.verdict == honored ||
+                        narrow.verdict == unknown
+                } else {
+                    narrow.verdict == unknown ||
+                        (narrow.verdict == discarded &&
+                            narrow.staleInEditor == tail)
+                }
+                if (narrow.verdict == unknown) {
+                    r4FamilyNarrowUnknown++
+                }
+                check(
+                    "r4-family-narrow-$raw-${ctx.length}-$tail",
+                    narrowOk, "$narrow current=$current",
+                )
+                // Adaptive rong + lich su: dung tuyet doi.
+                val wideWindow =
+                    ctx.length + tail.length + 16
+                val wide = EditorCompat.judgeEcho(
+                    ctx.takeLast(65), "", pending, current,
+                    ctx + tail, wideWindow,
+                    beforeWindow = 65, stageHistory = history,
+                )
+                // Wipe am tiet mot minh bat dong bo (ctx
+                // rong) va wipe sau ngu canh x lap thuan
+                // token65 la mo ho that: UNKNOWN dung,
+                // khong doan stale.
+                val ambiguousWipe = tail.isEmpty() &&
+                    (ctx.isEmpty() ||
+                        (raw.length > 16 &&
+                            ctx.startsWith("xxx")))
+                val wideOk = if (ambiguousWipe) {
+                    wide.verdict == unknown ||
+                        (wide.verdict == discarded &&
+                            wide.staleInEditor == tail)
+                } else if (tail == current) {
+                    wide.verdict == honored
+                } else {
+                    wide.verdict == discarded &&
+                        wide.staleInEditor == tail &&
+                        rewriteResult(
+                            ctx, ctx + tail,
+                            wide.staleInEditor, current,
+                        ) == ctx + current
+                }
+                check(
+                    "r4-family-wide-$raw-${ctx.length}-$tail",
+                    wideOk, "$wide current=$current",
+                )
+                // Khong lich su, adaptive rong, ngu canh
+                // dai lap: suy prefix/literal van dung.
+                if (ctx.length >= 500) {
+                    val inferred = EditorCompat.judgeEcho(
+                        ctx.takeLast(65), "", pending, current,
+                        ctx + tail, wideWindow,
+                        beforeWindow = 65,
+                    )
+                    val inferredOk = if (ambiguousWipe) {
+                        inferred.verdict == unknown ||
+                            (inferred.verdict == discarded &&
+                                inferred.staleInEditor == tail)
+                    } else if (tail == current) {
+                        inferred.verdict == honored
+                    } else {
+                        inferred.verdict == discarded &&
+                            inferred.staleInEditor == tail
+                    }
+                    check(
+                        "r4-family-inferred-$raw-$tail",
+                        inferredOk,
+                        "$inferred current=$current",
+                    )
+                }
+            }
+        }
+    }
+    println(
+        "R4 families narrow unknown=" +
+            "$r4FamilyNarrowUnknown/$r4FamilyNarrowTotal " +
+            "wide+inferred exact tru wipe mo ho that",
+    )
+
     // ---- F4 wipe dong bo am tiet mot minh vs gui bat dong bo --
     val f4sync = EditorCompat.judgeTransformSnapshot(
         "", "", "a", "", 65, synchronous = true,

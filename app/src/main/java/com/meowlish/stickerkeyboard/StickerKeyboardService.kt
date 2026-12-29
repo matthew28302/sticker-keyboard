@@ -411,6 +411,13 @@ class StickerKeyboardService : InputMethodService() {
     private var pendingEchoComposed = ""
     private var pendingEchoBeforeSnapshot: String? = null
     private var pendingEchoWindow = 0
+    // Vong 4: lich su stage (raw + composed) moi phim ke
+    // tu pending som nhat. Editor ket o stage trung gian/
+    // literal (co/cok/côk khi current cook) chi chung
+    // minh duoc stale khi judge biet cac stage da gui,
+    // khong chi previous/pending/current.
+    private val pendingEchoStages =
+        mutableListOf<EditorCompat.EchoStage>()
     private var pendingEchoSelectionChecked = false
     // v6.1: tuoi pending echo de phan biet editor controlled
     // nuot bien doi (echo toi trong 180ms sau phim dau, ngu
@@ -431,8 +438,29 @@ class StickerKeyboardService : InputMethodService() {
         pendingEchoComposed = ""
         pendingEchoBeforeSnapshot = null
         pendingEchoWindow = 0
+        pendingEchoStages.clear()
         pendingEchoSelectionChecked = false
         pendingEchoAtMs = 0L
+    }
+
+    /** Ghi stage composing hien tai vao lich su pending
+     *  (vong 4), khong trung stage lien truoc, tran 128
+     *  stage (token dai 65+ van du, bo stage cu nhat khi
+     *  vuot tran de khong giu vo han). */
+    private fun recordPendingEchoStage(composed: String) {
+        if (pendingEchoComposed.isEmpty() ||
+            composed.isEmpty()
+        ) {
+            return
+        }
+        val stage = EditorCompat.EchoStage(
+            composing.toString(), composed,
+        )
+        if (pendingEchoStages.lastOrNull() == stage) return
+        pendingEchoStages.add(stage)
+        while (pendingEchoStages.size > 128) {
+            pendingEchoStages.removeAt(0)
+        }
     }
 
     /** Tuổi pending echo (ms), null khi không có pending. */
@@ -502,10 +530,66 @@ class StickerKeyboardService : InputMethodService() {
             pendingEchoBeforeSnapshot = beforeSnapshot
             pendingEchoWindow = window
             pendingEchoAtMs = System.currentTimeMillis()
+            pendingEchoStages.clear()
+            if (previous.isNotEmpty()) {
+                // Stage truoc pending: raw bo phim cuoi
+                // (phim bien doi/append vua bam).
+                pendingEchoStages.add(
+                    EditorCompat.EchoStage(
+                        composing.toString().dropLast(1),
+                        previous,
+                    ),
+                )
+            }
         }
+        recordPendingEchoStage(composed)
         pendingEchoSelectionChecked = false
         mainHandler.removeCallbacks(pendingEchoRunnable)
         mainHandler.postDelayed(pendingEchoRunnable, 70L)
+    }
+
+    /** Cham pending echo hai pha (vong 4): cua so hep cua
+     *  pending som nhat truoc (65, re tren duong echo moi
+     *  phim); UNKNOWN + anh chup sau bao hoa cua so hep
+     *  moi doc lai cua so adaptive rong hon (theo con tro/
+     *  nhan doi, tran 16k) va cham lai voi beforeWindow
+     *  hep giu nguyen dau bao hoa chup. Ngu canh lap dai
+     *  hon cua so hep cho anh chup honored/ket/duplicate
+     *  giong het, cua so rong phan biet duoc ma khong bat
+     *  moi echo doc ca van ban dai. */
+    private fun judgePendingEchoAdaptive(
+        ic: android.view.inputmethod.InputConnection,
+        current: String,
+        afterNarrow: String?,
+    ): Triple<EditorCompat.TransformJudgement, String?, Int> {
+        val window = pendingEchoWindow
+        val judged = EditorCompat.judgeEcho(
+            pendingEchoBeforeSnapshot, pendingEchoPrevious,
+            pendingEchoComposed, current, afterNarrow, window,
+            beforeWindow = window,
+            stageHistory = pendingEchoStages.toList(),
+        )
+        if (judged.verdict !=
+            EditorCompat.SnapshotVerdict.UNKNOWN ||
+            afterNarrow == null || window <= 0 ||
+            afterNarrow.length < window ||
+            window >= EditorCompat.MAX_SNAPSHOT_WINDOW
+        ) {
+            return Triple(judged, afterNarrow, window)
+        }
+        val (afterWide, verifyWindow) =
+            readSnapshot(ic, window * 2)
+        if (afterWide == null || verifyWindow <= window) {
+            return Triple(judged, afterNarrow, window)
+        }
+        val judgedWide = EditorCompat.judgeEcho(
+            pendingEchoBeforeSnapshot, pendingEchoPrevious,
+            pendingEchoComposed, current, afterWide,
+            verifyWindow,
+            beforeWindow = window,
+            stageHistory = pendingEchoStages.toList(),
+        )
+        return Triple(judgedWide, afterWide, verifyWindow)
     }
 
     /**
@@ -527,11 +611,9 @@ class StickerKeyboardService : InputMethodService() {
         }
         val ic = currentInputConnection ?: return false
         val current = composedText()
-        // v6.6: cua so verify = cua so anh chup truoc bien
-        // doi, khong phinh (xem pendingContextGone).
         val window = pendingEchoWindow
-        val after = readTextBeforeCursor(ic, window)
-        if (after != null && after.isEmpty() &&
+        val afterNarrow = readTextBeforeCursor(ic, window)
+        if (afterNarrow != null && afterNarrow.isEmpty() &&
             editorEmptyState(ic) == true
         ) {
             // v6.2: o trong chung minh duoc sau bien doi la
@@ -542,13 +624,8 @@ class StickerKeyboardService : InputMethodService() {
             discardComposingFromEditor()
             return true
         }
-        val judged = EditorCompat.judgeEcho(
-            pendingEchoBeforeSnapshot, pendingEchoPrevious,
-            pendingEchoComposed, current, after, window,
-            // Cua so chup anh truoc = pendingEchoWindow:
-            // expanded chi khi anh truoc bao hoa cua so nay.
-            beforeWindow = window,
-        )
+        val (judged, after, verifyWindow) =
+            judgePendingEchoAdaptive(ic, current, afterNarrow)
         if (judged.verdict !=
             EditorCompat.SnapshotVerdict.DISCARDED
         ) {
@@ -560,7 +637,7 @@ class StickerKeyboardService : InputMethodService() {
             // khong commit dang chot da chup truoc do.
             if (EditorCompat.contextGone(
                     pendingEchoBeforeSnapshot,
-                    pendingEchoPrevious, after, window,
+                    pendingEchoPrevious, after, verifyWindow,
                 )
             ) {
                 discardComposingFromEditor()
@@ -1991,14 +2068,10 @@ class StickerKeyboardService : InputMethodService() {
         if (!composingRewriteMode &&
             pendingEchoComposed.isNotEmpty()
         ) {
-            // v6.6: cung cua so anh chup truoc (xem
-            // pendingContextGone).
             val window = pendingEchoWindow
-            val judged = EditorCompat.judgeEcho(
-                pendingEchoBeforeSnapshot, pendingEchoPrevious,
-                pendingEchoComposed, pendingEchoComposed,
-                readTextBeforeCursor(ic, window), window,
-                beforeWindow = window,
+            val (judged, _, _) = judgePendingEchoAdaptive(
+                ic, pendingEchoComposed,
+                readTextBeforeCursor(ic, window),
             )
             if (judged.verdict ==
                 EditorCompat.SnapshotVerdict.DISCARDED &&
@@ -2027,7 +2100,14 @@ class StickerKeyboardService : InputMethodService() {
                     stale.length +
                         EditorCompat.FALLBACK_CONTEXT_CHARS,
                 )
-                if (before?.endsWith(stale) == true) {
+                // Vong 4: stale khop khong phan biet hoa/
+                // thuong (editor autocap Cc, stale ghi cc
+                // khong xoa duoc -> chong Ccc); cung chu
+                // cung do dai sat con tro la chu composing.
+                if (before?.endsWith(
+                        stale, ignoreCase = true,
+                    ) == true
+                ) {
                     deleteBeforeCursorOrKeyEvents(
                         ic, stale.length,
                         knownBefore = before,
@@ -4957,6 +5037,10 @@ class StickerKeyboardService : InputMethodService() {
             rewriteComposingInEditor(ic, composed)
             return
         }
+        // Vong 4: ghi stage moi phim trong khi pending som
+        // nhat chua kiem chung, ke ca append editor da
+        // proven khong qua schedulePendingEcho.
+        recordPendingEchoStage(composed)
         // Chữ âm tiết phím trước đã hiện trong editor, để nếu
         // editor bắt đầu từ chối composing giữa âm tiết thì
         // viết-lại xóa đúng phần cũ, không nhân đôi.
@@ -5101,7 +5185,9 @@ class StickerKeyboardService : InputMethodService() {
                 ic,
                 stale.length + EditorCompat.FALLBACK_CONTEXT_CHARS,
             )
-            if (before == null || before.endsWith(stale)) {
+            if (before == null ||
+                before.endsWith(stale, ignoreCase = true)
+            ) {
                 deleteBeforeCursorOrKeyEvents(
                     ic, stale.length,
                     knownBefore = before,

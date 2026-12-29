@@ -70,6 +70,34 @@ phan biet duoc tu ngoai (giu phan quyet cu); caller khai
 sai cua so chup (beforeWindow lon hon cua so chup that)
 thi expanded tat thanh UNKNOWN an toan thay vi viet-lai mu.
 
+Tester vong 4 FAIL (chua ship, giu 6.8/54, update.json 6.7):
+- Editor ket trung gian/duplicate lech: pending som nhat cua
+  so hep 65, ngu canh c/meo lap 63-65..500, duoi co/cok/côk
+  (pend c cur cook), coc (current+pending), wwe/ccook chen
+  dau -> UNKNOWN/HONORED sai/stale c thua coco. Goc: ung
+  vien judgeEcho thieu stage trung gian pending->current,
+  ket+literal append, current+pending, chen dau; shortcut
+  HONORED theo do dai va fallback endsWith doan khi anh
+  chup bao hoa khong khop expected cat cua so. Sua tan
+  goc: Service ghi lich su stage (raw+composed) tu pending
+  som nhat truyen judgeEcho; EditorCompat suy ung vien
+  tien to/literal/bo dau/co Telex/nhan doi ky tu + hau to
+  literal + duplicate lech + chen dau; ung vien xet truoc
+  HONORED, honored+stale cung khop EXACT bao hoa lap la
+  mo ho that -> UNKNOWN; shortcut/fallback khong doan khi
+  bao hoa (fallback chi anh chup truoc null chua bao hoa);
+  verify hai pha: cua so hep truoc, UNKNOWN+bao hoa moi
+  doc adaptive rong (beforeWindow hep giu dau bao hoa).
+- Autocap duoi Cc stale tra cc, Service endsWith khong xoa
+  duoc chong Ccc: stale giu case editor, Service xoa stale
+  khong phan biet hoa/thuong.
+Danh doi mo ho bao hoa that: lap thuan (c*500) hoac wipe
+sau ngu canh lap thuan token dai, honored/ket/wipe cho anh
+chup giong het ke ca cua so rong khi chi biet duoi ngu
+canh hep -> UNKNOWN, khong doan; cua so hep ngu canh
+c/meo lap con UNKNOWN mot phan (harness in so), verify
+adaptive rong ra dung stale cac ca do.
+
 Harness Kotlin V68Harness: sweep judge ngu canh 0..500 moi
 ky tu (honored/revert/wipe/duplicate/burst/stale-read/
 append-sync), burst duplicate ctx=0 moi ho + bao hoa cua so
@@ -128,6 +156,20 @@ check("vong3 exact thang expanded + bao hoa cua so chup",
       and "exactMatched.ifEmpty" in COMPAT)
 check("vong3 pending mot minh judgeEcho + fallback",
       COMPAT.count("pendingComposed,") >= 2)
+check("vong4 ung vien trung gian/literal/chen dau",
+      "fun inferredStaleCandidates(" in COMPAT
+      and "data class EchoStage(" in COMPAT
+      and "currentComposed + pendingComposed" in COMPAT
+      and "contractTelex" in COMPAT)
+check("vong4 khong doan bao hoa + stale case editor",
+      "afterSaturated" in COMPAT
+      and "staleWithEditorCase" in COMPAT
+      and "fallback-saturated" not in COMPAT)
+check("vong4 lich su stage + verify adaptive hai pha",
+      "pendingEchoStages" in SVC
+      and "recordPendingEchoStage" in SVC
+      and "judgePendingEchoAdaptive" in SVC
+      and "stageHistory = pendingEchoStages.toList()" in SVC)
 check("vong2 stale exact chua bao hoa + duplicate composed",
       "beforeSaturated" in COMPAT
       and "composed + composed" in COMPAT

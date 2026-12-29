@@ -55,7 +55,11 @@ fun main() {
         check("probe first", probe.shouldProbe("", "t"))
         check("honored append", probe.judge("", "t", "t") ==
             EditorCompat.ComposingProbe.Verdict.HONORED)
-        check("no probe append again", !probe.shouldProbe("t", "ti"))
+        // v6.8 F3: chua chung minh transform trong phien
+        // thi append van do moi phim (append-only shop/
+        // drama khong co bien doi de kich hoat pending).
+        check("probe append unproven",
+            probe.shouldProbe("t", "ti"))
         check("probe transform", probe.shouldProbe("tieng", "tiếng"))
         check("honored transform",
             probe.judge("tieng", "tiếng", "tiếng") ==
@@ -121,10 +125,14 @@ fun main() {
         val probe = EditorCompat.ComposingProbe()
         probe.shouldProbe("", "a")
         probe.judge("", "a", "a")
-        var prev = "a"
+        // v6.8: chung minh ca transform thi moi giam do
+        // dinh ky trong token dai.
+        probe.shouldProbe("a", "á")
+        probe.judge("a", "á", "á")
+        var prev = "á"
         var probedAt = -1
         for (i in 2..30) {
-            val composed = "a".repeat(i)
+            val composed = "á" + "a".repeat(i - 1)
             if (probe.shouldProbe(prev, composed)) {
                 probedAt = i
                 break
