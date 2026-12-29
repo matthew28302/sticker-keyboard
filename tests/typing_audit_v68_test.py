@@ -173,6 +173,40 @@ anh sau bao hoa chi con EXPANDED/honored-expanded thanh
 UNKNOWN toi khi widen (tran 16k khong widen duoc thi giu
 UNKNOWN thay doan stale ngan).
 
+Tester vong 7 FAIL (chua ship, giu 6.8/54, update.json 6.7):
+- F1 rescue EXPANDED thang generic exact khi ctx biet tron:
+  ctx x8 prev=co pend=cô cur=cook before=xxxxxxxxco
+  after=xxxxxxxxxcoco stale coco thua x (dung xcoco),
+  ctx8/10/60 sai, probe sync tuong tu, ho xdrdr/xshsh/
+  xpheejpheej/acoco. Sua tan goc: rescue chi khi anh truoc
+  sat bien khai (before = beforeWindow - 1, capture66
+  khai67 stale coco giu nguyen), capture bao hoa that di
+  nhanh gia thuyet bao hoa; before chua bao hoa xa bien
+  generic exact thang tuyet doi (ke ca caller khai thieu/
+  rong beforeWindow, lech bien >=2).
+- F2 tran stale 3*dang chan generic exact + quadruple:
+  ctx0 cook/shop/pheej/dessign/musse x4, z16+cook,
+  xyz x6+cook UNKNOWN; cocococo/drdrdrdr UNKNOWN wide
+  ctx100/500. Sua: generic exact (ngu canh biet tron +
+  anh sau chua bao hoa) mien tran; candidate lap mot dang
+  stage moi so lan trich tu hau to tuan hoan cua anh sau
+  (provenLong mien tran, can lech context o judge van
+  quyet dinh, nhieu gia thuyet khac ket qua UNKNOWN).
+- F3 ghep 3 doan stage hon hop wide UNKNOWN:
+  cookcocook/cocookco/dramadrdrama/phệphphệ/kêukekêu/
+  designdedesign/musemumuse. Sua: candidate ghep >=3 doan
+  stage tong quat bang DP phan doan duoi anh sau (rolling
+  hash, doan phai la dang stage, toi da 2*tran ky tu cuoi
+  guard perf), provenLong mien tran nhu lap.
+Danh doi: rescue khi caller khai thieu beforeWindow
+(cua so wide mac dinh) khong con cuu stale ngan, generic
+exact lay nguyen duoi (xcoco) — chi bien khai sai dung 1
+moi rescue; candidate lap/ghep chi trich hau to anh sau
+nen stale dai hon anh chup hep (so lan lap mo ho) van
+UNKNOWN toi khi widen; ghep doan gioi han 2*tran ky tu
+cuoi, duoi cau dai phan doan thanh stage ngoai gioi han
+khong thanh candidate xoa.
+
 Harness Kotlin V68Harness: sweep judge ngu canh 0..500 moi
 ky tu (honored/revert/wipe/duplicate/burst/stale-read/
 append-sync), burst duplicate ctx=0 moi ho + bao hoa cua so
@@ -251,6 +285,23 @@ check("vong6 triple/duplicate raw/stage+pending",
       and "previous + pendingComposed" in COMPAT
       and "private fun maxStaleLength(" in COMPAT
       and "formLength * 3" in COMPAT)
+check("vong7 rescue chi bien khai sai 1",
+      "val boundaryMisdeclared" in COMPAT
+      and "beforeSnapshot.length == beforeWindow - 1"
+      in COMPAT
+      and "r7-f1-sweep-xcoco" in
+      (ROOT / "tests/kotlin/V68Harness.kt").read_text())
+check("vong7 generic exact bo tran + lap moi so lan",
+      "val isGenericExact" in COMPAT
+      and "provenLong" in COMPAT
+      and "maxRepeat" in COMPAT
+      and "r7-f2-repeat" in
+      (ROOT / "tests/kotlin/V68Harness.kt").read_text())
+check("vong7 ghep >=3 doan stage DP + perf token65",
+      "dp[pos] < 3" in COMPAT
+      and "segmentHash" in COMPAT
+      and "r7-perf-token65" in
+      (ROOT / "tests/kotlin/V68Harness.kt").read_text())
 check("vong5 F4 probe history + UNKNOWN schedule + widen",
       "stageHistory = pendingEchoStages.toList()" in SVC
       and "scheduleVerify = true" in SVC

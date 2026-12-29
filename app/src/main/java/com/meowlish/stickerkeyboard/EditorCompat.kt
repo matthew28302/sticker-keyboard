@@ -1009,6 +1009,7 @@ object EditorCompat {
         maxStale: Int,
         feasibleLengths: Set<Int>?,
         afterSnapshot: String? = null,
+        provenLong: MutableSet<String>? = null,
     ): List<String> {
         if (current.isEmpty() || maxStale <= 0) return emptyList()
         val bases = mutableSetOf<String>()
@@ -1286,6 +1287,154 @@ object EditorCompat {
                 }
             }
         }
+        // Vong 7 F2/F3: candidate lap mot dang stage moi
+        // so lan (cook x4, co x4 cocococo, dr x4) va ghep
+        // >=3 doan stage hon hop (cook+co+cook,
+        // drama+dr+drama, phệ+ph+phệ) trich truc tiep tu
+        // duoi anh chup sau thay vi to hop base x base x
+        // base (no perf token dai). Tran stale 3*dang
+        // (maxStale) chan quadruple/ghep dai truoc khi xet
+        // khop nen candidate trich duoc ghi vao
+        // [provenLong] de judge mien tran: cau truc lap/
+        // ghep doan stage + can lech context o judge la
+        // bang chung, khong phai generic doan duoi. Chi
+        // trich hau to cua anh chup sau (candidate dai hon
+        // anh chup hep la mo ho so lan lap, UNKNOWN nhu
+        // cu); candidate lap toi da do dai anh chup, ghep
+        // doan toi da 2*maxStale (guard perf + khong xoa
+        // duoi cau dai chi vi phan doan duoc thanh stage).
+        if (afterSnapshot != null &&
+            afterSnapshot.isNotEmpty()
+        ) {
+            val after = afterSnapshot
+            val n = after.length
+            val basesLower = bases.mapTo(mutableSetOf()) {
+                it.lowercase()
+            }
+            val baseLengths = basesLower.mapTo(
+                sortedSetOf(),
+            ) { it.length }
+            fun addProven(candidate: String) {
+                if (candidate.isEmpty() ||
+                    candidate.equals(
+                        current, ignoreCase = true,
+                    )
+                ) {
+                    return
+                }
+                result += candidate
+                if (candidate.length > maxStale) {
+                    provenLong?.add(candidate)
+                }
+            }
+            // Lap moi so lan: voi moi do dai doan la dang
+            // stage, hau to tuan hoan dai nhat theo chu ky
+            // do cho moi k ma k*doan nam tron hau to tuan
+            // hoan, doan cuoi phai la dang stage that.
+            // Quet nguoc toi diem lech dau tien: O(n) moi
+            // do dai doan, khong so tung k tung doan.
+            for (chunkLength in baseLengths) {
+                if (chunkLength * 2 > n) continue
+                val chunk = after.substring(
+                    n - chunkLength,
+                ).lowercase()
+                if (chunk !in basesLower) continue
+                var mismatch = chunkLength - 1
+                var i = n - 1
+                while (i >= chunkLength) {
+                    if (!after[i].equals(
+                            after[i - chunkLength],
+                            ignoreCase = true,
+                        )
+                    ) {
+                        mismatch = i
+                        break
+                    }
+                    i--
+                }
+                val maxRepeat = if (i < chunkLength) {
+                    n
+                } else {
+                    n - mismatch + chunkLength - 1
+                }
+                var length = chunkLength * 2
+                while (length <= maxRepeat) {
+                    if (feasibleLengths == null ||
+                        length in feasibleLengths ||
+                        length > maxStale
+                    ) {
+                        addProven(after.takeLast(length))
+                    }
+                    length += chunkLength
+                }
+            }
+            // Ghep >=3 doan stage: DP tu cuoi anh chup,
+            // dp[pos] = so doan stage toi da phan doan
+            // duoc after[pos..n], doan phai la dang stage
+            // (bases). Rolling hash O(1) moi doan thu,
+            // substring verify chi khi hash trung dang
+            // stage; pos gioi han trong 2*maxStale ky tu
+            // cuoi (guard perf token65/anh rong 500+).
+            val lowerAfter = after.lowercase()
+            val hashBase = 131L
+            val prefixHash = LongArray(n + 1)
+            val powers = LongArray(n + 1)
+            powers[0] = 1L
+            for (idx in 0 until n) {
+                prefixHash[idx + 1] = prefixHash[idx] *
+                    hashBase + (lowerAfter[idx].code + 1)
+                powers[idx + 1] = powers[idx] * hashBase
+            }
+            fun segmentHash(pos: Int, length: Int): Long =
+                prefixHash[pos + length] -
+                    prefixHash[pos] * powers[length]
+            val baseHashes = basesLower.mapTo(
+                mutableSetOf(),
+            ) { base ->
+                var hash = 0L
+                for (ch in base) {
+                    hash = hash * hashBase + (ch.code + 1)
+                }
+                hash
+            }
+            val segmentCap = maxOf(maxStale * 2, 1)
+            val firstPos = maxOf(0, n - segmentCap)
+            val dp = IntArray(n + 1) { -1 }
+            dp[n] = 0
+            for (pos in n - 1 downTo firstPos) {
+                var best = -1
+                for (length in baseLengths) {
+                    val end = pos + length
+                    if (end > n) break
+                    if (dp[end] < 0) continue
+                    if (segmentHash(pos, length) !in
+                        baseHashes
+                    ) {
+                        continue
+                    }
+                    if (lowerAfter.substring(pos, end) !in
+                        basesLower
+                    ) {
+                        continue
+                    }
+                    if (dp[end] + 1 > best) {
+                        best = dp[end] + 1
+                    }
+                }
+                dp[pos] = best
+            }
+            for (pos in firstPos until n) {
+                if (dp[pos] < 3) continue
+                val length = n - pos
+                if (feasibleLengths != null &&
+                    length !in feasibleLengths &&
+                    length <= maxStale
+                ) {
+                    continue
+                }
+                addProven(after.substring(pos))
+            }
+        }
         return result.toList()
     }
 
@@ -1315,13 +1464,12 @@ object EditorCompat {
         beforeWindow: Int = window,
         synchronous: Boolean = false,
         stageHistory: List<EchoStage> = emptyList(),
-    ): TransformJudgement = judgeTransformSnapshot(
-        beforeSnapshot, previous, composed, afterSnapshot,
-        window,
+    ): TransformJudgement {
         // Vong 5 F4: probe dong bo cung can lich su stage
         // nhu echo (week ket o ư stage dau khi current
         // wee), khong chi previous/pending/current suy ra.
-        if (stageHistory.isEmpty()) {
+        val provenLong = mutableSetOf<String>()
+        val extra = if (stageHistory.isEmpty()) {
             emptyList()
         } else {
             inferredStaleCandidates(
@@ -1329,15 +1477,20 @@ object EditorCompat {
                 maxStaleLength(
                     previous, previous, composed, stageHistory,
                 ),
-                null, afterSnapshot,
+                null, afterSnapshot, provenLong,
             )
-        },
-        beforeWindow, synchronous,
-        extraIncludesInferred = stageHistory.isNotEmpty(),
-        staleLimit = maxStaleLength(
-            previous, previous, composed, stageHistory,
-        ),
-    )
+        }
+        return judgeTransformSnapshot(
+            beforeSnapshot, previous, composed,
+            afterSnapshot, window, extra,
+            beforeWindow, synchronous,
+            extraIncludesInferred = stageHistory.isNotEmpty(),
+            staleLimit = maxStaleLength(
+                previous, previous, composed, stageHistory,
+            ),
+            provenLongCandidates = provenLong,
+        )
+    }
 
     private fun judgeTransformSnapshot(
         beforeSnapshot: String?,
@@ -1352,6 +1505,7 @@ object EditorCompat {
         staleLimit: Int = maxStaleLength(
             previous, previous, composed,
         ),
+        provenLongCandidates: Set<String> = emptySet(),
     ): TransformJudgement {
         if (beforeSnapshot == null || afterSnapshot == null) {
             return TransformJudgement(SnapshotVerdict.UNKNOWN)
@@ -1462,6 +1616,12 @@ object EditorCompat {
                     afterSnapshot.length >= tailLength
                 exactPossible || expandedPossible
             }.toSet()
+        // Vong 7: candidate lap/ghep doan stage dai hon
+        // tran 3*dang duoc mien tran qua provenLong (xem
+        // inferredStaleCandidates); candidate thuong van
+        // bi tran chan nhu cu.
+        val provenLong = provenLongCandidates
+            .toMutableSet()
         val candidates = (
             listOf(
                 "",
@@ -1495,11 +1655,12 @@ object EditorCompat {
                 inferredStaleCandidates(
                     previous, previous, composed, emptyList(),
                     maxStaleLength, feasibleLengths,
-                    afterSnapshot,
+                    afterSnapshot, provenLong,
                 )
             }
             ).distinct().filter {
-                it.length <= maxStaleLength &&
+                (it.length <= maxStaleLength ||
+                    it in provenLong) &&
                     !it.equals(composed, ignoreCase = true)
             }
         // Vong 3: ngu canh biet tron thi ung vien khop
@@ -1613,8 +1774,21 @@ object EditorCompat {
         // co generic co expanded o, burst c generic c
         // expanded rong o ngu canh lap c) khong rescue,
         // generic exact thang.
+        // Vong 7 F1: rescue thang generic exact chi khi
+        // anh truoc sat bien khai (before dai dung
+        // beforeWindow - 1: capture that bao hoa o 66
+        // nhung caller khai 67, dau ngu canh lo them 1
+        // ky tu o anh sau wide). Anh truoc chua bao hoa
+        // xa bien (ctx x8/x10/x60 biet tron ngu canh,
+        // duoi xcoco/xdrdr/xshsh/xpheejpheej) thi generic
+        // exact thang tuyet doi, rescue an ky tu duoi
+        // that thua chu. Capture bao hoa that
+        // (before >= beforeWindow) di nhanh gia thuyet
+        // bao hoa o duoi, khong qua rescue nay.
+        val boundaryMisdeclared = beforeWindow > 0 &&
+            beforeSnapshot.length == beforeWindow - 1
         val expandedRescue = if (genericExactTail == null ||
-            context.length < 8
+            context.length < 8 || !boundaryMisdeclared
         ) {
             emptyList()
         } else {
@@ -1856,7 +2030,22 @@ object EditorCompat {
         // minh duoc editor nuot dau: UNKNOWN, tuyet doi
         // khong viet-lai xoa stale dai an mat duoi cau
         // cua user.
-        if (stale.length > maxStaleLength) {
+        // Vong 7 F2: hai mien tran co bang chung chinh
+        // xac — generic exact (ngu canh biet tron + anh
+        // sau chua bao hoa + anh sau bat dau bang ngu
+        // canh: duoi sau ngu canh la stale nguyen van,
+        // cook x4/z16+cook/xyz x6+cook ctx0) va candidate
+        // lap/ghep doan stage provenLong trich tu duoi
+        // anh sau. Generic khi capture bao hoa/anh sau
+        // bao hoa van khong mien (doan cach cat).
+        val isGenericExact = genericExactTail != null &&
+            stale.equals(genericExactTail, ignoreCase = true)
+        val isProvenLong = provenLong.any {
+            it.equals(stale, ignoreCase = true)
+        }
+        if (stale.length > maxStaleLength &&
+            !isGenericExact && !isProvenLong
+        ) {
             return TransformJudgement(SnapshotVerdict.UNKNOWN)
         }
         return TransformJudgement(
@@ -1944,6 +2133,13 @@ object EditorCompat {
                     exactPossible || expandedPossible
                 }.toSet()
             }
+            val echoProvenLong = mutableSetOf<String>()
+            val echoInferred = inferredStaleCandidates(
+                previous, pendingComposed,
+                currentComposed, stageHistory,
+                echoMaxStale, echoFeasible,
+                afterSnapshot, echoProvenLong,
+            )
             val judged = judgeTransformSnapshot(
                 beforeSnapshot, previous, currentComposed,
                 afterSnapshot, window,
@@ -1986,15 +2182,11 @@ object EditorCompat {
                         literalTelex(currentComposed),
                     literalTelex(pendingComposed) +
                         literalTelex(pendingComposed),
-                ) + inferredStaleCandidates(
-                    previous, pendingComposed,
-                    currentComposed, stageHistory,
-                    echoMaxStale, echoFeasible,
-                    afterSnapshot,
-                ),
+                ) + echoInferred,
                 beforeWindow,
                 extraIncludesInferred = true,
                 staleLimit = echoMaxStale,
+                provenLongCandidates = echoProvenLong,
             )
             if (judged.verdict != SnapshotVerdict.UNKNOWN) {
                 return judged

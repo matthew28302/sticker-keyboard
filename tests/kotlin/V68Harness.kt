@@ -1014,14 +1014,30 @@ fun main() {
                 wide.staleInEditor == tail,
             "$wide",
         )
+        // Vong 7 F1: khai beforeWindow lech bien 1
+        // (capture 66 khai 67) rescue con dung; khai
+        // thieu/rong han (mac dinh cua so wide) thi anh
+        // truoc chua bao hoa xa bien, generic exact
+        // thang tuyet doi stale x + tail.
+        val wideKhai67 = EditorCompat.judgeEcho(
+            before66, prev, pend, cur, r5ctx65 + tail,
+            r5ctx65.length + tail.length + 16,
+            beforeWindow = 67,
+        )
+        check(
+            "r7-f1-rescue-khai67-$cur-$tail",
+            wideKhai67.verdict == discarded &&
+                wideKhai67.staleInEditor == tail,
+            "$wideKhai67",
+        )
         val wideNoBefore = EditorCompat.judgeEcho(
             before66, prev, pend, cur, r5ctx65 + tail,
             r5ctx65.length + tail.length + 16,
         )
         check(
-            "r5-f2-wide-nobefore-$cur-$tail",
+            "r7-f1-generic-nobefore-$cur-$tail",
             wideNoBefore.verdict == discarded &&
-                wideNoBefore.staleInEditor == tail,
+                wideNoBefore.staleInEditor == "x" + tail,
             "$wideNoBefore",
         )
     }
@@ -1566,6 +1582,299 @@ fun main() {
             "r6-perf-triple-wide",
             avgMs < 50.0 && last?.verdict == discarded &&
                 last?.staleInEditor == "cookcookcook",
+            "avgMs=$avgMs last=$last",
+        )
+    }
+
+    // ---- Vong 7 FAIL1: rescue EXPANDED thang generic ----
+    // Ca nguyen van: ctx x8 prev=co pend=cô cur=cook
+    // before=xxxxxxxxco after=xxxxxxxxxcoco stale coco
+    // thua x, dung xcoco; ctx7 dung, ctx8/10/60 sai.
+    // Rescue chi khi capture bao hoa that/bien khai sai
+    // 1 (capture66 khai67), generic exact thang tuyet
+    // doi khi before chua bao hoa xa bien.
+    val r7F1Families = listOf(
+        listOf("co", "cô", "cook", "xcoco"),
+        listOf("dr", "dra", "drama", "xdrdr"),
+        listOf("sh", "sho", "shop", "xshsh"),
+        listOf("phê", "phe", "phệ", "xpheejpheej"),
+        listOf("co", "cô", "cook", "acoco"),
+    )
+    for ((prev, pend, cur, tail) in r7F1Families) {
+        for (ctxLen in listOf(0, 7, 8, 10, 60, 100, 500)) {
+            val ctx = "x".repeat(ctxLen)
+            val judged = EditorCompat.judgeEcho(
+                ctx + prev, prev, pend, cur, ctx + tail,
+                ctxLen + tail.length + 16,
+            )
+            check(
+                "r7-f1-$tail-ctx$ctxLen",
+                judged.verdict == discarded &&
+                    judged.staleInEditor == tail &&
+                    rewriteResult(
+                        ctx, ctx + tail,
+                        judged.staleInEditor, cur,
+                    ) == ctx + cur,
+                "$judged",
+            )
+        }
+    }
+    // Sweep ctx 0..500 ho xcoco ngu canh biet tron:
+    // generic exact moi do dai, khong rescue an x.
+    for (len in 0..500) {
+        val ctx = "x".repeat(len)
+        val judged = EditorCompat.judgeEcho(
+            ctx + "co", "co", "cô", "cook", ctx + "xcoco",
+            len + 21,
+        )
+        check(
+            "r7-f1-sweep-xcoco-$len",
+            judged.verdict == discarded &&
+                judged.staleInEditor == "xcoco",
+            "$judged",
+        )
+    }
+    // Probe dong bo tuong tu: prev co cur cô duoi
+    // xcoco/xcôcô ctx x8 stale nguyen duoi.
+    for (tail in listOf("xcoco", "xcôcô")) {
+        val ctx = "x".repeat(8)
+        val sync = EditorCompat.judgeTransformSnapshot(
+            ctx + "co", "co", "cô", ctx + tail, 500,
+            synchronous = true,
+        )
+        check(
+            "r7-f1-probe-sync-$tail",
+            sync.verdict == discarded &&
+                sync.staleInEditor == tail,
+            "$sync",
+        )
+    }
+    // Bien khai sai dung 1 moi rescue: capture66 khai67
+    // stale coco, khai68 (lech 2) generic xcoco thang.
+    run {
+        val ctx65 = "x".repeat(65)
+        val before66 = (ctx65 + "co").takeLast(66)
+        val khai68 = EditorCompat.judgeEcho(
+            before66, "co", "cô", "cook", ctx65 + "coco",
+            ctx65.length + 20, beforeWindow = 68,
+        )
+        check(
+            "r7-f1-khai68-generic",
+            khai68.verdict == discarded &&
+                khai68.staleInEditor == "xcoco",
+            "$khai68",
+        )
+    }
+
+    // ---- Vong 7 FAIL2: tran stale 3*dang chan generic
+    // exact + quadruple. Generic exact chua bao hoa bo
+    // tran; candidate lap tong quat moi so lan.
+    val r7F2Verbatim = listOf(
+        listOf("co", "cô", "cook", "cook".repeat(4)),
+        listOf("sho", "sh", "shop", "shop".repeat(4)),
+        listOf("phê", "phe", "phệ", "pheej".repeat(4)),
+        listOf(
+            "desig", "d", "design", "dessign".repeat(4),
+        ),
+        listOf("mus", "m", "muse", "musse".repeat(4)),
+        listOf("co", "cô", "cook", "z".repeat(16) + "cook"),
+        listOf("co", "cô", "cook", "xyz".repeat(6) + "cook"),
+    )
+    for ((prev, pend, cur, tail) in r7F2Verbatim) {
+        val judged = EditorCompat.judgeEcho(
+            prev, prev, pend, cur, tail, 500,
+        )
+        check(
+            "r7-f2-ctx0-$tail",
+            judged.verdict == discarded &&
+                judged.staleInEditor == tail,
+            "$judged",
+        )
+    }
+    // Generic dai sweep: z*n + cook ctx0 moi n, bo tran.
+    for (n in 0..40) {
+        val tail = "z".repeat(n) + "cook"
+        val judged = EditorCompat.judgeEcho(
+            "co", "co", "cô", "cook", tail, 500,
+        )
+        val ok = if (tail == "cook") {
+            judged.verdict == honored
+        } else {
+            judged.verdict == discarded &&
+                judged.staleInEditor == tail
+        }
+        check("r7-f2-generic-z$n", ok, "$judged")
+    }
+    // Lap moi so lan wide capture bao hoa: co/dr/cook/
+    // pheej x2..x8 ctx100/500 stale nguyen duoi lap.
+    val r7RepeatFamilies = listOf(
+        listOf("co", "cô", "cook", "co"),
+        listOf("dr", "dra", "drama", "dr"),
+        listOf("co", "cô", "cook", "cook"),
+        listOf("phê", "phe", "phệ", "pheej"),
+    )
+    for ((prev, pend, cur, chunk) in r7RepeatFamilies) {
+        for (k in 2..8) {
+            val tail = chunk.repeat(k)
+            for (ctxLen in listOf(100, 500)) {
+                val ctx = "x".repeat(ctxLen)
+                val wide = EditorCompat.judgeEcho(
+                    (ctx + prev).takeLast(65), prev, pend,
+                    cur, ctx + tail,
+                    ctxLen + tail.length + 16,
+                    beforeWindow = 65,
+                )
+                check(
+                    "r7-f2-repeat-$chunk-x$k-ctx$ctxLen",
+                    wide.verdict == discarded &&
+                        wide.staleInEditor == tail &&
+                        rewriteResult(
+                            ctx, ctx + tail,
+                            wide.staleInEditor, cur,
+                        ) == ctx + cur,
+                    "$wide",
+                )
+            }
+        }
+    }
+    // Narrow quadruple: UNKNOWN hoac stale dung, khong
+    // bao gio stale sai (sweep ctx).
+    for (len in 0..500 step 7) {
+        val ctx = "x".repeat(len)
+        for (tail in listOf("cocococo", "cook".repeat(4))) {
+            val narrow = EditorCompat.judgeEcho(
+                (ctx + "co").takeLast(65), "co", "cô",
+                "cook", (ctx + tail).takeLast(65), 65,
+            )
+            check(
+                "r7-f2-narrow-$tail-$len",
+                narrow.verdict == unknown ||
+                    (narrow.verdict == discarded &&
+                        narrow.staleInEditor == tail),
+                "$narrow",
+            )
+        }
+    }
+
+    // ---- Vong 7 FAIL3: ghep 3 doan stage hon hop wide
+    // UNKNOWN. Candidate ghep doan stage tong quat
+    // (DP >=3 doan tren duoi anh sau, guard perf).
+    val r7F3Families = listOf(
+        listOf("co", "cô", "cook", "cookcocook"),
+        listOf("co", "cô", "cook", "cocookco"),
+        listOf("dr", "dra", "drama", "dramadrdrama"),
+        listOf("ph", "phe", "phệ", "phệphphệ"),
+        listOf("ke", "kê", "kêu", "kêukekêu"),
+        listOf("de", "des", "design", "designdedesign"),
+        listOf("mu", "mus", "muse", "musemumuse"),
+        // Tong quat hon 3 doan: 4 doan hon hop wide.
+        listOf("co", "cô", "cook", "cookcocookcook"),
+    )
+    for ((prev, pend, cur, tail) in r7F3Families) {
+        val ctx0 = EditorCompat.judgeEcho(
+            prev, prev, pend, cur, tail, 500,
+        )
+        check(
+            "r7-f3-ctx0-$tail",
+            ctx0.verdict == discarded &&
+                ctx0.staleInEditor == tail,
+            "$ctx0",
+        )
+        for (ctxLen in listOf(100, 500)) {
+            val ctx = "x".repeat(ctxLen)
+            val wide = EditorCompat.judgeEcho(
+                (ctx + prev).takeLast(65), prev, pend, cur,
+                ctx + tail, ctxLen + tail.length + 16,
+                beforeWindow = 65,
+            )
+            check(
+                "r7-f3-wide-$tail-ctx$ctxLen",
+                wide.verdict == discarded &&
+                    wide.staleInEditor == tail &&
+                    rewriteResult(
+                        ctx, ctx + tail,
+                        wide.staleInEditor, cur,
+                    ) == ctx + cur,
+                "$wide",
+            )
+        }
+    }
+    // Sweep ctx 0..500 ghep doan cookcocook wide exact
+    // moi do dai (generic khi biet tron, candidate doan
+    // khi capture bao hoa).
+    for (len in 0..500) {
+        val ctx = "x".repeat(len)
+        val wide = EditorCompat.judgeEcho(
+            (ctx + "co").takeLast(65), "co", "cô", "cook",
+            ctx + "cookcocook", len + 26, beforeWindow = 65,
+        )
+        check(
+            "r7-f3-sweep-cookcocook-$len",
+            wide.verdict == discarded &&
+                wide.staleInEditor == "cookcocook",
+            "$wide",
+        )
+    }
+    // Perf token65 lich su day du + ghep doan wide
+    // ctx500: trung binh sau warmup < 50ms.
+    run {
+        val raw = "tieengs" + "a".repeat(58)
+        val history = (1..raw.length).map {
+            EditorCompat.EchoStage(
+                raw.take(it), TelexEngine.compose(raw.take(it)),
+            )
+        }
+        val cur = TelexEngine.compose(raw)
+        val prev = TelexEngine.compose(raw.dropLast(1))
+        val pend = TelexEngine.compose("tieengs")
+        val ctx = "x".repeat(100)
+        val before = (ctx + prev).takeLast(65)
+        val after = (ctx + cur).takeLast(65)
+        repeat(3) {
+            EditorCompat.judgeEcho(
+                before, prev, pend, cur, after, 65,
+                stageHistory = history,
+            )
+        }
+        val t0 = System.nanoTime()
+        var last: EditorCompat.TransformJudgement? = null
+        repeat(20) {
+            last = EditorCompat.judgeEcho(
+                before, prev, pend, cur, after, 65,
+                stageHistory = history,
+            )
+        }
+        val avgMs = (System.nanoTime() - t0) / 1e6 / 20
+        println(
+            "R7 perf judgeEcho token65 avgMs=$avgMs " +
+                "verdict=${last?.verdict}",
+        )
+        check("r7-perf-token65", avgMs < 50.0, "avgMs=$avgMs")
+    }
+    run {
+        val ctx = "x".repeat(500)
+        val before = (ctx + "co").takeLast(65)
+        val after = ctx + "cookcocook"
+        repeat(3) {
+            EditorCompat.judgeEcho(
+                before, "co", "cô", "cook", after,
+                ctx.length + 26, beforeWindow = 65,
+            )
+        }
+        val t0 = System.nanoTime()
+        var last: EditorCompat.TransformJudgement? = null
+        repeat(50) {
+            last = EditorCompat.judgeEcho(
+                before, "co", "cô", "cook", after,
+                ctx.length + 26, beforeWindow = 65,
+            )
+        }
+        val avgMs = (System.nanoTime() - t0) / 1e6 / 50
+        println("R7 perf judgeEcho segment-wide avgMs=$avgMs")
+        check(
+            "r7-perf-segment-wide",
+            avgMs < 50.0 && last?.verdict == discarded &&
+                last?.staleInEditor == "cookcocook",
             "avgMs=$avgMs last=$last",
         )
     }
