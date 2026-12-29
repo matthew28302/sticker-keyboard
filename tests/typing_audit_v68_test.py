@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""v6.8: ra soat logic go toan dien (cook->coook, mat/ket chu
+o do dai nhat dinh, logic co ban loi).
+
+Goc co che (tester vong 1 + sweep): engine cook dung tung
+phim; thua/mat/ket o tang editor:
+- F1 duplicate-async: stale vuot tran previous+composed ->
+  UNKNOWN -> contextGone discard mat am tiet o ngu canh
+  0-61. Sua: can stale theo do truot cua so, candidate
+  duplicate/burst, nhieu candidate mo ho that -> UNKNOWN.
+- F2 append-sync/stale-read: repair gia dinh hinh dang duoi.
+  Sua: stale la duoi that sau ngu canh (common-prefix).
+- F3 go nhanh hon timer 70ms: pending bi ghi de, append-only
+  khong schedule. Sua: giu pending som nhat, schedule ca
+  append khi editor chua proven theo phien, verify doi chieu
+  compose(raw) hien tai, verify truoc DEL.
+- F4 wipe/false-return dong bo am tiet mot minh: rewrite,
+  khong mat chu. Danh doi con lai: wipe bat dong bo dung luc
+  space khong phan biet duoc voi gui/xoa that -> discard de
+  khong hoi chu sau gui; ghi ro, khong tuyen bo het tuyet doi.
+- Snapshot cua so co dinh 64 gay vung chet theo do dai:
+  cua so adaptive theo vi tri con tro, cham tran thi nhan doi.
+- F8: chaack/phaack/gieeck identity (digraph ck), daad/deed/
+  dood identity (d cuoi sau doi nguyen am khong thanh dd;
+  oracle corpus chi con dd dau cho da/e/o mu khong coda),
+  week/we khong con ue flicker.
+- F6 token >48: tong chu editor dung tung phim, chi vung
+  composing co lai (flicker underline), khong thua/thieu.
+
+Harness Kotlin V68Harness: sweep judge ngu canh 0..500 moi
+ky tu (honored/revert/wipe/duplicate/burst/stale-read/
+append-sync), F4, probe session, engine ho da chot + F8.
+"""
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+from telex_test import (  # noqa: E402
+    KeyboardSim, compose, compose_for_commit, run_seq)
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+BASE = ROOT / "app/src/main/java/com/meowlish/stickerkeyboard"
+SVC = (BASE / "StickerKeyboardService.kt").read_text()
+COMPAT = (BASE / "EditorCompat.kt").read_text()
+ENGINE = (BASE / "telex/TelexEngine.kt").read_text()
+GRADLE = (ROOT / "app/build.gradle.kts").read_text()
+
+passed = failed = 0
+
+
+def check(name, cond, extra=""):
+    global passed, failed
+    if cond:
+        passed += 1
+    else:
+        failed += 1
+        print("FAIL:", name, extra)
+
+
+check("version 54/6.8", "versionCode = 54" in GRADLE
+      and 'versionName = "6.8"' in GRADLE)
+import json  # noqa: E402
+update = json.loads((ROOT / "update.json").read_text())
+check("update.json van 6.7/53 (OTA parent lam)",
+      update.get("versionName") == "6.7"
+      and update.get("versionCode") == 53)
+
+# --- Source contract F1-F4/snapshot ---
+check("stale alignment theo cua so",
+      "fun staleMatches(" in COMPAT
+      and "extraStaleCandidates" in COMPAT)
+check("snapshot adaptive + expand",
+      "fun snapshotWindow(" in COMPAT
+      and "fun expandedSnapshotWindow(" in COMPAT
+      and "MAX_SNAPSHOT_WINDOW = 16384" in COMPAT
+      and "private fun readSnapshot(" in SVC)
+check("pending giu som nhat",
+      "giu pending SOM NHAT" in SVC
+      and "if (pendingEchoComposed.isEmpty())" in SVC)
+check("schedule append chua proven",
+      "sessionProven" in COMPAT and "sessionProven" in SVC
+      and "val scheduleVerify = transform ||" in SVC)
+check("verify truoc DEL",
+      "kiem chung truoc DEL" in SVC)
+check("false-return synchronous F4",
+      "synchronous = true" in SVC
+      and "synchronous: Boolean = false" in COMPAT)
+check("extracted partial khong gia danh snapshot",
+      "partialStartOffset > 0" in SVC
+      and "hintMaxLines = 0" in SVC)
+check("F8 kotlin mirror",
+      'Triple("we", "ưe", 0)' not in ENGINE
+      and "digraph ck Anh" in ENGINE)
+
+# --- Engine tung phim / ho da chot / F8 ---
+check("cook tung phim",
+      [compose("cook"[:i]) for i in range(1, 5)]
+      == ["c", "co", "cô", "cook"])
+check("week tung phim khong ue",
+      [compose("week"[:i]) for i in range(1, 5)]
+      == ["ư", "we", "wee", "week"])
+for raw, want in [
+        ("cook", "cook"), ("book", "book"), ("good", "good"),
+        ("seed", "seed"), ("feel", "feel"), ("drama", "drama"),
+        ("drive", "drive"), ("trend", "trend"), ("shop", "shop"),
+        ("pheej", "phệ"), ("keue", "kêu"), ("welcome", "welcome"),
+        ("happy", "happy"), ("database", "database"),
+        ("afuck", "afuck"), ("chaack", "chaack"),
+        ("phaack", "phaack"), ("gieeck", "gieeck"),
+        ("daad", "daad"), ("deed", "deed"), ("dood", "dood"),
+        ("dad", "đa"), ("ddaa", "đâ"), ("indeed", "indeed"),
+        ("we", "we"), ("dajaaaaa", "dạaaaaa"),
+        ("doajaaa", "doạaaa")]:
+    check(f"engine {raw}", compose(raw) == want, compose(raw))
+check("dessign+space", compose_for_commit("dessign") == "design")
+check("musse+space", compose_for_commit("musse") == "muse")
+check("office commit khoi phuc doi",
+      compose_for_commit("office") == "office"
+      and compose_for_commit("coffee") == "coffee")
+
+# --- Sim: cau dai ~65 + meo, xoa-go lai, gui xoa buffer ---
+kb = KeyboardSim()
+sent = "tieengs vieetj gox dduowcj chuwx naof cungx dduowcj "
+for _ in range(2):
+    for ch in sent:
+        if ch == " ":
+            kb.space()
+        else:
+            kb.press(ch)
+for ch in "meos":
+    kb.press(ch)
+check("cau dai + meo khong mat chu",
+      kb.display().endswith("được méo"), repr(kb.display()[-30:]))
+kb.backspace_key()
+check("DEL xoa ky tu hien thi (oracle v5.1)",
+      kb.display().endswith("được mé"), repr(kb.display()[-30:]))
+
+# F6 token >48 tong chu tang dung 1/phim
+raw = "tieengs" + "a" * 53
+lens = [len(compose(raw[:i])) for i in range(48, 61)]
+check("overflow >48 tong chu dung",
+      all(b == a + 1 for a, b in zip(lens, lens[1:])), str(lens))
+
+# --- Harness Kotlin that ---
+ANDROID_BUILD = pathlib.Path.home() / "workspace/.android-build"
+GRADLE_LIB = ANDROID_BUILD / "gradle-8.7/lib"
+TOOLS = pathlib.Path("/tmp/maker-tools")
+
+
+def _jar(env_name, *candidates):
+    if os.environ.get(env_name):
+        return os.environ[env_name]
+    for c in candidates:
+        if pathlib.Path(c).exists():
+            return str(c)
+    return None
+
+
+java = os.environ.get("MAKER_JAVA") or shutil.which("java")
+embeddable = _jar("MAKER_KOTLINC_JAR", TOOLS / "kotlin-embeddable.jar",
+                  GRADLE_LIB / "kotlin-compiler-embeddable-1.9.22.jar")
+stdlib = _jar("MAKER_STDLIB_JAR", TOOLS / "kotlin-stdlib.jar",
+              GRADLE_LIB / "kotlin-stdlib-1.9.22.jar")
+trove = _jar("MAKER_TROVE_JAR", TOOLS / "trove4j.jar",
+             GRADLE_LIB / "trove4j-1.0.20200330.jar")
+annotations = _jar("MAKER_ANNOTATIONS_JAR", TOOLS / "annotations.jar",
+                   GRADLE_LIB / "annotations-24.0.1.jar")
+sources = [BASE / "EditorFieldPolicy.kt", BASE / "EditorCompat.kt",
+           BASE / "ComposingEchoGuard.kt",
+           BASE / "telex/TelexEngine.kt",
+           ROOT / "tests/kotlin/V68Harness.kt"]
+if java and embeddable and stdlib and all(s.exists() for s in sources):
+    with tempfile.TemporaryDirectory() as tmp:
+        out = pathlib.Path(tmp) / "classes"
+        out.mkdir()
+        proc = subprocess.run(
+            [java, "-cp",
+             ":".join(x for x in (embeddable, stdlib, trove, annotations)
+                      if x),
+             "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+             "-no-stdlib", "-cp", stdlib, "-d", str(out)]
+            + [str(s) for s in sources],
+            capture_output=True, text=True, timeout=600)
+        check("bien dich harness Kotlin v6.8", proc.returncode == 0,
+              (proc.stdout + proc.stderr)[-2000:])
+        if proc.returncode == 0:
+            run = subprocess.run(
+                [java, "-cp", f"{out}:{stdlib}", "V68HarnessKt"],
+                capture_output=True, text=True, timeout=300,
+                env={**os.environ, "JAVA_TOOL_OPTIONS":
+                     "-Dfile.encoding=UTF-8"})
+            print(run.stdout.strip())
+            check("harness Kotlin v6.8 failures=0",
+                  run.returncode == 0 and "failures=0" in run.stdout,
+                  run.stdout + run.stderr)
+else:
+    print("SKIP harness Kotlin: thieu JDK/kotlinc")
+    check("harness Kotlin co mat", False, "skip khong tinh pass")
+
+print(f"\nv68 test: {passed} pass, {failed} fail")
+sys.exit(1 if failed else 0)

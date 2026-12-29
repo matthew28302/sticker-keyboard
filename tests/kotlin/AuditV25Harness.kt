@@ -273,7 +273,7 @@ fun main() {
         "waf" to "ừa", "wan" to "ưan", "war" to "ửa", "ward" to "ửad",
         "warm" to "ửam", "warn" to "ửan", "warp" to "ửap", "warzone" to "waone",
         "was" to "ứa", "wasp" to "ứap", "waste" to "ứate", "wax" to "ữa",
-        "way" to "ưay", "we" to "ưe", "wey" to "ưey", "wif" to "ừi",
+        "way" to "way", "we" to "we", "wey" to "wey", "wif" to "ừi",
         "wifi" to "ừii", "win" to "ưin", "wine" to "ưine", "wing" to "ưing",
         "wins" to "ứin", "wipe" to "ưipe", "wisp" to "ứip", "wispy" to "ứipy",
         "wit" to "ưit", "wix" to "ữi", "wjsn" to "ứn", "woff" to "ươf",

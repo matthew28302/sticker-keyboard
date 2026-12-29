@@ -128,7 +128,7 @@ for _c, _r, _t in [
         ("iee","iê",1),("ieeu","iêu",1),
         ("oo","ô",0),("ooi","ôi",0),("ow","ơ",0),("owi","ơi",0),
         ("oaw","oă",1),
-        ("uw","ư",0),("w","ư",0),("wa","ưa",0),("we","ưe",0),
+        ("uw","ư",0),("w","ư",0),("wa","ưa",0),
         ("wi","ưi",0),("wo","ươ",1),("wu","ưu",0),
         ("uwa","ưa",0),("uaw","ưa",0),("uwi","ưi",0),
         ("uow","ươ",1),("uowi","ươi",1),("uoiw","ươi",1),
@@ -161,7 +161,7 @@ FREE_CLUSTER_ALIASES = {
 }
 GLIDE_NUCLEI = {"ai","ao","au","ay","eo","io","iu","oi","ui","âu","ây",
                 "êu","ôi","ơi","ươi","ươu","iêu","yêu","oai","oay",
-                "uai","uay","iao","oeo","ưi","ưe","uôi","uây","ưu","ơu"}
+                "uai","uay","iao","oeo","ưi","uôi","uây","ưu","ơu"}
 
 def _apply_tone(rendered, tone_idx, tone_key):
     if not tone_key:
@@ -381,6 +381,14 @@ def _parse_with_tones(s, des):
     variants = [(rest_str, False, rest_raw, -1)]
     if len(d_positions) == 2:
         for k in d_positions:
+            # v6.8 F8: d cuoi ngay sau doi nguyen am aa/ee/oo
+            # khong hoi to thanh dd (daad/deed/dood/indeed
+            # identity nhu cook); dd dau van la duong go
+            # da/e/o mu. Dad/ded/dod mot nguyen am giu cu.
+            if (k == len(rest_str) - 1 and k >= 2
+                    and rest_str[k - 2:k] in ("aa", "ee", "oo")
+                    and d_positions[0] < k - 2):
+                continue
             variants.append((rest_str[:k] + rest_str[k+1:], True,
                              rest_raw[:k] + rest_raw[k+1:],
                              rest_raw[k] if tone else -1))
@@ -857,6 +865,29 @@ def _candidates(s):
             p = _parse_syllable(s[i:j])
             if p is None or not p.explicit:
                 continue
+            # v6.8 F8: segment doi nguyen am + coda c truoc k
+            # la digraph ck Anh (chaack/phaack/gieeck identity
+            # nhu cook), khong giu mu roi them k literal.
+            if (j < n and s[j] == "k" and p.coda == "c"
+                    and (any(d in s[i:j]
+                             for d in ("aa", "ee", "oo"))
+                         or _echo_modifier_segment(s[i:j]))):
+                continue
+            # v6.8 F8: segment onset d + doi nguyen am khong
+            # coda truoc d cuoi (ke ca d+dau/dau+d) khong mo:
+            # daad/deed/dood/daads/daasd identity, khong
+            # dad/ded/dod mot nguyen am va dd dau giu cu.
+            if (j < n and p.onset == "d" and not p.coda
+                    and (any(d in s[i:j]
+                             for d in ("aa", "ee", "oo"))
+                         or _echo_modifier_segment(s[i:j]))
+                    and (s[j:] == "d"
+                         or (len(s[j:]) == 2 and s[j] == "d"
+                             and s[j + 1] in TONE_KEYS)
+                         or (len(s[j:]) == 2
+                             and s[j] in TONE_KEYS
+                             and s[j + 1] == "d"))):
+                continue
             # v6.2 segment truoc chunk bat dau nguyen am: am
             # tiet da khep bang coda + bang chung manh (dau
             # thanh, moc w, dd ke) thi chunk sau la tu moi
@@ -1232,6 +1263,22 @@ def _stable_display_lower(s):
         return base
     if len(s) > 48 or not (s.isascii() and s.isalpha()
                            and s.islower()):
+        return base
+    # v6.8 F8: d + doi nguyen am + d cuoi (daad/deed/dood/
+    # dieed, ke ca dau ke d) identity, khong cuu flicker
+    # da/dê/dô + d du daad+ng con duong thanh dang.
+    core = s
+    if len(core) >= 2 and core[-1] in TONE_KEYS \
+            and core[-2] == "d":
+        core = core[:-2]
+    elif len(core) >= 2 and core[-1] == "d" \
+            and core[-2] in TONE_KEYS:
+        core = core[:-2]
+    elif core.endswith("d"):
+        core = core[:-1]
+    if (len(core) >= 3 and core[0] == "d"
+            and core[-2:] in ("aa", "ee", "oo")
+            and all(c in VOWELS for c in core[1:-2])):
         return base
     if base != s and (_toned_count(base) > 0
                       or not any(c in TONE_KEYS for c in s)):

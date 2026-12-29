@@ -151,6 +151,50 @@ object EditorCompat {
      *  chụp thì hai trạng thái trùng nhau, giới hạn còn lại. */
     const val FALLBACK_CONTEXT_CHARS = 64
 
+    /** Tran cua so anh chup kiem chung (v6.8): cua so co dinh
+     *  64+len bao hoa o do dai van ban ~65 tro len, moi phan
+     *  quyet dua tren anh chup bao hoa deu mo ho (chu lap dai
+     *  hon cua so: da ap dung va bi nuot cho anh chup giong
+     *  het) nen fallback bi tat thanh UNKNOWN — space/DEL/
+     *  commit o editor controlled bi nuot ma khong gui lai
+     *  duoc, go den do dai nhat dinh thi ket, phai an cach
+     *  may lan moi go tiep duoc (user bao v6.7). Service doc
+     *  anh chup voi cua so thich ung: bat dau du lon theo vi
+     *  tri con tro da biet, anh chup cham tran thi nhan doi
+     *  cua so doc lai truoc khi ra lenh, toi tran nay. Van ban
+     *  dai hon tran van bao hoa nhung phan quyet stale can
+     *  lech cua so (staleMatches) xu ly dung o moi do dai. */
+    const val MAX_SNAPSHOT_WINDOW = 16384
+
+    /** Cua so doc anh chup dau tien: du chua toan bo van ban
+     *  truoc con tro khi biet vi tri con tro (selection da
+     *  theo doi), cong ngu canh du phong de anh chup khong
+     *  bao hoa; chua biet vi tri thi cua so toi thieu va
+     *  [expandedSnapshotWindow] nhan doi khi cham tran. */
+    fun snapshotWindow(minWindow: Int, cursorPosition: Int): Int {
+        val byCursor = if (cursorPosition >= 0) {
+            cursorPosition + FALLBACK_CONTEXT_CHARS
+        } else {
+            minWindow
+        }
+        return maxOf(minWindow, byCursor)
+            .coerceAtMost(MAX_SNAPSHOT_WINDOW)
+    }
+
+    /** Cua so doc lai khi anh chup cham tran (bao hoa: van
+     *  ban truoc con tro dai hon cua so, dau ngu canh bi cat).
+     *  Null khi anh chup chua bao hoa hoac da toi tran. */
+    fun expandedSnapshotWindow(
+        window: Int,
+        snapshotLength: Int,
+    ): Int? = if (snapshotLength >= window &&
+        window < MAX_SNAPSHOT_WINDOW
+    ) {
+        minOf(window * 2, MAX_SNAPSHOT_WINDOW)
+    } else {
+        null
+    }
+
     /**
      * Chấm commitText trả false. [beforeSnapshot] là văn bản
      * trước con trỏ chụp ngay TRƯỚC commit, [after] chụp ngay
@@ -487,12 +531,72 @@ object EditorCompat {
         return true
     }
 
+    /**
+     * Stale ung vien co khop anh chup sau khong, can lech cua
+     * so doc (v6.8). Anh chup sau la [window] ky tu cuoi cua
+     * (ngu canh that + stale); [context] da chup la hau to cua
+     * ngu canh that (bi cat dau khi cua so bao hoa). Stale dai
+     * hon hoac bang [previous]: anh chup sau phai dung bang
+     * (context + stale) cat cua so. Stale ngan hon previous
+     * (wipe): anh chup sau truot them ky tu ngu canh o dau,
+     * chi doi ket thuc bang context + stale. Ban cu suy stale
+     * bang startsWith(context)/endsWith(previous): cua so bao
+     * hoa lam anh chup sau truot khoi context da chup, stale
+     * ra "" hoac previous oan — viet-lai chong chu moi len chu
+     * cu thua ky tu (burst sau bien doi o ngu canh dai) hoac
+     * xoa mat ky tu ngu canh trung previous (wipe bao hoa).
+     */
+    private fun staleMatches(
+        context: String,
+        previous: String,
+        stale: String,
+        afterSnapshot: String,
+        window: Int,
+    ): Boolean {
+        if (stale.length < previous.length) {
+            // context + stale rong thi endsWith luon dung oan
+            // (am tiet dung mot minh bi hoan ve previous):
+            // chi khop khi anh chup sau cung rong (wipe).
+            if (context.isEmpty() && stale.isEmpty()) {
+                return afterSnapshot.isEmpty()
+            }
+            return afterSnapshot.endsWith(
+                context + stale, ignoreCase = true,
+            )
+        }
+        val tail = context + stale
+        val expectedAfter = if (window > 0 &&
+            tail.length > window
+        ) {
+            tail.takeLast(window)
+        } else {
+            tail
+        }
+        return afterSnapshot.equals(
+            expectedAfter, ignoreCase = true,
+        )
+    }
+
     fun judgeTransformSnapshot(
         beforeSnapshot: String?,
         previous: String,
         composed: String,
         afterSnapshot: String?,
         window: Int,
+        synchronous: Boolean = false,
+    ): TransformJudgement = judgeTransformSnapshot(
+        beforeSnapshot, previous, composed, afterSnapshot,
+        window, emptyList(), synchronous,
+    )
+
+    private fun judgeTransformSnapshot(
+        beforeSnapshot: String?,
+        previous: String,
+        composed: String,
+        afterSnapshot: String?,
+        window: Int,
+        extraStaleCandidates: List<String>,
+        synchronous: Boolean = false,
     ): TransformJudgement {
         if (beforeSnapshot == null || afterSnapshot == null) {
             return TransformJudgement(SnapshotVerdict.UNKNOWN)
@@ -503,8 +607,15 @@ object EditorCompat {
         if (context == null) {
             // Anh chup truoc khong chua chu am tiet truoc (con
             // tro da doi/autocomplete viet lai): chi ket luan
-            // khi chu moi nam dung truoc con tro.
-            return if (afterSnapshot.endsWith(
+            // khi chu moi nam dung truoc con tro va khong nhan
+            // doi chu moi hai lan lien tiep.
+            val duplicated = composed.isNotEmpty() &&
+                afterSnapshot.endsWith(
+                    previous + composed + composed,
+                    ignoreCase = true,
+                )
+            return if (!duplicated &&
+                afterSnapshot.endsWith(
                     composed, ignoreCase = true,
                 )
             ) {
@@ -518,22 +629,65 @@ object EditorCompat {
             return TransformJudgement(SnapshotVerdict.HONORED)
         }
         if (context.isEmpty() && afterSnapshot.isEmpty()) {
-            // v6.2: am tiet dung mot minh + o trong khong
-            // phan biet duoc editor controlled wipe (can
-            // viet-lai) voi app gui/xoa (viet-lai la hoi chu
-            // cu). UNKNOWN de Service discard buffer theo
-            // o trong, khong viet-lai vao o trong.
-            return TransformJudgement(SnapshotVerdict.UNKNOWN)
+            // v6.2/v6.8: am tiet dung mot minh + o trong.
+            // Dong bo ngay trong phim dang xu ly (probe sau
+            // setComposingText / setComposingText tra false):
+            // editor controlled wipe/refuse, gui/xoa cua app
+            // khong chen vao giua lenh nay duoc, viet-lai
+            // commit am tiet ngay khong mat chu. Bat dong bo
+            // (echo/timer/space sau do): khong phan biet duoc
+            // wipe voi app gui/xoa that, UNKNOWN de Service
+            // discard buffer theo o trong, khong hoi chu cu
+            // vao o trong sau khi gui — danh doi ghi ro o
+            // test v6.8 F4.
+            return if (synchronous) {
+                TransformJudgement(
+                    SnapshotVerdict.DISCARDED, "",
+                )
+            } else {
+                TransformJudgement(SnapshotVerdict.UNKNOWN)
+            }
+        }
+        // Nhan doi: previous + composed (bien doi), composed +
+        // composed (append phim dau am tiet bi chen hai lan,
+        // previous rong — ban cu endsWith(composed) cham
+        // HONORED che mat chu thua). Chi tinh nhan doi khi
+        // anh chup khop can lech stale tuong ung, ngu canh
+        // that ket thuc bang chu giong composed van HONORED
+        // o snapshotMatches tren.
+        val duplicateStale = listOf(
+            previous + composed,
+            previous + composed + composed,
+        ).firstOrNull { candidate ->
+            candidate.isNotEmpty() && staleMatches(
+                context, previous, candidate, afterSnapshot,
+                window,
+            )
         }
         // Editor ton trong composed nhung sua ngu canh phia
         // truoc (autocorrect tu truoc): khong phai nuot dau,
-        // tru khi nhan doi previous+composed chung minh bang
-        // anh chup (expected khac after o tren).
-        val duplicated = previous.isNotEmpty() &&
-            afterSnapshot.endsWith(
-                previous + composed, ignoreCase = true,
+        // tru khi nhan doi chung minh bang anh chup can lech
+        // hoac duoi sau ngu canh nguyen ven dai hon composed
+        // ma van ket thuc bang composed (append-sync chen
+        // thua chu truoc composed: cook -> ccook, stale-read
+        // cocookcook; ban cu endsWith(composed) cham HONORED
+        // che mat chu thua, tester v6.8 F2). Duoi thua do la
+        // stale that o nhanh duoi, viet-lai xoa dung duoi.
+        val tailAfterContext = if (afterSnapshot.startsWith(
+                context, ignoreCase = true,
             )
-        if (!duplicated &&
+        ) {
+            afterSnapshot.drop(context.length)
+        } else {
+            null
+        }
+        val insertedBeforeComposed = tailAfterContext != null &&
+            tailAfterContext.length > composed.length &&
+            tailAfterContext.endsWith(
+                composed, ignoreCase = true,
+            )
+        if (duplicateStale == null &&
+            !insertedBeforeComposed &&
             afterSnapshot.endsWith(composed, ignoreCase = true)
         ) {
             return TransformJudgement(SnapshotVerdict.HONORED)
@@ -549,23 +703,85 @@ object EditorCompat {
             // selection/restart/ảnh chụp, không viết-lại.
             return TransformJudgement(SnapshotVerdict.UNKNOWN)
         }
-        val stale = when {
-            afterSnapshot.startsWith(context, ignoreCase = true) &&
-                context.length <= afterSnapshot.length ->
-                afterSnapshot.drop(context.length)
-            duplicated -> previous + composed
-            previous.isNotEmpty() && afterSnapshot.endsWith(
-                previous, ignoreCase = true,
-            ) -> previous
-            else -> ""
+        // Stale theo ung vien hanh vi editor (wipe/revert/
+        // nhan doi/burst go tiep sau bien doi), can lech cua
+        // so bao hoa. Ung vien khop duy nhat theo thu tu nay
+        // la stale that nam truoc con tro de viet-lai xoa
+        // dung phan do, khong thua/thieu ky tu o moi do dai.
+        val candidates = (
+            listOf(
+                "",
+                previous,
+            ) + extraStaleCandidates + listOf(
+                previous + composed,
+                previous + composed + composed,
+            )
+            ).distinct()
+        val matched = candidates.filter { candidate ->
+            staleMatches(
+                context, previous, candidate, afterSnapshot,
+                window,
+            )
         }
-        // v6.3: stale hop le toi da la chu cu + chu moi
-        // (nhan doi). Anh chup truoc/sau lech nguon doc
-        // (cua so cat khac nhau o cau dai) lam stale dai
-        // hon the thi khong chung minh duoc editor nuot
-        // dau: UNKNOWN, tuyet doi khong viet-lai xoa stale
-        // dai an mat duoi cau cua user.
-        if (stale.length > previous.length + composed.length) {
+        val stale = when {
+            matched.size == 1 -> matched[0]
+            matched.isNotEmpty() -> {
+                // Nhieu ung vien cung khop (van ban lap tuan
+                // hoan dai hon cua so): chi chon khi moi ung
+                // vien cho cung ket qua viet-lai, con lai
+                // UNKNOWN khong xoa/chong mu.
+                val outcomes = matched.map { candidate ->
+                    afterSnapshot.dropLast(candidate.length) +
+                        composed
+                }.distinct()
+                if (outcomes.size == 1) {
+                    matched[0]
+                } else {
+                    return TransformJudgement(
+                        SnapshotVerdict.UNKNOWN,
+                    )
+                }
+            }
+            afterSnapshot.startsWith(
+                context, ignoreCase = true,
+            ) && context.length <= afterSnapshot.length ->
+                // Duoi la sau ngu canh nguyen ven (editor chen
+                // chu khac): stale la toan bo duoi do, gioi han
+                // do dai o duoi.
+                afterSnapshot.drop(context.length)
+            else -> {
+                // Can lech tong quat: tim do dai stale duy
+                // nhat lam anh chup sau khop context + stale
+                // sau khi truot cua so. Nhieu do dai cung khop
+                // (lap tuan hoan) thi UNKNOWN.
+                val maxStale = previous.length +
+                    composed.length + composed.length
+                val lengths = (0..minOf(
+                    maxStale, afterSnapshot.length,
+                )).filter { length ->
+                    staleMatches(
+                        context, previous,
+                        afterSnapshot.takeLast(length),
+                        afterSnapshot, window,
+                    )
+                }
+                if (lengths.size == 1) {
+                    afterSnapshot.takeLast(lengths[0])
+                } else {
+                    return TransformJudgement(
+                        SnapshotVerdict.UNKNOWN,
+                    )
+                }
+            }
+        }
+        // v6.3/v6.8: stale hop le toi da la chu cu + chu moi
+        // (nhan doi), cong mot lan chu moi nua cho append
+        // nhan doi. Dai hon the thi khong chung minh duoc
+        // editor nuot dau: UNKNOWN, tuyet doi khong viet-lai
+        // xoa stale dai an mat duoi cau cua user.
+        if (stale.length > previous.length +
+            composed.length + composed.length
+        ) {
             return TransformJudgement(SnapshotVerdict.UNKNOWN)
         }
         return TransformJudgement(
@@ -587,6 +803,12 @@ object EditorCompat {
      * gõ thêm, nhân đôi là previous + currentComposed.
      * Chỉ REVERTED khi chứng minh được chữ cũ/thừa nằm
      * trước con trỏ; còn lại UNKNOWN, không viết-lại mù.
+     * v6.8: stale burst (previous + phan go them / phan go
+     * them khi wipe) dua vao judgeTransformSnapshot lam ung
+     * vien can lech cua so; ban cu judge tra DISCARDED
+     * stale="" o ngu canh dai hon cua so nen nhanh ung vien
+     * endsWith ben duoi khong bao gio chay, viet-lai chong
+     * chu moi len chu cu thua ky tu.
      */
     fun judgeEcho(
         beforeSnapshot: String?,
@@ -599,10 +821,23 @@ object EditorCompat {
         if (afterSnapshot == null || currentComposed.isEmpty()) {
             return TransformJudgement(SnapshotVerdict.UNKNOWN)
         }
+        val suffix = if (currentComposed.startsWith(
+                pendingComposed,
+            )
+        ) {
+            currentComposed.drop(pendingComposed.length)
+        } else {
+            ""
+        }
         if (beforeSnapshot != null) {
             val judged = judgeTransformSnapshot(
                 beforeSnapshot, previous, currentComposed,
                 afterSnapshot, window,
+                listOf(
+                    previous + suffix,
+                    suffix,
+                    previous + currentComposed,
+                ),
             )
             if (judged.verdict != SnapshotVerdict.UNKNOWN) {
                 return judged
@@ -621,14 +856,6 @@ object EditorCompat {
                 )
             }
         }
-        val suffix = if (currentComposed.startsWith(
-                pendingComposed,
-            )
-        ) {
-            currentComposed.drop(pendingComposed.length)
-        } else {
-            ""
-        }
         val staleCandidates = listOf(
             previous + currentComposed,
             previous + suffix,
@@ -639,7 +866,10 @@ object EditorCompat {
             ) && staleCandidates.none {
                 it.length > currentComposed.length &&
                     afterSnapshot.endsWith(it, ignoreCase = true)
-            }
+            } && !afterSnapshot.endsWith(
+                currentComposed + currentComposed,
+                ignoreCase = true,
+            )
         ) {
             return TransformJudgement(SnapshotVerdict.HONORED)
         }
@@ -750,14 +980,31 @@ object EditorCompat {
         private var consecutiveUnknown = 0
         private var appendHonored = false
         private var transformHonored = false
+        // v6.8: chung minh theo phien o nhap — editor da ton
+        // trong ca append lan transform trong phien thi moi
+        // giam do dinh ky; chua chung minh (token append-only
+        // shop/drama chua co transform, hoac chua co append
+        // sach) thi do moi phim, khong de editor controlled
+        // nuot/hoan append giua token ma khong ai kiem chung
+        // toi space (tester F3). Reset khi doi o/discard.
+        private var appendHonoredSession = false
+        private var transformHonoredSession = false
         private var updatesSinceHonoredProbe = 0
         var discarded = false
             private set
+
+        /** Editor da chung minh ton trong ca append lan
+         *  transform trong phien nay chua. */
+        val sessionProven: Boolean
+            get() = appendHonoredSession &&
+                transformHonoredSession
 
         fun reset() {
             consecutiveUnknown = 0
             appendHonored = false
             transformHonored = false
+            appendHonoredSession = false
+            transformHonoredSession = false
             updatesSinceHonoredProbe = 0
             discarded = false
         }
@@ -785,13 +1032,16 @@ object EditorCompat {
             if (previous.isEmpty()) {
                 // Âm tiết mới: phán quyết tôn trọng của âm
                 // tiết trước không mang sang, editor có thể
-                // bắt đầu nuốt từ âm tiết này.
+                // bắt đầu nuốt từ âm tiết này. Chung minh
+                // theo phien giu nguyen de giam IPC khi editor
+                // da ton trong ca hai dang trong phien.
                 appendHonored = false
                 transformHonored = false
                 return true
             }
             if (transform) return true
-            if (!transform && !appendHonored) return true
+            if (!sessionProven) return true
+            if (!appendHonored) return true
             // Đã tôn trọng cả append lẫn transform trong âm
             // tiết/token này: chỉ dò lại định kỳ, phòng editor
             // nuốt muộn giữa token dài không biên âm tiết.
@@ -829,8 +1079,11 @@ object EditorCompat {
             if (transform) {
                 transformHonored = true
                 appendHonored = true
+                transformHonoredSession = true
+                appendHonoredSession = true
             } else {
                 appendHonored = true
+                appendHonoredSession = true
             }
             return Verdict.HONORED
         }
@@ -848,9 +1101,12 @@ object EditorCompat {
             afterSnapshot: String?,
             window: Int,
         ): TransformJudgement {
+            // Probe dong bo ngay sau setComposingText trong
+            // phim dang xu ly: wipe am tiet mot minh la editor
+            // controlled, khong phai gui/xoa bat dong bo.
             val judged = judgeTransformSnapshot(
                 beforeSnapshot, previous, composed,
-                afterSnapshot, window,
+                afterSnapshot, window, synchronous = true,
             )
             when (judged.verdict) {
                 SnapshotVerdict.UNKNOWN -> consecutiveUnknown++
@@ -866,8 +1122,11 @@ object EditorCompat {
                     if (transform) {
                         transformHonored = true
                         appendHonored = true
+                        transformHonoredSession = true
+                        appendHonoredSession = true
                     } else {
                         appendHonored = true
+                        appendHonoredSession = true
                     }
                 }
             }

@@ -487,12 +487,23 @@ class StickerKeyboardService : InputMethodService() {
         beforeSnapshot: String?,
         window: Int,
     ) {
-        pendingEchoPrevious = previous
-        pendingEchoComposed = composed
-        pendingEchoBeforeSnapshot = beforeSnapshot
-        pendingEchoWindow = window
+        // v6.8 F3: giu pending SOM NHAT chua kiem chung.
+        // Go nhanh hon timer 70ms, phim bien doi/append sau
+        // ghi de pending cu lam mat anh chup truoc bien doi
+        // dau tien, verify chi doi chieu dang cuoi va editor
+        // hoan dang giua khong ai sua toi space. Verify doi
+        // chieu composedText() hien tai (ke ca append sau
+        // pending) voi ngu canh som nhat; timer dat lai 70ms
+        // sau phim moi nhat, tuoi pending giu nguyen de phan
+        // biet gui/xoa that voi wipe controlled.
+        if (pendingEchoComposed.isEmpty()) {
+            pendingEchoPrevious = previous
+            pendingEchoComposed = composed
+            pendingEchoBeforeSnapshot = beforeSnapshot
+            pendingEchoWindow = window
+            pendingEchoAtMs = System.currentTimeMillis()
+        }
         pendingEchoSelectionChecked = false
-        pendingEchoAtMs = System.currentTimeMillis()
         mainHandler.removeCallbacks(pendingEchoRunnable)
         mainHandler.postDelayed(pendingEchoRunnable, 70L)
     }
@@ -2007,9 +2018,11 @@ class StickerKeyboardService : InputMethodService() {
             // chữ cũ chồng với chữ gõ tiếp.
             if (composingCommittedText.isNotEmpty()) {
                 val stale = composingCommittedText
-                val window = stale.length +
-                    EditorCompat.FALLBACK_CONTEXT_CHARS
-                val before = readTextBeforeCursor(ic, window)
+                val (before, window) = readSnapshot(
+                    ic,
+                    stale.length +
+                        EditorCompat.FALLBACK_CONTEXT_CHARS,
+                )
                 if (before?.endsWith(stale) == true) {
                     deleteBeforeCursorOrKeyEvents(
                         ic, stale.length,
@@ -2198,7 +2211,11 @@ class StickerKeyboardService : InputMethodService() {
         ic.getTextBeforeCursor(count, 0)?.toString()?.let { return it }
         val request = android.view.inputmethod.ExtractedTextRequest()
         request.hintMaxChars = count
-        request.hintMaxLines = 1
+        // v6.8: khong gioi han 1 dong — extracted chi chua
+        // dong hien tai lam anh chup truoc con tro thieu ngu
+        // canh dong truoc, o nhieu dong bi cham o trong/gone
+        // oan o do dai nhat dinh.
+        request.hintMaxLines = 0
         val extracted = try {
             ic.getExtractedText(request, 0)
         } catch (e: Exception) {
@@ -2207,7 +2224,47 @@ class StickerKeyboardService : InputMethodService() {
         val text = extracted.text?.toString() ?: return null
         if (extracted.selectionStart < 0) return null
         val end = minOf(extracted.selectionStart, text.length)
+        // v6.8: extracted partial bat dau sau dau van ban ma
+        // phan truoc con tro trong extracted it hon count:
+        // con van ban truoc cua so partial khong doc duoc,
+        // tra null thay vi anh chup cat dau gia danh anh chup
+        // day du (editorEmptyState/contextGone cham oan).
+        if ((extracted.partialStartOffset > 0 ||
+                extracted.startOffset > 0) && end < count
+        ) {
+            return null
+        }
         return text.substring(maxOf(0, end - count), end)
+    }
+
+    /**
+     * Anh chup van ban truoc con tro voi cua so thich ung
+     * (v6.8, xem EditorCompat.MAX_SNAPSHOT_WINDOW): cua so
+     * dau du lon theo vi tri con tro da theo doi, anh chup
+     * cham tran (bao hoa) thi nhan doi cua so doc lai truoc
+     * khi ra lenh, toi tran. Tra anh chup + cua so da dung;
+     * anh chup sau lenh phai doc cung cua so do. Cua so co
+     * dinh 64+len bao hoa o van ban dai hon ~65 ky tu lam
+     * moi fallback thanh UNKNOWN: space/DEL/commit bi editor
+     * controlled nuot ma khong gui lai duoc, go den do dai
+     * nhat dinh thi ket phai an cach may lan (user v6.7).
+     */
+    private fun readSnapshot(
+        ic: android.view.inputmethod.InputConnection,
+        minWindow: Int,
+    ): Pair<String?, Int> {
+        var window = EditorCompat.snapshotWindow(
+            minWindow, maxOf(editorSelStart, editorSelEnd),
+        )
+        var text = readTextBeforeCursor(ic, window)
+        while (text != null) {
+            val next = EditorCompat.expandedSnapshotWindow(
+                window, text.length,
+            ) ?: break
+            window = next
+            text = readTextBeforeCursor(ic, window)
+        }
+        return text to window
     }
 
     /**
@@ -2233,9 +2290,10 @@ class StickerKeyboardService : InputMethodService() {
             sendTextAsKeyEvents(text)
             return true
         }
-        val window = text.length +
-            EditorCompat.FALLBACK_CONTEXT_CHARS
-        val beforeSnapshot = readTextBeforeCursor(ic, window)
+        val (beforeSnapshot, window) = readSnapshot(
+            ic,
+            text.length + EditorCompat.FALLBACK_CONTEXT_CHARS,
+        )
         if (ic.commitText(text, 1)) {
             // Hau kiem true-nuots lang le (v6.0): anh chup
             // khong doi thi gui lai bang phim cung, khong mat
@@ -2289,11 +2347,20 @@ class StickerKeyboardService : InputMethodService() {
             }
             return
         }
-        val window = count + EditorCompat.FALLBACK_CONTEXT_CHARS
-        val beforeSnapshot = if (knownBeforeProvided) {
-            knownBefore?.takeLast(window)
+        // v6.8: anh chup caller da doc thich ung (khong bao
+        // hoa) thi giu nguyen do dai lam cua so so sanh, cat
+        // ve count+64 la bao hoa lai o van ban dai. Chua co
+        // anh chup thi doc thich ung nhu commit.
+        val (beforeSnapshot, window) = if (knownBeforeProvided) {
+            knownBefore to maxOf(
+                count + EditorCompat.FALLBACK_CONTEXT_CHARS,
+                (knownBefore?.length ?: 0) + 1,
+            )
         } else {
-            readTextBeforeCursor(ic, window)
+            readSnapshot(
+                ic,
+                count + EditorCompat.FALLBACK_CONTEXT_CHARS,
+            )
         }
         if (ic.deleteSurroundingText(count, 0)) {
             // Hau kiem true-nuots lang le (v6.0): anh chup
@@ -3697,8 +3764,9 @@ class StickerKeyboardService : InputMethodService() {
     ): Boolean {
         if (!isTelexModifierKey(ch)) return false
         if (tryReadoptSelectedWord(ic, ch)) return true
-        val before = ic.getTextBeforeCursor(24, 0)?.toString()
-            ?: return false
+        val (beforeSnapshot, snapshotWindow) =
+            readSnapshot(ic, 24)
+        val before = beforeSnapshot ?: return false
         var start = before.length
         while (start > 0 && before[start - 1].isLetter()) start--
         val word = before.substring(start)
@@ -3780,7 +3848,7 @@ class StickerKeyboardService : InputMethodService() {
             // mù (nạp khi chữ cũ còn đó là nhân đôi chữ).
             val after = readTextBeforeCursor(ic, before.length)
             val verdict = EditorCompat.deleteFallbackVerdict(
-                word.length, before, after,
+                word.length, before, after, snapshotWindow,
             )
             when (verdict) {
                 EditorCompat.FallbackVerdict.ALREADY_APPLIED ->
@@ -3808,6 +3876,7 @@ class StickerKeyboardService : InputMethodService() {
         composingLiteralTail = false
         composingRegionStart = -1
         composingCommittedText = ""
+        clearPendingEcho()
         val cancelIndex = TelexEngine.toneCancelDisplayIndex(word, ch[0])
         if (cancelIndex >= 0) {
             composingCancel.add(ch[0].lowercaseChar(), cancelIndex)
@@ -4896,12 +4965,19 @@ class StickerKeyboardService : InputMethodService() {
         val transform = previous.isNotEmpty() &&
             !composed.startsWith(previous)
         val probe = composingProbe.shouldProbe(previous, composed)
-        val window = maxOf(composed.length, previous.length) +
+        // v6.8 F3: append cung len lich verify khi editor
+        // chua chung minh ton trong ca append lan transform
+        // trong phien (shop/drama append-only khong co bien
+        // doi de kich hoat pending nhu cu).
+        val scheduleVerify = transform ||
+            (probe && !composingProbe.sessionProven)
+        val minWindow = maxOf(composed.length, previous.length) +
             EditorCompat.FALLBACK_CONTEXT_CHARS
-        val beforeSnapshot = if (probe || transform) {
-            readTextBeforeCursor(ic, window)
-        } else {
-            null
+        val (beforeSnapshot, window) = when {
+            transform -> readSnapshot(ic, minWindow)
+            probe -> readTextBeforeCursor(ic, minWindow) to
+                minWindow
+            else -> null to minWindow
         }
         if (ic.setComposingText(composed, 1)) {
             if (probe) {
@@ -4947,10 +5023,10 @@ class StickerKeyboardService : InputMethodService() {
                 }
             }
             composingCommittedText = composed
-            if (transform) {
+            if (scheduleVerify) {
                 // Doc dong bo co the HONORED truoc echo
                 // controlled hoan chu cu: kiem lai khi echo
-                // toi/sau 70ms/truoc khi chot (v6.0).
+                // toi/sau 70ms/truoc khi chot (v6.0/v6.8).
                 schedulePendingEcho(
                     previous, composed, beforeSnapshot, window,
                 )
@@ -4963,8 +5039,12 @@ class StickerKeyboardService : InputMethodService() {
         // tra false nhung van ap dung, hoac khong doc duoc,
         // thi giu duong composing thuong, khong nhan doi.
         val before = readTextBeforeCursor(ic, window) ?: return
+        // setComposingText tra false dong bo trong phim nay:
+        // wipe/refuse am tiet mot minh la editor controlled,
+        // khong phai gui/xoa bat dong bo (v6.8 F4).
         val judged = EditorCompat.judgeTransformSnapshot(
             beforeSnapshot, previous, composed, before, window,
+            synchronous = true,
         )
         if (judged.verdict !=
             EditorCompat.SnapshotVerdict.DISCARDED
@@ -4977,7 +5057,7 @@ class StickerKeyboardService : InputMethodService() {
                 return
             }
             composingCommittedText = composed
-            if (transform) {
+            if (scheduleVerify) {
                 schedulePendingEcho(
                     previous, composed, beforeSnapshot, window,
                 )
@@ -5013,9 +5093,10 @@ class StickerKeyboardService : InputMethodService() {
             // xóa bằng chính deleteSurroundingText. Đọc được
             // thì truyền ảnh chụp cho đường xóa khỏi đọc trùng.
             val stale = composingCommittedText
-            val window = stale.length +
-                EditorCompat.FALLBACK_CONTEXT_CHARS
-            val before = readTextBeforeCursor(ic, window)
+            val (before, window) = readSnapshot(
+                ic,
+                stale.length + EditorCompat.FALLBACK_CONTEXT_CHARS,
+            )
             if (before == null || before.endsWith(stale)) {
                 deleteBeforeCursorOrKeyEvents(
                     ic, stale.length,
@@ -5059,9 +5140,10 @@ class StickerKeyboardService : InputMethodService() {
         // CommittedText vẫn ghi chữ mới: lần viết-lại sau đọc
         // được mà chữ trước con trỏ không khớp thì không xóa
         // nhầm, đọc null thì xóa theo độ dài đã nhớ như trên.
-        val commitWindow = composed.length +
-            EditorCompat.FALLBACK_CONTEXT_CHARS
-        val beforeCommit = readTextBeforeCursor(ic, commitWindow)
+        val (beforeCommit, commitWindow) = readSnapshot(
+            ic,
+            composed.length + EditorCompat.FALLBACK_CONTEXT_CHARS,
+        )
         if (!ic.commitText(composed, 1)) {
             val verdict = EditorCompat.commitFallbackVerdict(
                 composed, beforeCommit,
@@ -5294,6 +5376,7 @@ class StickerKeyboardService : InputMethodService() {
         composingLiteralTail = false
         composingRegionStart = -1
         composingAnchorUnknownReads = 0
+        clearPendingEcho()
         if (!composingRewriteMode) {
             composingCommittedText = ""
         }
@@ -5428,23 +5511,31 @@ class StickerKeyboardService : InputMethodService() {
             composingLiteralTail = false
             composingRegionStart = -1
             composingCommittedText = ""
+            clearPendingEcho()
         }
         if (isKeyEventsOnlyField()) {
             sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_DEL)
         } else {
-            val window = count +
+            var aroundWindow = count +
                 EditorCompat.FALLBACK_CONTEXT_CHARS
-            fun aroundSnapshot(): String? {
-                val before = readTextBeforeCursor(ic, window)
-                    ?: return null
-                val after = ic.getTextAfterCursor(window, 0)
+            fun aroundSnapshot(first: Boolean): String? {
+                val before = if (first) {
+                    val (snapshot, usedWindow) = readSnapshot(
+                        ic, aroundWindow,
+                    )
+                    aroundWindow = usedWindow
+                    snapshot
+                } else {
+                    readTextBeforeCursor(ic, aroundWindow)
+                } ?: return null
+                val after = ic.getTextAfterCursor(aroundWindow, 0)
                     ?.toString() ?: return null
                 return before + "\u0001" + after
             }
             val beforeSelected = ic.getSelectedText(0)?.toString()
-            val beforeAround = aroundSnapshot()
+            val beforeAround = aroundSnapshot(first = true)
             if (!ic.commitText("", 1)) {
-                val afterAround = aroundSnapshot()
+                val afterAround = aroundSnapshot(first = false)
                 val verdict = EditorCompat
                     .selectionDeleteFallbackVerdict(
                         beforeSelected,
@@ -5528,6 +5619,18 @@ class StickerKeyboardService : InputMethodService() {
         }
         val count: Int
         if (composing.isNotEmpty()) {
+            // v6.8 F3: echo hoan/nhan doi chua kip timer thi
+            // kiem chung truoc DEL, xoa tren chu editor dung
+            // dang compose(raw) thay vi chu cu/thua. Verify
+            // discard buffer (gui/xoa that) thi DEL nay khong
+            // xoa tiep vao van ban khac.
+            if (!composingRewriteMode) {
+                verifyPendingEcho(false)
+                if (composing.isEmpty()) {
+                    refreshSuggestions()
+                    return 0
+                }
+            }
             // Xóa cả ký tự có dấu một lần (vd "cá"→"c", "ầ"→"", "â"→""),
             // không xóa từng phím thô (giống Gboard/Laban). Buffer hết
             // thì updateComposing xóa vùng composing khỏi editor.
@@ -5593,7 +5696,7 @@ class StickerKeyboardService : InputMethodService() {
             // cờ / dấu tổ hợp không bị cắt nửa UTF-16. Ảnh chụp
             // 64 ký tự này dùng luôn cho kiểm chứng fallback
             // xóa, khỏi đọc IPC trùng ở đường xóa.
-            val before = ic.getTextBeforeCursor(64, 0)?.toString()
+            val before = readSnapshot(ic, 64).first
             count = when {
                 before == null -> 1
                 before.isEmpty() -> 0
@@ -5936,9 +6039,9 @@ class StickerKeyboardService : InputMethodService() {
             refreshSuggestions()
             return count
         }
-        // Ảnh chụp 64 ký tự dùng luôn cho kiểm chứng fallback
-        // xóa từ, khỏi đọc IPC trùng ở đường xóa.
-        val before = ic.getTextBeforeCursor(64, 0)?.toString()
+        // Ảnh chụp thích ứng dùng luôn cho kiểm chứng
+        // fallback xóa từ, khỏi đọc IPC trùng ở đường xóa.
+        val before = readSnapshot(ic, 64).first
         if (before == null) {
             // Editor không cho đọc văn bản (chỉ nhận phím cứng):
             // Ctrl+DEL xóa từ như bàn phím cứng, không đứng yên.
@@ -6079,21 +6182,29 @@ class StickerKeyboardService : InputMethodService() {
                 // (chứng minh chưa làm gì); đã đổi hoặc không
                 // đọc được thì không gửi mù, xem
                 // EditorCompat.editorActionFallbackVerdict.
-                fun actionSnapshot(): String? {
-                    val window =
-                        EditorCompat.FALLBACK_CONTEXT_CHARS
-                    val before = readTextBeforeCursor(ic, window)
-                        ?: return null
-                    val after = ic.getTextAfterCursor(window, 0)
-                        ?.toString() ?: return null
+                var actionWindow =
+                    EditorCompat.FALLBACK_CONTEXT_CHARS
+                fun actionSnapshot(first: Boolean): String? {
+                    val before = if (first) {
+                        val (snapshot, usedWindow) =
+                            readSnapshot(ic, actionWindow)
+                        actionWindow = usedWindow
+                        snapshot
+                    } else {
+                        readTextBeforeCursor(ic, actionWindow)
+                    } ?: return null
+                    val after = ic.getTextAfterCursor(
+                        actionWindow, 0,
+                    )?.toString() ?: return null
                     return before + "\u0001" + after + "\u0001" +
                         editorSelStart + ":" + editorSelEnd
                 }
-                val beforeAction = actionSnapshot()
+                val beforeAction = actionSnapshot(first = true)
                 if (!ic.performEditorAction(decision.actionId)) {
                     val verdict = EditorCompat
                         .editorActionFallbackVerdict(
-                            beforeAction, actionSnapshot(),
+                            beforeAction,
+                            actionSnapshot(first = false),
                         )
                     if (verdict ==
                         EditorCompat.FallbackVerdict
@@ -6645,6 +6756,15 @@ class StickerKeyboardService : InputMethodService() {
             val text = cm.primaryClip?.takeIf { it.itemCount > 0 }
                 ?.getItemAt(0)?.coerceToText(this)?.toString()
             if (!text.isNullOrEmpty()) {
+                // commitText thay vung composing: buffer cu
+                // phai bo, khong de phim sau hoi am tiet cu
+                // sau doan dan (v6.8 ra soat dan roi go tiep).
+                composing.clear()
+                composingCancel.clear()
+                composingLiteralTail = false
+                composingRegionStart = -1
+                composingCommittedText = ""
+                clearPendingEcho()
                 commitTextOrKeyEvents(ic, text)
             }
             maybeAutoCapitalize()
@@ -6680,6 +6800,7 @@ class StickerKeyboardService : InputMethodService() {
         composingLiteralTail = false
         composingRegionStart = -1
         composingCommittedText = ""
+        clearPendingEcho()
         // Qua duong chung: TYPE_NULL gui phim cung, editor
         // nuot/tra false hau kiem anh chup (commitText thay
         // vung composing nhu cu trong commitTextOrKeyEvents).

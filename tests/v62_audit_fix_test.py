@@ -122,8 +122,8 @@ check("applied", compose("applied") == "applied")
 check("died corpus", compose("died") == "điê")
 
 # --- Wiring Service (editor) ---
-check("version 53/6.7", "versionCode = 53" in GRADLE
-      and 'versionName = "6.7"' in GRADLE)
+check("version 54/6.8", "versionCode = 54" in GRADLE
+      and 'versionName = "6.8"' in GRADLE)
 # (8) o trong discard trong verify/commit, khong ngoai le tuoi
 check("verify empty discard",
       "editorEmptyState(ic) == true" in SVC

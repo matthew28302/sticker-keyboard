@@ -139,8 +139,14 @@ def paths_for(onset, form, coda, tone_key):
     out = []
     if onset == "đ":
         # dd dau / d...d sau nucleus / d...d sau coda, tone moi vi tri
-        bases = [("dd", form, coda), ("d", form + "d", coda),
-                 ("d", form, coda + "d")]
+        # v6.8 oracle: form ket thuc doi nguyen am aa/ee/oo va
+        # khong coda thi d cuoi khong con la dd (daad/deed/
+        # dood identity), chi con dd dau; co coda van d...d.
+        if not coda and form[-2:] in ("aa", "ee", "oo"):
+            bases = [("dd", form, coda)]
+        else:
+            bases = [("dd", form, coda), ("d", form + "d", coda),
+                     ("d", form, coda + "d")]
     else:
         bases = [(onset, form, coda)]
     for head, cluster, tail in bases:
@@ -169,7 +175,8 @@ def paths_for(onset, form, coda, tone_key):
         for raw in cands:
             if raw not in out:
                 out.append(raw)
-    if onset == "đ" and tk:
+    if onset == "đ" and tk and not (
+            not coda and form[-2:] in ("aa", "ee", "oo")):
         # d tha sau tone (dodori kieu, tone truoc d thu hai)
         for raw in ("d" + form + tk + "d" + coda,
                     "d" + form + coda + tk + "d"):

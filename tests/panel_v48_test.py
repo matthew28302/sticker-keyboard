@@ -297,8 +297,8 @@ check("thumbnail Glide đúng cỡ + recycle hủy request",
       and "onViewRecycled" in STICKER_ADAPTER)
 
 # --- Version / OTA / render ---
-check("version 53/6.7", "versionCode = 53" in GRADLE
-      and 'versionName = "6.7"' in GRADLE)
+check("version 54/6.8", "versionCode = 54" in GRADLE
+      and 'versionName = "6.8"' in GRADLE)
 check("update.json giữ nguyên ban truoc đầy đủ SHA (OTA parent lam)",
       0 < UPDATE["versionCode"] <= 50 and UPDATE["versionName"] in UPDATE["apkUrl"]
       and len(UPDATE["sha256"] or "") == 64

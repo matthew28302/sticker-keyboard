@@ -331,13 +331,13 @@ identity_keys("G_long_token", "chrome" * 20, space=False)
 
 # H. Version + update.json khong dung + mirror Kotlin source.
 gradle = (ROOT / "app/build.gradle.kts").read_text()
-check("H_version", "versionCode 53", "versionCode = 53" in gradle)
-check("H_version", "versionName 6.7",
-      'versionName = "6.7"' in gradle)
+check("H_version", "versionCode 54", "versionCode = 54" in gradle)
+check("H_version", "versionName 6.8",
+      'versionName = "6.8"' in gradle)
 update = json.loads((ROOT / "update.json").read_text())
-check("H_version", "update.json van 6.6/52 (OTA parent lam)",
-      update.get("versionName") == "6.6"
-      and update.get("versionCode") == 52, str(update)[:120])
+check("H_version", "update.json van 6.7/53 (OTA parent lam)",
+      update.get("versionName") == "6.7"
+      and update.get("versionCode") == 53, str(update)[:120])
 engine = (ROOT / "app/src/main/java/com/meowlish/stickerkeyboard/"
           "telex/TelexEngine.kt").read_text()
 check("H_version", "kotlin isOnsetCluster",

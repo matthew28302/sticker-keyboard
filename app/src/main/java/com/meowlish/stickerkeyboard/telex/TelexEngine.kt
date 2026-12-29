@@ -126,7 +126,7 @@ object TelexEngine {
                 Triple("ooi", "ôi", 0), Triple("ow", "ơ", 0),
                 Triple("owi", "ơi", 0), Triple("oaw", "oă", 1),
                 Triple("uw", "ư", 0), Triple("w", "ư", 0),
-                Triple("wa", "ưa", 0), Triple("we", "ưe", 0),
+                Triple("wa", "ưa", 0),
                 Triple("wi", "ưi", 0), Triple("wo", "ươ", 1),
                 Triple("wu", "ưu", 0), Triple("uwa", "ưa", 0),
                 Triple("uaw", "ưa", 0), Triple("uwi", "ưi", 0),
@@ -168,7 +168,7 @@ object TelexEngine {
     private val GLIDE_NUCLEI = setOf(
         "ai", "ao", "au", "ay", "eo", "io", "iu", "oi", "ui", "âu", "ây",
         "êu", "ôi", "ơi", "ươi", "ươu", "iêu", "yêu", "oai", "oay",
-        "uai", "uay", "iao", "oeo", "ưi", "ưe", "uôi", "uây", "ưu", "ơu",
+        "uai", "uay", "iao", "oeo", "ưi", "uôi", "uây", "ưu", "ơu",
     )
 
     private fun applyTone(rendered: String, toneIdx: Int, tone: Char): String {
@@ -414,6 +414,16 @@ object TelexEngine {
         val variants = mutableListOf(Variant(rest, false, restRaw, -1))
         if (dPositions.size == 2) {
             for (k in dPositions) {
+                // v6.8 F8: d cuoi ngay sau doi nguyen am
+                // aa/ee/oo khong hoi to thanh dd (daad/deed/
+                // dood/indeed identity nhu cook); dd dau van
+                // la duong go da/e/o mu. Dad/ded/dod mot
+                // nguyen am giu oracle cu.
+                if (k == rest.length - 1 && k >= 2 &&
+                    rest.substring(k - 2, k) in
+                    setOf("aa", "ee", "oo") &&
+                    dPositions[0] < k - 2
+                ) continue
                 variants.add(
                     Variant(
                         rest.substring(0, k) + rest.substring(k + 1),
@@ -891,6 +901,28 @@ object TelexEngine {
                 ) continue
                 val p = parseSyllable(s.substring(i, j)) ?: continue
                 if (!p.explicit) continue
+                // v6.8 F8: segment doi nguyen am + coda c
+                // truoc k la digraph ck Anh (chaack/phaack/
+                // gieeck identity nhu cook); segment onset d
+                // + doi nguyen am khong coda truoc d cuoi
+                // (ke ca d+dau/dau+d) khong mo (daad/deed/
+                // dood identity).
+                val segRaw = s.substring(i, j)
+                val doubledVowel = listOf("aa", "ee", "oo")
+                    .any { it in segRaw } ||
+                    echoModifierSegment(segRaw)
+                if (j < n && s[j] == 'k' && p.coda == "c" &&
+                    doubledVowel
+                ) continue
+                if (j < n && p.onset == "d" && p.coda.isEmpty() &&
+                    doubledVowel &&
+                    (s.substring(j) == "d" ||
+                        (s.length - j == 2 && s[j] == 'd' &&
+                            s[j + 1] in TONE_KEYS) ||
+                        (s.length - j == 2 &&
+                            s[j] in TONE_KEYS &&
+                            s[j + 1] == 'd'))
+                ) continue
                 // v6.2 segment truoc chunk bat dau nguyen am:
                 // am tiet khep bang coda + bang chung manh
                 // (dau, moc w, dd ke) thi chunk sau la tu moi
@@ -1263,7 +1295,26 @@ object TelexEngine {
         // cua tien to thanh cáns/cấns/cấs.
         val doubleMarkerEnd = s.length >= 2 &&
             s.last() == s[s.length - 2] && s.last() in MARKER_KEYS
-        if (!doubleMarkerEnd &&
+        // v6.8 F8: d + doi nguyen am + d cuoi identity,
+        // khong cuu flicker da/de/do + d.
+        var core = s
+        if (core.length >= 2 && core.last() in TONE_KEYS &&
+            core[core.length - 2] == 'd'
+        ) {
+            core = core.dropLast(2)
+        } else if (core.length >= 2 && core.last() == 'd' &&
+            core[core.length - 2] in TONE_KEYS
+        ) {
+            core = core.dropLast(2)
+        } else if (core.endsWith("d")) {
+            core = core.dropLast(1)
+        }
+        val doubledFinalD = core.length >= 3 &&
+            core[0] == 'd' &&
+            core.takeLast(2) in setOf("aa", "ee", "oo") &&
+            core.substring(1, core.length - 2)
+                .all { it in VOWELS }
+        if (!doubleMarkerEnd && !doubledFinalD &&
             s.length <= 48 && s.all { it in 'a'..'z' } &&
             !(base != s && (tonedCount(base) > 0 ||
                 s.none { it in TONE_KEYS }))
