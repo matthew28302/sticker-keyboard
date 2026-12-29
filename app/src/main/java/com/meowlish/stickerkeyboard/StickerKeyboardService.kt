@@ -467,11 +467,14 @@ class StickerKeyboardService : InputMethodService() {
         if (ic == null || pendingEchoComposed.isEmpty()) {
             return false
         }
-        val window = maxOf(
-            pendingEchoWindow,
-            composedText().length + pendingEchoPrevious.length +
-                EditorCompat.FALLBACK_CONTEXT_CHARS,
-        )
+        // v6.6: doc lai dung cua so anh chup truoc, khong
+        // phinh window: cua so phinh lam anh chup sau dai
+        // hon ngu canh da chup bi cat dau, contextGone bao
+        // mat ngu canh oan o prefix 65-68 ky tu (video
+        // 29/12). Am tiet go them sau pending thi duoi van
+        // nam trong cua so, ngu canh truot ra thi anh chup
+        // bao hoa la khong gone.
+        val window = pendingEchoWindow
         return EditorCompat.contextGone(
             pendingEchoBeforeSnapshot, pendingEchoPrevious,
             readTextBeforeCursor(ic, window), window,
@@ -513,11 +516,9 @@ class StickerKeyboardService : InputMethodService() {
         }
         val ic = currentInputConnection ?: return false
         val current = composedText()
-        val window = maxOf(
-            pendingEchoWindow,
-            current.length + pendingEchoPrevious.length +
-                EditorCompat.FALLBACK_CONTEXT_CHARS,
-        )
+        // v6.6: cua so verify = cua so anh chup truoc bien
+        // doi, khong phinh (xem pendingContextGone).
+        val window = pendingEchoWindow
         val after = readTextBeforeCursor(ic, window)
         if (after != null && after.isEmpty() &&
             editorEmptyState(ic) == true
@@ -1976,12 +1977,9 @@ class StickerKeyboardService : InputMethodService() {
         if (!composingRewriteMode &&
             pendingEchoComposed.isNotEmpty()
         ) {
-            val window = maxOf(
-                pendingEchoWindow,
-                pendingEchoComposed.length +
-                    pendingEchoPrevious.length +
-                    EditorCompat.FALLBACK_CONTEXT_CHARS,
-            )
+            // v6.6: cung cua so anh chup truoc (xem
+            // pendingContextGone).
+            val window = pendingEchoWindow
             val judged = EditorCompat.judgeEcho(
                 pendingEchoBeforeSnapshot, pendingEchoPrevious,
                 pendingEchoComposed, pendingEchoComposed,
@@ -3621,6 +3619,61 @@ class StickerKeyboardService : InputMethodService() {
             ch[0].lowercaseChar() in "sfrxjwzaeod"
 
     /**
+     * Phim bien doi khi buffer rong ma vung chon la mot tu
+     * duy nhat (v6.6 goc 2): span vua finish-keep bi editor
+     * bao la vung chon (restartInput AMBIGUOUS/DIFFERENT
+     * giua hai phim, candidates=-1 + span-selection, vung
+     * chon dai hon span kem khoang trang). Readopt thuong bi
+     * chan boi vung chon, phim dau roi vao buffer rong va
+     * setComposingText de len vung chon mat tron chu
+     * ("meod" + s -> "s"). O day commit dang sau bien doi
+     * (readopt duoc thi dang co dau, khong thi noi literal
+     * nhu "meods") thay dung vung chon do, giu khoang trang
+     * dau/cuoi cua vung chon. Duoi autocomplete thanh dia
+     * chi (o cau truc, chu truoc neo la chu cai + vung chon
+     * bat dau khoang trang/noi tiep tu) khong vao day, giu
+     * duong readopt chu truoc neo nhu cu. Chi tin
+     * getSelectedText doc duoc; null thi khong doan vung
+     * chon tu hinh hoc cu.
+     */
+    private fun tryReadoptSelectedWord(
+        ic: android.view.inputmethod.InputConnection,
+        ch: String,
+    ): Boolean {
+        val selected = ic.getSelectedText(0)?.toString()
+            ?: return false
+        val core = ComposingEchoGuard.modifierSelectionWord(
+            selected,
+        ) ?: return false
+        val beforeAnchor = ic.getTextBeforeCursor(24, 0)
+            ?.toString() ?: return false
+        val prev = beforeAnchor.lastOrNull()
+        if (prev != null && prev.isLetterOrDigit() &&
+            (selected.first() == ' ' || isStructuredField())
+        ) {
+            // Duoi autocomplete sau chu tron ven o thanh dia
+            // chi / goi y tu tiep theo: phim dau thuoc ve chu
+            // truoc neo, duong readopt thuong xu ly.
+            return false
+        }
+        val rawAfter = TelexEngine.readoptBuffer(core, ch[0])
+        val display = if (rawAfter != null) {
+            TelexEngine.compose(rawAfter)
+        } else {
+            core + ch
+        }
+        val prefix = selected.takeWhile { it == ' ' }
+        val suffix = selected.takeLastWhile { it == ' ' }
+        commitTextOrKeyEvents(ic, prefix + display + suffix)
+        editorSelStart = -1
+        editorSelEnd = -1
+        if (downUndoState.valid) {
+            downUndoState.adoptedWordBefore = core
+        }
+        return true
+    }
+
+    /**
      * Nạp chữ ngay trước con trỏ vào buffer composing để thêm
      * dấu. Chỉ khi không có vùng chọn tay, chữ là một âm tiết
      * dựng lại được ([TelexEngine.readoptBuffer] tự kiểm
@@ -3643,6 +3696,7 @@ class StickerKeyboardService : InputMethodService() {
         ch: String,
     ): Boolean {
         if (!isTelexModifierKey(ch)) return false
+        if (tryReadoptSelectedWord(ic, ch)) return true
         val before = ic.getTextBeforeCursor(24, 0)?.toString()
             ?: return false
         var start = before.length

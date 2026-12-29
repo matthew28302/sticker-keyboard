@@ -322,8 +322,45 @@ object ComposingEchoGuard {
         ) {
             return false
         }
-        return knownRegionStart < 0 ||
-            selStart == knownRegionStart
+        // v6.6: khong doi selStart == knownRegionStart nua.
+        // Echo span bao tre mang offset cua trang thai cu /
+        // neo vung hoc lech sau restartInput ma do dai van
+        // dung tron am tiet: ban cu tra false, DEL xoa tron
+        // am tiet + giet buffer, phim dau thay mat am tiet
+        // thanh moi phim do (video 29/12 meod + s -> s).
+        // Boi den tay mot tu khac cung do dai o noi khac da
+        // chot buffer o onUpdateSelection nhay con tro truoc
+        // khi phim toi, nen buffer con song + vung chon dai
+        // dung tron am tiet chi con la echo span. Danh doi
+        // nhu v6.3: boi den tay dung tron am tiet roi go thi
+        // append Telex thay vi thay, DEL van xoa tung ky tu.
+        return true
+    }
+
+    /**
+     * Chu trong vung chon khi buffer rong + phim bien doi
+     * Telex (v6.6, goc 2 video 29/12): editor bao tron span
+     * vua finish-keep la vung chon (restartInput giua hai
+     * phim, candidates=-1 + span-selection), readopt bi chan
+     * boi vung chon nen phim dau roi vao buffer rong va
+     * setComposingText de len vung chon, mat tron chu
+     * ("meod" + s -> "s", "meo" + s -> "s"). Vung chon la
+     * mot tu chu cai duy nhat (kem toi da mot khoang trang
+     * dau/cuoi do echo span dai hon span) thi tra tu do de
+     * Service sup vung chon ve cuoi tu roi readopt/append
+     * phim dau sau tu, khong thay mat chu. Vung chon co
+     * khoang trang giua/cau dai la boi den tay that, tra
+     * null giu duong thay vung chon nhu Gboard. Danh doi:
+     * boi den tay dung mot tu roi bam phim dau thi dau an
+     * vao tu do thay vi thay bang phim dau.
+     */
+    fun modifierSelectionWord(selected: String?): String? {
+        if (selected.isNullOrEmpty()) return null
+        val core = selected.trim(' ')
+        if (core.isEmpty() || core.length > 32) return null
+        if (selected.length - core.length > 2) return null
+        if (!core.all { it.isLetter() }) return null
+        return core
     }
 
     fun isAutocompleteSuffixSelection(

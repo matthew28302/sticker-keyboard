@@ -155,9 +155,9 @@ check("tong theo bo = 1010, 0 sticker lac bo khac",
       and counts.get("", 0) == 0)
 
 # ---------- Source: ghim bộ ----------
-check("version 51/6.5",
-      "versionCode = 51" in GRADLE
-      and 'versionName = "6.5"' in GRADLE)
+check("version 52/6.6",
+      "versionCode = 52" in GRADLE
+      and 'versionName = "6.6"' in GRADLE)
 check("update.json giu v4.4 da dien SHA, khong SHA rong v4.5",
       0 < UPDATE["versionCode"] <= 50
       and UPDATE["versionName"] in UPDATE["apkUrl"]

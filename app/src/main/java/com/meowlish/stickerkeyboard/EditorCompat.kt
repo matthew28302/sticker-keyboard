@@ -461,9 +461,19 @@ object EditorCompat {
         // canh con nguyen o moi do dai doan, khong phai
         // gui/xoa. Gui giu am tiet ("... nao " -> "fi")
         // khong chua ngu canh dai, van DISCARD nhu cu.
-        if (window > 0 && beforeSnapshot.length >= window &&
-            context.length >= 8
-        ) {
+        // v6.6: KHONG gate theo beforeSnapshot.length >=
+        // window nua. Anh chup truoc chup voi cua so nho
+        // (max(len)+64=67, cat 1 ky tu dau cua tong 68),
+        // verify doc lai cua so phinh to (70) thay du 68 ky
+        // tu: gate 67>=70 sai nen guard bao hoa bi vo hieu,
+        // contextGone bao mat ngu canh oan va
+        // verifyPendingEcho discard mat am tiet (video
+        // 29/12: draft 65 + meos -> meo sac thoang qua roi
+        // mat han; bien 64 < prefix < 64+len(am tiet)).
+        // Ngu canh dai >=8 ky tu con nam nguyen trong anh
+        // chup sau voi duoi ngan la bang chung ngu canh con
+        // do, bat ke cua so doc truoc/sau lech nhau.
+        if (context.length >= 8) {
             val at = afterSnapshot.indexOf(
                 context, ignoreCase = true,
             )

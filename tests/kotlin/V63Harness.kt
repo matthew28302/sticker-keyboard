@@ -53,8 +53,10 @@ fun main() {
         ComposingEchoGuard.isComposingSpanSelection(3, -1, 18, 21))
     check("spanPartialNotWhole",
         !ComposingEchoGuard.isComposingSpanSelection(3, 18, 20, 21))
-    check("spanElsewhere",
-        !ComposingEchoGuard.isComposingSpanSelection(2, 65, 10, 12))
+    // v6.6: echo span tre lech offset van la span (xem
+    // V66Harness), khong con doi offset khop neo vung.
+    check("spanElsewhereDelayedEcho",
+        ComposingEchoGuard.isComposingSpanSelection(2, 65, 10, 12))
     check("spanEmpty",
         !ComposingEchoGuard.isComposingSpanSelection(2, 65, 67, 67))
 
