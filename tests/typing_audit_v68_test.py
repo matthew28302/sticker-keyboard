@@ -49,6 +49,27 @@ Tester vong 2 FAIL (chua ship, giu 6.8/54, update.json 6.7):
   viet-lai mu; van ban lap tuan hoan dai hon cua so ma
   nhieu ung vien cho ket qua khac nhau van UNKNOWN.
 
+Tester vong 3 FAIL (chua ship, giu 6.8/54, update.json 6.7):
+- Nhanh expanded staleMatches khop gia ung vien ngan/rong
+  khi ngu canh >=8 duoi lap/trung composing (cccccccc dup
+  cc, meomeomeomeo revert meo, meo lap 21 dup meomeo,
+  judgeEcho cccccccc/cook stale c) du anh chup chinh xac
+  chua bao hoa: UNKNOWN/stale rong viet chong. Sua tan goc:
+  phan loai khop EXACT/EXPANDED, ung vien EXACT thang ung
+  vien chi EXPANDED; EXPANDED chi khi anh chup truoc that
+  bao hoa so cua so chup (beforeWindow, mac dinh = cua so
+  verify nhu Service production; v6.6 chup 67 verify 70
+  truyen beforeWindow=67 van dung expanded duoc).
+- Thieu ung vien pendingComposed mot minh o judgeEcho +
+  fallback: editor ket o pending (null/bao hoa x*65, c->co)
+  UNKNOWN. Sua: them pendingComposed vao extra candidates
+  va fallback staleCandidates.
+Danh doi: van ban lap tuan hoan dai hon cua so bao hoa ma
+snapshot honored/duplicate/wipe giong het nhau van khong
+phan biet duoc tu ngoai (giu phan quyet cu); caller khai
+sai cua so chup (beforeWindow lon hon cua so chup that)
+thi expanded tat thanh UNKNOWN an toan thay vi viet-lai mu.
+
 Harness Kotlin V68Harness: sweep judge ngu canh 0..500 moi
 ky tu (honored/revert/wipe/duplicate/burst/stale-read/
 append-sync), burst duplicate ctx=0 moi ho + bao hoa cua so
@@ -97,8 +118,16 @@ check("update.json van 6.7/53 (OTA parent lam)",
 
 # --- Source contract F1-F4/snapshot ---
 check("stale alignment theo cua so",
-      "fun staleMatches(" in COMPAT
+      "fun staleMatchKind(" in COMPAT
       and "extraStaleCandidates" in COMPAT)
+check("vong3 exact thang expanded + bao hoa cua so chup",
+      "StaleMatch.EXACT" in COMPAT
+      and "StaleMatch.EXPANDED" in COMPAT
+      and "captureSaturated" in COMPAT
+      and "beforeWindow: Int = window" in COMPAT
+      and "exactMatched.ifEmpty" in COMPAT)
+check("vong3 pending mot minh judgeEcho + fallback",
+      COMPAT.count("pendingComposed,") >= 2)
 check("vong2 stale exact chua bao hoa + duplicate composed",
       "beforeSaturated" in COMPAT
       and "composed + composed" in COMPAT

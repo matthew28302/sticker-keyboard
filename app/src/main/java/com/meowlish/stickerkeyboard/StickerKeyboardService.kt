@@ -545,6 +545,9 @@ class StickerKeyboardService : InputMethodService() {
         val judged = EditorCompat.judgeEcho(
             pendingEchoBeforeSnapshot, pendingEchoPrevious,
             pendingEchoComposed, current, after, window,
+            // Cua so chup anh truoc = pendingEchoWindow:
+            // expanded chi khi anh truoc bao hoa cua so nay.
+            beforeWindow = window,
         )
         if (judged.verdict !=
             EditorCompat.SnapshotVerdict.DISCARDED
@@ -1995,6 +1998,7 @@ class StickerKeyboardService : InputMethodService() {
                 pendingEchoBeforeSnapshot, pendingEchoPrevious,
                 pendingEchoComposed, pendingEchoComposed,
                 readTextBeforeCursor(ic, window), window,
+                beforeWindow = window,
             )
             if (judged.verdict ==
                 EditorCompat.SnapshotVerdict.DISCARDED &&

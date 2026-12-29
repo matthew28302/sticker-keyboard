@@ -392,6 +392,254 @@ fun main() {
         }
     }
 
+    // ---- Vong 3 FAIL1: expanded khop gia duoi lap ----
+    // Ca toi thieu nguyen van tester vong 3: anh chup chinh
+    // xac chua bao hoa, stale dung khop exact phai thang
+    // stale ngan/rong chi khop expanded qua duoi lap.
+    val r3a = EditorCompat.judgeTransformSnapshot(
+        "cccccccc", "", "c", "cccccccccc", 65,
+        synchronous = true,
+    )
+    check(
+        "r3-cccccccc-dup",
+        r3a.verdict == discarded &&
+            r3a.staleInEditor == "cc", "$r3a",
+    )
+    val r3b = EditorCompat.judgeTransformSnapshot(
+        "meomeomeomeo", "meo", "méo", "meomeomeomeo", 76,
+        synchronous = true,
+    )
+    check(
+        "r3-meo-revert",
+        r3b.verdict == discarded &&
+            r3b.staleInEditor == "meo", "$r3b",
+    )
+    val r3c = EditorCompat.judgeTransformSnapshot(
+        "méo".repeat(21) + "meo", "meo", "méo",
+        "méo".repeat(21) + "méoméo", 130,
+        synchronous = true,
+    )
+    check(
+        "r3-meo21-dup",
+        r3c.verdict == discarded &&
+            r3c.staleInEditor == "méoméo", "$r3c",
+    )
+    val r3d = EditorCompat.judgeEcho(
+        "cccccccc", "", "c", "cook", "ccccccccc", 65,
+    )
+    check(
+        "r3-cook-stale-c",
+        r3d.verdict == discarded &&
+            r3d.staleInEditor == "c", "$r3d",
+    )
+    // ---- Vong 3 FAIL2: pending mot minh (stuck-pending) --
+    val r3e = EditorCompat.judgeEcho(
+        null, "", "c", "co", "c", 74,
+    )
+    check(
+        "r3-pending-null",
+        r3e.verdict == discarded &&
+            r3e.staleInEditor == "c", "$r3e",
+    )
+    val r3f = EditorCompat.judgeEcho(
+        "x".repeat(65), "", "c", "co",
+        ("x".repeat(65) + "c").takeLast(65), 65,
+    )
+    check(
+        "r3-pending-saturated",
+        r3f.verdict == discarded &&
+            r3f.staleInEditor == "c", "$r3f",
+    )
+    // Expanded van dung khi anh chup truoc THAT bao hoa cua
+    // so chup (v6.6 chup 67 verify phinh 70): honored/wipe
+    // can dau ngu canh lo them. Cung anh chup ma khai cua
+    // so chup 70 (chua bao hoa, ngu canh biet chinh xac)
+    // thi expanded bi tat -> UNKNOWN, khong khop gia.
+    val r3Before = ("y" + "x".repeat(64) + "meo")
+        .takeLast(67)
+    val r3HonoredExpanded = EditorCompat.judgeEcho(
+        r3Before, "meo", "méo", "méo",
+        "y" + "x".repeat(64) + "méo", 70, beforeWindow = 67,
+    )
+    check(
+        "r3-expanded-honored-capture-sat",
+        r3HonoredExpanded.verdict == honored,
+        "$r3HonoredExpanded",
+    )
+    val r3WipeExpanded = EditorCompat.judgeTransformSnapshot(
+        r3Before, "meo", "méo",
+        "y" + "x".repeat(64), 70, beforeWindow = 67,
+        synchronous = true,
+    )
+    check(
+        "r3-expanded-wipe-capture-sat",
+        r3WipeExpanded.verdict == discarded &&
+            r3WipeExpanded.staleInEditor.isEmpty(),
+        "$r3WipeExpanded",
+    )
+    val r3WipeUnsat = EditorCompat.judgeTransformSnapshot(
+        r3Before, "meo", "méo",
+        "y" + "x".repeat(64), 70, beforeWindow = 70,
+        synchronous = true,
+    )
+    check(
+        "r3-expanded-off-unsaturated",
+        r3WipeUnsat.verdict == unknown, "$r3WipeUnsat",
+    )
+
+    // Sweep ngu canh ket thuc lap/trung composing 0..500:
+    // cua so adaptive chua bao hoa (ngu canh biet chinh xac)
+    // duplicate/revert/wipe/honored/burst phai ra stale dung,
+    // khong UNKNOWN/stale rong vi duoi lap khop expanded gia.
+    // Kem ban dau phan biet + duoi lap c*8 cua so hep 65
+    // (bao hoa truot that khi ngu canh dai).
+    for (len in 0..500) {
+        val ctxC = "c".repeat(len)
+        val winC = len + 65
+        val dupC = EditorCompat.judgeTransformSnapshot(
+            ctxC, "", "c", ctxC + "cc", winC,
+            synchronous = true,
+        )
+        check(
+            "r3-ctxC-dup-$len",
+            dupC.verdict == discarded &&
+                dupC.staleInEditor == "cc", "$dupC",
+        )
+        val wipeC2 = EditorCompat.judgeTransformSnapshot(
+            ctxC, "", "c", ctxC, winC, synchronous = true,
+        )
+        check(
+            "r3-ctxC-wipe-$len",
+            wipeC2.verdict == discarded &&
+                wipeC2.staleInEditor.isEmpty(), "$wipeC2",
+        )
+        val burstC = EditorCompat.judgeEcho(
+            ctxC, "", "c", "cook", ctxC + "c", winC,
+        )
+        check(
+            "r3-ctxC-burst-$len",
+            burstC.verdict == discarded &&
+                burstC.staleInEditor == "c", "$burstC",
+        )
+        val ctxMeo = "meo".repeat(167).take(len)
+        val revertMeo = EditorCompat.judgeTransformSnapshot(
+            ctxMeo + "meo", "meo", "méo", ctxMeo + "meo",
+            len + 76, synchronous = true,
+        )
+        check(
+            "r3-ctxMeo-revert-$len",
+            revertMeo.verdict == discarded &&
+                revertMeo.staleInEditor == "meo",
+            "$revertMeo",
+        )
+        val ctxAccent = "méo".repeat(167).take(len)
+        val dupAccent = EditorCompat.judgeTransformSnapshot(
+            ctxAccent + "meo", "meo", "méo",
+            ctxAccent + "méoméo", len + 76,
+            synchronous = true,
+        )
+        check(
+            "r3-ctxAccent-dup-$len",
+            dupAccent.verdict == discarded &&
+                dupAccent.staleInEditor == "méoméo",
+            "$dupAccent",
+        )
+        val ctxEnd = "x".repeat(len) + "cccccccc"
+        val narrowEnd = 65
+        val dupEnd = EditorCompat.judgeTransformSnapshot(
+            ctxEnd.takeLast(narrowEnd), "", "c",
+            (ctxEnd + "cc").takeLast(narrowEnd), narrowEnd,
+            synchronous = true,
+        )
+        check(
+            "r3-ctxEnd-dup-$len",
+            dupEnd.verdict == discarded &&
+                dupEnd.staleInEditor == "cc", "$dupEnd",
+        )
+        val wipeEnd = EditorCompat.judgeTransformSnapshot(
+            ctxEnd.takeLast(narrowEnd), "", "c",
+            ctxEnd.takeLast(narrowEnd), narrowEnd,
+            synchronous = true,
+        )
+        check(
+            "r3-ctxEnd-wipe-$len",
+            wipeEnd.verdict == discarded &&
+                wipeEnd.staleInEditor.isEmpty(), "$wipeEnd",
+        )
+        val revertEnd = EditorCompat.judgeTransformSnapshot(
+            (ctxEnd + "c").takeLast(narrowEnd), "c", "co",
+            (ctxEnd + "c").takeLast(narrowEnd), narrowEnd,
+            synchronous = true,
+        )
+        check(
+            "r3-ctxEnd-revert-$len",
+            revertEnd.verdict == discarded &&
+                revertEnd.staleInEditor == "c", "$revertEnd",
+        )
+    }
+
+    // Stuck-pending moi timing: editor ket o pendingComposed
+    // trong khi user da go tiep tung phim (moi stage current),
+    // ngu canh 0..500, cua so adaptive chua bao hoa + hep 65
+    // bao hoa + anh chup truoc null (fallback). Stale phai la
+    // pending mot minh, viet-lai ra dung context + current.
+    val stuckFamilies = listOf(
+        Triple("", "c", listOf("co", "coo", "cook")),
+        Triple("co", "cô", listOf("coo", "cook")),
+        Triple(
+            "meo", "méo",
+            listOf("méom", "méome", "méomeo"),
+        ),
+    )
+    for (len in 0..500) {
+        val context = "x".repeat(len)
+        for ((previous, pending, stages) in stuckFamilies) {
+            for (current in stages) {
+                val adaptive = len + 74
+                val judgedAdaptive = EditorCompat.judgeEcho(
+                    context + previous, previous, pending,
+                    current, context + pending, adaptive,
+                )
+                check(
+                    "r3-stuck-adaptive-$pending-$current-$len",
+                    judgedAdaptive.verdict == discarded &&
+                        judgedAdaptive.staleInEditor ==
+                        pending &&
+                        rewriteResult(
+                            context, context + pending,
+                            judgedAdaptive.staleInEditor,
+                            current,
+                        ) == context + current,
+                    "$judgedAdaptive",
+                )
+                val narrow = 65
+                val judgedNarrow = EditorCompat.judgeEcho(
+                    (context + previous).takeLast(narrow),
+                    previous, pending, current,
+                    (context + pending).takeLast(narrow),
+                    narrow,
+                )
+                check(
+                    "r3-stuck-narrow-$pending-$current-$len",
+                    judgedNarrow.verdict == discarded &&
+                        judgedNarrow.staleInEditor ==
+                        pending,
+                    "$judgedNarrow",
+                )
+                val judgedNull = EditorCompat.judgeEcho(
+                    null, previous, pending, current,
+                    pending, 74,
+                )
+                check(
+                    "r3-stuck-null-$pending-$current-$len",
+                    judgedNull.verdict == discarded &&
+                        judgedNull.staleInEditor == pending,
+                    "$judgedNull",
+                )
+            }
+        }
+    }
+
     // ---- F4 wipe dong bo am tiet mot minh vs gui bat dong bo --
     val f4sync = EditorCompat.judgeTransformSnapshot(
         "", "", "a", "", 65, synchronous = true,

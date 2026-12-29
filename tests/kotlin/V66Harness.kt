@@ -13,8 +13,9 @@ fun check(name: String, cond: Boolean, extra: String = "") {
  * go tu dau), mo ban phim go tiep am tiet dau, echo chon vung
  * bao tre, timer verifyPendingEcho 70ms. Mirror dung cong
  * thuc cua Service: window probe = max(composed, previous)
- * + 64, window verify = max(pendingWindow, current +
- * previous + 64), judgeEcho + contextGone phan quyet discard
+ * + 64, window verify = pendingWindow (v6.6/v6.8 khong
+ * phinh cua so verify; beforeWindow = cua so chup pending),
+ * judgeEcho + contextGone phan quyet discard
  * (setComposingText("",1) xoa am tiet) / viet-lai.
  */
 class SimEditor(var text: String) {
@@ -127,15 +128,14 @@ class SimService(val editor: SimEditor) {
             raw.isEmpty()
         ) return
         val current = composed()
-        val window = maxOf(
-            pendingWindow,
-            current.length + pendingPrevious.length +
-                EditorCompat.FALLBACK_CONTEXT_CHARS,
-        )
+        // Mirror production: verify doc dung cua so chup
+        // pending, khong phinh (phinh lam expanded khop gia
+        // duoi lap khi anh truoc chua bao hoa, vong 3 v6.8).
+        val window = pendingWindow
         val after = editor.readBefore(window)
         val judged = EditorCompat.judgeEcho(
             pendingSnapshot, pendingPrevious, pendingComposed,
-            current, after, window)
+            current, after, window, beforeWindow = window)
         if (judged.verdict !=
             EditorCompat.SnapshotVerdict.DISCARDED
         ) {
