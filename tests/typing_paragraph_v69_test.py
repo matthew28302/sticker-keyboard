@@ -29,6 +29,17 @@ shop/drama/welcome/design/office/ticket + tieng Viet du dau/
 keo dai/tho dau) dung tung ky tu o moi lop editor/timing
 trong harness Kotlin V69Harness, corpus basic 0 fail rieng.
 May that chua kiem: mo phong khong thay may that.
+
+Vong 2 (tester FAIL vong 1): commit guard lastIndexOf(anchor)
+khop lan lap sau trong cau lap tu (anh anh anh -> anhanhanh,
+hoom nay hoom mai ghi de mai, xoa chu da chot chu cu hoi
+sinh, timer runaway). Guard dinh danh duy nhat: anchor +
+segment thuoc tap dang hoan da biet + journalRest (nhat ky
+commit sau word) + token hien tai, chi sua khi duy nhat mot
+ung vien; huy guard+nhat ky khi xoa chu da chot/nhay con
+tro/Enter/doi o; timer guard don theo gen, tran sua tung
+guard. Luoi timing day delay/interval/echo moi lop editor
++ regression cau lap/xoa/d=60/i=30/d=300 trong harness.
 """
 import os
 import pathlib
@@ -68,6 +79,14 @@ check("rewrite do lai", "len lich do lai duoi" in SVC)
 check("cache khoa phien", "cancelSessionSignature" in SVC)
 check("commit do duoi that", "measuredCommit" in SVC)
 check("overflow do duoi that", "measuredOverflow" in SVC)
+check("guard dinh danh duy nhat", "fun guardPlan(" in COMPAT
+      and "revertVariants" in COMPAT
+      and "commitJournal" in SVC)
+check("guard khong lastIndexOf", "lastIndexOf(\n                guardAnchor" not in SVC
+      and "lastIndexOf(guardAnchor" not in SVC)
+check("huy guard khi xoa/enter", "cancelCommitGuards()" in SVC)
+check("timer guard don", "scheduleGuardChecks" in SVC
+      and "guardChainGen" in SVC)
 
 # --- Harness Kotlin that ---
 ANDROID_BUILD = pathlib.Path.home() / "workspace/.android-build"

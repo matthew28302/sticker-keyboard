@@ -527,6 +527,548 @@ object EditorCompat {
         }
     }
 
+
+    // ---- v6.9 vong 2: guard token vua chot dinh danh duy nhat ----
+    // Loi vong 1: verifyCommitGuard dung lastIndexOf(anchor)
+    // nen cau lap tu ("anh anh anh", "hoom nay hoom mai")
+    // khop lan xuat hien SAU, doan token dang go do bi coi
+    // la word da chot bi hoan, guard sua de len chu user
+    // vua go va hen lai vo han (runaway timer). Dinh danh
+    // dung phai gom ca hau to ky vong: anchor + segment +
+    // journalRest (separator + moi token/ky tu da chot sau
+    // word, theo nhat ky commit cua Service) + token dang
+    // compose. Chi sua khi DUY NHAT mot lan xuat hien anchor
+    // khop toan bo hau to do va segment la dang hoan da
+    // biet (stage truoc/raw/literal/bo dau), khong bao gio
+    // sua segment la chu user vua go khong thuoc tap hoan.
+    enum class GuardVerdict { HONORED, REPAIR, UNKNOWN }
+
+    data class GuardPlan(
+        val verdict: GuardVerdict,
+        val segment: String = "",
+        val tail: String = "",
+        // Editor snapshot cat hau to: tail chi con segment,
+        // journalRest + token hien tai mat khoi editor.
+        // Caller dung lai word + journalRest + composed.
+        val truncated: Boolean = false,
+        // Hau to dung day du khi segment dinh word sau
+        // (đddeeuổn): caller commit nguyen chuoi nay thay
+        // tail, khong suy tu rest editor da mat separator.
+        val correctedTail: String? = null,
+    )
+
+    /** Word da chot sau trong journalRest co the dang bi
+     *  editor hoan: vi tri trong journalRest + dang dung +
+     *  cac dang hoan chap nhan khi khop rest. */
+    data class GuardSpan(
+        val offset: Int,
+        val word: String,
+        val variants: Set<String>,
+    ) {
+        // Sap xep mot lan khi tao span, guardPlan khop rest
+        // moi echo khong sap xep lai tap variant lon.
+        val forms: List<String> = (listOf(word) +
+            variants.sortedByDescending { it.length })
+            .distinct()
+    }
+
+    /** Tap dang hoan cua mot word da chot: stage hien thi
+     *  tung phim, raw Telex, literal Telex, bo dau thanh,
+     *  bo moi dau, literal cua dang bo dau (ddax/ddã/đa/da
+     *  cho đã; chao/chaof cho chào). Bo word dung khoi tap:
+     *  segment == word la HONORED rieng. */
+    fun revertVariants(
+        word: String,
+        raw: String,
+        stages: List<String>,
+        // Dang compose cua tung tien to raw (index i-1 =
+        // raw.substring(0, i)), caller tinh bang TelexEngine
+        // de EditorCompat khong phu thuoc engine (harness
+        // cu bien dich EditorCompat doc lap).
+        prefixForms: List<String> = emptyList(),
+    ): Set<String> {
+        val out = mutableSetOf<String>()
+        out.addAll(stages)
+        if (raw.isNotEmpty()) out.add(raw)
+        out.add(literalTelex(word))
+        out.add(stripTone(word))
+        out.add(plainLetters(word))
+        out.add(literalTelex(stripTone(word)))
+        out.add(literalTelex(plainLetters(word)))
+        // Editor literal hoa dang mu/moc ma giu dau thanh
+        // tren chu goc (đã -> ddã, chào -> chaò): bung chu
+        // co dau mu/moc/trang thanh cap Telex, giu nguyen
+        // dau thanh con lai.
+        out.add(buildString(word.length + 4) {
+            for (ch in word) {
+                val base = stripToneMap[ch]
+                append(
+                    when {
+                        base != null &&
+                            literalBaseMap.containsKey(base) ->
+                            literalBaseMap[base] +
+                                ch.toString()
+                                    .let { stripTone(it) }
+                                    .let { "" }
+                        else -> literalBaseMap[ch]
+                            ?: ch.toString()
+                    },
+                )
+            }
+        })
+        // Stage suy tu tien to raw: stages ghi lai co the
+        // mat khi guard token truoc sua giua chung (cook
+        // mat stage cô), tien to raw compose lai cho dang
+        // trung gian day du (c/co/cô/cook, s/se/sẻ/serv).
+        if (raw.isNotEmpty()) {
+            for (i in 1..raw.length) {
+                val prefixForm = prefixForms.getOrNull(i - 1)
+                    ?: continue
+                out.add(prefixForm)
+                // Editor hoan ve dang tien to roi giu hau
+                // to raw sau diem bien doi (sẻ + rver =
+                // sẻrver, cô + ok = côok): dang tien to
+                // ghep hau to raw con lai, ke ca phim dau.
+                if (i < raw.length) {
+                    out.add(prefixForm + raw.substring(i))
+                    out.add(
+                        prefixForm + raw.substring(i - 1),
+                    )
+                    // Hoan ve dang tien to o stage sau hon
+                    // (sẻ + er = sẻer khi serv bi hoan):
+                    // hau to raw bat dau o moi vi tri sau.
+                    for (j in i + 1 until raw.length) {
+                        out.add(
+                            prefixForm + raw.substring(j),
+                        )
+                    }
+                }
+            }
+        }
+        // Hoan tung ky tu mot: editor hoan rieng đ->d
+        // trong được thanh dược, hoan dau thanh mot chu
+        // trong word dai. Thay tung vi tri bang dang
+        // plain/strip/literal cua ky tu do.
+        for (i in word.indices) {
+            val ch = word[i]
+            val subs = setOf(
+                plainLetters(ch.toString()),
+                stripTone(ch.toString()),
+                literalTelex(ch.toString()),
+            )
+            for (sub in subs) {
+                if (sub != ch.toString()) {
+                    out.add(
+                        word.substring(0, i) + sub +
+                            word.substring(i + 1),
+                    )
+                }
+            }
+        }
+        // Span mat chen lai phim cuoi sau word (cookk).
+        if (raw.isNotEmpty()) {
+            out.add(word + raw.last())
+        }
+        // Span composing mat giua chung: editor chen dang
+        // day du sau dang do dang (aanh/ananh, kikiêm) thay
+        // vi thay the. Dang ghep stage+stage/word la dang
+        // hoan/nhan doi da biet cua word, guard sua segment
+        // do ve word khi hau to journal khop duy nhat.
+        val recorded = (stages + word).distinct()
+        val stageForms = (recorded + out.filter {
+            it.length <= word.length + 2
+        }).distinct()
+        for (a in stageForms) {
+            for (b in stageForms) {
+                if (a != b && a.isNotEmpty() &&
+                    b.isNotEmpty() &&
+                    (a in recorded || b in recorded)
+                ) {
+                    out.add(a + b)
+                }
+            }
+        }
+        out.removeAll {
+            it.isEmpty() || it.equals(word, ignoreCase = true)
+        }
+        return out
+    }
+
+    /** Khoang cach sua doi gioi han: segment editor pha
+     *  nhieu lop hoan chong nhau (đddeeue) khong nam
+     *  trong tap variant sinh san nhung gan word/raw.
+     *  Chi chap nhan khi hau to journal khop duy nhat o
+     *  guardPlan, khong sua chu user khac han. */
+    private fun editDistanceAtMost(
+        a: String,
+        b: String,
+        max: Int,
+    ): Boolean {
+        if (kotlin.math.abs(a.length - b.length) > max) {
+            return false
+        }
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val cur = IntArray(b.length + 1)
+            cur[0] = i
+            var rowMin = cur[0]
+            for (j in 1..b.length) {
+                val cost = if (a[i - 1].equals(
+                        b[j - 1], ignoreCase = true,
+                    )
+                ) {
+                    0
+                } else {
+                    1
+                }
+                cur[j] = minOf(
+                    prev[j] + 1, cur[j - 1] + 1,
+                    prev[j - 1] + cost,
+                )
+                rowMin = minOf(rowMin, cur[j])
+            }
+            if (rowMin > max) return false
+            prev = cur
+        }
+        return prev[b.length] <= max
+    }
+
+    private fun guardRestMatches(
+        rest: String,
+        journalRest: String,
+        spansIn: List<GuardSpan>,
+        currentComposed: String,
+        currentMaxTail: Int,
+    ): Boolean {
+        val spans = spansIn.sortedBy { it.offset }
+        // Khop journalRest theo tung ky tu, tai vi tri span
+        // chap nhan word dung hoac dang hoan cua word sau
+        // (nhieu word cung bi hoan mot luc van dinh danh
+        // duoc). Quay lui don gian theo span ke tiep.
+        fun matchFrom(ji: Int, ri: Int, si: Int): Boolean {
+            if (ji >= journalRest.length) {
+                val remainder = rest.substring(ri)
+                if (currentComposed.isEmpty()) {
+                    return remainder.isEmpty()
+                }
+                return remainder.length <= currentMaxTail &&
+                    remainder.none {
+                        it == ' ' || it == '\n'
+                    }
+            }
+            val span = spans.getOrNull(si)
+            if (span != null && span.offset == ji) {
+                // Segment word sau pha nhieu lop hoan:
+                // doan truoc separator gan word/variant
+                // theo khoang cach sua doi cung la dang
+                // hoan cua span do.
+                var sepAt = -1
+                for (k in ri until rest.length) {
+                    if (rest[k] == ' ' || rest[k] == '\n' ||
+                        rest[k] in ".,!?;:"
+                    ) {
+                        sepAt = k
+                        break
+                    }
+                }
+                if (sepAt > ri) {
+                    val seg = rest.substring(ri, sepAt)
+                    if (seg.length <= span.word.length + 6 &&
+                        (editDistanceAtMost(
+                            seg, span.word, 3,
+                        ) || span.variants.any {
+                            editDistanceAtMost(seg, it, 2)
+                        }) &&
+                        matchFrom(
+                            ji + span.word.length, sepAt,
+                            si + 1,
+                        )
+                    ) {
+                        return true
+                    }
+                }
+                for (form in span.forms) {
+                    if (form.isNotEmpty() &&
+                        rest.regionMatches(
+                            ri, form, 0, form.length,
+                            ignoreCase = true,
+                        ) &&
+                        matchFrom(
+                            ji + span.word.length,
+                            ri + form.length, si + 1,
+                        )
+                    ) {
+                        return true
+                    }
+                }
+                return false
+            }
+            if (ri >= rest.length) return false
+            if (!rest[ri].equals(
+                    journalRest[ji], ignoreCase = true,
+                )
+            ) {
+                return false
+            }
+            return matchFrom(ji + 1, ri + 1, si)
+        }
+        if (spans.any {
+                it.offset !in 0 until journalRest.length
+            }
+        ) {
+            return false
+        }
+        return matchFrom(0, 0, 0)
+    }
+
+    /**
+     * Ke hoach guard cho mot word da chot. [anchor] ngu
+     * canh truoc word luc token bat dau (rong = dau van
+     * ban, chi tin khi anh chup chua bao hoa), [variants]
+     * dang hoan da biet, [journalRest] hau to da chot sau
+     * word (separator + token sau, tu nhat ky commit),
+     * [laterSpans] word sau trong journalRest, [after] anh
+     * chup truoc con tro cua so [window], [currentComposed]
+     * token dang go (rong khi khong compose) va
+     * [currentMaxTail] tran duoi editor cua token do.
+     *
+     * Ung vien: lan xuat hien anchor ma segment truoc
+     * separator dau tien la word/dang hoan VA phan rest
+     * khop journalRest + token hien tai. Khong separator
+     * sau segment = token chua dong (dang go do hoac user
+     * da xoa separator) thi khong bao gio sua. Dung mot
+     * ung vien moi phan quyet; 0 hoac >=2 la UNKNOWN.
+     */
+    fun guardPlan(
+        anchor: String,
+        word: String,
+        variants: Set<String>,
+        journalRest: String,
+        laterSpans: List<GuardSpan>,
+        currentComposed: String,
+        currentMaxTail: Int,
+        after: String?,
+        window: Int,
+        currentVariants: Set<String> = emptySet(),
+    ): GuardPlan {
+        if (after == null || word.isEmpty()) {
+            return GuardPlan(GuardVerdict.UNKNOWN)
+        }
+        val saturated = window > 0 && after.length >= window
+        if (anchor.isEmpty() && saturated) {
+            return GuardPlan(GuardVerdict.UNKNOWN)
+        }
+        val candidates = mutableListOf<GuardPlan>()
+        var from = 0
+        while (true) {
+            val at = if (anchor.isEmpty()) {
+                if (from > 0) -1 else 0
+            } else {
+                after.indexOf(anchor, from, ignoreCase = true)
+            }
+            if (at < 0) break
+            from = at + 1
+            val tail = after.substring(at + anchor.length)
+            val sepAt = tail.indexOfFirst {
+                it == ' ' || it == '\n' || it in ".,!?;:"
+            }
+            if (sepAt < 0) {
+                // Snapshot cat hau to: tail dung segment
+                // (word/dang hoan) ma journalRest da co
+                // separator + token sau, token hien tai
+                // dang go. Khong separator ma journalRest
+                // chi la separator don thi la token chua
+                // dong binh thuong, khong phai cat.
+                val seg = tail
+                val isWord = seg.equals(
+                    word, ignoreCase = true,
+                )
+                val isVariant = variants.any {
+                    it.equals(seg, ignoreCase = true)
+                }
+                if ((isWord || isVariant) &&
+                    journalRest.isNotEmpty() &&
+                    journalRest[0] in " \n.,!?;:" &&
+                    currentComposed.isNotEmpty()
+                ) {
+                    candidates.add(
+                        GuardPlan(
+                            GuardVerdict.REPAIR, seg, tail,
+                            truncated = true,
+                        ),
+                    )
+                } else if (journalRest.isNotEmpty() &&
+                    journalRest[0] in " \n.,!?;:" &&
+                    (journalRest.length >= 2 ||
+                        currentComposed.length >= 2) &&
+                    currentComposed.isNotEmpty()
+                ) {
+                    // Snapshot cat hau to roi phim ke chen
+                    // thang token hien tai sau segment
+                    // (sẻwelcome): tail = segment variant +
+                    // token hien tai, journalRest mat.
+                    val forms = (listOf(word) + variants)
+                        .sortedByDescending { it.length }
+                    for (form in forms) {
+                        if (form.isNotEmpty() &&
+                            tail.length > form.length &&
+                            tail.regionMatches(
+                                0, form, 0, form.length,
+                                ignoreCase = true,
+                            ) &&
+                            tail.substring(form.length)
+                                .let { rem ->
+                                    rem.equals(
+                                        currentComposed,
+                                        ignoreCase = true,
+                                    ) || rem in
+                                        currentVariants ||
+                                        (rem.length >= 2 &&
+                                            currentComposed
+                                                .endsWith(
+                                                    rem,
+                                                    ignoreCase =
+                                                        true,
+                                                ))
+                                }
+                        ) {
+                            candidates.add(
+                                GuardPlan(
+                                    GuardVerdict.REPAIR,
+                                    tail.substring(
+                                        0, form.length,
+                                    ),
+                                    tail,
+                                    truncated = true,
+                                ),
+                            )
+                            break
+                        }
+                    }
+                    if (candidates.isEmpty() &&
+                        tail.length <= word.length +
+                            currentComposed.length + 6 &&
+                        (listOf(word) + variants).any { form ->
+                            editDistanceAtMost(
+                                tail,
+                                form + currentComposed, 2,
+                            )
+                        }
+                    ) {
+                        // Separator mat + segment pha nhieu
+                        // lop hoan dinh token hien tai
+                        // (đddeeuổn): tail gan dang hoan +
+                        // token hien tai theo khoang cach
+                        // sua doi, dung lai word + journal.
+                        candidates.add(
+                            GuardPlan(
+                                GuardVerdict.REPAIR,
+                                tail.dropLast(
+                                    currentComposed.length,
+                                ),
+                                tail,
+                                truncated = true,
+                            ),
+                        )
+                    }
+                }
+                continue
+            }
+            val segment = tail.substring(0, sepAt)
+            val honored = segment.equals(
+                word, ignoreCase = true,
+            )
+            val reverted = !honored && (variants.any {
+                it.equals(segment, ignoreCase = true)
+            } || (segment.length <= word.length + 6 &&
+                (editDistanceAtMost(segment, word, 3) ||
+                    variants.any {
+                        editDistanceAtMost(segment, it, 2)
+                    })))
+            val rest = tail.substring(segment.length)
+            if ((honored || reverted) &&
+                guardRestMatches(
+                    rest, journalRest, laterSpans,
+                    currentComposed, currentMaxTail,
+                )
+            ) {
+                candidates.add(
+                    GuardPlan(
+                        if (honored) {
+                            GuardVerdict.HONORED
+                        } else {
+                            GuardVerdict.REPAIR
+                        },
+                        segment, tail,
+                    ),
+                )
+                continue
+            }
+            // Segment dinh word sau do mat separator
+            // (đddeeuổn,): tien to gan dang hoan cua word,
+            // hau to segment la word sau trong journal,
+            // rest khop journal sau word do. Dung lai
+            // word + journalRest + token hien tai.
+            for (span in laterSpans) {
+                if (span.offset <= 0 ||
+                    journalRest[span.offset - 1] !in
+                    " \n.,!?;:"
+                ) {
+                    continue
+                }
+                if (!segment.endsWith(
+                        span.word, ignoreCase = true,
+                    ) || segment.length <= span.word.length
+                ) {
+                    continue
+                }
+                val prefix = segment.dropLast(
+                    span.word.length,
+                )
+                val prefixOk =
+                    prefix.length <= word.length + 6 &&
+                        (editDistanceAtMost(prefix, word, 4) ||
+                            variants.any {
+                                editDistanceAtMost(
+                                    prefix, it, 3,
+                                )
+                            })
+                if (!prefixOk) continue
+                val spanEnd = span.offset + span.word.length
+                val suffixRest = journalRest.substring(spanEnd)
+                val suffixSpans = laterSpans.filter {
+                    it.offset > span.offset
+                }.map {
+                    GuardSpan(
+                        it.offset - spanEnd, it.word,
+                        it.variants,
+                    )
+                }
+                if (guardRestMatches(
+                        rest, suffixRest, suffixSpans,
+                        currentComposed, currentMaxTail,
+                    )
+                ) {
+                    candidates.add(
+                        GuardPlan(
+                            GuardVerdict.REPAIR,
+                            segment, tail,
+                            correctedTail = word +
+                                journalRest +
+                                currentComposed,
+                        ),
+                    )
+                    break
+                }
+            }
+        }
+        return if (candidates.size == 1) {
+            candidates[0]
+        } else {
+            GuardPlan(GuardVerdict.UNKNOWN)
+        }
+    }
+
     private fun removeSuffixIgnoreCase(
         text: String,
         suffix: String,
@@ -2548,6 +3090,14 @@ object EditorCompat {
          *  để bộ đếm dò định kỳ trong token dài chạy đúng. */
         fun shouldProbe(previous: String, composed: String): Boolean {
             if (discarded || composed.isEmpty()) return false
+            // Editor khong cho doc (null lien tiep): dung do
+            // sau MAX_CONSECUTIVE_UNKNOWN lan, khong IPC moi
+            // phim vinh vien vao o khong doc duoc.
+            if (consecutiveUnknown >=
+                MAX_CONSECUTIVE_UNKNOWN
+            ) {
+                return false
+            }
             // v6.9: do MOI phim, ke ca append sau khi phien da
             // proven. Ban cu giam do append khi sessionProven
             // de tiet kiem IPC: editor controlled mat span/
