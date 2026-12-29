@@ -16,12 +16,12 @@ private fun check(name: String, cond: Boolean, detail: String = "") {
 }
 
 fun main() {
-    // 8 nhóm cha tab Sticker, Gần đây đầu trước Ghim (v4.5).
+    // 8 nhóm cha tab Sticker, Ghim đầu tiên trước Gần đây (v6.5).
     check(
-        "8 nhom cha, gan day dau truoc ghim",
+        "8 nhom cha, ghim dau truoc gan day",
         StickerGroups.PARENTS.size == 8 &&
-            StickerGroups.PARENTS.first().id == "recent" &&
-            StickerGroups.PARENTS[1].id == "pinned",
+            StickerGroups.PARENTS.first().id == "pinned" &&
+            StickerGroups.PARENTS[1].id == "recent",
     )
 
     // Bảng phân loại 30 bộ đóng gói (25 cũ + 5 AI v4.4).

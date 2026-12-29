@@ -150,7 +150,7 @@ def draw_tabs(img, ox, oy):
 
 
 def draw_chips(img, ox, oy, chips, icon_dp, pad_left,
-               pad_right, margin):
+               pad_right, margin, pad_left_no_icon=None):
     """chips: [(nhan, dang_chon, anh_icon|None)]; container
     padding trai 4dp, chip le margin moi phia, cham 48dp
     pill inset doc 5dp ve 38dp, chu 14sp; chip co icon dem
@@ -161,12 +161,15 @@ def draw_chips(img, ox, oy, chips, icon_dp, pad_left,
     x = ox + 4
     for label, selected, icon in chips:
         tw = d.textlength(label, font=font(14)) / S
-        w = max(56, pad_left + pad_right + tw
+        left = pad_left if icon else (
+            pad_left if pad_left_no_icon is None
+            else pad_left_no_icon)
+        w = max(56, left + pad_right + tw
                 + (icon_dp + 5 if icon else 0))
         if x + margin >= ox + W:
             break
         pill(d, x + margin, oy + 5, w, 38, ACCENT if selected else FUNC_BG)
-        tx = x + margin + pad_left
+        tx = x + margin + left
         if icon is not None:
             thumb = icon.copy()
             thumb.thumbnail((int(icon_dp * S), int(icon_dp * S)))

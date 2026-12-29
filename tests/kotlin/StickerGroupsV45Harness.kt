@@ -21,14 +21,14 @@ fun main() {
     val imported = StickerGroups.Source.IMPORTED
     val created = StickerGroups.Source.CREATED
 
-    // Hàng cha tab Sticker: Gần đây đầu, trước Ghim, không
+    // Hàng cha tab Sticker v6.5: Ghim đầu tiên, trước Gần đây, không
     // còn chip cha Của (Của tôi là tab riêng).
     check(
         "hang cha Gan day dau truoc Ghim, khong chip Cua",
         StickerGroups.PARENTS.map { it.id } == listOf(
-            "recent", "pinned", "cat", "dog", "meme", "cute",
+            "pinned", "recent", "cat", "dog", "meme", "cute",
             "animal", "ai",
-        ) && StickerGroups.PARENTS.first().chipLabel == "Gần đây",
+        ) && StickerGroups.PARENTS.first().chipLabel == "Ghim",
         "got=${StickerGroups.PARENTS.map { it.id }}",
     )
 

@@ -71,11 +71,11 @@ def skip(name, why):
 
 
 # ---------- Version / OTA ----------
-check("version 50/6.4",
-      "versionCode = 50" in GRADLE
-      and 'versionName = "6.4"' in GRADLE)
+check("version 51/6.5",
+      "versionCode = 51" in GRADLE
+      and 'versionName = "6.5"' in GRADLE)
 check("update.json giu v4.4 day du SHA/size, khong sua",
-      0 < UPDATE["versionCode"] <= 49
+      0 < UPDATE["versionCode"] <= 50
       and UPDATE["versionName"] in UPDATE["apkUrl"]
       and len(UPDATE["sha256"] or "") == 64
       and (UPDATE["sizeBytes"] or 0) > 0)
@@ -155,9 +155,9 @@ check("peach goma moi bien the gop Mochi, milk mocha rieng",
       and "merged:milk-mocha" in GROUPS
       and "merged:mofusand" in GROUPS
       and "merged:pusheen" in GROUPS)
-check("hang cha Gan day dau, khong chip Cua trong Sticker",
-      GROUPS.index('Parent("recent"')
-      < GROUPS.index('Parent("pinned"')
+check("hang cha Ghim dau tien v6.5, khong chip Cua trong Sticker",
+      GROUPS.index('Parent("pinned"')
+      < GROUPS.index('Parent("recent"')
       < GROUPS.index('Parent("cat"')
       and 'Parent("mine"' not in GROUPS
       and GROUPS.count('Parent("') == 8)
@@ -202,11 +202,13 @@ check("ghi Gan day khi gui file/KLIPY thanh cong",
       and "commitSendPlan(plan, item.file)" in SERVICE
       and "commitSendPlan(plan, prepared.file)" in SERVICE
       and "recentSourceFile" in SERVICE)
-check("Gan day rong trang thai ro + xoa het",
+check("Gan day/Ghim rong trang thai ro, khong nut xoa het v6.5",
       "sticker_recent_empty" in SERVICE
       and "sticker_recent_empty" in STRINGS
-      and "clearRecentStickers" in SERVICE
-      and "sticker_recent_clear" in STRINGS)
+      and "sticker_pinned_empty" in SERVICE
+      and "sticker_pinned_empty" in STRINGS
+      and "clearRecentStickers" not in SERVICE
+      and "sticker_recent_clear" not in STRINGS)
 check("luoi Gan day file con ton tai, ban catalog dedupe",
       "recentItems()" in SERVICE
       and "RecentStickers.prune(recentPaths())" in SERVICE
@@ -214,8 +216,8 @@ check("luoi Gan day file con ton tai, ban catalog dedupe",
 
 # ---------- Hang chip phang v6.4 ----------
 _parent_labels = re.findall(r'Parent\("[^"]+", "([^"]+)",', GROUPS)
-check("nhom phang Gan day..AI dau hang, khong chip tim",
-      _parent_labels == ["Gần đây", "Ghim", "Mèo", "Chó",
+check("nhom phang Ghim dau..AI dau hang v6.5, khong chip tim",
+      _parent_labels == ["Ghim", "Gần đây", "Mèo", "Chó",
                          "Meme", "Cute", "Thú", "AI"]
       and "sticker_search_pack_chip" not in STRINGS)
 

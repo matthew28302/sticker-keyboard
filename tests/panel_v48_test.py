@@ -277,11 +277,10 @@ check("service: xóa emoji không thêm vào hàng cuộn, click wired",
 
 # --- Giữ hành vi v4.5 ---
 parents = re.findall(r'Parent\("(\w+)",', GROUPS)
-check("hàng cha: Gần đây, Ghim đầu rồi Mèo/Chó/Meme/Cute/Thú/AI",
-      parents == ["recent", "pinned", "cat", "dog", "meme",
+check("hàng cha v6.5: Ghim đầu tiên, Gần đây rồi Mèo/Chó/Meme/Cute/Thú/AI",
+      parents == ["pinned", "recent", "cat", "dog", "meme",
                   "cute", "animal", "ai"], str(parents))
 for token in ["togglePinnedPack", "onLongClick = { togglePinnedPack(pack) }",
-              "clearRecentStickers", "__recent_clear__",
               "isAvailable",
               "runKlipySearch", "showEmojiSuggestions",
               "packScrollPositions", "savePackScroll",
@@ -298,10 +297,10 @@ check("thumbnail Glide đúng cỡ + recycle hủy request",
       and "onViewRecycled" in STICKER_ADAPTER)
 
 # --- Version / OTA / render ---
-check("version 50/6.4", "versionCode = 50" in GRADLE
-      and 'versionName = "6.4"' in GRADLE)
+check("version 51/6.5", "versionCode = 51" in GRADLE
+      and 'versionName = "6.5"' in GRADLE)
 check("update.json giữ nguyên ban truoc đầy đủ SHA (OTA parent lam)",
-      0 < UPDATE["versionCode"] <= 49 and UPDATE["versionName"] in UPDATE["apkUrl"]
+      0 < UPDATE["versionCode"] <= 50 and UPDATE["versionName"] in UPDATE["apkUrl"]
       and len(UPDATE["sha256"] or "") == 64
       and (UPDATE["sizeBytes"] or 0) > 0)
 try:

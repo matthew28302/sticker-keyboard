@@ -19,7 +19,7 @@ import java.text.Normalizer
  *
  * Cấu trúc v4.5 — một bộ logic chỉ ở MỘT nơi, không hiện cả
  * hai tab như v4.4:
- * - Tab Sticker (có sẵn): hàng cha gọn Gần đây / Ghim / Mèo /
+ * - Tab Sticker (có sẵn): hàng cha gọn Ghim / Gần đây / Mèo /
  *   Chó / Meme / Cute / Thú / AI (+ chip tìm icon ở đầu),
  *   thấy hết trong 390dp không lướt ngang. Chỉ bộ có nguồn
  *   đóng gói hoặc tải thêm đã tải mới ở đây; bộ gộp nhân vật
@@ -48,18 +48,19 @@ object StickerGroups {
         val fullLabel: String,
     )
 
-    // Hàng cha tab Sticker v4.5: Gần đây đầu tiên (trước
-    // Ghim, user yêu cầu), rồi Ghim + 6 nhóm chủ đề. Không
-    // còn chip cha "Của" trong tab Sticker — Của tôi là tab
-    // riêng ở hàng tab trên. Chip cha tên ngắn không emoji +
-    // chip tìm chỉ icon 🔍 ở đầu: chip to 48dp v4.8 nên hàng
-    // cuộn ngang ở màn hẹp, Gần đây/Ghim đầu hàng thấy ngay,
+    // Hàng cha tab Sticker: Ghim ĐẦU TIÊN (v6.5, user:
+    // "ghim k còn ở đầu, rồi lòi ra nút xoá hết? chi vậy
+    // ní" — Ghim phải đứng đầu hàng chip, trước Gần đây,
+    // và luôn hiện kể cả chưa ghim bộ nào), rồi Gần đây +
+    // 6 nhóm chủ đề. Không còn chip cha "Của" trong tab
+    // Sticker — Của tôi là tab riêng ở hàng tab trên. Chip
+    // cha tên ngắn không emoji: chip to 48dp nên hàng cuộn
+    // ngang ở màn hẹp, Ghim/Gần đây đầu hàng thấy ngay,
     // chip đang chọn cuộn vào tầm nhìn; tên đầy đủ ở
-    // fullLabel cho
-    // TalkBack/tìm kiếm/chip quay lại.
+    // fullLabel cho TalkBack.
     val PARENTS: List<Parent> = listOf(
-        Parent("recent", "Gần đây", "Gần đây"),
         Parent("pinned", "Ghim", "Ghim"),
+        Parent("recent", "Gần đây", "Gần đây"),
         Parent("cat", "Mèo", "Mèo"),
         Parent("dog", "Chó", "Chó"),
         Parent("meme", "Meme", "Meme & chữ Việt"),
@@ -68,6 +69,7 @@ object StickerGroups {
         Parent("ai", "AI", "AI"),
     )
 
+    const val PINNED_PARENT_ID = "pinned"
     const val RECENT_PARENT_ID = "recent"
     const val MINE_PARENT_ID = "mine"
 
@@ -594,7 +596,8 @@ object StickerGroups {
         pinned: List<String>,
     ): Boolean = when (parentId) {
         RECENT_PARENT_ID -> false
-        "pinned" -> isAvailable(sources) && packId in pinned
+        PINNED_PARENT_ID ->
+            isAvailable(sources) && packId in pinned
         MINE_PARENT_ID -> isMineOnly(sources)
         else -> isAvailable(sources) &&
             topicParentOf(label, packId, sources) == parentId

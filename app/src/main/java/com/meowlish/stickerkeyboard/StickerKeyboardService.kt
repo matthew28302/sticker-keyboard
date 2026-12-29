@@ -717,12 +717,12 @@ class StickerKeyboardService : InputMethodService() {
     // Catalog hợp nhất mọi nguồn local (đóng gói + tải thêm +
     // import + tự tạo) nhưng một bộ logic chỉ hiện ở MỘT nơi
     // (v4.5): bộ có đóng gói/tải thêm ở tab Sticker (hàng cha
-    // Gần đây/Ghim/Mèo/Chó/Meme/Cute/Thú/AI), bộ chỉ import/
+    // Ghim/Gần đây/Mèo/Chó/Meme/Cute/Thú/AI), bộ chỉ import/
     // tự tạo ở tab Của tôi. Cùng nhân vật gộp một bộ duy nhất
     // (Bubu, Mochi Peach gồm Peach Goma, Mofusand...), dedupe
     // hash + gần trùng ở tầng hiển thị (không xóa file gốc).
     // v6.4: hàng chip MỘT cấp phẳng (user: ấn Chó lại hiện
-    // các loại chó, phiền): Gần đây/Ghim/nhóm chủ đề/từng bộ
+    // các loại chó, phiền): Ghim/Gần đây/nhóm chủ đề/từng bộ
     // cùng một hàng cuộn ngang, chọn chip nào lưới của mục
     // đó hiện ngay (nhóm = gộp mọi bộ trong nhóm). Không còn
     // drill-down cha -> con, không chip tìm kiếm bộ local.
@@ -757,7 +757,7 @@ class StickerKeyboardService : InputMethodService() {
         emptyMap()
     // Sticker dùng gần đây (v4.5): đường dẫn file vừa gửi,
     // mới nhất trước, nạp lười từ prefs rồi giữ trong bộ nhớ
-    // như ghim; null = chưa nạp. Nhóm Gần đây đầu hàng cha
+    // như ghim; null = chưa nạp. Nhóm Gần đây ngay sau Ghim đầu hàng
     // tab Sticker hiện lưới này thay vì một bộ sticker.
     private var recentStickerPaths: List<String>? = null
     private var longPressPopup: PopupWindow? = null
@@ -8236,11 +8236,11 @@ class StickerKeyboardService : InputMethodService() {
      * đầu tiên (v4.1 + v4.4), hàng chip dựng lại với dấu 📌
      * và thứ tự mới. Lưới submit lại ngay (vòng 2 v6.4):
      * đang xem lưới Ghim mà bỏ ghim thì bộ đó rời lưới, bỏ
-     * ghim bộ cuối thì Ghim rỗng, ensureSelection fallback
-     * chip sáng sang nhóm đầu tiên (Mèo) — lưới cũ không
-     * được treo dưới chip mới. Selection không đổi thì giữ
-     * vị trí cuộn lưới, fallback đổi selection thì về đầu
-     * lưới như chọn chip mới.
+     * ghim bộ cuối thì ở lại chip Ghim đầu hàng với trạng
+     * thái rỗng rõ ràng (v6.5 chip Ghim luôn hiện) — lưới
+     * cũ không được treo dưới chip mới. Selection không
+     * đổi thì giữ vị trí cuộn lưới, selection đổi thì về
+     * đầu lưới như chọn chip mới.
      */
     private fun togglePinnedPack(pack: LocalPack) {
         val next = PinnedStickerGroups.toggle(
@@ -8267,8 +8267,8 @@ class StickerKeyboardService : InputMethodService() {
         ).show()
         // Thứ tự chip đổi theo ghim: cuộn chip đang chọn vào
         // tầm nhìn như đường chọn chip. buildStickerChips
-        // chạy ensureSelection nên fallback (Ghim rỗng) đã
-        // đổi selectedParentId tại đây nếu có.
+        // chạy ensureSelection nên selection đã hợp lệ tại
+        // đây (Ghim rỗng vẫn ở lại Ghim, v6.5).
         buildStickerChips(scrollSelectedIntoView = true)
         if (selectedParentId == parentBefore &&
             selectedPackId == packBefore
@@ -8443,12 +8443,15 @@ class StickerKeyboardService : InputMethodService() {
         )
     }
 
-    /** Hàng cha tab Sticker: Gần đây luôn hiện (kể cả rỗng,
-     *  để user thấy chỗ sticker vừa gửi sẽ nằm), Ghim/chủ đề
-     *  chỉ khi có bộ có sẵn trong nhóm. */
+    /** Hàng cha tab Sticker: Ghim ĐẦU TIÊN và luôn hiện kể
+     *  cả chưa ghim bộ nào (v6.5, user: "ghim k còn ở đầu"),
+     *  Gần đây luôn hiện kể cả rỗng, chủ đề chỉ khi có bộ
+     *  có sẵn trong nhóm. Thứ tự lấy thẳng từ
+     *  StickerGroups.PARENTS (Ghim, Gần đây, Mèo, Chó...). */
     private fun parentsPresent(): List<StickerGroups.Parent> =
         StickerGroups.PARENTS.filter {
-            it.id == StickerGroups.RECENT_PARENT_ID ||
+            it.id == StickerGroups.PINNED_PARENT_ID ||
+                it.id == StickerGroups.RECENT_PARENT_ID ||
                 childrenOf(it.id).isNotEmpty()
         }
 
@@ -8458,6 +8461,11 @@ class StickerKeyboardService : InputMethodService() {
     private fun isRecentSelected(): Boolean =
         currentPack == "bundled" &&
             selectedParentId == StickerGroups.RECENT_PARENT_ID
+
+    private fun isPinnedSelected(): Boolean =
+        currentPack == "bundled" &&
+            selectedPackId == null &&
+            selectedParentId == StickerGroups.PINNED_PARENT_ID
 
     // ---- Sticker dùng gần đây (v4.5) ----
 
@@ -8487,8 +8495,8 @@ class StickerKeyboardService : InputMethodService() {
 
     /** Quên mục Gần đây file đã bị xóa/dọn cache và khử
      *  trùng canonical, lưu lại nếu đổi. Gọi trước khi dựng
-     *  chip Gần đây để chip Xóa hết không treo khi danh sách
-     *  vừa prune thành rỗng. */
+     *  chip Gần đây để số lượng/icon chip đúng khi danh
+     *  sách vừa prune thành rỗng. */
     private fun pruneRecentPaths(): List<String> {
         val existing = RecentStickers.prune(recentPaths()) {
             File(it).isFile
@@ -8526,19 +8534,6 @@ class StickerKeyboardService : InputMethodService() {
             buildStickerChips()
             submitSelectedPack()
         }
-    }
-
-    private fun clearRecentStickers() {
-        recentStickerPaths = emptyList()
-        prefs.edit().remove(
-            KeyboardSettings.KEY_STICKER_RECENT,
-        ).apply()
-        Toast.makeText(
-            this, R.string.sticker_recent_cleared,
-            Toast.LENGTH_SHORT,
-        ).show()
-        buildStickerChips()
-        submitSelectedPack()
     }
 
     /**
@@ -8694,6 +8689,17 @@ class StickerKeyboardService : InputMethodService() {
             rememberTabSelection()
             return
         }
+        if (selectedParentId ==
+            StickerGroups.PINNED_PARENT_ID &&
+            selectedPackId == null
+        ) {
+            // Ghim luôn hiện đầu hàng kể cả rỗng (v6.5): user
+            // chủ ý ấn chip Ghim (hoặc vừa bỏ ghim bộ cuối
+            // khi đang xem Ghim) thì ở lại Ghim với trạng
+            // thái rỗng, không bị fallback đá sang nhóm khác.
+            rememberTabSelection()
+            return
+        }
         val pack = selectedPack()
         if (pack != null &&
             StickerGroups.isAvailable(pack.sources)
@@ -8705,9 +8711,11 @@ class StickerKeyboardService : InputMethodService() {
             return
         }
         // Không có bộ cụ thể hợp lệ: lưới gộp của nhóm đang
-        // nhớ nếu nhóm còn bộ, không thì Ghim/nhóm đầu tiên
-        // có bộ. Catalog chưa nạp xong (rỗng) thì giữ nguyên
-        // lựa chọn nhớ, nạp xong ensure lại.
+        // nhớ nếu nhóm còn bộ, không thì mục đầu tiên CÓ bộ
+        // (Ghim có ghim thì Ghim, chưa ghim thì nhóm chủ đề
+        // đầu tiên — mở panel lần đầu không rơi vào lưới
+        // Ghim/Gần đây rỗng). Catalog chưa nạp xong (rỗng)
+        // thì giữ nguyên lựa chọn nhớ, nạp xong ensure lại.
         selectedPackId = null
         val parent = selectedParentId
         if (parent != null &&
@@ -8717,7 +8725,8 @@ class StickerKeyboardService : InputMethodService() {
             return
         }
         val fallback = parentsPresent().firstOrNull {
-            it.id != StickerGroups.RECENT_PARENT_ID
+            it.id != StickerGroups.RECENT_PARENT_ID &&
+                childrenOf(it.id).isNotEmpty()
         }
         if (fallback != null) {
             selectedParentId = fallback.id
@@ -8752,7 +8761,7 @@ class StickerKeyboardService : InputMethodService() {
             .apply()
     }
 
-    /** Chọn chip nhóm phẳng (Gần đây/Ghim/Chó/Mèo/...):
+    /** Chọn chip nhóm phẳng (Ghim/Gần đây/Chó/Mèo/...):
      *  lưới gộp của nhóm hiện ngay, không hiện hàng bộ con. */
     private fun selectParent(parentId: String) {
         selectedParentId = parentId
@@ -8800,15 +8809,26 @@ class StickerKeyboardService : InputMethodService() {
         return result
     }
 
-    /** Lưới hiện tại theo chip phẳng; Gần đây rỗng hiện
-     *  trạng thái rõ thay vì lưới trống im lặng. */
+    /** Chuỗi trạng thái rỗng của lựa chọn hiện tại (Ghim
+     *  chưa ghim bộ nào / Gần đây chưa gửi sticker nào),
+     *  null khi lưới có sticker hoặc đang xem mục khác. */
+    private fun selectionEmptyMessage(
+        items: List<StickerAdapter.Item>,
+    ): Int? = when {
+        items.isNotEmpty() -> null
+        isPinnedSelected() -> R.string.sticker_pinned_empty
+        isRecentSelected() -> R.string.sticker_recent_empty
+        else -> null
+    }
+
+    /** Lưới hiện tại theo chip phẳng; Ghim/Gần đây rỗng
+     *  hiện trạng thái rõ thay vì lưới trống im lặng. */
     private fun submitSelectedPack() {
         val items = itemsForSelection()
         submitStickerItems(items, 0)
-        if (isRecentSelected() && items.isEmpty()) {
-            klipyStatus.text = getString(
-                R.string.sticker_recent_empty,
-            )
+        val emptyMessage = selectionEmptyMessage(items)
+        if (emptyMessage != null) {
+            klipyStatus.text = getString(emptyMessage)
             klipyStatus.visibility = View.VISIBLE
         } else {
             setKlipyStatus(null)
@@ -8820,17 +8840,16 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     /** Submit lưới lựa chọn phẳng giữ vị trí cuộn đã nhớ
-     *  của tab (chuyển tab/nạp nền/dedupe xong), Gần đây
-     *  rỗng vẫn hiện trạng thái rõ. */
+     *  của tab (chuyển tab/nạp nền/dedupe xong), Ghim/Gần
+     *  đây rỗng vẫn hiện trạng thái rõ. */
     private fun submitSelectionPreservingScroll(packId: String) {
         val items = itemsForSelection()
         submitStickerItems(
             items, packScrollPositions[packId]?.first ?: 0,
         )
-        if (isRecentSelected() && items.isEmpty()) {
-            klipyStatus.text = getString(
-                R.string.sticker_recent_empty,
-            )
+        val emptyMessage = selectionEmptyMessage(items)
+        if (emptyMessage != null) {
+            klipyStatus.text = getString(emptyMessage)
             klipyStatus.visibility = View.VISIBLE
         } else if (currentPack == "bundled" ||
             currentPack == "mine"
@@ -8945,8 +8964,8 @@ class StickerKeyboardService : InputMethodService() {
             // Chip phẳng v6.4 gọn hơn v6.3 nhưng chạm vẫn
             // cao 48dp: chữ 14sp, đệm ngang 10dp, lề 3+3dp
             // cách chip kề 6dp, rộng tối thiểu 56dp, icon
-            // đại diện 24dp. Hàng một cấp cuộn ngang; Gần
-            // đây/Ghim/nhóm ở đầu, chip đang chọn cuộn vào
+            // đại diện 24dp. Hàng một cấp cuộn ngang; Ghim
+            // đầu tiên rồi Gần đây/nhóm, chip đang chọn cuộn vào
             // tầm nhìn sau khi dựng hàng.
             textSize = 14f
             layoutParams = LinearLayout.LayoutParams(
@@ -9064,9 +9083,12 @@ class StickerKeyboardService : InputMethodService() {
      * hiện ra các loại sticker chó. phiền quá. bố cục lại
      * cho gọn gàng, dễ thao tác và nhanh gọn hơn"; bỏ nút
      * tìm kiếm vô dụng): tab Sticker một hàng cuộn ngang
-     * Gần đây, Ghim (khi có bộ ghim), Mèo/Chó/Meme/Cute/
-     * Thú/AI, rồi từng bộ có sẵn (ghim trước), cuối hàng
-     * + Tải thêm. Chọn chip nhóm là lưới gộp sticker của
+     * Ghim (ĐẦU TIÊN, luôn hiện kể cả chưa ghim — v6.5
+     * user: "ghim k còn ở đầu, rồi lòi ra nút xoá hết? chi
+     * vậy ní", nên cũng bỏ hẳn chip Xóa hết khỏi hàng),
+     * Gần đây, Mèo/Chó/Meme/Cute/Thú/AI, rồi từng bộ có
+     * sẵn (ghim trước), cuối hàng + Tải thêm. Chọn chip
+     * nhóm là lưới gộp sticker của
      * nhóm hiện ngay, chọn chip bộ là lưới bộ đó, không
      * còn cấp con/chip quay lại/chip tìm kiếm. Tab Của tôi
      * phẳng như cũ: bộ import/tự tạo (ghim trước) +
@@ -9090,9 +9112,8 @@ class StickerKeyboardService : InputMethodService() {
         buildCatalogIfNeeded()
         ensureSelection()
         if (isRecentSelected()) {
-            // Prune trước khi tính dấu hiệu hàng chip: danh
-            // sách vừa rỗng thì chip Xóa hết biến mất ngay,
-            // không treo trên lưới trống.
+            // Prune trước khi tính dấu hiệu hàng chip để
+            // số lượng/icon chip Gần đây đúng ngay.
             pruneRecentPaths()
         }
         val pinned = unifiedPinned()
@@ -9117,16 +9138,14 @@ class StickerKeyboardService : InputMethodService() {
             )
         }
         // Signature cache hàng chip gồm pinned + recent +
-        // tập nhóm/bộ + có chip Xóa hết hay không: ghim đổi
-        // thứ tự/nhãn/icon, recent đổi icon chip Gần đây.
+        // tập nhóm/bộ: ghim đổi thứ tự/nhãn/icon, recent
+        // đổi icon chip Gần đây.
         // KHÔNG gồm lựa chọn đang sáng: chọn chip khác chỉ
         // đổi style, dựng lại ~35 chip + tải lại icon mỗi
         // lần chạm là lag/nháy hàng chip (v6.4).
         val signature = "flat:" + currentPack + "|" +
             parents.joinToString(",") { it.id } + "|" +
             packs.joinToString(",") { "${it.id}:${it.items.size}" } +
-            "|rclear:" + (isRecentSelected() &&
-                recentPaths().isNotEmpty()) +
             "|pin:" + pinned.joinToString(",") +
             "|recent:" + recentPaths().size + ":" +
             (recentPaths().firstOrNull() ?: "")
@@ -9242,31 +9261,6 @@ class StickerKeyboardService : InputMethodService() {
                     ),
                     "parent:${parent.id}",
                 )
-                // Đang xem Gần đây: Xóa hết ngay sau chip
-                // Gần đây trong cùng hàng phẳng, không cần
-                // vào cấp con mới thấy như bản cũ.
-                if (parent.id ==
-                    StickerGroups.RECENT_PARENT_ID &&
-                    isRecentSelected() &&
-                    recentPaths().isNotEmpty()
-                ) {
-                    addChip(
-                        makeChip(
-                            getString(
-                                R.string.sticker_recent_clear,
-                            ),
-                            getString(
-                                R.string
-                                    .sticker_recent_clear_desc,
-                            ),
-                            "__recent_clear__",
-                            onClick = {
-                                clearRecentStickers()
-                            },
-                        ),
-                        "__recent_clear__",
-                    )
-                }
             }
             for (pack in packs) {
                 addPackChip(pack, pack.parentId)
@@ -10355,7 +10349,7 @@ class StickerKeyboardService : InputMethodService() {
             else -> {
                 setKlipyStatus(null)
                 // Tách nguồn v4.5: tab Sticker chỉ bộ có sẵn
-                // (Gần đây/Ghim/chủ đề), tab Của tôi chỉ bộ
+                // (Ghim/Gần đây/chủ đề), tab Của tôi chỉ bộ
                 // import/tự tạo — một bộ chỉ ở một tab. Cả hai
                 // cache nạp nền, phần nào về trước hiện trước,
                 // phần còn lại về dựng lại catalog (bộ gộp đủ

@@ -134,8 +134,10 @@ check("chip bo chon = selectPack cung hang",
       and "onClick = { selectPack(pack, parentId) }" in build)
 check("Cua toi phang + Nhap sticker cuoi hang, khong tim kiem",
       '"__import__"' in build and "MINE_PARENT_ID" in build)
-check("Xoa het Gan day ngay trong hang phang",
-      '"__recent_clear__"' in build)
+check("v6.5 bo han chip Xoa het khoi hang phang (user: "
+      "'loi ra nut xoa het? chi vay ni')",
+      '"__recent_clear__"' not in build
+      and "clearRecentStickers" not in SVC)
 sel_parent = SVC[SVC.index("private fun selectParent"):]
 sel_parent = sel_parent[:sel_parent.index("private fun selectPack")]
 check("selectParent xoa pack cu -> luoi gop, khong cap con",
@@ -229,9 +231,9 @@ check("selection khong doi: submit lai luoi giu cuon (bo ghim "
       and "selectedPackId == packBefore" in toggle
       and "submitSelectionPreservingScroll(currentPack)" in toggle
       and "restorePackScroll(currentPack)" in toggle)
-check("fallback doi selection (bo ghim bo cuoi, chip sang Meo): "
-      "luu selection + submit luoi moi ve dau, khong treo luoi "
-      "Ghim cu duoi chip Meo",
+check("selection doi thi luu selection + submit luoi moi ve "
+      "dau, khong treo luoi cu duoi chip moi (v6.5 bo ghim bo "
+      "cuoi o lai Ghim rong, khong doi selection)",
       "persistSelection()" in toggle
       and "submitSelectedPack()" in toggle
       and toggle.index("submitSelectionPreservingScroll(currentPack)")
@@ -254,10 +256,10 @@ check("render the nen o card inset 3dp bo 14 + vien keyStroke",
       and "fill=KEY_BG" in render)
 
 # --- Version, khong dung update.json ---
-check("versionCode 50 / versionName 6.4",
-      "versionCode = 50" in GRADLE and 'versionName = "6.4"' in GRADLE)
-check("update.json chua doi sang 6.4 (OTA parent lam sau Release)",
-      UPDATE.get("versionName") != "6.4")
+check("versionCode 51 / versionName 6.5",
+      "versionCode = 51" in GRADLE and 'versionName = "6.5"' in GRADLE)
+check("update.json chua doi sang 6.5 (OTA parent lam sau Release)",
+      UPDATE.get("versionName") != "6.5")
 
 print(f"panel_v64: {passed} passed, {failed} failed")
 raise SystemExit(1 if failed else 0)

@@ -270,7 +270,7 @@
     <string name="import_deleted">Đã xóa nhóm sticker</string>
     <string name="import_renamed">Đã đổi tên nhóm</string>
     <string name="packs_title">Bộ sticker tải thêm</string>
-    <string name="packs_desc">Thích bộ nào ấn Tải về bộ đó: sticker hiện ngay trên bàn phím trong nhóm chủ đề của bộ (Mèo/Chó/Meme/Cute/Thú/AI), giữ nguyên qua cập nhật app. Nhấn giữ chip tên bộ trên bàn phím để ghim bộ vào nhóm Ghim cho dễ tìm, nhấn giữ lần nữa để bỏ ghim. Sticker vừa gửi nằm ở nhóm Gần đây đầu tab Sticker. Bộ bạn tự nhập chỉ hiện ở tab Của tôi. Xóa bộ bất cứ lúc nào để giải phóng dung lượng.</string>
+    <string name="packs_desc">Thích bộ nào ấn Tải về bộ đó: sticker hiện ngay trên bàn phím trong nhóm chủ đề của bộ (Mèo/Chó/Meme/Cute/Thú/AI), giữ nguyên qua cập nhật app. Nhấn giữ chip tên bộ trên bàn phím để ghim bộ vào nhóm Ghim cho dễ tìm, nhấn giữ lần nữa để bỏ ghim. Nhóm Ghim đứng đầu hàng chip tab Sticker, sticker vừa gửi nằm ở nhóm Gần đây ngay sau Ghim. Bộ bạn tự nhập chỉ hiện ở tab Của tôi. Xóa bộ bất cứ lúc nào để giải phóng dung lượng.</string>
     <string name="packs_chip">+ Tải thêm</string>
     <!-- Ghim bộ/nhóm sticker lên đầu hàng chip (v4.1): nhấn giữ chip -->
     <string name="sticker_group_pinned">Đã ghim “%1$s”. Nhấn giữ chip lần nữa để bỏ ghim.</string>
@@ -280,9 +280,7 @@
     <!-- Gom nhóm cha/con + tìm bộ local (v4.4), Gần đây + tách import (v4.5) -->
     <string name="sticker_recent_chip_desc">Sticker dùng gần đây, %1$d sticker vừa gửi</string>
     <string name="sticker_recent_empty">Chưa có sticker gần đây. Gửi một sticker bất kỳ, nó sẽ hiện ở đây để gửi lại nhanh.</string>
-    <string name="sticker_recent_clear">Xóa hết</string>
-    <string name="sticker_recent_clear_desc">Xóa danh sách sticker dùng gần đây</string>
-    <string name="sticker_recent_cleared">Đã xóa sticker gần đây.</string>
+    <string name="sticker_pinned_empty">Chưa ghim bộ nào. Nhấn giữ chip tên bộ để ghim bộ vào đây, bộ đã ghim nằm ngay đầu hàng chip.</string>
     <string name="sticker_parent_chip_desc">Nhóm %1$s, %2$d sticker</string>
     <string name="packs_download">Tải về</string>
     <string name="packs_downloading">Đang tải %1$d%%</string>

@@ -415,8 +415,8 @@ check("pending age tracked", "pendingEchoAtMs" in SVC)
 check("no app package patch",
       "org.telegram" not in SVC and "org.telegram" not in GUARD
       and "shopee" not in SVC.lower())
-check("version 50/6.4", "versionCode = 50" in GRADLE
-      and 'versionName = "6.4"' in GRADLE)
+check("version 51/6.5", "versionCode = 51" in GRADLE
+      and 'versionName = "6.5"' in GRADLE)
 
 # --- Harness Kotlin that ---
 ANDROID_BUILD = pathlib.Path.home() / "workspace/.android-build"
