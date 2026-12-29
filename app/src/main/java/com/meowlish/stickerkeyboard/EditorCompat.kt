@@ -634,7 +634,18 @@ object EditorCompat {
             }
             if (exact) return StaleMatch.EXACT
         }
-        if (!captureSaturated) return StaleMatch.NONE
+        // Vong 5: EXPANDED la gia thuyet "dau ngu canh bi
+        // cat lo them truoc context da chup" — khong gate
+        // theo captureSaturated o day nua. Selection trong
+        // judgeTransformSnapshot quyet dinh: ngu canh biet
+        // tron (anh truoc chua cham tran cua so chup) thi
+        // EXACT thang EXPANDED; capture bao hoa thi moi gia
+        // thuyet khop (exact/expanded/honored) ngang nhau,
+        // nhieu ket qua khac nhau la mo ho that UNKNOWN.
+        // Caller khai sai beforeWindow (rong hon cua so chup
+        // that, anh sau wide lo them dau ngu canh) van cuu
+        // duoc ung vien expanded duy nhat thay vi generic
+        // fallback an mat ky tu ngu canh (xcoco).
         val endsWithTail =
             afterSnapshot.length >= tailLength &&
                 context.regionMatches(
@@ -659,7 +670,12 @@ object EditorCompat {
         // o cuoi anh chup sau kem stale la bang chung can
         // lech. Context rong/ngan thi endsWith la khop gia
         // cua duplicate/wipe, khong dung nhanh nay.
-        if (context.length >= 8 &&
+        // Context da chup ngan (<8) van expanded duoc khi
+        // capture bao hoa that: previous dai chiem cua so
+        // hep (token65 previous62 context3), dau ngu canh
+        // lo them o wide la ngu canh tiep noi. Mo ho gia
+        // thuyet selection xu ly UNKNOWN, khong chan cung.
+        if ((context.length >= 8 || captureSaturated) &&
             afterSnapshot.length > tailLength && endsWithTail
         ) {
             return StaleMatch.EXPANDED
@@ -763,101 +779,154 @@ object EditorCompat {
         }
 
     /** Co dang literal ve dang compose: coo -> cô,
-     *  phee -> phê, pheej -> phệ, dd -> đ, as -> á. Chi
-     *  dung sinh ung vien stage trung gian, khong thay
-     *  TelexEngine (khong xu ly huy dau/ngu canh am tiet). */
-    private fun contractTelex(
-        text: String,
-        toneFirst: Boolean = false,
-    ): String {
-        var result = text
-        fun applyTone(input: String): String {
-            val out = StringBuilder(input.length)
-            var i = 0
-            while (i < input.length) {
-                val ch = input[i]
-                val next = input.getOrNull(i + 1)
-                val toneAt = if (next == null) {
+     *  phee -> phê, pheej -> phệ, dd -> đ, as -> á, w mot
+     *  minh -> ư (stage dau week, vong 5 F4: editor ket o
+     *  ư khi current wee, thieu ung vien nay generic
+     *  fallback an mat ngu canh meo lap). Chi dung sinh
+     *  ung vien stage trung gian, khong thay TelexEngine
+     *  (khong xu ly huy dau/ngu canh am tiet).
+     *
+     *  Vong 5 perf: mot luot quet trai->phai thay ban cu
+     *  repeat(2) x ~67 replace toan chuoi (judgeEcho token
+     *  raw48 + lich su stage ~283-370ms JVM, tren duong
+     *  probe/echo moi phim). Cap mu/moc/trang + phim dau
+     *  thanh ngay sau, nguyen am + phim dau + nguyen am
+     *  goc keo dai (daja -> dậ), chu co dau + nguyen am
+     *  goc (ạ + a -> ậ) xu ly tai cho bang lookahead. */
+    private fun contractTelex(text: String): String {
+        if (text == "w") return "ư"
+        if (text == "W") return "Ư"
+        fun toneGroupOf(ch: Char) = toneGroups.firstOrNull {
+            it.first == ch.lowercaseChar()
+        }
+        fun circumflexOf(base: Char): Char? = when (base) {
+            'a' -> 'â'
+            'e' -> 'ê'
+            'o' -> 'ô'
+            else -> null
+        }
+        fun withCase(ch: Char, upper: Boolean): Char =
+            if (upper) ch.uppercaseChar() else ch
+        val out = StringBuilder(text.length)
+        var i = 0
+        while (i < text.length) {
+            val ch = text[i]
+            val next = text.getOrNull(i + 1)
+            val next2 = text.getOrNull(i + 2)
+            val lower = ch.lowercaseChar()
+            // Cap Telex: aa/ee/oo/dd/aw/ow/uw.
+            val pair: Char? = if (next == null) {
+                null
+            } else {
+                when ("$lower${next.lowercaseChar()}") {
+                    "aa" -> 'â'
+                    "ee" -> 'ê'
+                    "oo" -> 'ô'
+                    "dd" -> 'đ'
+                    "aw" -> 'ă'
+                    "ow" -> 'ơ'
+                    "uw" -> 'ư'
+                    else -> null
+                }
+            }
+            if (pair != null) {
+                val group = toneGroupOf(pair)
+                val toneAt = if (next2 == null ||
+                    !next2.isLowerCase()
+                ) {
                     -1
                 } else {
-                    toneKeys.indexOf(next.lowercaseChar())
+                    toneKeys.indexOf(next2.lowercaseChar())
                 }
-                val group = toneGroups.firstOrNull {
-                    it.first == ch.lowercaseChar()
-                }
-                if (group != null && toneAt >= 0 &&
-                    next != null && next.isLowerCase()
-                ) {
-                    val toned = group.second[toneAt]
+                if (group != null && toneAt >= 0) {
                     out.append(
-                        if (ch.isUpperCase()) {
-                            toned.uppercaseChar()
-                        } else {
-                            toned
-                        },
+                        withCase(
+                            group.second[toneAt],
+                            ch.isUpperCase(),
+                        ),
+                    )
+                    i += 3
+                } else {
+                    out.append(withCase(pair, ch.isUpperCase()))
+                    i += 2
+                }
+                continue
+            }
+            // Nguyen am + phim dau thanh, keo dai nguyen am
+            // goc ngay sau thanh dau mu co dau (daja -> dậ).
+            val group = toneGroupOf(ch)
+            val toneAt = if (next == null ||
+                !next.isLowerCase()
+            ) {
+                -1
+            } else {
+                toneKeys.indexOf(next.lowercaseChar())
+            }
+            if (group != null && toneAt >= 0) {
+                val circumflex = circumflexOf(lower)
+                if (circumflex != null && next2 != null &&
+                    next2.lowercaseChar() == lower
+                ) {
+                    val toned = toneGroupOf(circumflex)!!
+                        .second[toneAt]
+                    out.append(
+                        withCase(toned, ch.isUpperCase()),
+                    )
+                    i += 3
+                } else {
+                    out.append(
+                        withCase(
+                            group.second[toneAt],
+                            ch.isUpperCase(),
+                        ),
                     )
                     i += 2
-                } else {
-                    out.append(ch)
-                    i++
                 }
+                continue
             }
-            return out.toString()
-        }
-        fun applyPairs(input: String): String {
-            var out = input
-            val pairs = listOf(
-                "aa" to 'â', "ee" to 'ê', "oo" to 'ô',
-                "dd" to 'đ', "aw" to 'ă', "ow" to 'ơ',
-                "uw" to 'ư',
-            )
-            for ((pair, contracted) in pairs) {
-                out = out.replace(
-                    pair, contracted.toString(),
-                    ignoreCase = true,
+            // Chu co dau thanh + nguyen am goc: ạ + a -> ậ.
+            val plainBase = plainMap[ch]
+            val stripBase = stripToneMap[ch]
+            if (plainBase != null && stripBase != null &&
+                next != null &&
+                next.lowercaseChar() ==
+                plainBase.lowercaseChar()
+            ) {
+                val circumflex = circumflexOf(
+                    plainBase.lowercaseChar(),
                 )
-            }
-            // Keo dai nguyen am co dau: ạ + a -> ậ,
-            // ẹ + e -> ệ, ọ + o -> ộ (stage daja -> dậ).
-            for ((base, toned) in toneGroups) {
-                val circumflex = when (base) {
-                    'a' -> 'â'
-                    'e' -> 'ê'
-                    'o' -> 'ô'
-                    else -> null
-                } ?: continue
-                val circumflexToned = toneGroups
-                    .first { it.first == circumflex }.second
-                for (i in toned.indices) {
-                    out = out.replace(
-                        toned[i].toString() + base,
-                        circumflexToned[i].toString(),
+                val tonedGroup = toneGroupOf(stripBase)
+                val at = tonedGroup?.second?.indexOf(
+                    ch.lowercaseChar(),
+                ) ?: -1
+                if (circumflex != null && at >= 0) {
+                    val toned = toneGroupOf(circumflex)!!
+                        .second[at]
+                    out.append(
+                        withCase(toned, ch.isUpperCase()),
                     )
+                    i += 2
+                    continue
                 }
             }
-            return out
+            out.append(ch)
+            i++
         }
-        repeat(2) {
-            result = if (toneFirst) {
-                applyPairs(applyTone(result))
-            } else {
-                applyTone(applyPairs(result))
-            }
-        }
-        return result
+        return out.toString()
     }
 
-    private fun formVariants(text: String): Set<String> =
-        setOf(
+    private fun formVariants(text: String): Set<String> {
+        val contracted = contractTelex(text)
+        return setOf(
             text,
             stripTone(text),
             plainLetters(text),
             literalTelex(text),
             literalTelex(stripTone(text)),
-            contractTelex(text),
-            contractTelex(text, toneFirst = true),
-            plainLetters(contractTelex(text)),
+            contracted,
+            plainLetters(contracted),
         ).filter { it.isNotEmpty() }.toSet()
+    }
 
     /**
      * Ung vien stale suy tu hanh vi editor ket/nhan doi
@@ -879,6 +948,19 @@ object EditorCompat {
      * khop cho ket qua khac nhau thi UNKNOWN nhu cu.
      * [feasibleLengths] loc do dai co the khop anh chup de
      * token dai (65) khong sinh to hop vo han.
+     *
+     * Vong 5 F1: duplicate ket thuc bang previous thieu
+     * ung vien (drama duoi drdr, cook coco/côco, shop
+     * shsh, pheej phph, keue keke, dessign dede/
+     * desigdesig, musse mumu) UNKNOWN ca cua so wide
+     * khong mo ho. Goc: hau to ghep chi co hau to cua
+     * current/pending, khong co previous nguyen dang va
+     * khong co base + base. Them previous/pending (ca
+     * bien the) vao hau to va base + base.
+     * Vong 5 perf: [afterSnapshot] loc ung vien theo duoi
+     * anh chup sau (stale nam o cuoi anh chup, hoac anh
+     * chup la hau to cua stale dai hon cua so) truoc khi
+     * ghep to hop base x suffix token dai.
      */
     private fun inferredStaleCandidates(
         previous: String,
@@ -887,6 +969,7 @@ object EditorCompat {
         history: List<EchoStage>,
         maxStale: Int,
         feasibleLengths: Set<Int>?,
+        afterSnapshot: String? = null,
     ): List<String> {
         if (current.isEmpty() || maxStale <= 0) return emptyList()
         val bases = mutableSetOf<String>()
@@ -942,21 +1025,57 @@ object EditorCompat {
             current, plainLetters(current),
             literalTelex(current), stripTone(current),
             pending, literalTelex(pending),
+            // Vong 5 F1: base + previous / pending +
+            // previous / previous + previous (drdr, coco,
+            // côco, shsh, phph, keke, dede, mumu).
+            previous, literalTelex(previous),
+            stripTone(previous), plainLetters(previous),
+            stripTone(pending), plainLetters(pending),
         )) {
             for (start in 0..seed.length) {
                 suffixes += seed.drop(start)
             }
         }
+        // Bien the nguyen dang cua previous/pending lam
+        // hau to duplicate (cô + co, phệ + ph...).
+        if (previous.isNotEmpty()) {
+            suffixes += variantsCached(previous)
+        }
+        if (pending.isNotEmpty()) {
+            suffixes += variantsCached(pending)
+        }
         // Phim tho go sau mot stage append literal vao duoi
         // ket: stage co (raw coo, revert) + k = cok,
         // stage cô (raw coo) + k = côk.
-        for (stage in history) {
-            if (stage.raw.isEmpty()) continue
-            for (later in history) {
-                if (later.raw.length > stage.raw.length &&
-                    later.raw.startsWith(stage.raw)
+        if (history.size <= 20) {
+            for (stage in history) {
+                if (stage.raw.isEmpty()) continue
+                for (later in history) {
+                    if (later.raw.length > stage.raw.length &&
+                        later.raw.startsWith(stage.raw)
+                    ) {
+                        suffixes += later.raw.drop(
+                            stage.raw.length,
+                        )
+                    }
+                }
+            }
+        } else {
+            // Lich su dai token48+: diff stage->stage sau
+            // la tien to cua diff stage->stage cuoi khi
+            // raw append-only; chi lay diff toi stage cuoi
+            // + moi tien to cua diff do, tranh O(n^2)
+            // substring tren duong echo (vong 5 perf).
+            val lastRaw = history.lastOrNull()?.raw ?: ""
+            for (stage in history) {
+                if (stage.raw.isNotEmpty() &&
+                    lastRaw.length > stage.raw.length &&
+                    lastRaw.startsWith(stage.raw)
                 ) {
-                    suffixes += later.raw.drop(stage.raw.length)
+                    val diff = lastRaw.drop(stage.raw.length)
+                    for (end in 1..diff.length) {
+                        suffixes += diff.take(end)
+                    }
                 }
             }
         }
@@ -964,13 +1083,36 @@ object EditorCompat {
             pending + previous).toSet()) {
             suffixes += ch.toString()
         }
+        // Loc hau to theo duoi anh chup sau: hau to cua
+        // stale phai la hau to anh chup, hoac anh chup la
+        // hau to cua hau to (stale dai hon cua so chup).
+        // Token dai hau to a^k lap van qua loc nay, nhung
+        // hau to lech duoi bi loai truoc vong base x suffix.
+        val tailSuffixes = if (afterSnapshot == null) {
+            suffixes
+        } else {
+            suffixes.filter { suffix ->
+                suffix.isEmpty() ||
+                    afterSnapshot.endsWith(
+                        suffix, ignoreCase = true,
+                    ) || suffix.endsWith(
+                        afterSnapshot, ignoreCase = true,
+                    )
+            }.toSet()
+        }
         val result = mutableSetOf<String>()
         fun add(candidate: String) {
             if (candidate.isNotEmpty() &&
                 candidate.length <= maxStale &&
                 !candidate.equals(current, ignoreCase = true) &&
                 (feasibleLengths == null ||
-                    candidate.length in feasibleLengths)
+                    candidate.length in feasibleLengths) &&
+                (afterSnapshot == null ||
+                    afterSnapshot.endsWith(
+                        candidate, ignoreCase = true,
+                    ) || candidate.endsWith(
+                        afterSnapshot, ignoreCase = true,
+                    ))
             ) {
                 result += candidate
             }
@@ -982,17 +1124,67 @@ object EditorCompat {
         // Hau to dung mot minh: editor wipe am tiet roi
         // phim sau append literal (cook -> k/ook), khong
         // con base stage nao truoc hau to.
-        for (suffix in suffixes) add(suffix)
+        // Ghep hai phan co khop duoi anh chup sau khong,
+        // so vung khong dung chuoi ghep (vong 5 perf:
+        // base x suffix token dai concat + endsWith tung
+        // to hop la phan lon chi phi con lai).
+        fun partsMatchAfter(first: String, second: String):
+            Boolean {
+            if (afterSnapshot == null) return true
+            val total = first.length + second.length
+            return if (total <= afterSnapshot.length) {
+                val start = afterSnapshot.length - total
+                first.regionMatches(
+                    0, afterSnapshot, start, first.length,
+                    ignoreCase = true,
+                ) && second.regionMatches(
+                    0, afterSnapshot,
+                    start + first.length, second.length,
+                    ignoreCase = true,
+                )
+            } else {
+                // Stale dai hon anh chup: anh chup phai la
+                // hau to cua first + second.
+                val secondPart = minOf(
+                    second.length, afterSnapshot.length,
+                )
+                val firstPart =
+                    afterSnapshot.length - secondPart
+                (firstPart == 0 || first.regionMatches(
+                    first.length - firstPart,
+                    afterSnapshot, 0, firstPart,
+                    ignoreCase = true,
+                )) && second.regionMatches(
+                    second.length - secondPart,
+                    afterSnapshot, firstPart, secondPart,
+                    ignoreCase = true,
+                )
+            }
+        }
+        for (suffix in tailSuffixes) add(suffix)
         for (base in bases) {
             add(base)
             if (lengthFeasible(base.length + current.length)) {
-                add(base + current)
-                add(current + base)
+                if (partsMatchAfter(base, current)) {
+                    add(base + current)
+                }
+                if (partsMatchAfter(current, base)) {
+                    add(current + base)
+                }
             }
-            for (suffix in suffixes) {
+            // Vong 5 F1: duplicate mot stage trung gian
+            // (desigdesig khi previous de, drdr/coco khi
+            // base la stage som). Chi ghep khi do dai kha
+            // thi va duoi anh chup khop base o cuoi.
+            if (lengthFeasible(base.length * 2) &&
+                partsMatchAfter(base, base)
+            ) {
+                add(base + base)
+            }
+            for (suffix in tailSuffixes) {
                 if (lengthFeasible(
                         base.length + suffix.length,
-                    )
+                    ) && partsMatchAfter(base, suffix)
                 ) {
                     add(base + suffix)
                 }
@@ -1026,9 +1218,24 @@ object EditorCompat {
         window: Int,
         beforeWindow: Int = window,
         synchronous: Boolean = false,
+        stageHistory: List<EchoStage> = emptyList(),
     ): TransformJudgement = judgeTransformSnapshot(
         beforeSnapshot, previous, composed, afterSnapshot,
-        window, emptyList(), beforeWindow, synchronous,
+        window,
+        // Vong 5 F4: probe dong bo cung can lich su stage
+        // nhu echo (week ket o ư stage dau khi current
+        // wee), khong chi previous/pending/current suy ra.
+        if (stageHistory.isEmpty()) {
+            emptyList()
+        } else {
+            inferredStaleCandidates(
+                previous, previous, composed, stageHistory,
+                previous.length + composed.length * 2,
+                null, afterSnapshot,
+            )
+        },
+        beforeWindow, synchronous,
+        extraIncludesInferred = stageHistory.isNotEmpty(),
     )
 
     private fun judgeTransformSnapshot(
@@ -1074,6 +1281,7 @@ object EditorCompat {
                 previous.length + composed.length * 2,
                 (composed.length + 1..afterSnapshot.length)
                     .toSet(),
+                afterSnapshot,
             ).any {
                 afterSnapshot.endsWith(it, ignoreCase = true)
             }
@@ -1144,9 +1352,10 @@ object EditorCompat {
                 } else {
                     tailLength == afterSnapshot.length
                 }
-                val expandedPossible = captureSaturated &&
+                val expandedPossible =
                     (length < previous.length ||
-                        context.length >= 8) &&
+                        context.length >= 8 ||
+                        captureSaturated) &&
                     afterSnapshot.length >= tailLength
                 exactPossible || expandedPossible
             }.toSet()
@@ -1163,6 +1372,9 @@ object EditorCompat {
                 // composed + previous (coc), chu dau +
                 // composed (ccook/wwe).
                 composed + previous,
+                // Vong 5 F1/F5: duplicate previous +
+                // previous (drdr/shsh/phph ctx 100..500).
+                previous + previous,
             ) + if (extraIncludesInferred) {
                 // judgeEcho da sinh ung vien suy tu
                 // previous/pending/current + lich su stage,
@@ -1173,19 +1385,33 @@ object EditorCompat {
                 inferredStaleCandidates(
                     previous, previous, composed, emptyList(),
                     maxStaleLength, feasibleLengths,
+                    afterSnapshot,
                 )
             }
             ).distinct().filter {
                 it.length <= maxStaleLength &&
                     !it.equals(composed, ignoreCase = true)
             }
-        // Vong 3: ung vien khop EXACT thang ung vien chi
-        // khop EXPANDED. Duoi ngu canh lap/trung composing
+        // Vong 3: ngu canh biet tron thi ung vien khop
+        // EXACT thang ung vien chi khop EXPANDED (duoi lap
         // lam stale ngan/rong khop expanded gia ben canh
-        // stale dung khop exact (duplicate cc sau cccccccc,
-        // revert meo sau meomeomeo, duplicate meomeo sau
-        // meo lap): giu ca hai la UNKNOWN/stale sai du anh
-        // chup chinh xac chua bao hoa.
+        // stale dung khop exact: duplicate cc sau cccccccc,
+        // revert meo sau meomeomeo).
+        // Vong 5 F2/F3: capture bao hoa (anh truoc cham
+        // tran cua so chup) thi context da chup chi la hau
+        // to cua ngu canh that, dau ngu canh co the lo them
+        // o anh sau wide. Moi gia thuyet khop anh sau —
+        // stale exact, stale expanded, honored — deu kha
+        // thi ngang nhau: lap thuan c66/c500 duoi c/cc/rong
+        // wide tung doan stale cc/HONORED mat chu, du
+        // honored/wipe/duplicate cho anh chup giong het.
+        // Nhieu gia thuyet cho ket qua khac nhau la mo ho
+        // that UNKNOWN ca sau widen, khong doan. Generic
+        // fallback (duoi sau context / do dai tong quat)
+        // chi dung khi ngu canh biet tron: capture bao hoa
+        // ma generic lay duoi sau context da chup la an mat
+        // ky tu ngu canh lo them (xcoco, x, xtiếngtiếng,
+        // token48-65 an x, meo lap an "o meo ư").
         val matchedByKind = candidates.map { candidate ->
             candidate to staleMatchKind(
                 context, previous, candidate, afterSnapshot,
@@ -1195,20 +1421,11 @@ object EditorCompat {
         val exactMatched = matchedByKind
             .filter { it.second == StaleMatch.EXACT }
             .map { it.first }
-        val matched = exactMatched.ifEmpty {
-            matchedByKind
-                .filter { it.second == StaleMatch.EXPANDED }
-                .map { it.first }
-        }
-        // Vong 4: HONORED chi sau khi xet ung vien stale.
-        // Anh chup sau khop dung expected cat cua so ma
-        // ung vien stale cung khop EXACT (lap tuan hoan
-        // bao hoa: honored va ket/duplicate cho anh chup
-        // giong het) la mo ho that tu cua so nay: UNKNOWN,
-        // khong doan HONORED. Verify cua so adaptive rong
-        // hon (Service) phan biet duoc o van ban < tran.
-        // Khop EXPANDED (dau ngu canh lo them) ma ung vien
-        // EXACT khop thi stale thang, khong HONORED che.
+        val expandedMatched = matchedByKind
+            .filter { it.second == StaleMatch.EXPANDED }
+            .map { it.first }
+        val contextComplete = beforeWindow <= 0 ||
+            beforeSnapshot.length < beforeWindow
         val expectedCut = if (window > 0 &&
             expected.length > window
         ) {
@@ -1216,38 +1433,23 @@ object EditorCompat {
         } else {
             expected
         }
-        if (afterSnapshot.equals(
-                expectedCut, ignoreCase = true,
-            )
-        ) {
-            return if (exactMatched.isEmpty()) {
-                TransformJudgement(SnapshotVerdict.HONORED)
-            } else {
-                TransformJudgement(SnapshotVerdict.UNKNOWN)
-            }
-        }
-        if (exactMatched.isEmpty() && snapshotMatches(
-                expected, afterSnapshot, window,
-                beforeSaturated = captureSaturated,
-            )
-        ) {
-            return TransformJudgement(SnapshotVerdict.HONORED)
-        }
+        val honoredExact = afterSnapshot.equals(
+            expectedCut, ignoreCase = true,
+        )
+        val honoredExpanded = context.length >= 8 &&
+            afterSnapshot.length > expected.length &&
+            afterSnapshot.endsWith(expected, ignoreCase = true)
+        val afterSaturated = window > 0 &&
+            afterSnapshot.length >= window
         // Editor ton trong composed nhung sua ngu canh phia
-        // truoc (autocorrect tu truoc): khong phai nuot dau,
-        // tru khi ung vien stale khop chung minh nguoc lai
-        // hoac duoi sau ngu canh nguyen ven dai hon composed
-        // ma van ket thuc bang composed (append-sync chen
-        // thua chu truoc composed: cook -> ccook, stale-read
-        // cocookcook; ban cu endsWith(composed) cham HONORED
-        // che mat chu thua, tester v6.8 F2). Shortcut chi khi
-        // do dai anh chup sau dung bang ky vong context +
-        // composed: wipe/revert/duplicate lech do dai khong
-        // con HONORED oan khi ngu canh ket thuc trung chu
-        // composing. Danh doi: autocorrect doi do dai ngu
-        // canh hoac bao hoa ma khong khop snapshotMatches
-        // thi UNKNOWN, khong viet-lai mu, thay vi HONORED
-        // theo endsWith suong.
+        // truoc (autocorrect tu truoc, cung do dai): chi khi
+        // ngu canh biet tron va anh sau chua bao hoa.
+        val honoredExactLength = contextComplete &&
+            !afterSaturated &&
+            afterSnapshot.length == expected.length &&
+            afterSnapshot.endsWith(
+                composed, ignoreCase = true,
+            )
         val tailAfterContext = if (afterSnapshot.startsWith(
                 context, ignoreCase = true,
             )
@@ -1261,42 +1463,116 @@ object EditorCompat {
             tailAfterContext.endsWith(
                 composed, ignoreCase = true,
             )
-        // Vong 4: anh chup sau bao hoa cua so ma khong
-        // khop expected cat cua so thi khong shortcut
-        // HONORED theo do dai + endsWith (x63 + we, duoi
-        // wwe chen dau cung dai 65 va ket thuc we): do la
-        // doan, ung vien wwe khop EXACT o tren moi la
-        // chung minh stale; khong ung vien thi UNKNOWN.
-        val afterSaturated = window > 0 &&
-            afterSnapshot.length >= window
-        val honoredExactLength = !afterSaturated &&
-            afterSnapshot.length == expected.length &&
-            afterSnapshot.endsWith(
-                composed, ignoreCase = true,
-            )
-        // Cua so verify phinh hon cua so chup truoc (v6.6):
-        // dau ngu canh lo them, anh chup sau dai hon ky vong
-        // nhung ket thuc bang context dai + composed day du
-        // va khong ung vien stale nao khop la HONORED.
-        val honoredExpandedWindow = captureSaturated &&
-            context.length >= 8 &&
-            afterSnapshot.length > expected.length &&
-            afterSnapshot.endsWith(expected, ignoreCase = true)
-        if (matched.isEmpty() &&
-            !insertedBeforeComposed &&
-            (honoredExactLength || honoredExpandedWindow)
-        ) {
-            return TransformJudgement(SnapshotVerdict.HONORED)
+        // Ket qua viet-lai: stale dai hon anh chup sau thi
+        // do dai stale quyet dinh phan chu ngoai cua so bi
+        // xoa, khong chi van ban trong anh chup (duplicate
+        // token65 narrow: stale 69 va 128 cung cho anh chup
+        // sau viet-lai giong nhau nhung xoa that khac nhau).
+        fun outcomeOf(candidate: String): String =
+            if (candidate.length > afterSnapshot.length) {
+                "len:${candidate.length}"
+            } else {
+                afterSnapshot.dropLast(candidate.length) +
+                    composed
+            }
+        val matched: List<String>
+        if (!contextComplete) {
+            val hypotheses =
+                (exactMatched + expandedMatched).distinct()
+            val honoredHypothesis = honoredExact ||
+                honoredExpanded || snapshotMatches(
+                    expected, afterSnapshot, window,
+                    beforeSaturated = true,
+                )
+            val outcomes = hypotheses.map {
+                outcomeOf(it)
+            }.distinct()
+            when {
+                hypotheses.isEmpty() && !honoredHypothesis -> {
+                    // Khong gia thuyet nao khop: generic
+                    // fallback o day an ngu canh (F2/F5),
+                    // UNKNOWN an toan. ContextGone cung
+                    // UNKNOWN nen khong can xet rieng.
+                    return TransformJudgement(
+                        SnapshotVerdict.UNKNOWN,
+                    )
+                }
+                honoredHypothesis &&
+                    outcomes.any { it != afterSnapshot } -> {
+                    return TransformJudgement(
+                        SnapshotVerdict.UNKNOWN,
+                    )
+                }
+                outcomes.size > 1 -> {
+                    return TransformJudgement(
+                        SnapshotVerdict.UNKNOWN,
+                    )
+                }
+                hypotheses.isEmpty() -> {
+                    return TransformJudgement(
+                        SnapshotVerdict.HONORED,
+                    )
+                }
+                else -> matched = hypotheses
+            }
+        } else {
+            when {
+                honoredExact -> {
+                    return if (exactMatched.isEmpty()) {
+                        TransformJudgement(
+                            SnapshotVerdict.HONORED,
+                        )
+                    } else {
+                        TransformJudgement(
+                            SnapshotVerdict.UNKNOWN,
+                        )
+                    }
+                }
+                exactMatched.isNotEmpty() ->
+                    matched = exactMatched
+                honoredExactLength &&
+                    expandedMatched.isEmpty() &&
+                    !insertedBeforeComposed -> {
+                    return TransformJudgement(
+                        SnapshotVerdict.HONORED,
+                    )
+                }
+                expandedMatched.isNotEmpty() &&
+                    honoredExpanded -> {
+                    // Ung vien expanded (dau ngu canh lo
+                    // them) va honored expanded cung khop:
+                    // caller khai sai cua so chup hoac chen
+                    // chu lap, mo ho UNKNOWN khong doan.
+                    return TransformJudgement(
+                        SnapshotVerdict.UNKNOWN,
+                    )
+                }
+                expandedMatched.isNotEmpty() ->
+                    // Cuu ung vien expanded duy nhat/ket qua
+                    // duy nhat thay generic an ngu canh khi
+                    // anh sau wide lo them dau ngu canh
+                    // (F2 xcoco -> coco, F4 meo ư -> ư).
+                    matched = expandedMatched
+                honoredExpanded -> {
+                    // Khong ung vien stale nao khop ma anh
+                    // sau ket thuc bang context + composed
+                    // kem dau lo them: honored giu nguyen
+                    // van ban (token dai wide lo ngu canh x,
+                    // generic tung an x80 + current). Chen
+                    // chu that truoc composed thuong co ung
+                    // vien stage khop exact o tren.
+
+                    return TransformJudgement(
+                        SnapshotVerdict.HONORED,
+                    )
+                }
+                else -> matched = emptyList()
+            }
         }
         if (matched.isEmpty() && contextGone(
                 beforeSnapshot, previous, afterSnapshot, window,
             )
         ) {
-            // Editor tự gửi/xóa cả ngữ cảnh đã chốt (v6.1):
-            // không phải nuốt dấu, DISCARDED ở đây làm
-            // Service viết-lại hồi âm tiết cũ vào ô trống.
-            // UNKNOWN để Service đồng bộ discard buffer theo
-            // selection/restart/ảnh chụp, không viết-lại.
             return TransformJudgement(SnapshotVerdict.UNKNOWN)
         }
         val stale = when {
@@ -1307,13 +1583,7 @@ object EditorCompat {
                 // vien cho cung ket qua viet-lai, con lai
                 // UNKNOWN khong xoa/chong mu.
                 val outcomes = matched.map { candidate ->
-                    candidate.length to
-                        afterSnapshot.dropLast(
-                            minOf(
-                                candidate.length,
-                                afterSnapshot.length,
-                            ),
-                        ) + composed
+                    outcomeOf(candidate)
                 }.distinct()
                 if (outcomes.size == 1) {
                     matched[0]
@@ -1323,12 +1593,9 @@ object EditorCompat {
                     )
                 }
             }
-            afterSnapshot.startsWith(
+            contextComplete && afterSnapshot.startsWith(
                 context, ignoreCase = true,
-            ) && context.length <= afterSnapshot.length &&
-                (window <= 0 ||
-                    afterSnapshot.length < window ||
-                    !captureSaturated) ->
+            ) && context.length <= afterSnapshot.length ->
                 // Duoi la sau ngu canh nguyen ven (editor chen
                 // chu khac): stale la toan bo duoi do, gioi han
                 // do dai o duoi.
@@ -1428,6 +1695,40 @@ object EditorCompat {
             ""
         }
         if (beforeSnapshot != null) {
+            // Vong 5 perf: do dai stale kha thi theo context
+            // da chup + anh sau, loc truoc khi sinh ung vien
+            // trung gian token dai (ban cu feasible=null,
+            // base x suffix no to hop raw48 ~283ms).
+            val echoContext = removeSuffixIgnoreCase(
+                beforeSnapshot, previous,
+            )
+            val echoMaxStale = previous.length +
+                currentComposed.length * 2
+            val echoFeasible = if (echoContext == null) {
+                null
+            } else {
+                (0..echoMaxStale).filter { length ->
+                    val tailLength =
+                        echoContext.length + length
+                    val exactPossible = if (window > 0) {
+                        (tailLength <= window &&
+                            tailLength ==
+                            afterSnapshot.length) ||
+                            (tailLength > window &&
+                                afterSnapshot.length == window)
+                    } else {
+                        tailLength == afterSnapshot.length
+                    }
+                    val expandedPossible =
+                        (length < previous.length ||
+                            echoContext.length >= 8 ||
+                            (beforeWindow > 0 &&
+                                beforeSnapshot.length >=
+                                beforeWindow)) &&
+                            afterSnapshot.length >= tailLength
+                    exactPossible || expandedPossible
+                }.toSet()
+            }
             val judged = judgeTransformSnapshot(
                 beforeSnapshot, previous, currentComposed,
                 afterSnapshot, window,
@@ -1449,12 +1750,17 @@ object EditorCompat {
                     // current va lich su stage Service ghi
                     // (co/cok/côk, ccook, wwe, dess...).
                     currentComposed + pendingComposed,
+                    // Vong 5 F1/F5: duplicate ket thuc bang
+                    // previous (pending + previous,
+                    // previous + previous: drdr, côco,
+                    // shsh, phph, keke, dede, mumu).
+                    pendingComposed + previous,
+                    previous + previous,
                 ) + inferredStaleCandidates(
                     previous, pendingComposed,
                     currentComposed, stageHistory,
-                    previous.length +
-                        currentComposed.length * 2,
-                    null,
+                    echoMaxStale, echoFeasible,
+                    afterSnapshot,
                 ),
                 beforeWindow,
                 extraIncludesInferred = true,
@@ -1511,6 +1817,8 @@ object EditorCompat {
             previous + suffix,
             suffix,
             previous,
+            pendingComposed + previous,
+            previous + previous,
             // Vong 4 fallback: trung gian/literal/chen dau
             // (judgeEcho null, c -> cook, duoi co stale co;
             // co/cô -> cook, duoi ccook stale ccook).
@@ -1519,6 +1827,7 @@ object EditorCompat {
             stageHistory,
             previous.length + currentComposed.length * 2,
             (1..afterSnapshot.length).toSet(),
+            afterSnapshot,
         )
         val staleCandidates = staleCandidateList
             .filter { it.isNotEmpty() }.distinct()
@@ -1776,13 +2085,18 @@ object EditorCompat {
             beforeSnapshot: String?,
             afterSnapshot: String?,
             window: Int,
+            stageHistory: List<EchoStage> = emptyList(),
         ): TransformJudgement {
             // Probe dong bo ngay sau setComposingText trong
             // phim dang xu ly: wipe am tiet mot minh la editor
             // controlled, khong phai gui/xoa bat dong bo.
+            // Vong 5 F4: truyen lich su stage (week ket o ư)
+            // nhu echo, probe append sessionProven khong
+            // con mu stage som.
             val judged = judgeTransformSnapshot(
                 beforeSnapshot, previous, composed,
                 afterSnapshot, window, synchronous = true,
+                stageHistory = stageHistory,
             )
             when (judged.verdict) {
                 SnapshotVerdict.UNKNOWN -> consecutiveUnknown++

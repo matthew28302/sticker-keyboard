@@ -477,14 +477,20 @@ fun main() {
             r3WipeExpanded.staleInEditor.isEmpty(),
         "$r3WipeExpanded",
     )
+    // Vong 5 F2: caller khai beforeWindow rong hon cua so
+    // chup that (70 thay 67), anh sau wide lo dau ngu canh
+    // y: ung vien wipe expanded duy nhat cuu stale rong
+    // thay generic an ky tu ngu canh. Ban vong 3 UNKNOWN.
     val r3WipeUnsat = EditorCompat.judgeTransformSnapshot(
         r3Before, "meo", "méo",
         "y" + "x".repeat(64), 70, beforeWindow = 70,
         synchronous = true,
     )
     check(
-        "r3-expanded-off-unsaturated",
-        r3WipeUnsat.verdict == unknown, "$r3WipeUnsat",
+        "r3-expanded-rescue-unsaturated",
+        r3WipeUnsat.verdict == discarded &&
+            r3WipeUnsat.staleInEditor.isEmpty(),
+        "$r3WipeUnsat",
     )
 
     // Sweep ngu canh ket thuc lap/trung composing 0..500:
@@ -940,6 +946,320 @@ fun main() {
             "$r4FamilyNarrowUnknown/$r4FamilyNarrowTotal " +
             "wide+inferred exact tru wipe mo ho that",
     )
+
+
+    // ---- Vong 5 FAIL F1-F5 ----
+    // F1 duplicate ket thuc previous: ca toi thieu nguyen
+    // van + ho, ctx khong mo ho narrow/wide stale dung.
+    val r5DupFamilies = listOf(
+        listOf("dr", "dra", "drama", "drdr"),
+        listOf("co", "cô", "cook", "coco"),
+        listOf("co", "cô", "cook", "côco"),
+        listOf("sh", "sho", "shop", "shsh"),
+        listOf("ph", "phe", "phệ", "phph"),
+        listOf("ke", "kê", "kêu", "keke"),
+        listOf("de", "des", "design", "dede"),
+        listOf("de", "des", "design", "desigdesig"),
+        listOf("desig", "desig", "design", "desigdesig"),
+        listOf("mu", "mus", "muse", "mumu"),
+    )
+    for ((prev, pend, cur, tail) in r5DupFamilies) {
+        for (ctxLen in listOf(0, 10, 63, 64, 65, 66, 100, 500)) {
+            val ctx = "x".repeat(ctxLen)
+            val narrow = EditorCompat.judgeEcho(
+                (ctx + prev).takeLast(65), prev, pend, cur,
+                (ctx + tail).takeLast(65), 65,
+            )
+            check(
+                "r5-f1-narrow-$tail-$ctxLen",
+                narrow.verdict == discarded &&
+                    narrow.staleInEditor == tail &&
+                    rewriteResult(
+                        ctx, ctx + tail,
+                        narrow.staleInEditor, cur,
+                    ) == ctx + cur,
+                "$narrow",
+            )
+            val wideWin = ctxLen + tail.length + 16
+            val wide = EditorCompat.judgeEcho(
+                (ctx + prev).takeLast(65), prev, pend, cur,
+                ctx + tail, wideWin, beforeWindow = 65,
+            )
+            check(
+                "r5-f1-wide-$tail-$ctxLen",
+                wide.verdict == discarded &&
+                    wide.staleInEditor == tail,
+                "$wide",
+            )
+        }
+    }
+    // F2 stale an ngu canh bien 65/66 wide + caller khai
+    // sai beforeWindow: stale dung, khong xcoco/x/
+    // xtiếngtiếng.
+    val r5ctx65 = "x".repeat(65)
+    for ((prev, pend, cur, tail) in listOf(
+        listOf("co", "cô", "cook", "coco"),
+        listOf("co", "cô", "cook", ""),
+        listOf("ti", "tiê", "tiếng", "tiếngtiếng"),
+    )) {
+        val before66 = (r5ctx65 + prev).takeLast(66)
+        val wide = EditorCompat.judgeEcho(
+            before66, prev, pend, cur, r5ctx65 + tail,
+            r5ctx65.length + tail.length + 16,
+            beforeWindow = 66,
+        )
+        check(
+            "r5-f2-wide-$cur-$tail",
+            wide.verdict == discarded &&
+                wide.staleInEditor == tail,
+            "$wide",
+        )
+        val wideNoBefore = EditorCompat.judgeEcho(
+            before66, prev, pend, cur, r5ctx65 + tail,
+            r5ctx65.length + tail.length + 16,
+        )
+        check(
+            "r5-f2-wide-nobefore-$cur-$tail",
+            wideNoBefore.verdict == discarded &&
+                wideNoBefore.staleInEditor == tail,
+            "$wideNoBefore",
+        )
+    }
+    // Generic fallback capture bao hoa: chen chu la khong
+    // co ung vien stage thi UNKNOWN, khong an ngu canh;
+    // ngu canh biet tron thi generic van dung.
+    val r5genericSat = EditorCompat.judgeEcho(
+        ("x".repeat(100) + "co").takeLast(65),
+        "co", "cô", "cook",
+        "x".repeat(100) + "xyzcook",
+        100 + 7 + 16, beforeWindow = 65,
+    )
+    check(
+        "r5-generic-saturated-unknown",
+        r5genericSat.verdict == unknown, "$r5genericSat",
+    )
+    val r5genericComplete = EditorCompat.judgeTransformSnapshot(
+        "ctx co", "co", "cook", "ctx xyzcook", 65,
+        synchronous = true,
+    )
+    check(
+        "r5-generic-complete",
+        r5genericComplete.verdict == discarded &&
+            r5genericComplete.staleInEditor == "xyzcook",
+        "$r5genericComplete",
+    )
+    // F3 lap thuan wide doan sai: mo ho that UNKNOWN ca
+    // sau widen, moi duoi c/cc/rong, ctx c66/c500.
+    for (ctxLen in listOf(66, 500)) {
+        val ctx = "c".repeat(ctxLen)
+        for (tail in listOf("c", "cc", "")) {
+            for (prev in listOf("", "c")) {
+                val narrow = EditorCompat.judgeEcho(
+                    (ctx + prev).takeLast(65), prev, "c", "c",
+                    (ctx + tail).takeLast(65), 65,
+                )
+                check(
+                    "r5-f3-narrow-$ctxLen-$tail-$prev",
+                    narrow.verdict == unknown, "$narrow",
+                )
+                val wide = EditorCompat.judgeEcho(
+                    (ctx + prev).takeLast(65), prev, "c", "c",
+                    ctx + tail, ctxLen + tail.length + 16,
+                    beforeWindow = 65,
+                )
+                check(
+                    "r5-f3-wide-$ctxLen-$tail-$prev",
+                    wide.verdict == unknown, "$wide",
+                )
+            }
+        }
+    }
+    // F4 probe append proven: week we->wee ctx meo lap
+    // cat66 tail ư judge sync win67 stale ư, khong an
+    // "o meo ư"; co va khong lich su stage.
+    val r5ctxMeo = "meo ".repeat(40)
+    val r5weekHistory = listOf(
+        EditorCompat.EchoStage("w", "ư"),
+        EditorCompat.EchoStage("we", "we"),
+        EditorCompat.EchoStage("wee", "wee"),
+    )
+    for (history in listOf(
+        emptyList(), r5weekHistory,
+    )) {
+        val judged = EditorCompat.judgeTransformSnapshot(
+            (r5ctxMeo + "we").takeLast(68), "we", "wee",
+            (r5ctxMeo + "ư").takeLast(67), 67,
+            synchronous = true, stageHistory = history,
+        )
+        check(
+            "r5-f4-week-sync-${history.size}",
+            judged.verdict == discarded &&
+                judged.staleInEditor == "ư",
+            "$judged",
+        )
+        val echo = EditorCompat.judgeEcho(
+            (r5ctxMeo + "we").takeLast(66), "we", "wee",
+            "wee", r5ctxMeo + "ư",
+            r5ctxMeo.length + 17, beforeWindow = 66,
+            stageHistory = history,
+        )
+        check(
+            "r5-f4-week-echo-wide-${history.size}",
+            echo.verdict == discarded &&
+                echo.staleInEditor == "ư" &&
+                rewriteResult(
+                    r5ctxMeo, r5ctxMeo + "ư",
+                    echo.staleInEditor, "wee",
+                ) == r5ctxMeo + "wee",
+            "$echo",
+        )
+    }
+    // Probe sessionProven judgeSnapshot lich su stage:
+    // append wee ket ư ra DISCARDED stale ư ngay dong bo.
+    val r5probe = EditorCompat.ComposingProbe()
+    r5probe.shouldProbe("", "a")
+    r5probe.judgeSnapshot("", "a", "ctx", "ctxa", 68)
+    r5probe.shouldProbe("a", "á")
+    r5probe.judgeSnapshot("a", "á", "ctxa", "ctxá", 68)
+    check("r5-f4-probe-proven", r5probe.sessionProven)
+    val r5probeJudged = r5probe.judgeSnapshot(
+        "we", "wee", (r5ctxMeo + "we").takeLast(68),
+        (r5ctxMeo + "ư").takeLast(67), 67,
+        stageHistory = r5weekHistory,
+    )
+    check(
+        "r5-f4-probe-week",
+        r5probeJudged.verdict == discarded &&
+            r5probeJudged.staleInEditor == "ư",
+        "$r5probeJudged",
+    )
+    // F5 backspace/token48-65 stale khong an x: wipe/
+    // stuck-pending/honored/duplicate previous+previous
+    // ctx500 narrow/wide.
+    for (tokLen in listOf(48, 55, 65)) {
+        val raw = "tieengs" + "a".repeat(tokLen - 7)
+        val cur = TelexEngine.compose(raw)
+        val prev = TelexEngine.compose(raw.dropLast(1))
+        val pend = TelexEngine.compose("tieengs")
+        val history = (1..raw.length).map {
+            EditorCompat.EchoStage(
+                raw.take(it), TelexEngine.compose(raw.take(it)),
+            )
+        }
+        val ctx = "x".repeat(500)
+        for ((kind, tail) in listOf(
+            "wipe" to "",
+            "stuck" to pend,
+            "honored" to cur,
+            "prevprev" to (prev + prev),
+        )) {
+            val narrow = EditorCompat.judgeEcho(
+                (ctx + prev).takeLast(65), prev, pend, cur,
+                (ctx + tail).takeLast(65), 65,
+                stageHistory = history,
+            )
+            // prevprev token dai narrow: a-run lam nhieu
+            // do dai stale cung khop cat cua so hep, mo ho
+            // that UNKNOWN chap nhan; wide phai dung tuyet
+            // doi o duoi.
+            val narrowOk = if (kind == "honored") {
+                narrow.verdict == honored
+            } else if (kind == "prevprev") {
+                narrow.verdict == unknown ||
+                    (narrow.verdict == discarded &&
+                        narrow.staleInEditor == tail)
+            } else {
+                narrow.verdict == discarded &&
+                    narrow.staleInEditor == tail
+            }
+            check(
+                "r5-f5-token$tokLen-$kind-narrow",
+                narrowOk, "$narrow",
+            )
+            val wide = EditorCompat.judgeEcho(
+                (ctx + prev).takeLast(65), prev, pend, cur,
+                ctx + tail, ctx.length + tail.length + 16,
+                beforeWindow = 65, stageHistory = history,
+            )
+            val wideOk = if (kind == "honored") {
+                wide.verdict == honored
+            } else {
+                wide.verdict == discarded &&
+                    wide.staleInEditor == tail &&
+                    rewriteResult(
+                        ctx, ctx + tail,
+                        wide.staleInEditor, cur,
+                    ) == ctx + cur
+            }
+            check(
+                "r5-f5-token$tokLen-$kind-wide",
+                wideOk, "$wide",
+            )
+        }
+        // Backspace: current ngan hon sau xoa, editor ket
+        // o dang truoc xoa (prev) hoac wipe, ctx x100.
+        val bsCur = TelexEngine.compose(raw.dropLast(2))
+        val bsCtx = "x".repeat(100)
+        for ((kind, tail) in listOf(
+            "stuck-prev" to prev,
+            "wipe" to "",
+            "honored" to bsCur,
+        )) {
+            val judged = EditorCompat.judgeEcho(
+                (bsCtx + prev).takeLast(65), prev, pend,
+                bsCur, bsCtx + tail,
+                bsCtx.length + tail.length + 16,
+                beforeWindow = 65, stageHistory = history,
+            )
+            val ok = if (kind == "honored") {
+                judged.verdict == honored
+            } else {
+                judged.verdict == discarded &&
+                    judged.staleInEditor == tail
+            }
+            check(
+                "r5-f5-backspace$tokLen-$kind", ok, "$judged",
+            )
+        }
+    }
+    // F5 perf judgeEcho tieengs+a41 raw48 lich su day du:
+    // ban vong 4 ~283-370ms JVM, vong 5 muc tieu <50ms
+    // trung binh sau warmup (in so lieu that).
+    run {
+        val raw = "tieengs" + "a".repeat(41)
+        val history = (1..raw.length).map {
+            EditorCompat.EchoStage(
+                raw.take(it), TelexEngine.compose(raw.take(it)),
+            )
+        }
+        val cur = TelexEngine.compose(raw)
+        val prev = TelexEngine.compose(raw.dropLast(1))
+        val pend = TelexEngine.compose("tieengs")
+        val ctx = "x".repeat(100)
+        val before = (ctx + prev).takeLast(65)
+        val after = (ctx + cur).takeLast(65)
+        repeat(3) {
+            EditorCompat.judgeEcho(
+                before, prev, pend, cur, after, 65,
+                stageHistory = history,
+            )
+        }
+        val t0 = System.nanoTime()
+        var last: EditorCompat.TransformJudgement? = null
+        repeat(20) {
+            last = EditorCompat.judgeEcho(
+                before, prev, pend, cur, after, 65,
+                stageHistory = history,
+            )
+        }
+        val avgMs = (System.nanoTime() - t0) / 1e6 / 20
+        println("R5 perf judgeEcho raw48 avgMs=$avgMs")
+        check(
+            "r5-f5-perf-raw48",
+            avgMs < 50.0 && last?.verdict == honored,
+            "avgMs=$avgMs last=$last",
+        )
+    }
 
     // ---- F4 wipe dong bo am tiet mot minh vs gui bat dong bo --
     val f4sync = EditorCompat.judgeTransformSnapshot(

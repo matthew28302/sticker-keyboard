@@ -98,6 +98,46 @@ canh hep -> UNKNOWN, khong doan; cua so hep ngu canh
 c/meo lap con UNKNOWN mot phan (harness in so), verify
 adaptive rong ra dung stale cac ca do.
 
+Tester vong 5 FAIL (chua ship, giu 6.8/54, update.json 6.7):
+- F1 duplicate ket thuc previous UNKNOWN ca wide khong mo
+  ho (drama drdr, cook coco/côco, shop shsh, pheej phph,
+  keue keke, dessign dede/desigdesig, musse mumu). Goc:
+  hau to ghep thieu previous nguyen dang + base + base.
+  Sua: hau to previous/pending bien the, base + base,
+  pending + previous / previous + previous truc tiep.
+- F2 stale an ngu canh bien 65/66 wide (xcoco, x,
+  xtiếngtiếng): generic fallback tail-sau-context/do dai
+  tong quat exact gia khi capture bao hoa, context da
+  chup chi la hau to ngu canh that. Sua tan goc mo hinh
+  gia thuyet: capture bao hoa moi gia thuyet khop
+  (exact/expanded/honored) ngang nhau, nhieu ket qua
+  UNKNOWN; generic chi khi ngu canh biet tron; ung vien
+  expanded duy nhat cuu ca caller khai sai beforeWindow.
+- F3 lap thuan c66/c500 wide doan stale cc/HONORED: mo
+  ho that phai UNKNOWN ca sau widen (honored/wipe/
+  duplicate anh chup giong het khi dau ngu canh bi cat).
+- F4 probe append sessionProven: week we->wee ctx meo
+  lap cat66 tail ư judge sync win67 stale "o meo ư" xoa
+  ngu canh; probe UNKNOWN khong pending/widen/history.
+  Sua: ung vien w mot minh -> ư + lich su stage vao
+  probe judgeSnapshot, ghi stage moi phim ke ca chua
+  pending, probe UNKNOWN len lich pending, verify widen
+  khi UNKNOWN ke ca anh hep chua bao hoa.
+- F5 backspace/token48-65 stale an x (generic bao hoa,
+  F2), duplicate previous+previous ctx500 UNKNOWN (F1),
+  commitComposingOverflowPrefix clear pending khong
+  verify truoc commitText (verify nhu commitComposing,
+  discard thi khong commit tien to), perf judgeEcho
+  tieengs+a41 raw48 ~283ms JVM (contractTelex mot luot
+  thay ~67 replace x2, feasible lengths + loc duoi anh
+  chup + so vung khong concat base x suffix).
+Danh doi: capture bao hoa + chen chu la khong ung vien
+stage (autocorrect doi ngu canh dai) thanh UNKNOWN thay
+generic stale; lap thuan bao hoa UNKNOWN vinh vien toi
+khi ngu canh phan biet duoc (khong doan mat chu); caller
+khai sai beforeWindow ma gia thuyet expanded/honored
+cung khop thi UNKNOWN, chi cuu khi duy nhat.
+
 Harness Kotlin V68Harness: sweep judge ngu canh 0..500 moi
 ky tu (honored/revert/wipe/duplicate/burst/stale-read/
 append-sync), burst duplicate ctx=0 moi ho + bao hoa cua so
@@ -153,7 +193,27 @@ check("vong3 exact thang expanded + bao hoa cua so chup",
       and "StaleMatch.EXPANDED" in COMPAT
       and "captureSaturated" in COMPAT
       and "beforeWindow: Int = window" in COMPAT
-      and "exactMatched.ifEmpty" in COMPAT)
+      and "contextComplete" in COMPAT)
+check("vong5 F1 duplicate previous + base base",
+      "pendingComposed + previous" in COMPAT
+      and "previous + previous" in COMPAT
+      and "partsMatchAfter(base, base)" in COMPAT)
+check("vong5 F2/F3 gia thuyet bao hoa + generic guard",
+      "val contextComplete" in COMPAT
+      and "contextComplete && afterSnapshot.startsWith" in COMPAT
+      and "honoredHypothesis" in COMPAT)
+check("vong5 F4 probe history + UNKNOWN schedule + widen",
+      "stageHistory = pendingEchoStages.toList()" in SVC
+      and "scheduleVerify = true" in SVC
+      and "UNKNOWN thi widen" in SVC
+      and 'if (text == "w") return "ư"' in COMPAT)
+check("vong5 F5 overflow verify truoc commitText",
+      "kiem chung pending echo truoc" in SVC
+      and SVC.count("verifyPendingEcho(false)") >= 4)
+check("vong5 perf contract mot luot + feasible echo",
+      "mot luot quet" in COMPAT
+      and "echoFeasible" in COMPAT
+      and "partsMatchAfter" in COMPAT)
 check("vong3 pending mot minh judgeEcho + fallback",
       COMPAT.count("pendingComposed,") >= 2)
 check("vong4 ung vien trung gian/literal/chen dau",
@@ -185,7 +245,7 @@ check("pending giu som nhat",
       and "if (pendingEchoComposed.isEmpty())" in SVC)
 check("schedule append chua proven",
       "sessionProven" in COMPAT and "sessionProven" in SVC
-      and "val scheduleVerify = transform ||" in SVC)
+      and "var scheduleVerify = transform ||" in SVC)
 check("verify truoc DEL",
       "kiem chung truoc DEL" in SVC)
 check("false-return synchronous F4",
