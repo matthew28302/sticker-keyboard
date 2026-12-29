@@ -40,6 +40,24 @@ ung vien; huy guard+nhat ky khi xoa chu da chot/nhay con
 tro/Enter/doi o; timer guard don theo gen, tran sua tung
 guard. Luoi timing day delay/interval/echo moi lop editor
 + regression cau lap/xoa/d=60/i=30/d=300 trong harness.
+
+Vong 3 (tester FAIL vong 2): nhay con tro giua doan raw
+rong nhan doi duoi, chat ngan lap tu revert/snapshot tre
+d300/echo120, d47/echo17/int19, context san d337/echo149
+cut chu, xoa xuyen bien da chot go lai kshop/kishop,
+d61/int9 mat dau. Sua tan goc: sau con tro con chu thi
+huy guard/journal + reset token; anchor guard/token suy
+tu journalBase + journal thay vi chup editor da hong;
+guardPlan nhan dien snapshot cat tien to journal (ke ca
+raw rong/cat giua journalRest), segment hoan nhieu lop
+theo khung chu goc, ban sao segment thua trong rest,
+ung vien duoi dai nhat, rest hoan khong bao honored;
+fast-path honored khong nuot cat cut lap tu; xoa chu da
+chot journal pop tung ky tu + tombstone chong editor hoi
+sinh chu da xoa + DEL fallback khi delete bi nuot.
+Regression tester vong 2 trong harness: cursor-jump moi
+lop/echo/interval/cand, repeat-late, ctx-snapshot,
+delete-cross moi lop/timing.
 """
 import os
 import pathlib
@@ -87,6 +105,18 @@ check("guard khong lastIndexOf", "lastIndexOf(\n                guardAnchor" not
 check("huy guard khi xoa/enter", "cancelCommitGuards()" in SVC)
 check("timer guard don", "scheduleGuardChecks" in SVC
       and "guardChainGen" in SVC)
+check("nhay con tro huy guard", "icJump" in SVC
+      and "getTextAfterCursor(1, 0)" in SVC)
+check("anchor tu journal", "journalBase" in SVC
+      and "journalAnchor()" in SVC
+      and "ensureJournalBase" in SVC)
+check("guard cat tien to journal",
+      "truncatedMissing" in COMPAT
+      and "isDeletedResurrection" in COMPAT)
+check("tombstone xoa xuyen bien", "verifyTombstone" in SVC
+      and "recordDeleted" in SVC)
+check("segment khung chu goc", "plainSubsequence" in COMPAT
+      and "extraSkips" in COMPAT)
 
 # --- Harness Kotlin that ---
 ANDROID_BUILD = pathlib.Path.home() / "workspace/.android-build"

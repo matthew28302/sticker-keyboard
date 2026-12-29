@@ -551,6 +551,10 @@ object EditorCompat {
         // journalRest + token hien tai mat khoi editor.
         // Caller dung lai word + journalRest + composed.
         val truncated: Boolean = false,
+        // So ky tu journal da chot mat khoi editor khi
+        // truncated: >=2 sua ngay, 1 can hai lan do on
+        // dinh (phan biet ap dung tre separator don).
+        val truncatedMissing: Int = 0,
         // Hau to dung day du khi segment dinh word sau
         // (đddeeuổn): caller commit nguyen chuoi nay thay
         // tail, khong suy tu rest editor da mat separator.
@@ -733,6 +737,49 @@ object EditorCompat {
         return prev[b.length] <= max
     }
 
+    /** [needle] la day con cua [hay] (khong phan biet
+     *  hoa thuong): khung chu goc word con trong segment
+     *  bi hoan nhieu lop. */
+    private fun plainSubsequence(
+        needle: String,
+        hay: String,
+    ): Boolean {
+        if (needle.isEmpty()) return false
+        var i = 0
+        for (ch in hay) {
+            if (ch.equals(needle[i], ignoreCase = true)) {
+                i++
+                if (i >= needle.length) return true
+            }
+        }
+        return false
+    }
+
+    /** [x] la dang hoi sinh cua chu user vua xoa
+     *  [deleted]: tien to cua deleted hoac dang literal/
+     *  bo dau cua no (k/ki/kiem/kiee/kiểm t), hoac deleted
+     *  day du kem hau to ngan. Dung cho tombstone sau xoa
+     *  xuyen bien: editor async chen lai chu da xoa truoc
+     *  token moi. */
+    fun isDeletedResurrection(
+        deleted: String,
+        x: String,
+    ): Boolean {
+        if (deleted.isEmpty() || x.isEmpty()) return false
+        if (x.length > deleted.length + 4) return false
+        val forms = listOf(
+            deleted,
+            literalTelex(deleted),
+            stripTone(deleted),
+            plainLetters(deleted),
+            literalTelex(stripTone(deleted)),
+        )
+        return forms.any { form ->
+            form.startsWith(x, ignoreCase = true) ||
+                x.startsWith(form, ignoreCase = true)
+        }
+    }
+
     private fun guardRestMatches(
         rest: String,
         journalRest: String,
@@ -745,7 +792,9 @@ object EditorCompat {
         // chap nhan word dung hoac dang hoan cua word sau
         // (nhieu word cung bi hoan mot luc van dinh danh
         // duoc). Quay lui don gian theo span ke tiep.
-        fun matchFrom(ji: Int, ri: Int, si: Int): Boolean {
+        fun matchFrom(
+            ji: Int, ri: Int, si: Int, extraSkips: Int = 1,
+        ): Boolean {
             if (ji >= journalRest.length) {
                 val remainder = rest.substring(ri)
                 if (currentComposed.isEmpty()) {
@@ -773,15 +822,18 @@ object EditorCompat {
                 }
                 if (sepAt > ri) {
                     val seg = rest.substring(ri, sepAt)
-                    if (seg.length <= span.word.length + 6 &&
+                    if (seg.length <= span.word.length + 8 &&
                         (editDistanceAtMost(
                             seg, span.word, 3,
                         ) || span.variants.any {
                             editDistanceAtMost(seg, it, 2)
-                        }) &&
+                        } || plainSubsequence(
+                            plainLetters(span.word),
+                            plainLetters(seg),
+                        )) &&
                         matchFrom(
                             ji + span.word.length, sepAt,
-                            si + 1,
+                            si + 1, extraSkips,
                         )
                     ) {
                         return true
@@ -796,6 +848,34 @@ object EditorCompat {
                         matchFrom(
                             ji + span.word.length,
                             ri + form.length, si + 1,
+                            extraSkips,
+                        )
+                    ) {
+                        return true
+                    }
+                }
+                // Revert/snapshot tre chen them mot ban
+                // sao segment cua span (khong khoong khong
+                // khong, cook cocook cook): bo qua mot
+                // segment thua dang word/variant + separator
+                // ke, phan con lai khop journal thi danh
+                // tinh van duy nhat, caller sua toan suffix.
+                if (extraSkips > 0 && sepAt > ri) {
+                    val seg = rest.substring(ri, sepAt)
+                    val segIsSpan =
+                        seg.equals(
+                            span.word, ignoreCase = true,
+                        ) || seg in span.variants ||
+                            (seg.length <=
+                                span.word.length + 8 &&
+                                plainSubsequence(
+                                    plainLetters(span.word),
+                                    plainLetters(seg),
+                                ))
+                    if (segIsSpan &&
+                        matchFrom(
+                            ji, sepAt + 1, si,
+                            extraSkips - 1,
                         )
                     ) {
                         return true
@@ -810,7 +890,7 @@ object EditorCompat {
             ) {
                 return false
             }
-            return matchFrom(ji + 1, ri + 1, si)
+            return matchFrom(ji + 1, ri + 1, si, extraSkips)
         }
         if (spans.any {
                 it.offset !in 0 until journalRest.length
@@ -869,6 +949,44 @@ object EditorCompat {
             if (at < 0) break
             from = at + 1
             val tail = after.substring(at + anchor.length)
+            // Snapshot/revert tre cat mat phan journal da
+            // chot: tail chi con tien to cua word/variant +
+            // journalRest (duoc kho, khong khong, duoc
+            // ddươ), ke ca khi token hien tai rong (cat
+            // sau khi da space xong) va cat giua journalRest
+            // chu khong chi cat sach rest. Xoa chu da chot/
+            // nhay con tro da huy guard o caller nen tail
+            // ngan hon journal da chot chi co the la editor
+            // cat/hoan. Token dang go ap dung tre chi thieu
+            // phan sau journalRest, khong vao nhanh nay.
+            if (journalRest.isNotEmpty() && tail.isNotEmpty()) {
+                val committed = word + journalRest
+                if (tail.length < committed.length) {
+                    val isPrefix =
+                        committed.startsWith(
+                            tail, ignoreCase = true,
+                        ) || variants.any { form ->
+                            (form + journalRest).startsWith(
+                                tail, ignoreCase = true,
+                            )
+                        }
+                    val missing =
+                        committed.length - tail.length
+                    if (isPrefix &&
+                        (tail.length >= 2 || missing >= 4)
+                    ) {
+                        candidates.add(
+                            GuardPlan(
+                                GuardVerdict.REPAIR,
+                                tail, tail,
+                                truncated = true,
+                                truncatedMissing = missing,
+                            ),
+                        )
+                        continue
+                    }
+                }
+            }
             val sepAt = tail.indexOfFirst {
                 it == ' ' || it == '\n' || it in ".,!?;:"
             }
@@ -895,6 +1013,7 @@ object EditorCompat {
                         GuardPlan(
                             GuardVerdict.REPAIR, seg, tail,
                             truncated = true,
+                            truncatedMissing = 99,
                         ),
                     )
                 } else if (journalRest.isNotEmpty() &&
@@ -940,6 +1059,7 @@ object EditorCompat {
                                     ),
                                     tail,
                                     truncated = true,
+                                    truncatedMissing = 99,
                                 ),
                             )
                             break
@@ -968,6 +1088,7 @@ object EditorCompat {
                                 ),
                                 tail,
                                 truncated = true,
+                                truncatedMissing = 99,
                             ),
                         )
                     }
@@ -984,7 +1105,21 @@ object EditorCompat {
                 (editDistanceAtMost(segment, word, 3) ||
                     variants.any {
                         editDistanceAtMost(segment, it, 2)
-                    })))
+                    })) ||
+                // Hoan nhieu lop chong nhau (duoc ->
+                // dduwowc -> dduwowwowc) khong nam trong
+                // tap variant/khoang cach sua doi, nhung
+                // khung chu goc cua word van la day con
+                // cua segment va rest journal khop duy
+                // nhat o duoi: segment chi co the la dang
+                // pha cua word (go/xoa/nhay con tro deu
+                // huy guard o caller), khong phai chu user
+                // khac han (mai khong chua khung chao).
+                (segment.length <= word.length + 8 &&
+                    plainSubsequence(
+                        plainLetters(word),
+                        plainLetters(segment),
+                    )))
             val rest = tail.substring(segment.length)
             if ((honored || reverted) &&
                 guardRestMatches(
@@ -992,14 +1127,30 @@ object EditorCompat {
                     currentComposed, currentMaxTail,
                 )
             ) {
+                // Chi HONORED khi rest khop dung journal +
+                // token hien tai. Rest khop nho dang hoan
+                // cua word sau (cook cocook) ma bao honored
+                // thi word sau hong vinh vien khi guard cua
+                // no het han/anchor lech: guard nay sua
+                // toan suffix ve journal.
+                val restExact = rest.equals(
+                    journalRest + currentComposed,
+                    ignoreCase = true,
+                )
                 candidates.add(
                     GuardPlan(
-                        if (honored) {
+                        if (honored && restExact) {
                             GuardVerdict.HONORED
                         } else {
                             GuardVerdict.REPAIR
                         },
                         segment, tail,
+                        correctedTail = if (restExact) {
+                            null
+                        } else {
+                            word + journalRest +
+                                currentComposed
+                        },
                     ),
                 )
                 continue
@@ -1062,8 +1213,20 @@ object EditorCompat {
                 }
             }
         }
-        return if (candidates.size == 1) {
-            candidates[0]
+        // Nhieu lan xuat hien anchor cung khop (lap tu +
+        // ban sao thua): ung vien duoi dai nhat giai thich
+        // toan bo hau to editor, ung vien ngan hon chi la
+        // hau to cua no va bao honored se de lai ban sao
+        // thua vinh vien. Hoa duoi dai nhat thi UNKNOWN.
+        if (candidates.isEmpty()) {
+            return GuardPlan(GuardVerdict.UNKNOWN)
+        }
+        val longest = candidates.maxOf { it.tail.length }
+        val best = candidates.filter {
+            it.tail.length == longest
+        }
+        return if (best.size == 1) {
+            best[0]
         } else {
             GuardPlan(GuardVerdict.UNKNOWN)
         }
