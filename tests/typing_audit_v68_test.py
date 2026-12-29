@@ -138,6 +138,41 @@ khi ngu canh phan biet duoc (khong doan mat chu); caller
 khai sai beforeWindow ma gia thuyet expanded/honored
 cung khop thi UNKNOWN, chi cuu khi duy nhat.
 
+Tester vong 6 FAIL (chua ship, giu 6.8/54, update.json 6.7):
+- Doan sai khong mo ho: ctx0 prev=co pend=cô cur=cook duoi
+  cococo stale o viet-lai cococcook, zcook/xyzcook stale k;
+  pheejpheej stale j; drama dradram/drdrdr stale m/r; probe
+  proven ctx0 prev=co cur=cô duoi zcô/cococo stale ô/o. Goc:
+  ung vien EXPANDED 1 ky tu cuoi (stale ngan hon previous)
+  thang generic exact khi ngu canh rong/ngan. Sua tan goc:
+  ngu canh biet tron + anh sau chua bao hoa + anh sau bat
+  dau bang ngu canh thi duoi sau ngu canh la stale chinh
+  xac thang EXPANDED ngan; rescue EXPANDED chi khi dau ngu
+  canh lo them dung 1 ky tu (lech bien 65/66 caller khai
+  sai beforeWindow, vong 5 xcoco/wipe x65).
+- Generic tailAfterContext doan khi anh sau bao hoa: ctx
+  x63 pend=c cur=cook duoi xyz narrow65 stale yz thua x.
+  Sua: generic/EXPANDED/honored-expanded khi anh sau bao
+  hoa la UNKNOWN de widen (widen ra xyz), ung vien EXACT
+  van phan quyet khi bao hoa.
+- UNKNOWN phan biet duoc wide x63/100/500 triple cococo/
+  cookcookcook/drdrdr/shshsh, duplicate raw pheejpheej,
+  dradram, duoi cocô ctx100/500. Goc: thieu candidate
+  triple/duplicate raw/stage+pending (hau to stage) va tran
+  stale previous+2*composed loai pheejpheej/cookcookcook.
+  Sua: base lap ba, moi dang stage lam hau to ghep
+  (stage+stage/stage+pending/duplicate raw), candidate
+  previous+pending/lap ba/literal truc tiep, tran stale
+  theo hanh vi max(previous+2*composed, 3*dang dai nhat
+  gom literal, previous+pending+composed).
+Danh doi: generic chen chu la (xyzcook) khi capture bao
+hoa van UNKNOWN ca wide (khong candidate hanh vi, khong
+doan an ngu canh); rescue EXPANDED dau lo them >1 ky tu
+khi caller khai sai beforeWindow nhuong generic exact;
+anh sau bao hoa chi con EXPANDED/honored-expanded thanh
+UNKNOWN toi khi widen (tran 16k khong widen duoc thi giu
+UNKNOWN thay doan stale ngan).
+
 Harness Kotlin V68Harness: sweep judge ngu canh 0..500 moi
 ky tu (honored/revert/wipe/duplicate/burst/stale-read/
 append-sync), burst duplicate ctx=0 moi ho + bao hoa cua so
@@ -200,8 +235,22 @@ check("vong5 F1 duplicate previous + base base",
       and "partsMatchAfter(base, base)" in COMPAT)
 check("vong5 F2/F3 gia thuyet bao hoa + generic guard",
       "val contextComplete" in COMPAT
-      and "contextComplete && afterSnapshot.startsWith" in COMPAT
+      and "contextComplete && !afterSaturated" in COMPAT
       and "honoredHypothesis" in COMPAT)
+check("vong6 generic exact thang EXPANDED ngan",
+      "val genericExactTail" in COMPAT
+      and "val expandedRescue" in COMPAT
+      and "genericExactTail.length - it.length == 1" in COMPAT)
+check("vong6 khong doan generic khi anh sau bao hoa",
+      "matched.isEmpty() && afterSaturated" in COMPAT
+      and "r6-xyz-x63-narrow-unknown" in
+      (ROOT / "tests/kotlin/V68Harness.kt").read_text())
+check("vong6 triple/duplicate raw/stage+pending",
+      "fun tripleMatchesAfter(" in COMPAT
+      and "suffixes += bases" in COMPAT
+      and "previous + pendingComposed" in COMPAT
+      and "private fun maxStaleLength(" in COMPAT
+      and "formLength * 3" in COMPAT)
 check("vong5 F4 probe history + UNKNOWN schedule + widen",
       "stageHistory = pendingEchoStages.toList()" in SVC
       and "scheduleVerify = true" in SVC

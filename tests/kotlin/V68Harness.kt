@@ -1261,6 +1261,315 @@ fun main() {
         )
     }
 
+    // ---- Vong 6 FAIL: EXPANDED 1 ky tu thang generic ----
+    // Ca nguyen van tester vong 6: ctx0 prev=co pend=cô
+    // cur=cook duoi cococo stale o viet-lai cococcook,
+    // zcook/xyzcook stale k; pheejpheej stale j;
+    // dradram/drdrdr stale m/r. Generic exact (ngu canh
+    // biet tron + anh sau chua bao hoa) phai thang
+    // EXPANDED ngan, stale la toan bo duoi.
+    val r6Verbatim = listOf(
+        listOf("co", "cô", "cook", "cococo"),
+        listOf("co", "cô", "cook", "zcook"),
+        listOf("co", "cô", "cook", "xyzcook"),
+        listOf("ph", "p", "phệ", "pheejpheej"),
+        listOf("phê", "phe", "phệ", "pheejpheej"),
+        listOf("dr", "d", "drama", "dradram"),
+        listOf("dr", "d", "drama", "drdrdr"),
+        listOf("dra", "dr", "drama", "dradram"),
+        listOf("dra", "dr", "drama", "drdrdr"),
+    )
+    for ((prev, pend, cur, tail) in r6Verbatim) {
+        for (ctx in listOf("", "ab ", "x".repeat(10))) {
+            val judged = EditorCompat.judgeEcho(
+                ctx + prev, prev, pend, cur, ctx + tail, 65,
+            )
+            check(
+                "r6-verbatim-$tail-ctx${ctx.length}",
+                judged.verdict == discarded &&
+                    judged.staleInEditor == tail &&
+                    rewriteResult(
+                        ctx, ctx + tail,
+                        judged.staleInEditor, cur,
+                    ) == ctx + cur,
+                "$judged",
+            )
+        }
+    }
+    // Probe proven ctx0 prev=co cur=cô duoi zcô/cococo
+    // stale ô/o: probe dong bo cung generic exact.
+    for (tail in listOf("zcô", "cococo")) {
+        val sync = EditorCompat.judgeTransformSnapshot(
+            "co", "co", "cô", tail, 65, synchronous = true,
+        )
+        check(
+            "r6-probe-sync-$tail",
+            sync.verdict == discarded &&
+                sync.staleInEditor == tail,
+            "$sync",
+        )
+        val probe6 = EditorCompat.ComposingProbe()
+        probe6.shouldProbe("", "a")
+        probe6.judgeSnapshot("", "a", "ctx", "ctxa", 68)
+        probe6.shouldProbe("a", "á")
+        probe6.judgeSnapshot("a", "á", "ctxa", "ctxá", 68)
+        check("r6-probe-proven-$tail", probe6.sessionProven)
+        probe6.shouldProbe("co", "cô")
+        val judged = probe6.judgeSnapshot(
+            "co", "cô", "co", tail, 65,
+        )
+        check(
+            "r6-probe-proven-judge-$tail",
+            judged.verdict == discarded &&
+                judged.staleInEditor == tail,
+            "$judged",
+        )
+    }
+    // Generic bao hoa khong doan: ctx x63 pend=c cur=cook
+    // duoi xyz narrow65 stale yz thua x -> UNKNOWN, widen
+    // phan biet stale xyz. Cung ho ctx x60 duoi xyzcook
+    // narrow65 (generic yzcook) va ctx0 duoi zcook cua so
+    // hep 5 (EXPANDED k) -> UNKNOWN, widen exact.
+    val r6xyzNarrow = EditorCompat.judgeEcho(
+        "x".repeat(63), "", "c", "cook",
+        ("x".repeat(63) + "xyz").takeLast(65), 65,
+    )
+    check(
+        "r6-xyz-x63-narrow-unknown",
+        r6xyzNarrow.verdict == unknown, "$r6xyzNarrow",
+    )
+    val r6xyzWide = EditorCompat.judgeEcho(
+        "x".repeat(63), "", "c", "cook",
+        "x".repeat(63) + "xyz", 130, beforeWindow = 65,
+    )
+    check(
+        "r6-xyz-x63-wide",
+        r6xyzWide.verdict == discarded &&
+            r6xyzWide.staleInEditor == "xyz",
+        "$r6xyzWide",
+    )
+    val r6xyzCookNarrow = EditorCompat.judgeEcho(
+        "x".repeat(60), "", "c", "cook",
+        ("x".repeat(60) + "xyzcook").takeLast(65), 65,
+    )
+    check(
+        "r6-xyzcook-x60-narrow-unknown",
+        r6xyzCookNarrow.verdict == unknown,
+        "$r6xyzCookNarrow",
+    )
+    val r6xyzCookWide = EditorCompat.judgeEcho(
+        "x".repeat(60), "", "c", "cook",
+        "x".repeat(60) + "xyzcook", 130,
+        beforeWindow = 65,
+    )
+    check(
+        "r6-xyzcook-x60-wide",
+        r6xyzCookWide.verdict == discarded &&
+            r6xyzCookWide.staleInEditor == "xyzcook",
+        "$r6xyzCookWide",
+    )
+    val r6zcookSat = EditorCompat.judgeEcho(
+        "co", "co", "cô", "cook", "zcook", 5,
+    )
+    check(
+        "r6-zcook-saturated-unknown",
+        r6zcookSat.verdict == unknown, "$r6zcookSat",
+    )
+    // UNKNOWN phan biet duoc wide x63/100/500: triple
+    // cococo/cookcookcook/drdrdr/shshsh, duplicate raw
+    // pheejpheej, stage+stage dradram (pend dr), duoi
+    // cocô (pend c) ctx100/500. Narrow exact hoac
+    // UNKNOWN, khong bao gio stale sai; wide exact.
+    val r6Families = listOf(
+        listOf("co", "cô", "cook", "cococo"),
+        listOf("co", "cô", "cook", "cookcookcook"),
+        listOf("dram", "dra", "drama", "drdrdr"),
+        listOf("sho", "sh", "shop", "shshsh"),
+        listOf("phê", "phe", "phệ", "pheejpheej"),
+        listOf("dra", "dr", "drama", "dradram"),
+        listOf("dram", "dra", "drama", "dradram"),
+        listOf("co", "c", "cook", "cocô"),
+        listOf("co", "cô", "cook", "cocô"),
+        // Triple dang raw collapse chu doi.
+        listOf("desig", "d", "design", "dessigndessign"),
+        listOf(
+            "desig", "d", "design",
+            "dessigndessigndessign",
+        ),
+        listOf("mus", "m", "muse", "mussemusse"),
+        listOf("mus", "m", "muse", "mussemussemusse"),
+    )
+    for ((prev, pend, cur, tail) in r6Families) {
+        for (ctxLen in listOf(
+            0, 1, 2, 3, 7, 8, 10, 60, 61, 62, 63, 64, 65,
+            66, 100, 500,
+        )) {
+            val ctx = "x".repeat(ctxLen)
+            val narrow = EditorCompat.judgeEcho(
+                (ctx + prev).takeLast(65), prev, pend, cur,
+                (ctx + tail).takeLast(65), 65,
+            )
+            val unsaturated = ctxLen + prev.length < 65 &&
+                ctxLen + tail.length < 65
+            val narrowOk = if (unsaturated) {
+                narrow.verdict == discarded &&
+                    narrow.staleInEditor == tail
+            } else {
+                narrow.verdict == unknown ||
+                    (narrow.verdict == discarded &&
+                        narrow.staleInEditor == tail &&
+                        rewriteResult(
+                            ctx, ctx + tail,
+                            narrow.staleInEditor, cur,
+                        ) == ctx + cur)
+            }
+            check(
+                "r6-family-narrow-$tail-$ctxLen",
+                narrowOk, "$narrow",
+            )
+            val wide = EditorCompat.judgeEcho(
+                (ctx + prev).takeLast(65), prev, pend, cur,
+                ctx + tail, ctxLen + tail.length + 16,
+                beforeWindow = 65,
+            )
+            check(
+                "r6-family-wide-$tail-$ctxLen",
+                wide.verdict == discarded &&
+                    wide.staleInEditor == tail &&
+                    rewriteResult(
+                        ctx, ctx + tail,
+                        wide.staleInEditor, cur,
+                    ) == ctx + cur,
+                "$wide",
+            )
+        }
+    }
+    // Lich su stage that (Service) cung wide exact
+    // stage+pending/duplicate raw ctx100.
+    val r6HistoryFamilies = listOf(
+        Triple(
+            listOf("co", "c", "cook", "cocô"),
+            listOf("c", "co", "coo", "cook"),
+            listOf("c", "co", "cô", "cook"),
+        ),
+        Triple(
+            listOf("dra", "dr", "drama", "dradram"),
+            listOf("d", "dr", "dra", "dram", "drama"),
+            listOf("d", "dr", "dra", "dram", "drama"),
+        ),
+        Triple(
+            listOf("phê", "phe", "phệ", "pheejpheej"),
+            listOf("p", "ph", "phe", "phee", "pheej"),
+            listOf("p", "ph", "phe", "phê", "phệ"),
+        ),
+    )
+    for ((family, raws, composedStages) in
+        r6HistoryFamilies) {
+        val (prev, pend, cur, tail) = family
+        val history = raws.zip(composedStages).map {
+            EditorCompat.EchoStage(it.first, it.second)
+        }
+        val ctx = "x".repeat(100)
+        val wide = EditorCompat.judgeEcho(
+            (ctx + prev).takeLast(65), prev, pend, cur,
+            ctx + tail, ctx.length + tail.length + 16,
+            beforeWindow = 65, stageHistory = history,
+        )
+        check(
+            "r6-history-wide-$tail",
+            wide.verdict == discarded &&
+                wide.staleInEditor == tail,
+            "$wide",
+        )
+    }
+    // Sweep ngu canh 0..500 ho cook: triple/duplicate/
+    // stage+pending narrow khong sai + wide exact;
+    // generic chen chu xyzcook chi exact khi ngu canh
+    // biet tron (ctx < 63), capture bao hoa UNKNOWN
+    // khong doan stale ngan.
+    var r6SweepUnknown = 0
+    var r6SweepTotal = 0
+    for (len in 0..500) {
+        val ctx = "x".repeat(len)
+        for (tail in listOf(
+            "cococo", "cookcookcook", "cocô", "xyzcook",
+        )) {
+            r6SweepTotal++
+            val narrow = EditorCompat.judgeEcho(
+                (ctx + "co").takeLast(65), "co", "cô",
+                "cook", (ctx + tail).takeLast(65), 65,
+            )
+            val narrowOk = narrow.verdict == unknown ||
+                (narrow.verdict == discarded &&
+                    narrow.staleInEditor == tail &&
+                    rewriteResult(
+                        ctx, ctx + tail,
+                        narrow.staleInEditor, "cook",
+                    ) == ctx + "cook")
+            if (narrow.verdict == unknown) r6SweepUnknown++
+            check(
+                "r6-sweep-narrow-$tail-$len", narrowOk,
+                "$narrow",
+            )
+            val wide = EditorCompat.judgeEcho(
+                (ctx + "co").takeLast(65), "co", "cô",
+                "cook", ctx + tail,
+                len + tail.length + 16, beforeWindow = 65,
+            )
+            val wideOk = if (tail == "xyzcook" &&
+                len >= 63
+            ) {
+                wide.verdict == unknown ||
+                    (wide.verdict == discarded &&
+                        wide.staleInEditor == tail)
+            } else {
+                wide.verdict == discarded &&
+                    wide.staleInEditor == tail &&
+                    rewriteResult(
+                        ctx, ctx + tail,
+                        wide.staleInEditor, "cook",
+                    ) == ctx + "cook"
+            }
+            check(
+                "r6-sweep-wide-$tail-$len", wideOk, "$wide",
+            )
+        }
+    }
+    println(
+        "R6 cook sweep narrow unknown=" +
+            "$r6SweepUnknown/$r6SweepTotal wide exact " +
+            "tru xyzcook capture bao hoa",
+    )
+    // Perf triple wide ctx500: candidate triple/stage
+    // khong no to hop tren duong echo.
+    run {
+        val ctx = "x".repeat(500)
+        val before = (ctx + "co").takeLast(65)
+        val after = ctx + "cookcookcook"
+        repeat(3) {
+            EditorCompat.judgeEcho(
+                before, "co", "cô", "cook", after,
+                ctx.length + 28, beforeWindow = 65,
+            )
+        }
+        val t0 = System.nanoTime()
+        var last: EditorCompat.TransformJudgement? = null
+        repeat(50) {
+            last = EditorCompat.judgeEcho(
+                before, "co", "cô", "cook", after,
+                ctx.length + 28, beforeWindow = 65,
+            )
+        }
+        val avgMs = (System.nanoTime() - t0) / 1e6 / 50
+        println("R6 perf judgeEcho triple-wide avgMs=$avgMs")
+        check(
+            "r6-perf-triple-wide",
+            avgMs < 50.0 && last?.verdict == discarded &&
+                last?.staleInEditor == "cookcookcook",
+            "avgMs=$avgMs last=$last",
+        )
+    }
+
     // ---- F4 wipe dong bo am tiet mot minh vs gui bat dong bo --
     val f4sync = EditorCompat.judgeTransformSnapshot(
         "", "", "a", "", 65, synchronous = true,
