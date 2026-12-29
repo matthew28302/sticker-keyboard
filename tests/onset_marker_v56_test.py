@@ -7,7 +7,7 @@ User bao v5.5: go s->h->o thanh "ho" co dau sac, them p thanh
 sua chu, khong dao thu tu: phim dau s/f/r/x/j dung truoc/trong
 onset (sho, spa, snow, squa, csha, qsua, gsia, dsda) la chu
 literal cua onset, khong phai dau thanh cua nguyen am phia sau.
-Dau chi an khi dung sau toan bo onset (hso=ho sac, cra=ca hoi,
+Dau chi an khi dung sau toan bo onset (hso=ho sac, cra=cum cr identity tu v6.7,
 phjee=phe nang, sfa=sa huyen, qusa/gisa/ddsa) hoac sau nguyen
 am/coda nhu cu (has=ha sac, pheej=phe nang, dodori, hoawjc).
 Onset ngoai lai f/j khong nhan dau truoc nguyen am (fre/fresh/
@@ -108,7 +108,7 @@ expect_keys("horizon",
 
 # 4. Am tiet Viet that: dau sau onset / trong nucleus / sau coda.
 for raw, want in [
-        ("hso", "hó"), ("cra", "cả"), ("phjee", "phệ"),
+        ("hso", "hó"), ("cra", "cra"), ("phjee", "phệ"),  # v6.7 cum cr
         ("sfa", "sà"), ("xja", "xạ"), ("rjac", "rạc"),
         ("qusa", "quá"), ("gisa", "giá"), ("ddsa", "đá"),
         ("dasd", "đá"), ("dads", "đá"),
@@ -217,8 +217,8 @@ print(f"perf compose 14 lenh median {median_ms:.3f}ms")
 
 # 7. Version + mirror Kotlin source.
 gradle = (ROOT / "app/build.gradle.kts").read_text()
-check("versionCode 42", "versionCode = 42" in gradle)
-check("versionName 5.6", 'versionName = "5.6"' in gradle)
+check("versionCode 53", "versionCode = 53" in gradle)
+check("versionName 6.7", 'versionName = "6.7"' in gradle)
 engine = (ROOT / "app/src/main/java/com/meowlish/stickerkeyboard/"
           "telex/TelexEngine.kt").read_text()
 check("kotlin onset-order rule", "toneAfterOnset" in engine)

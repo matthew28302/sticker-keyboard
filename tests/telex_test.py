@@ -1,12 +1,21 @@
 #!/usr/bin/env python3
-"""Meowlish Keyboard v5.9 (audit segment yeu: ho oo/ow/uw/w
+"""Meowlish Keyboard v6.7 (cum onset: phim dau la thanh vien cum
+phu am dau hop le thi la chu noi dung, khong tai dien giai thanh
+dau khi nguyen am toi — drama/drive/bring/three/chrome identity
+tung phim; user chot: tha dau tu do la go them phim dau moi,
+khong lay chu cu thuoc onset lam dau, tru escape doi marker da
+chot musse/dessign. Danh doi oracle: duong phim dau ngay sau
+onset ma onset+phim dau tao cum (cra/dra/gra/phra/thra...) khong
+con doc thanh dau hoi; muon dau hoi go phim dau sau nguyen am
+(car/dar/gar) hoac sau toan bo onset khong tao cum (hsa/phsa).
+v5.9 (audit segment yeu: ho oo/ow/uw/w
 + dd khong ke khong pha token dai — welcome/window/download/
 afternoon/android identity, segment Viet manh giu nguyen;
 chi tiet _weak_segment_blocked). v5.6 — parser Telex xác định (oracle đồng nhất r58,
 sửa onset v5.6: phím dấu đứng trước/trong onset là chữ literal,
 không thành dấu thanh nguyên âm phía sau — sho/shop/show/spa/
 snow/fly identity từng phím, dấu chỉ ăn khi đứng sau toàn bộ
-onset (hso=hó, cra=cả, phjee=phệ) hoặc sau nguyên âm/coda
+onset (hso=hó, phjee=phệ; cra từ v6.7 là cụm cr identity) hoặc sau nguyên âm/coda
 (has=há); onset ngoại lai f/j không nhận dấu trước nguyên âm
 (fre/fresh/from identity, fas=fá vẫn ăn); sa vs has phân biệt.
 Sửa basic v5.2: ee+dấu không coda đọc tiếng Việt pheej=phệ;
@@ -265,16 +274,50 @@ def _parse_syllable(s):
                 return p
     return None
 
-def _tone_after_onset(des, p, body_raw, removed_d_raw):
+# v6.7: cum phu am dau theo template am vi, khong danh sach
+# token: obstruent + liquid (br/cr/dr/fr/gr/kr/pr/tr/vr/zr,
+# bl/cl/dl/fl/gl/kl/pl/tl/vl/zl), s + obstruent + liquid
+# (str/scr/spr/skr/spl/skl...), digraph fricative/affricate +
+# liquid (chr/shr/thr/phr/khr/ghr, chl/shl/thl/phl...). Phim
+# dau (chi r la liquid trong sfrxj) dung o vi tri liquid cua
+# cum la chu noi dung cua onset, khong phai dau hoi cua nguyen
+# am sau (drama, bring, three, chrome). Cum khong hop le
+# (hr/sr/xr/mr/nr/lr, ng/nh/ngh + r, gi/qu + r) khong vao
+# template: phim dau sau onset van tha tu do (hra, sra, gira).
+_OBSTRUENTS = "bcdfgkptvz"
+_LIQUIDS = "lr"
+_DIGRAPH_LIQUID_HEADS = ("ch", "sh", "th", "ph", "kh", "gh")
+
+def _is_onset_cluster(seq):
+    """seq = chuoi phu am dau segment gom phim dau dang xet o
+    cuoi, truoc nguyen am. True khi seq la cum onset hop le."""
+    if len(seq) == 2:
+        return seq[0] in _OBSTRUENTS and seq[1] in _LIQUIDS
+    if len(seq) == 3:
+        return (seq[0] == "s" and seq[1] in _OBSTRUENTS
+                and seq[2] in _LIQUIDS) or (
+                seq[:2] in _DIGRAPH_LIQUID_HEADS
+                and seq[2] in _LIQUIDS)
+    return False
+
+def _tone_after_onset(s, des, p, body_raw, removed_d_raw):
     """v5.6: phim dau chi an khi dung sau toan bo onset trong
     thu tu phim that. Dau truoc/trong onset (sho, spa, squa,
     csha, qsua, gsia, tsra, dsda, sdda) la chu literal cua
     onset, khong dao thu tu thanh dau cua nguyen am phia sau.
-    Dau sau onset (hso, cra, phjee, sfa, qusa, gisa, ddsa) va
+    Dau sau onset (hso, phjee, sfa, qusa, gisa, ddsa) va
     sau nguyen am/coda (has, pheej) giu nguyen tha dau tu do.
     Onset ngoai lai f/j (khong phai onset Viet) khong nhan dau
     truoc nguyen am (fre/fresh/from/jra identity), dau sau
-    nguyen am van an (fas, jas)."""
+    nguyen am van an (fas, jas).
+    v6.7: phim dau la thanh vien cum onset hop le (r trong
+    dr/cr/gr/phr/thr/str...) la chu noi dung da go, khong tai
+    dien giai thanh dau khi nguyen am toi (dra/drama/bring/
+    three/chrome identity tung phim, ke ca cap thay dau
+    drsa/phrsa ma phim dau dau tien la thanh vien cum). Dau
+    go moi sau toan bo cum + nguyen am trong segment plain
+    nay cung khong an (dras/fras/stras identity nhu blas);
+    muon dau hoi cho am tiet Viet go sau nguyen am (dar)."""
     onset_raw = body_raw[:len(p.onset)]
     # Chu d thua cua đ chi thuoc onset khi dung truoc nguyen am
     # (ddsa, dsda); d tha sau nguyen am la modifier tu do, dau
@@ -284,6 +327,16 @@ def _tone_after_onset(des, p, body_raw, removed_d_raw):
         onset_raw = onset_raw + [removed_d_raw]
     if onset_raw and min(des) < max(onset_raw):
         return False
+    # v6.7: phim dau chi dinh (ke ca phim dau tien cua cap
+    # thay dau) nam ngay sau cac chu phu am dau segment va
+    # cung chung tao cum onset hop le thi la chu noi dung,
+    # khong phai dau (dra, phra, drsa, three).
+    for pos in des:
+        prefix = s[:pos]
+        if 1 <= len(prefix) <= 2 and all(
+                c not in VOWELS and c != "w" for c in prefix) \
+                and _is_onset_cluster(prefix + s[pos]):
+            return False
     if not p.onset and body_raw and min(des) < body_raw[0]:
         # Dau (ke ca cap thay dau fre/fra) dung truoc nguyen am
         # ma khong co onset dung truoc no: chu literal, khong
@@ -337,7 +390,7 @@ def _parse_with_tones(s, des):
         p = _parse_body(body, tone, dd)
         if p is None:
             continue
-        if tone and not _tone_after_onset(des, p, body_raw,
+        if tone and not _tone_after_onset(s, des, p, body_raw,
                                           removed_d_raw):
             continue
         if cancel:

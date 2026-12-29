@@ -1,14 +1,21 @@
 package com.meowlish.stickerkeyboard.telex
 
 /**
- * Meowlish Keyboard v5.9 (audit segment yeu ho oo/ow/uw/w +
+ * Meowlish Keyboard v6.7 (cum onset: phim dau la thanh vien
+ * cum phu am dau hop le thi la chu noi dung, khong tai dien
+ * giai thanh dau khi nguyen am toi — drama/drive/bring/three/
+ * chrome identity tung phim; user chot tha dau tu do la go
+ * them phim dau moi, khong lay chu cu thuoc onset lam dau,
+ * tru escape doi marker da chot musse/dessign. Danh doi
+ * oracle: cra/dra/gra/phra/thra la cum identity, dau hoi go
+ * sau nguyen am car/dar/gar). v5.9 (audit segment yeu ho oo/ow/uw/w +
 dd khong ke khong pha token dai: welcome/window/download/
 afternoon/android identity; chi tiet weakSegmentBlocked).
 v5.6 — parser Telex xac dinh (oracle dong nhat r58,
  * sua onset v5.6: phim dau dung truoc/trong onset la chu literal,
  * khong thanh dau thanh nguyen am phia sau — sho/shop/show/spa/
  * snow/fly identity tung phim, dau chi an khi dung sau toan bo
- * onset (hso, cra, phjee) hoac sau nguyen am/coda (has); onset
+ * onset (hso, phjee; cra tu v6.7 la cum cr identity) hoac sau nguyen am/coda (has); onset
  * ngoai lai f/j khong nhan dau truoc nguyen am (fre/fresh/from
  * identity, fas van an); sa vs has phan biet.
  * Sua basic v5.2: ee+dau khong coda doc tieng Viet pheej=phe nang;
@@ -286,17 +293,51 @@ object TelexEngine {
         return 0
     }
 
+    // v6.7: cum phu am dau theo template am vi, khong danh
+    // sach token: obstruent + liquid (br/cr/dr/fr/gr/kr/pr/tr/
+    // vr/zr, bl/cl/dl/fl/gl/kl/pl/tl/vl/zl), s + obstruent +
+    // liquid (str/scr/spr/skr/spl/skl...), digraph fricative/
+    // affricate + liquid (chr/shr/thr/phr/khr/ghr, chl/shl/
+    // thl/phl...). Phim dau (chi r la liquid trong sfrxj) dung
+    // o vi tri liquid cua cum la chu noi dung cua onset, khong
+    // phai dau hoi cua nguyen am sau (drama, bring, three,
+    // chrome). Cum khong hop le (hr/sr/xr/mr/nr/lr, ng/nh/ngh
+    // + r, gi/qu + r) khong vao template: phim dau sau onset
+    // van tha tu do (hra, sra, gira).
+    private fun isOnsetCluster(seq: String): Boolean {
+        val obstruents = "bcdfgkptvz"
+        val liquids = "lr"
+        val digraphHeads = setOf("ch", "sh", "th", "ph", "kh", "gh")
+        return when (seq.length) {
+            2 -> seq[0] in obstruents && seq[1] in liquids
+            3 -> (seq[0] == 's' && seq[1] in obstruents &&
+                seq[2] in liquids) ||
+                (seq.substring(0, 2) in digraphHeads &&
+                    seq[2] in liquids)
+            else -> false
+        }
+    }
+
     // v5.6: phim dau chi an khi dung sau toan bo onset trong thu
     // tu phim that. Dau truoc/trong onset (sho, spa, squa, csha,
     // qsua, gsia, tsra, dsda, sdda) la chu literal cua onset,
     // khong dao thu tu thanh dau cua nguyen am phia sau. Dau sau
-    // onset (hso, cra, phjee, sfa, qusa, gisa, ddsa) va sau
+    // onset (hso, phjee, sfa, qusa, gisa, ddsa) va sau
     // nguyen am/coda (has, pheej) giu nguyen tha dau tu do.
     // Onset ngoai lai f/j khong nhan dau truoc nguyen am
     // (fre/fresh/from/jra identity), dau sau nguyen am van an
     // (fas, jas). Dau truoc nguyen am khong onset dung truoc
     // (ke ca cap thay dau fre/fra) cung la chu literal.
+    // v6.7: phim dau la thanh vien cum onset hop le (r trong
+    // dr/cr/gr/phr/thr/str...) la chu noi dung da go, khong tai
+    // dien giai thanh dau khi nguyen am toi (dra/drama/bring/
+    // three/chrome identity tung phim, ke ca cap thay dau
+    // drsa/phrsa ma phim dau dau tien la thanh vien cum). Dau
+    // go moi sau toan bo cum + nguyen am trong segment plain
+    // nay cung khong an (dras/fras/stras identity nhu blas);
+    // muon dau hoi cho am tiet Viet go sau nguyen am (dar).
     private fun toneAfterOnset(
+        s: String,
         des: List<Int>,
         p: Parse,
         bodyRaw: List<Int>,
@@ -311,6 +352,17 @@ object TelexEngine {
         ) onsetRaw.add(removedDRaw)
         if (onsetRaw.isNotEmpty() && des.min() < onsetRaw.max()) {
             return false
+        }
+        // v6.7: phim dau chi dinh (ke ca phim dau tien cua cap
+        // thay dau) nam ngay sau cac chu phu am dau segment va
+        // cung chung tao cum onset hop le thi la chu noi dung,
+        // khong phai dau (dra, phra, drsa, three).
+        for (pos in des) {
+            val prefix = s.substring(0, pos)
+            if (prefix.length in 1..2 &&
+                prefix.all { it !in VOWELS && it != 'w' } &&
+                isOnsetCluster(prefix + s[pos])
+            ) return false
         }
         if (p.onset.isEmpty() && bodyRaw.isNotEmpty() &&
             des.min() < bodyRaw[0]
@@ -377,7 +429,7 @@ object TelexEngine {
         for ((body, dd, bodyRaw, removedDRaw) in variants) {
             val p = parseBody(body, tone, dd) ?: continue
             if (tone != '\u0000' &&
-                !toneAfterOnset(des, p, bodyRaw, removedDRaw)
+                !toneAfterOnset(s, des, p, bodyRaw, removedDRaw)
             ) continue
             if (cancel) {
                 // Huy dau doi phim: nucleus tuong minh + coda thi

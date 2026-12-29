@@ -44,8 +44,8 @@ def check(name, cond, extra=""):
         print("FAIL:", name, extra)
 
 
-check("version 52/6.6", "versionCode = 52" in GRADLE
-      and 'versionName = "6.6"' in GRADLE)
+check("version 53/6.7", "versionCode = 53" in GRADLE
+      and 'versionName = "6.7"' in GRADLE)
 check("geometry 5 cot gon v6.4", "STICKER_TARGET_COL_DP = 78" in GEO
       and "PANEL_EXTRA_DP = 0" in GEO)
 check("chip icon", "CHIP_ICON_DP = 24" in GEO

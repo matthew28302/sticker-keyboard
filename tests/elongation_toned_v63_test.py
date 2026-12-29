@@ -306,10 +306,13 @@ def main():
                     if len(fails) < 30:
                         fails.append(f"commit {raw2!r}")
     n += 1
-    if n_coda2_fallback != 3606:
+    # v6.7: corpus loai duong phim dau-sau-onset tao cum onset
+    # (dra/cra/phra identity) nen so duong coda2 fallback giam
+    # 3606 -> 3521; moi check hanh vi con lai giu nguyen.
+    if n_coda2_fallback != 3521:
         nf += 1
         fails.append(
-            f"coda2 fallback {n_coda2_fallback} != 3606")
+            f"coda2 fallback {n_coda2_fallback} != 3521")
 
     # Cau dai 1000+ ky tu: keo dai dai + token dai khong mat.
     long_raw = "daj" + "a" * 1000

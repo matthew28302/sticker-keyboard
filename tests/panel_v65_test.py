@@ -17,7 +17,7 @@
 - Giu bo cuc gon v6.4: luoi 5 cot o 390dp, mot cap chip,
   an nhom ra sticker ngay, khong tim kiem local, cham
   gui ngay.
-- Version 52/6.6, update.json khong dung (OTA parent lam).
+- Version 53/6.7, update.json khong dung (OTA parent lam).
 """
 import json
 import pathlib
@@ -126,12 +126,12 @@ check("render: Ghim dau, Gan day sau, khong Xoa het o panel sau",
       and "meowlish-keyboard-v65-panel.png" in render)
 
 # --- Version, khong dung update.json ---
-check("versionCode 52 / versionName 6.6",
-      "versionCode = 52" in GRADLE
-      and 'versionName = "6.6"' in GRADLE)
-check("update.json chua doi sang 6.6 (OTA parent lam sau Release)",
-      UPDATE.get("versionName") != "6.6"
-      and 0 < UPDATE["versionCode"] <= 51)
+check("versionCode 53 / versionName 6.7",
+      "versionCode = 53" in GRADLE
+      and 'versionName = "6.7"' in GRADLE)
+check("update.json chua doi sang 6.7 (OTA parent lam sau Release)",
+      UPDATE.get("versionName") != "6.7"
+      and 0 < UPDATE["versionCode"] <= 52)
 
 print(f"panel_v65: {passed} passed, {failed} failed")
 raise SystemExit(1 if failed else 0)

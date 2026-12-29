@@ -267,9 +267,9 @@ check("AI import trung dong goi dedupe khong hien doi",
 
 # ---------- Source: nhóm cha/con, ghim, tìm, dedupe ----------
 # v4.5: version 31/4.5, update.json giữ v4.4 đã phát hành.
-check("version 52/6.6",
-      "versionCode = 52" in GRADLE
-      and 'versionName = "6.6"' in GRADLE)
+check("version 53/6.7",
+      "versionCode = 53" in GRADLE
+      and 'versionName = "6.7"' in GRADLE)
 check("update.json giu v4.4 day du SHA/size",
       0 < UPDATE["versionCode"] <= 50
       and UPDATE["versionName"] in UPDATE["apkUrl"]

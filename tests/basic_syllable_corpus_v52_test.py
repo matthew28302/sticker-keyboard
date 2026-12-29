@@ -15,7 +15,12 @@ Moi am tiet kiem moi duong Telex hop le:
   - tone tha som ngay sau phim nguyen am dau (modifier sau tone:
     aa/ee/oo/aw/ow/uw/dd deu phai an),
   - tone ngay sau onset (tru khi trung phim cuoi onset tao doi
-    marker huy dau, vd s+s),
+    marker huy dau, vd s+s; tru khi onset+phim dau tao cum phu
+    am dau hop le Viet/Anh/IT — v6.7 user chot chu da go thuoc
+    onset la noi dung, khong tai dien giai thanh dau: dra/cra/
+    gra/phra/thra la cum identity, dau hoi go sau nguyen am
+    dar/car/gar; template cum doc lap o duoi, khong danh sach
+    token),
   - moi dang phim cua nucleus (ee/ew, iee/ie, uw/w, uow/wo...),
   - onset d: dd dau, d...d sau nucleus/coda.
 Moi duong: go tung phim qua KeyboardSim (display tung phim =
@@ -90,6 +95,27 @@ ONSETS = ["", "b", "c", "ch", "d", "đ", "g", "gh", "gi", "h", "k",
           "r", "s", "t", "th", "tr", "v", "x"]
 
 
+# Template cum onset doc lap voi engine (v6.7): obstruent +
+# liquid, s + obstruent + liquid, digraph fricative/affricate
+# + liquid. Duong phim tone ngay sau onset ma onset+tone tao
+# cum nay khong con la duong phim hop le (chu onset la noi
+# dung, drama identity); moi duong khac giu nguyen.
+_OBSTRUENTS = "bcdfgkptvz"
+_LIQUIDS = "lr"
+_DIGRAPH_LIQUID_HEADS = ("ch", "sh", "th", "ph", "kh", "gh")
+
+
+def is_onset_cluster(seq):
+    if len(seq) == 2:
+        return seq[0] in _OBSTRUENTS and seq[1] in _LIQUIDS
+    if len(seq) == 3:
+        return (seq[0] == "s" and seq[1] in _OBSTRUENTS
+                and seq[2] in _LIQUIDS) or (
+                seq[:2] in _DIGRAPH_LIQUID_HEADS
+                and seq[2] in _LIQUIDS)
+    return False
+
+
 def onset_ok(onset, rendered):
     first = rendered[0]
     if onset in ("gh", "ngh"):
@@ -126,9 +152,12 @@ def paths_for(onset, form, coda, tone_key):
             for k in range(1, len(cluster)):
                 cands.append(head + cluster[:k] + tk + cluster[k:]
                              + tail)
-        if tk and head and head[-1] != tk and head + tk != "tr":
-            # tone sau onset; tru t+r=tr la onset kep mo ho
-            # (tra khong the vua ta hoi vua tra ngang)
+        if tk and head and head[-1] != tk \
+                and not is_onset_cluster(head + tk):
+            # tone sau onset; tru khi head+tone tao cum onset
+            # hop le (v6.7: tra/dra/cra/gra/phra/thra... la cum
+            # identity, khong the vua am tiet co dau hoi vua
+            # token cum ngang; dau hoi go sau nguyen am)
             cands.append(head + tk + cluster + tail)
         if cluster.endswith("w") and len(cluster) > 1 and tail \
                 and onset != "đ":

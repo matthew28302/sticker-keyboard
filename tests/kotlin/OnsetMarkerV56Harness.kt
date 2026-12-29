@@ -64,7 +64,7 @@ fun main() {
         listOf("h", "ho", "hỏ", "hỏi", "hoi", "horizo", "horizon"),
     )
     for ((raw, want) in listOf(
-        "hso" to "hó", "cra" to "cả", "phjee" to "phệ",
+        "hso" to "hó", "cra" to "cra", "phjee" to "phệ", // v6.7: cra la cum cr identity
         "sfa" to "sà", "xja" to "xạ", "rjac" to "rạc",
         "qusa" to "quá", "gisa" to "giá", "ddsa" to "đá",
         "dodori" to "đổi", "hoawjc" to "hoặc",

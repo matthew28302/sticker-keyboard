@@ -71,9 +71,9 @@ def skip(name, why):
 
 
 # ---------- Version / OTA ----------
-check("version 52/6.6",
-      "versionCode = 52" in GRADLE
-      and 'versionName = "6.6"' in GRADLE)
+check("version 53/6.7",
+      "versionCode = 53" in GRADLE
+      and 'versionName = "6.7"' in GRADLE)
 check("update.json giu v4.4 day du SHA/size, khong sua",
       0 < UPDATE["versionCode"] <= 50
       and UPDATE["versionName"] in UPDATE["apkUrl"]

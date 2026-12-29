@@ -256,10 +256,10 @@ check("render the nen o card inset 3dp bo 14 + vien keyStroke",
       and "fill=KEY_BG" in render)
 
 # --- Version, khong dung update.json ---
-check("versionCode 52 / versionName 6.6",
-      "versionCode = 52" in GRADLE and 'versionName = "6.6"' in GRADLE)
-check("update.json chua doi sang 6.6 (OTA parent lam sau Release)",
-      UPDATE.get("versionName") != "6.6")
+check("versionCode 53 / versionName 6.7",
+      "versionCode = 53" in GRADLE and 'versionName = "6.7"' in GRADLE)
+check("update.json chua doi sang 6.7 (OTA parent lam sau Release)",
+      UPDATE.get("versionName") != "6.7")
 
 print(f"panel_v64: {passed} passed, {failed} failed")
 raise SystemExit(1 if failed else 0)

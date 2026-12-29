@@ -51,8 +51,8 @@ def check(name, cond, extra=""):
         print("FAIL:", name, extra)
 
 
-check("version 52/6.6", "versionCode = 52" in GRADLE
-      and 'versionName = "6.6"' in GRADLE)
+check("version 53/6.7", "versionCode = 53" in GRADLE
+      and 'versionName = "6.7"' in GRADLE)
 _cg = COMPAT[COMPAT.index("fun contextGone("):
              COMPAT.index("fun judgeTransformSnapshot(")]
 check("contextGone khong gate cua so",
