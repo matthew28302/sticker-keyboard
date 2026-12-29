@@ -139,6 +139,259 @@ fun main() {
         )
     }
 
+
+    // ---- Vong 2 FAIL1: burst duplicate ctx=0, moi ho ----
+    // Anh chup chua bao hoa: stale suffix/rong khong duoc khop
+    // gia qua endsWith (tien tien stale n, shopshop stale p).
+    // Duplicate dung la current+current / previous+current+
+    // current / pending+current, viet-lai ra dung current.
+    val burstFamilies = listOf(
+        Triple("ti", "tiê", "tiên"),
+        Triple("sh", "sho", "shop"),
+        Triple("hap", "happ", "happy"),
+        Triple("we", "wee", "week"),
+        Triple("data", "datab", "database"),
+        Triple("co", "cô", "cook"),
+        Triple("wel", "welc", "welcome"),
+        Triple("dra", "dram", "drama"),
+        Triple("tie", "tiê", "tiếng"),
+    )
+    for ((previous, pending, current) in burstFamilies) {
+        val suffix = if (current.startsWith(pending)) {
+            current.drop(pending.length)
+        } else {
+            ""
+        }
+        val burstCases = mutableListOf(
+            "dup-current" to (current + current),
+            "dup-append" to (previous + current + current),
+            "append" to (previous + current),
+            "dup-pending" to (pending + current),
+        )
+        if (suffix.isNotEmpty()) {
+            burstCases += "revert-burst" to (previous + suffix)
+            burstCases += "wipe-burst" to suffix
+        }
+        for ((kind, afterFull) in burstCases) {
+            val judged = EditorCompat.judgeEcho(
+                previous, previous, pending, current,
+                afterFull, 68,
+            )
+            check(
+                "burst-ctx0-$kind-$current",
+                judged.verdict == discarded &&
+                    judged.staleInEditor == afterFull &&
+                    rewriteResult(
+                        "", afterFull, judged.staleInEditor,
+                        current,
+                    ) == current,
+                "$judged after=$afterFull",
+            )
+        }
+        val burstHonored = EditorCompat.judgeEcho(
+            previous, previous, pending, current, current, 68,
+        )
+        check(
+            "burst-ctx0-honored-$current",
+            burstHonored.verdict == honored, "$burstHonored",
+        )
+        // Cung ho o ngu canh dai cua so hep bao hoa.
+        for (ctxLen in listOf(0, 10, 64, 65, 100, 500)) {
+            val context = "x".repeat(ctxLen)
+            val narrow = 67
+            val before = (context + previous).takeLast(narrow)
+            val afterFull = context + current + current
+            val judged = EditorCompat.judgeEcho(
+                before, previous, pending, current,
+                afterFull.takeLast(narrow), narrow,
+            )
+            check(
+                "burst-dup-sat-$current-$ctxLen",
+                judged.verdict == discarded &&
+                    judged.staleInEditor == current + current &&
+                    rewriteResult(
+                        context, afterFull,
+                        judged.staleInEditor, current,
+                    ) == context + current,
+                "$judged",
+            )
+        }
+    }
+    // Vi du tester vong 2 nguyen van.
+    val fail1a = EditorCompat.judgeEcho(
+        "ti", "ti", "tiê", "tiên", "tiêntiên", 68,
+    )
+    check(
+        "fail1-tien-tien",
+        fail1a.verdict == discarded &&
+            fail1a.staleInEditor == "tiêntiên", "$fail1a",
+    )
+    val fail1b = EditorCompat.judgeEcho(
+        "ti", "ti", "tiê", "tiên", "titiêntiên", 68,
+    )
+    check(
+        "fail1-ti-tien-tien",
+        fail1b.verdict == discarded &&
+            fail1b.staleInEditor == "titiêntiên", "$fail1b",
+    )
+
+    // ---- Vong 2 FAIL2: ngu canh ket thuc trung chu composing --
+    val fail2a = EditorCompat.judgeTransformSnapshot(
+        "c", "", "c", "c", 65, synchronous = true,
+    )
+    check(
+        "fail2-c-wipe",
+        fail2a.verdict == discarded &&
+            fail2a.staleInEditor.isEmpty(), "$fail2a",
+    )
+    val fail2b = EditorCompat.judgeTransformSnapshot(
+        "cook c", "", "c", "cook c", 65, synchronous = true,
+    )
+    check(
+        "fail2-cook-c-wipe",
+        fail2b.verdict == discarded &&
+            fail2b.staleInEditor.isEmpty(), "$fail2b",
+    )
+    val fail2c = EditorCompat.judgeTransformSnapshot(
+        "cc", "c", "co", "cc", 67, synchronous = true,
+    )
+    check(
+        "fail2-cc-revert",
+        fail2c.verdict == discarded &&
+            fail2c.staleInEditor == "c", "$fail2c",
+    )
+    val fail2d = EditorCompat.judgeTransformSnapshot(
+        "cđươ", "đươ", "đươc", "cđươcđươc", 68,
+        synchronous = true,
+    )
+    check(
+        "fail2-duoc-duplicate",
+        fail2d.verdict == discarded &&
+            fail2d.staleInEditor == "đươcđươc", "$fail2d",
+    )
+
+    // Sweep ngu canh ket thuc chu cai 0..500: ctx=c*len cua so
+    // adaptive (chua bao hoa), ctx=x*len+c / x*len+space cua
+    // so hep 65 (bao hoa truot), transform c->co va duo->duoc
+    // sau ngu canh ket thuc c cua so hep 67. Wipe/revert/
+    // duplicate khong duoc HONORED, stale viet-lai dung.
+    for (len in 0..500) {
+        val contextC = "c".repeat(len)
+        val adaptive = EditorCompat.snapshotWindow(65, len + 1)
+        val honoredC = EditorCompat.judgeTransformSnapshot(
+            contextC, "", "c", contextC + "c", adaptive,
+            synchronous = true,
+        )
+        check(
+            "ctx-c-honored-$len",
+            honoredC.verdict == honored, "$honoredC",
+        )
+        val wipeC = EditorCompat.judgeTransformSnapshot(
+            contextC, "", "c", contextC, adaptive,
+            synchronous = true,
+        )
+        check(
+            "ctx-c-wipe-$len",
+            wipeC.verdict == discarded &&
+                wipeC.staleInEditor.isEmpty(), "$wipeC",
+        )
+        for ((label, context) in listOf(
+            "ctx-end-c" to ("x".repeat(len) + "c"),
+            "ctx-end-space" to ("x".repeat(len) + " "),
+        )) {
+            val narrow = 65
+            val before = context.takeLast(narrow)
+            val honoredFull = context + "c"
+            val judgedHonored =
+                EditorCompat.judgeTransformSnapshot(
+                    before, "", "c",
+                    honoredFull.takeLast(narrow), narrow,
+                    synchronous = true,
+                )
+            check(
+                "$label-honored-$len",
+                judgedHonored.verdict == honored,
+                "$judgedHonored",
+            )
+            val judgedWipe =
+                EditorCompat.judgeTransformSnapshot(
+                    before, "", "c",
+                    context.takeLast(narrow), narrow,
+                    synchronous = true,
+                )
+            check(
+                "$label-wipe-$len",
+                judgedWipe.verdict == discarded &&
+                    judgedWipe.staleInEditor.isEmpty() &&
+                    rewriteResult(
+                        context, context,
+                        judgedWipe.staleInEditor, "c",
+                    ) == context + "c",
+                "$judgedWipe",
+            )
+        }
+        val trueContext = "x".repeat(len) + "c"
+        val transformFamilies = listOf(
+            "c" to "co",
+            "đươ" to "đươc",
+        )
+        for ((previous, composed) in transformFamilies) {
+            val narrow = 67
+            val before = (trueContext + previous)
+                .takeLast(narrow)
+            val cases = listOf(
+                Triple(
+                    "honored", trueContext + composed, "",
+                ),
+                Triple(
+                    "revert", trueContext + previous, previous,
+                ),
+                Triple("wipe", trueContext, ""),
+                Triple(
+                    "dup-composed",
+                    trueContext + composed + composed,
+                    composed + composed,
+                ),
+                Triple(
+                    "append",
+                    trueContext + previous + composed,
+                    previous + composed,
+                ),
+                Triple(
+                    "append-twice",
+                    trueContext + previous + composed +
+                        composed,
+                    previous + composed + composed,
+                ),
+            )
+            for ((kind, afterFull, wantStale) in cases) {
+                val judged =
+                    EditorCompat.judgeTransformSnapshot(
+                        before, previous, composed,
+                        afterFull.takeLast(narrow), narrow,
+                        synchronous = true,
+                    )
+                if (kind == "honored") {
+                    check(
+                        "ctx-end-c-$composed-$kind-$len",
+                        judged.verdict == honored, "$judged",
+                    )
+                } else {
+                    check(
+                        "ctx-end-c-$composed-$kind-$len",
+                        judged.verdict == discarded &&
+                            judged.staleInEditor == wantStale &&
+                            rewriteResult(
+                                trueContext, afterFull,
+                                judged.staleInEditor, composed,
+                            ) == trueContext + composed,
+                        "$judged after=$afterFull",
+                    )
+                }
+            }
+        }
+    }
+
     // ---- F4 wipe dong bo am tiet mot minh vs gui bat dong bo --
     val f4sync = EditorCompat.judgeTransformSnapshot(
         "", "", "a", "", 65, synchronous = true,

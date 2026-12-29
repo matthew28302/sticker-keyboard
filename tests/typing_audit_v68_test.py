@@ -28,9 +28,34 @@ phim; thua/mat/ket o tang editor:
 - F6 token >48: tong chu editor dung tung phim, chi vung
   composing co lai (flicker underline), khong thua/thieu.
 
+Tester vong 2 FAIL (chua ship, giu 6.8/54, update.json 6.7):
+- Burst duplicate ctx=0 append sau pending ket: staleMatches
+  stale ngan hon previous chi doi endsWith khi anh chup chua
+  bao hoa nen "tiêntiên" khop gia stale suffix "n",
+  "shopshop" khop "p", "titiêntiên" UNKNOWN. Sua tan goc:
+  chua bao hoa khop do dai/noi dung chinh xac (context +
+  stale) cat cua so, endsWith chi khi cua so truot that
+  (anh chup truoc bao hoa + stale ngan hon previous);
+  candidate duplicate composed+composed va
+  pending+current ben canh previous+composed(+composed).
+- Ngu canh ket thuc trung chu composing: wipe "cook c"
+  cham HONORED qua shortcut endsWith(composed), revert
+  "cc" UNKNOWN, duplicate "cđươcđươc" stale rong viet-lai
+  ba lan. Sua: ung vien stale khop xet truoc shortcut,
+  shortcut chi khi do dai anh chup sau dung bang ky vong
+  context+composed; snapshotMatches endsWith chi khi anh
+  chup truoc bao hoa. Danh doi: autocorrect doi do dai ngu
+  canh/bao hoa khong khop snapshot thi UNKNOWN khong
+  viet-lai mu; van ban lap tuan hoan dai hon cua so ma
+  nhieu ung vien cho ket qua khac nhau van UNKNOWN.
+
 Harness Kotlin V68Harness: sweep judge ngu canh 0..500 moi
 ky tu (honored/revert/wipe/duplicate/burst/stale-read/
-append-sync), F4, probe session, engine ho da chot + F8.
+append-sync), burst duplicate ctx=0 moi ho + bao hoa cua so
+hep, sweep ngu canh ket thuc chu cai/space 0..500
+(ctx=c*len adaptive, x*len+c/space hep 65, transform c->co
+va đươ->đươc sau ngu canh ket thuc c hep 67), F4, probe
+session, engine ho da chot + F8.
 """
 import os
 import pathlib
@@ -74,6 +99,11 @@ check("update.json van 6.7/53 (OTA parent lam)",
 check("stale alignment theo cua so",
       "fun staleMatches(" in COMPAT
       and "extraStaleCandidates" in COMPAT)
+check("vong2 stale exact chua bao hoa + duplicate composed",
+      "beforeSaturated" in COMPAT
+      and "composed + composed" in COMPAT
+      and "pendingComposed + currentComposed" in COMPAT
+      and "afterSnapshot.length == expected.length" in COMPAT)
 check("snapshot adaptive + expand",
       "fun snapshotWindow(" in COMPAT
       and "fun expandedSnapshotWindow(" in COMPAT
