@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""v6.9: ra soat all logic go, doan van tron Anh-Viet.
+
+Goc co che cook -> coook tren may that v6.8 (tester mo phong
+PASS): sessionProven tat probe/verify cho phim append. Sau cau
+tieng Viet da proven transform, token append-only cook khong
+duoc do: editor controlled mat span sau "co", phim o chen
+"cô"/"o", phim k chen "ok" sau "coo" thanh "coook", commit
+tin span nen thua ky tu vinh vien. Cung ho: rewrite commit
+chong khi duoi editor khong khop stale, commit bien chot tin
+span, verify chi mot lan theo echo, rewrite mode mu sau khi
+vao, cache display khong khoa phien huy dau.
+
+Sua tan goc invariant editor == compose(raw) tung phim:
+- Probe moi phim ke ca append sessionProven; duong nhanh
+  HONORED do truc tiep, judge nang chi khi lech.
+- Anchor ngu canh dau token + measuredRepair: duoi that do
+  tu anchor, xoa dung duoi do duoc, khong doan stale.
+- Probe dong bo chi sua ngay khi chung minh nhan doi (duoi
+  chua composed); lech khac cho verify 70ms/echo/commit do
+  lai, khong pha editor doc tre/ap dung tre.
+- Rewrite/commit/overflow do duoi that, khong commit chong
+  len duoi chua do; rewrite mode do lai theo echo/timer.
+- Echo kiem lai khi hinh hoc chon doi; cache khoa phien.
+
+Cong: doan van chat/IT tron Anh-Viet (server/database/cook/
+shop/drama/welcome/design/office/ticket + tieng Viet du dau/
+keo dai/tho dau) dung tung ky tu o moi lop editor/timing
+trong harness Kotlin V69Harness, corpus basic 0 fail rieng.
+May that chua kiem: mo phong khong thay may that.
+"""
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+BASE = ROOT / "app/src/main/java/com/meowlish/stickerkeyboard"
+SVC = (BASE / "StickerKeyboardService.kt").read_text()
+COMPAT = (BASE / "EditorCompat.kt").read_text()
+GRADLE = (ROOT / "app/build.gradle.kts").read_text()
+
+passed = failed = 0
+
+
+def check(name, cond, extra=""):
+    global passed, failed
+    if cond:
+        passed += 1
+    else:
+        failed += 1
+        print("FAIL:", name, extra)
+
+
+check("version 55/6.9", "versionCode = 55" in GRADLE
+      and 'versionName = "6.9"' in GRADLE)
+check("probe moi phim", "do MOI phim" in COMPAT)
+check("measuredRepair", "fun measuredRepair(" in COMPAT
+      and "MeasuredVerdict" in COMPAT)
+check("anchor dau token", "tokenContextAnchor" in SVC
+      and "measureEditorTail" in SVC)
+check("khong commit chong", "DUNG commit chong" in SVC)
+check("hoan sua dong bo", "duplicationProven" in SVC)
+check("rewrite do lai", "len lich do lai duoi" in SVC)
+check("cache khoa phien", "cancelSessionSignature" in SVC)
+check("commit do duoi that", "measuredCommit" in SVC)
+check("overflow do duoi that", "measuredOverflow" in SVC)
+
+# --- Harness Kotlin that ---
+ANDROID_BUILD = pathlib.Path.home() / "workspace/.android-build"
+GRADLE_LIB = ANDROID_BUILD / "gradle-8.7/lib"
+TOOLS = pathlib.Path("/tmp/maker-tools")
+
+
+def _jar(env_name, *candidates):
+    if os.environ.get(env_name):
+        return os.environ[env_name]
+    for c in candidates:
+        if pathlib.Path(c).exists():
+            return str(c)
+    return None
+
+
+java = (os.environ.get("MAKER_JAVA") or shutil.which("java")
+        or _jar("MAKER_JAVA", ANDROID_BUILD / "jdk17/bin/java"))
+embeddable = _jar("MAKER_KOTLINC_JAR", TOOLS / "kotlin-embeddable.jar",
+                  GRADLE_LIB / "kotlin-compiler-embeddable-1.9.22.jar")
+stdlib = _jar("MAKER_STDLIB_JAR", TOOLS / "kotlin-stdlib.jar",
+              GRADLE_LIB / "kotlin-stdlib-1.9.22.jar")
+trove = _jar("MAKER_TROVE_JAR", TOOLS / "trove4j.jar",
+             GRADLE_LIB / "trove4j-1.0.20200330.jar")
+annotations = _jar("MAKER_ANNOTATIONS_JAR", TOOLS / "annotations.jar",
+                   GRADLE_LIB / "annotations-24.0.1.jar")
+sources = [BASE / "EditorFieldPolicy.kt", BASE / "EditorCompat.kt",
+           BASE / "ComposingEchoGuard.kt",
+           BASE / "telex/TelexEngine.kt",
+           ROOT / "tests/kotlin/V69Harness.kt"]
+if java and embeddable and stdlib and all(s.exists() for s in sources):
+    with tempfile.TemporaryDirectory() as tmp:
+        out = pathlib.Path(tmp) / "classes"
+        out.mkdir()
+        proc = subprocess.run(
+            [java, "-cp",
+             ":".join(x for x in (embeddable, stdlib, trove, annotations)
+                      if x),
+             "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+             "-no-stdlib", "-cp", stdlib, "-d", str(out)]
+            + [str(s) for s in sources],
+            capture_output=True, text=True, timeout=600)
+        check("bien dich harness Kotlin v6.9", proc.returncode == 0,
+              (proc.stdout + proc.stderr)[-2000:])
+        if proc.returncode == 0:
+            run = subprocess.run(
+                [java, "-cp", f"{out}:{stdlib}", "V69HarnessKt"],
+                capture_output=True, text=True, timeout=900,
+                env={**os.environ, "JAVA_TOOL_OPTIONS":
+                     "-Dfile.encoding=UTF-8"})
+            print(run.stdout.strip())
+            check("harness Kotlin v6.9 failures=0 breaks=0",
+                  run.returncode == 0
+                  and "failures=0" in run.stdout
+                  and "breaks=0" in run.stdout,
+                  run.stdout + run.stderr)
+else:
+    print("SKIP harness Kotlin: thieu JDK/kotlinc")
+    check("harness Kotlin co mat", False, "skip khong tinh pass")
+
+print(f"\nv69 test: {passed} pass, {failed} fail")
+sys.exit(1 if failed else 0)

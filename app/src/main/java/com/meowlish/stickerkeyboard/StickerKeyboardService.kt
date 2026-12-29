@@ -443,6 +443,279 @@ class StickerKeyboardService : InputMethodService() {
         pendingEchoAtMs = 0L
     }
 
+    // v6.9 anchor ngu canh dau token cho sua theo duoi do
+    // that (EditorCompat.measuredRepair): chup toi da 48 ky
+    // tu ngay truoc token o phim dau token, giu suot token.
+    // Null = khong doc duoc luc bat dau, kiem chung fallback
+    // judge cu. Rong = token o dau van ban. Ghi de o moi
+    // token moi nen anchor cu khong ro sang token sau.
+    private var tokenContextAnchor: String? = null
+    // v6.9 tran sua lien tiep khong phim: editor ap dung
+    // lenh tre co the tao vong echo -> verify -> rewrite ->
+    // echo mai khong hoi tu. Qua tran thi dung sua tu dong
+    // toi phim/commit ke, tranh vong lap va giat chu.
+    private var consecutiveMeasuredRepairs = 0
+    // v6.9 hai lan do on dinh: anh chup lech mot lan co the
+    // la doc tre/ap dung tre chua kip cap nhat. Verify chi
+    // sua khi cung expected+actualTail thay o hai lan cach
+    // nhau mot timer; bien chot/DEL sua ngay.
+    private var pendingEchoTimerGen = 0
+    private var repairSightingExpected = ""
+    private var repairSightingTail = ""
+    private var repairSightingStage = 0
+    private var repairSightingAtMs = 0L
+    private var guardSightingExpected = ""
+    private var guardSightingTail = ""
+    private var guardSightingAtMs = 0L
+    private var guardRepairAtMs = 0L
+    // v6.9 guard token vua chot: editor controlled hoan chu
+    // sau khi da space sang token ke (revert tre hon phim
+    // space) lam hong token da chot ma anchor token hien tai
+    // khong thay. Giu anchor+word token vua chot de do lai
+    // hau to word+separator+token hien tai va sua dung.
+    private var lastCommitAnchor: String? = null
+    private var lastCommitWord = ""
+    private var lastCommitAtMs = 0L
+    private data class CommitGuard(
+        val anchor: String?,
+        val word: String,
+        val atMs: Long,
+    )
+    private val commitGuards = mutableListOf<CommitGuard>()
+    // v6.9 editor doc tre/ap dung tre: anh chup dong bo sau
+    // setComposingText khong doi nhieu phim lien tiep. Lop
+    // nay span composing van dung thu tu lenh, sua theo anh
+    // chup cu moi la pha chu. Dem lag de commit/guard tin
+    // span thay vi do theo anh chup chua cap nhat; verify
+    // hai lan do on dinh van sua neu lech that con ton tai.
+    private var probeReadLagCount = 0
+    private var pendingEchoCheckedSelStart = Int.MIN_VALUE
+    private var pendingEchoCheckedSelEnd = Int.MIN_VALUE
+
+    /** Tran do dai duoi that hop ly cua token hien tai:
+     *  dang dai nhat da gui (stage/previous/current) nhan
+     *  ba cho duplicate burst, cong bien. */
+    private fun measuredMaxTail(expected: String): Int {
+        var longest = maxOf(
+            expected.length, composingCommittedText.length,
+            composing.length,
+        )
+        for (stage in pendingEchoStages) {
+            longest = maxOf(
+                longest, stage.composed.length,
+                stage.raw.length,
+            )
+        }
+        return longest * 3 + 16
+    }
+
+    /** Do duoi that cua token trong editor theo anchor.
+     *  Doc cua so du chua anchor + duoi toi da, widen khi
+     *  bao hoa ma chua phan quyet duoc. */
+    private fun measureEditorTail(
+        ic: android.view.inputmethod.InputConnection,
+        expected: String,
+    ): EditorCompat.MeasuredRepair =
+        measureTailWithAnchor(ic, tokenContextAnchor, expected)
+
+    private fun measureTailWithAnchor(
+        ic: android.view.inputmethod.InputConnection,
+        anchor: String?,
+        expected: String,
+    ): EditorCompat.MeasuredRepair {
+        if (anchor == null) {
+            return EditorCompat.MeasuredRepair(
+                EditorCompat.MeasuredVerdict.UNKNOWN,
+            )
+        }
+        val maxTail = measuredMaxTail(expected)
+        var window = anchor.length + maxTail +
+            EditorCompat.FALLBACK_CONTEXT_CHARS
+        while (true) {
+            val after = readTextBeforeCursor(ic, window)
+                ?: return EditorCompat.MeasuredRepair(
+                    EditorCompat.MeasuredVerdict.UNKNOWN,
+                )
+            val plan = EditorCompat.measuredRepair(
+                anchor, expected, after, window, maxTail,
+            )
+            if (plan.verdict !=
+                EditorCompat.MeasuredVerdict.UNKNOWN ||
+                after.length < window ||
+                window >= EditorCompat.MAX_SNAPSHOT_WINDOW
+            ) {
+                return plan
+            }
+            window = minOf(
+                window * 2, EditorCompat.MAX_SNAPSHOT_WINDOW,
+            )
+        }
+    }
+
+    /** v6.9 guard token vua chot: do hau to sau anchor token
+     *  vua chot, ky vong word + separator + token hien tai.
+     *  Editor hoan chu sau space (chao -> chao) thi sua dung
+     *  hau to do duoc. Hai lan do on dinh nhu verify, bien
+     *  chot goi immediate. */
+    private fun verifyLastCommitGuard(
+        immediate: Boolean = false,
+    ): Boolean {
+        var repaired = false
+        val now = System.currentTimeMillis()
+        commitGuards.removeAll { now - it.atMs > 5000 }
+        for (guard in commitGuards.toList()) {
+            if (verifyCommitGuard(guard, immediate)) {
+                repaired = true
+            }
+        }
+        return repaired
+    }
+
+    private fun verifyCommitGuard(
+        guard: CommitGuard,
+        immediate: Boolean = false,
+    ): Boolean {
+        val guardAnchor = guard.anchor ?: return false
+        val guardWord = guard.word
+        if (guardWord.isEmpty()) return false
+        if (probeReadLagCount >= 3) return false
+        val ic = currentInputConnection ?: return false
+        val currentComposed = composedText()
+        // Doc duoi sau guardAnchor; anchor rong (token dau
+        // van ban) thi widen toi khi thay toan bo van ban
+        // truoc con tro de doan word o dau con nguyen vi tri.
+        var window = guardAnchor.length + guardWord.length +
+            currentComposed.length + 128
+        var after: String? = null
+        while (true) {
+            after = readTextBeforeCursor(ic, window)
+                ?: return false
+            val saturated = after.length >= window
+            val anchorFound = guardAnchor.isEmpty() ||
+                after.contains(guardAnchor, ignoreCase = true)
+            if ((!saturated && anchorFound) ||
+                window >= EditorCompat.MAX_SNAPSHOT_WINDOW
+            ) {
+                break
+            }
+            window = minOf(
+                window * 2, EditorCompat.MAX_SNAPSHOT_WINDOW,
+            )
+        }
+        val text = after ?: return false
+        val tail = if (guardAnchor.isEmpty()) {
+            if (text.length >= window) return false
+            text
+        } else {
+            val at = text.lastIndexOf(
+                guardAnchor, ignoreCase = true,
+            )
+            if (at < 0) return false
+            text.substring(at + guardAnchor.length)
+        }
+        // Doan word vua chot la phan truoc separator dau tien
+        // trong duoi. Dung word thi honored; lech ma do dai
+        // hop ly thi sua doan, giu nguyen phan sau (separator
+        // + token ke + chu da chot sau do) do duoc tu editor.
+        val sepAt = tail.indexOfFirst {
+            it == ' ' || it in ".,!?;:"
+        }
+        val segment = if (sepAt >= 0) {
+            tail.substring(0, sepAt)
+        } else {
+            tail
+        }
+        if (segment.equals(guardWord, ignoreCase = true)) {
+            return false
+        }
+        if (segment.length > guardWord.length + 3 ||
+            tail.length > guardWord.length +
+            512
+        ) {
+            return false
+        }
+        if (segment.any { it.isDigit() } &&
+            guardWord.none { it.isDigit() }
+        ) {
+            return false
+        }
+        val corrected = guardWord +
+            tail.substring(segment.length)
+        if (consecutiveMeasuredRepairs >= 3) return false
+        if (!immediate &&
+            (guardSightingExpected != guardWord ||
+                System.currentTimeMillis() -
+                    guardSightingAtMs < 150)
+        ) {
+            if (guardSightingExpected != guardWord) {
+                guardSightingAtMs = System.currentTimeMillis()
+            }
+            guardSightingExpected = guardWord
+            guardSightingTail = segment
+            mainHandler.postDelayed(
+                { verifyLastCommitGuard() }, 200L,
+            )
+            return false
+        }
+        guardSightingExpected = ""
+        guardSightingTail = ""
+        consecutiveMeasuredRepairs++
+        if (tail.isNotEmpty()) {
+            val (before, beforeWindow) = readSnapshot(
+                ic,
+                tail.length +
+                    EditorCompat.FALLBACK_CONTEXT_CHARS,
+            )
+            if (before?.endsWith(
+                    tail, ignoreCase = true,
+                ) != true
+            ) {
+                return false
+            }
+            deleteBeforeCursorOrKeyEvents(
+                ic, tail.length,
+                knownBefore = before,
+                knownBeforeProvided = true,
+            )
+            if (EditorCompat.deleteAppliedVerdict(
+                    before, tail,
+                    readTextBeforeCursor(ic, beforeWindow),
+                    beforeWindow,
+                ) == EditorCompat.AppliedVerdict.SWALLOWED
+            ) {
+                repeat(if (probeReadLagCount >= 3) 0 else tail.length) {
+                    sendDownUpKeyEvents(
+                        android.view.KeyEvent.KEYCODE_DEL,
+                    )
+                }
+            }
+        }
+        ic.commitText(corrected, 1)
+        guardRepairAtMs = System.currentTimeMillis()
+        for (i in commitGuards.indices) {
+            val g = commitGuards[i]
+            val a = g.anchor
+            if (a != null &&
+                a.contains(guardAnchor + segment)
+            ) {
+                commitGuards[i] = g.copy(
+                    anchor = a.replace(
+                        guardAnchor + segment,
+                        guardAnchor + guardWord,
+                    ),
+                )
+            }
+        }
+        mainHandler.postDelayed(
+            { verifyLastCommitGuard() }, 250L,
+        )
+        if (composing.isNotEmpty()) {
+            composingRewriteMode = true
+            composingCommittedText = currentComposed
+        }
+        return true
+    }
+
     /** Ghi stage composing hien tai vao lich su stage cua
      *  token (vong 4/5), khong trung stage lien truoc,
      *  tran 128 stage (token dai 65+ van du, bo stage cu
@@ -617,21 +890,130 @@ class StickerKeyboardService : InputMethodService() {
      * HONORED/UNKNOWN giu pending de kiem lan cuoi truoc
      * khi chot, khong viet-lai mu khi khong doc duoc.
      */
-    private fun verifyPendingEcho(fromSelection: Boolean): Boolean {
-        if (pendingEchoComposed.isEmpty() || composingRewriteMode ||
-            composing.isEmpty()
+    private fun verifyPendingEcho(
+        fromSelection: Boolean,
+        immediate: Boolean = false,
+    ): Boolean {
+        if (composing.isEmpty()) {
+            return false
+        }
+        if (pendingEchoComposed.isEmpty() &&
+            !composingRewriteMode
         ) {
             return false
         }
         if (fromSelection) {
-            if (pendingEchoSelectionChecked) return false
+            // v6.9: echo dau tien co the toi truoc khi editor
+            // controlled hoan chu, echo sau mang hinh hoc
+            // chon khac phai duoc kiem lai; chi bo qua echo
+            // trung hinh hoc da kiem.
+            if (pendingEchoSelectionChecked &&
+                pendingEchoCheckedSelStart == editorSelStart &&
+                pendingEchoCheckedSelEnd == editorSelEnd
+            ) {
+                return false
+            }
             pendingEchoSelectionChecked = true
+            pendingEchoCheckedSelStart = editorSelStart
+            pendingEchoCheckedSelEnd = editorSelEnd
         }
         val ic = currentInputConnection ?: return false
         val current = composedText()
+        // v6.9: do duoi that theo anchor truoc khi doan
+        // stale bang judge. REPAIR la bang chung editor
+        // lech compose(raw): chuyen viet-lai xoa dung duoi
+        // do duoc. HONORED giu pending cho echo/commit sau
+        // (hoan muon van bi bat o lan kiem ke). UNKNOWN moi
+        // fallback judge snapshot cu.
+        val measured = measureEditorTail(ic, current)
+        if (measured.verdict ==
+            EditorCompat.MeasuredVerdict.REPAIR &&
+            measured.actualTail.isEmpty() &&
+            tokenContextAnchor.isNullOrEmpty() &&
+            probeReadLagCount == 0 &&
+            editorEmptyState(ic) == true
+        ) {
+            // O trong chung minh duoc la gui/xoa, khong sua
+            // hoi am tiet vao o trong (v6.2).
+            discardComposingFromEditor()
+            return true
+        }
+        if (measured.verdict ==
+            EditorCompat.MeasuredVerdict.REPAIR
+        ) {
+            if (consecutiveMeasuredRepairs >= 3) {
+                return false
+            }
+            if (probeReadLagCount >= 3) {
+                // Bien chot o editor doc/ap dung tre: anh chup
+                // chua cap nhat, tin span/lenh da xep hang thay
+                // vi sua theo duoi cu gay nhan doi.
+                return false
+            }
+            if (!immediate &&
+                (repairSightingExpected != current ||
+                    repairSightingTail != measured.actualTail ||
+                    System.currentTimeMillis() -
+                        repairSightingAtMs < 150 ||
+                    (probeReadLagCount >= 3 &&
+                        repairSightingStage < 2))
+            ) {
+                if (repairSightingExpected == current &&
+                    repairSightingTail == measured.actualTail
+                ) {
+                    repairSightingStage++
+                } else {
+                    repairSightingStage = 1
+                }
+                if (repairSightingExpected != current ||
+                    repairSightingTail != measured.actualTail
+                ) {
+                    repairSightingAtMs =
+                        System.currentTimeMillis()
+                }
+                repairSightingExpected = current
+                repairSightingTail = measured.actualTail
+                val gen = ++pendingEchoTimerGen
+                mainHandler.postDelayed(
+                    {
+                        if (gen == pendingEchoTimerGen) {
+                            verifyPendingEcho(false)
+                        }
+                    },
+                    200L,
+                )
+                return false
+            }
+            repairSightingExpected = ""
+            repairSightingTail = ""
+            repairSightingStage = 0
+            consecutiveMeasuredRepairs++
+            composingRewriteMode = true
+            composingCommittedText = measured.actualTail
+            clearPendingEcho()
+            rewriteComposingInEditor(ic, current)
+            return true
+        }
+        if (measured.verdict ==
+            EditorCompat.MeasuredVerdict.HONORED
+        ) {
+            if (composingRewriteMode) {
+                // Duoi do that da dung: het pending, echo sau
+                // lech lai thi onUpdateSelection do tiep.
+                composingCommittedText = current
+                clearPendingEcho()
+            }
+            return false
+        }
+        if (composingRewriteMode) {
+            // Rewrite mode UNKNOWN: khong doan stale bang
+            // judge, cho echo/phim sau do lai.
+            return false
+        }
         val window = pendingEchoWindow
         val afterNarrow = readTextBeforeCursor(ic, window)
         if (afterNarrow != null && afterNarrow.isEmpty() &&
+            probeReadLagCount == 0 &&
             editorEmptyState(ic) == true
         ) {
             // v6.2: o trong chung minh duoc sau bien doi la
@@ -641,6 +1023,14 @@ class StickerKeyboardService : InputMethodService() {
             // khong vao day.
             discardComposingFromEditor()
             return true
+        }
+        if (tokenContextAnchor != null) {
+            // v6.9 anchor co ma do UNKNOWN (doc tre/bao hoa/
+            // ngu canh lap mo ho): giu pending cho echo/
+            // commit do lai, khong doan stale bang judge
+            // nang va khong sua mu. Judge chi con la fallback
+            // khi khong chup duoc anchor luc dau token.
+            return false
         }
         val (judged, after, verifyWindow) =
             judgePendingEchoAdaptive(ic, current, afterNarrow)
@@ -653,7 +1043,8 @@ class StickerKeyboardService : InputMethodService() {
             // viet lai chu cu vao o trong. Tra true de caller
             // dang chot (space/finish) biet buffer da discard,
             // khong commit dang chot da chup truoc do.
-            if (EditorCompat.contextGone(
+            if (probeReadLagCount == 0 &&
+                EditorCompat.contextGone(
                     pendingEchoBeforeSnapshot,
                     pendingEchoPrevious, after, verifyWindow,
                 )
@@ -663,6 +1054,7 @@ class StickerKeyboardService : InputMethodService() {
             }
             return false
         }
+        if (probeReadLagCount >= 3) return false
         composingRewriteMode = true
         composingCommittedText = judged.staleInEditor
         clearPendingEcho()
@@ -999,6 +1391,10 @@ class StickerKeyboardService : InputMethodService() {
     private var composedCacheFromBackspace: Boolean = false
     private var composedCacheBoundary: Int = -1
     private var composedCachePrefixCommit: String = ""
+    // v6.9: literalDisplay phu thuoc entries/proven cua phien
+    // huy dau, cache cu chi khoa raw/boundary/prefixCommit
+    // nen phien doi ma raw nguyen thi tra display cu.
+    private var composedCacheSession: Int = 0
 
     // Từ đã học: cache bộ nhớ là nguồn sự thật (LearnedWordsState,
     // sửa B1 audit v2.5 — bản cũ refresh đọc prefs cũ revert cache,
@@ -1676,6 +2072,8 @@ class StickerKeyboardService : InputMethodService() {
             // reset vô điều kiện (editor từ chối composing còn
             // chứa chữ đã commit mà mất nhớ chữ cũ là chồng
             // "tiêtiếng", tester v4.7).
+            probeReadLagCount = 0
+            commitGuards.clear()
         }
         lastEditorIdentity = identity
     }
@@ -1794,6 +2192,8 @@ class StickerKeyboardService : InputMethodService() {
         composingAnchorUnknownReads = 0
         composingRewriteMode = false
         composingCommittedText = ""
+        tokenContextAnchor = null
+        commitGuards.clear()
         composingProbe.reset()
         if (ic == null) return
         if (rewrite) {
@@ -2019,7 +2419,7 @@ class StickerKeyboardService : InputMethodService() {
                 composing, composingLiteralTail,
                 composingLiteralTailFromBackspace, composingCancel,
             )
-            if (!composingRewriteMode) verifyPendingEcho(false)
+            if (!composingRewriteMode) verifyPendingEcho(false, immediate = true)
             if (composing.isEmpty()) {
                 // verifyPendingEcho đã discard buffer vì ngữ
                 // cảnh mất (editor tự gửi/xóa, v6.1): không ghi
@@ -2141,7 +2541,7 @@ class StickerKeyboardService : InputMethodService() {
                         ) ==
                         EditorCompat.AppliedVerdict.SWALLOWED
                     ) {
-                        repeat(stale.length) {
+                        repeat(if (probeReadLagCount >= 3) 0 else stale.length) {
                             sendDownUpKeyEvents(
                                 android.view.KeyEvent.KEYCODE_DEL,
                             )
@@ -2673,6 +3073,54 @@ class StickerKeyboardService : InputMethodService() {
         }
         if (composing.isEmpty()) {
             composingAnchorUnknownReads = 0
+        }
+        if (finishForCursorJump && composing.isNotEmpty()) {
+            // v6.9 echo tre hoc nham region token cu (candidates
+            // token truoc dai bang composed hien tai) roi hinh
+            // hoc chon lech lam chot giua token (cook -> côk o
+            // go nhanh echo tre). Duoi do that theo anchor con
+            // dung composed thi con tro that van o cuoi token,
+            // echo la cu: khong chot. Nhay con tro that thi
+            // duoi do o vi tri moi khong HONORED, chot nhu cu.
+            val ic = currentInputConnection
+            if (ic != null) {
+                val measuredFinish = measureEditorTail(
+                    ic, composedText(),
+                )
+                if (measuredFinish.verdict ==
+                    EditorCompat.MeasuredVerdict.HONORED ||
+                    (measuredFinish.verdict ==
+                        EditorCompat.MeasuredVerdict.REPAIR &&
+                        (composingRegionStart < 0 ||
+                            kotlin.math.abs(
+                                newSelEnd -
+                                    (composingRegionStart +
+                                        measuredFinish
+                                            .actualTail.length),
+                            ) <= 2))
+                ) {
+                    finishForCursorJump = false
+                }
+                if (probeReadLagCount >= 3 ||
+                    System.currentTimeMillis() -
+                        guardRepairAtMs < 300 ||
+                    composingRewriteMode ||
+                    (measuredFinish.verdict ==
+                        EditorCompat.MeasuredVerdict.UNKNOWN &&
+                        composingRegionStart >= 0 &&
+                        kotlin.math.abs(
+                            newSelEnd -
+                                (composingRegionStart +
+                                    composedText().length),
+                        ) <= 4)
+                ) {
+                    // REPAIR ma con tro dung cuoi duoi do that
+                    // la echo editor hoan/nhan doi (dd thay đ),
+                    // khong phai nhay con tro: giu buffer de
+                    // verify sua, khong chot giua token.
+                    finishForCursorJump = false
+                }
+            }
         }
         if (!finishForCursorJump && composing.isNotEmpty()) {
             // Echo sau bien doi dau: kiem lai mot lan, editor
@@ -3590,6 +4038,7 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     private fun onTextKey(key: String): Int {
+        consecutiveMeasuredRepairs = 0
         pendingEscapeJustBackspaced = false
         if (imeMode == ImeMode.SEARCH) {
             return onSearchTextKey(key)
@@ -4987,6 +5436,17 @@ class StickerKeyboardService : InputMethodService() {
         st.valid = false
     }
 
+    private fun cancelSessionSignature(): Int {
+        var sig = composingCancel.entries.size
+        for (entry in composingCancel.entries) {
+            sig = sig * 31 + entry.key.code
+            sig = sig * 31 + entry.index
+            sig = sig * 31 + if (entry.proven) 1 else 0
+            sig = sig * 31 + if (entry.commitDouble) 1 else 0
+        }
+        return sig
+    }
+
     /** Chuỗi composing đã compose, cache theo buffer thô hiện tại. */
     private fun composedText(): String {
         // So sánh tại chỗ với snapshot cache, không toString buffer
@@ -4999,7 +5459,8 @@ class StickerKeyboardService : InputMethodService() {
             composedCacheBoundary ==
             composingCancel.literalBoundary &&
             composedCachePrefixCommit ==
-            composingCancel.literalPrefixCommit
+            composingCancel.literalPrefixCommit &&
+            composedCacheSession == cancelSessionSignature()
         ) {
             var same = true
             for (i in cachedRaw.indices) {
@@ -5036,6 +5497,7 @@ class StickerKeyboardService : InputMethodService() {
         composedCacheBoundary = composingCancel.literalBoundary
         composedCachePrefixCommit =
             composingCancel.literalPrefixCommit
+        composedCacheSession = cancelSessionSignature()
         return composed
     }
 
@@ -5052,7 +5514,25 @@ class StickerKeyboardService : InputMethodService() {
         }
         val composed = composedText()
         if (composingRewriteMode) {
+            if (composingCommittedText.isEmpty()) {
+                // Token moi trong rewrite mode: chup anchor
+                // ngu canh truoc khi viet chu dau token.
+                tokenContextAnchor = readTextBeforeCursor(
+                    ic, 48,
+                )?.takeLast(48)
+            }
+            val previousRewrite = composingCommittedText
             rewriteComposingInEditor(ic, composed)
+            // v6.9: len lich do lai duoi sau 70ms/echo ke.
+            // Editor ap dung lenh tre (WebView/Flutter) co
+            // the lech sau rewrite dong bo; verify do that
+            // hoi tu ve compose(raw) thay vi mu vinh vien
+            // trong rewrite mode nhu ban cu.
+            schedulePendingEcho(
+                previousRewrite, composed, null,
+                composed.length +
+                    EditorCompat.FALLBACK_CONTEXT_CHARS,
+            )
             return
         }
         // Chữ âm tiết phím trước đã hiện trong editor, để nếu
@@ -5076,12 +5556,13 @@ class StickerKeyboardService : InputMethodService() {
         val transform = previous.isNotEmpty() &&
             !composed.startsWith(previous)
         val probe = composingProbe.shouldProbe(previous, composed)
-        // v6.8 F3: append cung len lich verify khi editor
-        // chua chung minh ton trong ca append lan transform
-        // trong phien (shop/drama append-only khong co bien
-        // doi de kich hoat pending nhu cu).
-        var scheduleVerify = transform ||
-            (probe && !composingProbe.sessionProven)
+        // v6.9: verify bat dong bo len lich o MOI phim (probe
+        // moi phim), ke ca append sessionProven: echo hoan/
+        // mat span sau doc dong bo HONORED van bi bat sau
+        // 70ms/echo/commit, khong thua ky tu toi space nhu
+        // cook -> coook. Timer dat lai moi phim nen mot lan
+        // doc sau burst, khong doc tung phim o timer.
+        var scheduleVerify = transform || probe
         val minWindow = maxOf(composed.length, previous.length) +
             EditorCompat.FALLBACK_CONTEXT_CHARS
         val (beforeSnapshot, window) = when {
@@ -5089,6 +5570,15 @@ class StickerKeyboardService : InputMethodService() {
             probe -> readTextBeforeCursor(ic, minWindow) to
                 minWindow
             else -> null to minWindow
+        }
+        if (previous.isEmpty()) {
+            // v6.9 chup anchor ngu canh dau token tu anh chup
+            // truoc lenh (beforeSnapshot la van ban truoc
+            // token o phim dau; readopt thi anchor chua ca tu
+            // cu, measuredRepair UNKNOWN fallback judge, an
+            // toan). Ghi de anchor token truoc ke ca khi doc
+            // null.
+            tokenContextAnchor = beforeSnapshot?.takeLast(48)
         }
         if (ic.setComposingText(composed, 1)) {
             if (probe) {
@@ -5109,6 +5599,119 @@ class StickerKeyboardService : InputMethodService() {
                     }
                     after = context + composed
                 }
+                // v6.9 duong nhanh do truc tiep: anh chup sau
+                // dung bang ngu canh truoc + composed (cat cua
+                // so khi bao hoa) la HONORED, khong chay judge
+                // ung vien nang o moi phim go nhanh. Lech moi
+                // vao judgeSnapshot phan loai stale nhu cu.
+                val fastContext = if (beforeSnapshot != null &&
+                    (previous.isEmpty() ||
+                        beforeSnapshot.endsWith(
+                            previous, ignoreCase = true,
+                        ))
+                ) {
+                    beforeSnapshot.dropLast(previous.length)
+                } else {
+                    null
+                }
+                val fastExpected = fastContext?.plus(composed)
+                if (after != null && fastExpected != null &&
+                    (after.equals(fastExpected, ignoreCase = true) ||
+                        (after.length >= window &&
+                            after.equals(
+                                fastExpected.takeLast(window),
+                                ignoreCase = true,
+                            )))
+                ) {
+                    composingProbe.judge(previous, composed, after)
+                    composingCommittedText = composed
+                    if (scheduleVerify) {
+                        schedulePendingEcho(
+                            previous, composed,
+                            beforeSnapshot, window,
+                        )
+                    }
+                    return
+                }
+                // v6.9 do duoi that truoc judge: anchor do
+                // duoc thi khong chay judge ung vien nang moi
+                // phim lech. HONORED la dung; REPAIR nhan doi
+                // sua ngay; REPAIR khac hoan verify (doc tre/
+                // ap dung tre khong phan biet duoc dong bo);
+                // UNKNOWN moi judge fallback nhu cu.
+                if (after != null && beforeSnapshot != null &&
+                    after == beforeSnapshot
+                ) {
+                    probeReadLagCount++
+                }
+                val measuredFirst = measureEditorTail(
+                    ic, composed,
+                )
+                if (measuredFirst.verdict ==
+                    EditorCompat.MeasuredVerdict.HONORED
+                ) {
+                    composingProbe.judge(previous, composed, after)
+                    composingCommittedText = composed
+                    schedulePendingEcho(
+                        previous, composed,
+                        beforeSnapshot, window,
+                    )
+                    return
+                }
+                if (measuredFirst.verdict ==
+                    EditorCompat.MeasuredVerdict.REPAIR
+                ) {
+                    val duplicationProven =
+                        probeReadLagCount < 3 &&
+                            measuredFirst.actualTail.length >
+                            composed.length &&
+                            measuredFirst.actualTail.endsWith(
+                                composed, ignoreCase = true,
+                            )
+                    if (!duplicationProven) {
+                        composingCommittedText = composed
+                        schedulePendingEcho(
+                            previous, composed,
+                            beforeSnapshot, window,
+                        )
+                        return
+                    }
+                    composingRewriteMode = true
+                    composingCommittedText =
+                        measuredFirst.actualTail
+                    clearPendingEcho()
+                    rewriteComposingInEditor(ic, composed)
+                    return
+                }
+                if (after != null && composed.length >= 2 &&
+                    probeReadLagCount < 3 &&
+                    after.endsWith(
+                        composed + composed, ignoreCase = true,
+                    )
+                ) {
+                    // Nhan doi nguyen composed o cuoi duoi la
+                    // bang chung du ke ca khi anchor hong do
+                    // token truoc bi hoan (kiekiê): xoa ca hai
+                    // ban, viet lai mot ban.
+                    composingRewriteMode = true
+                    composingCommittedText = composed + composed
+                    clearPendingEcho()
+                    rewriteComposingInEditor(ic, composed)
+                    return
+                }
+                if (tokenContextAnchor != null) {
+                    // Anchor co ma khong do duoc duoi (doc tre/
+                    // ngu canh doi/bao hoa): hoan verify, khong
+                    // chay judge nang moi phim va khong sua mu
+                    // theo anh chup chua on dinh. Timer/echo/
+                    // commit do lai, judge chi o verify.
+                    composingCommittedText = composed
+                    schedulePendingEcho(
+                        previous, composed,
+                        beforeSnapshot, window,
+                    )
+                    return
+                }
                 val judged = composingProbe.judgeSnapshot(
                     previous, composed, beforeSnapshot, after,
                     window,
@@ -5127,13 +5730,46 @@ class StickerKeyboardService : InputMethodService() {
                 if (judged.verdict ==
                     EditorCompat.SnapshotVerdict.DISCARDED
                 ) {
+                    // v6.9: doc dong bo lech ky vong co hai
+                    // lop khong phan biet duoc ngay: editor
+                    // controlled hoan/nhan doi that, va editor
+                    // ap dung lenh tre/doc tre (WebView/
+                    // Flutter) chua kip cap nhat anh chup.
+                    // Sua ngay o lop thu hai la pha chu dung.
+                    // Chi sua dong bo khi duoi do that chung
+                    // minh nhan doi (duoi chua composed o cuoi
+                    // ma dai hon composed: cocô/coook/aá);
+                    // con lai giu composing + pending, verify
+                    // sau 70ms/echo/commit do lai khi anh chup
+                    // da on dinh roi sua dung duoi that.
+                    val measuredProbe =
+                        measureEditorTail(ic, composed)
+                    val duplicationProven =
+                        probeReadLagCount < 3 &&
+                        measuredProbe.verdict ==
+                        EditorCompat.MeasuredVerdict.REPAIR &&
+                        measuredProbe.actualTail.length >
+                        composed.length &&
+                        measuredProbe.actualTail.endsWith(
+                            composed, ignoreCase = true,
+                        )
+                    if (!duplicationProven) {
+                        composingCommittedText = composed
+                        schedulePendingEcho(
+                            previous, composed,
+                            beforeSnapshot, window,
+                        )
+                        return
+                    }
                     composingRewriteMode = true
-                    composingCommittedText = judged.staleInEditor
+                    composingCommittedText =
+                        measuredProbe.actualTail
                     clearPendingEcho()
                     rewriteComposingInEditor(ic, composed)
                     return
                 }
-                if (EditorCompat.contextGone(
+                if (probeReadLagCount == 0 &&
+                    EditorCompat.contextGone(
                         beforeSnapshot, previous, after, window,
                     )
                 ) {
@@ -5204,6 +5840,25 @@ class StickerKeyboardService : InputMethodService() {
         composed: String,
     ) {
         clearPendingEcho()
+        // v6.9: do duoi that theo anchor truoc khi xoa theo
+        // stale doan. HONORED nghia la editor da dung
+        // composed (judge bao DISCARDED oan do doc tre/echo
+        // dao): khong xoa/commit lai gay nhan doi. REPAIR
+        // thi stale la duoi do duoc, xoa dung phan do ke ca
+        // khi stale cu ngan/dai hon thuc te (coo/ook/coook).
+        val measured = measureEditorTail(ic, composed)
+        if (measured.verdict ==
+            EditorCompat.MeasuredVerdict.HONORED ||
+            probeReadLagCount >= 3
+        ) {
+            composingCommittedText = composed
+            return
+        }
+        if (measured.verdict ==
+            EditorCompat.MeasuredVerdict.REPAIR
+        ) {
+            composingCommittedText = measured.actualTail
+        }
         if (composingCommittedText.isNotEmpty()) {
             // Chỉ xóa khi chữ trước con trỏ đúng là âm tiết đã
             // commit; con trỏ đã nhảy chỗ khác mà echo chưa tới
@@ -5241,7 +5896,7 @@ class StickerKeyboardService : InputMethodService() {
                         readTextBeforeCursor(ic, window), window,
                     ) == EditorCompat.AppliedVerdict.SWALLOWED
                 ) {
-                    repeat(stale.length) {
+                    repeat(if (probeReadLagCount >= 3) 0 else stale.length) {
                         sendDownUpKeyEvents(
                             android.view.KeyEvent.KEYCODE_DEL,
                         )
@@ -5255,6 +5910,15 @@ class StickerKeyboardService : InputMethodService() {
                         return
                     }
                 }
+            } else {
+                // v6.9: doc duoc ma duoi editor khong phai
+                // stale da nho va anchor khong do duoc duoi
+                // that: DUNG commit chong len chu chua biet
+                // (ban cu commit composed sau stale thua,
+                // thua ky tu vinh vien). Giu stale, phim/echo
+                // sau do lai va sua tiep; chu hien tai cham
+                // mot phim con hon nhan doi khong go duoc.
+                return
             }
         }
         // commitText trả false: đối chiếu ảnh chụp trước/sau
@@ -5311,6 +5975,7 @@ class StickerKeyboardService : InputMethodService() {
      * (audit v2.5: bản cũ chỉ học khi space/chạm gợi ý).
      */
     private fun commitComposing(learn: Boolean = false) {
+        consecutiveMeasuredRepairs = 0
         clearPendingEscape()
         val ic = currentInputConnection ?: return
         if (composing.isEmpty()) {
@@ -5355,7 +6020,7 @@ class StickerKeyboardService : InputMethodService() {
         // cau/Enter; editor hoan dau muon hon timer thi
         // chuyen viet-lai va viet lai dang hien tai truoc,
         // commit ben duoi chi con chot dang cuoi.
-        if (!composingRewriteMode) verifyPendingEcho(false)
+        if (!composingRewriteMode) verifyPendingEcho(false, immediate = true)
         if (composing.isEmpty()) {
             // verifyPendingEcho da discard vi ngu canh mat
             // (editor tu gui/xoa, v6.1): khong commit dang
@@ -5369,13 +6034,29 @@ class StickerKeyboardService : InputMethodService() {
             clearPendingEcho()
             return
         }
+        // v6.9 bien chot do duoi that: editor lech word du
+        // pending/judge UNKNOWN (span mat o token append,
+        // cook -> coook) thi sua dung duoi do duoc truoc khi
+        // space/dau cau/Enter chen tiep. Duoi da dung word
+        // thi finish giu chu, khong commitText chen chong khi
+        // span da mat. UNKNOWN moi commitText thay span nhu
+        // cu (editor khong cho doc).
+        val measuredCommit = measureEditorTail(ic, word)
         if (composingRewriteMode) {
-            // Chữ đã commit trong editor: chỉ viết lại khi dạng
-            // chốt khác chữ đang hiện (mở khóa literal sau xóa
-            // gõ lại: nhaws hiện nguyên văn, chốt thành nhắ).
-            if (word != composingCommittedText) {
-                rewriteComposingInEditor(ic, word)
-            }
+            // Viet-lai do duoi that ben trong: HONORED khong
+            // dung editor, REPAIR xoa dung duoi thua/thieu.
+            rewriteComposingInEditor(ic, word)
+        } else if (measuredCommit.verdict ==
+            EditorCompat.MeasuredVerdict.HONORED
+        ) {
+            ic.finishComposingText()
+        } else if (measuredCommit.verdict ==
+            EditorCompat.MeasuredVerdict.REPAIR &&
+            probeReadLagCount < 3
+        ) {
+            composingRewriteMode = true
+            composingCommittedText = measuredCommit.actualTail
+            rewriteComposingInEditor(ic, word)
         } else if (!ic.commitText(word, 1)) {
             // Ý định (3) COMMIT THAY THẾ: commitText thay vùng
             // composing bằng chữ đã compose, không finish trước
@@ -5433,7 +6114,25 @@ class StickerKeyboardService : InputMethodService() {
         composingLiteralTail = false
         composingRegionStart = -1
         composingCommittedText = ""
+        lastCommitAnchor = tokenContextAnchor
+        lastCommitWord = word
+        lastCommitAtMs = System.currentTimeMillis()
+        commitGuards.add(
+            CommitGuard(
+                tokenContextAnchor, word, lastCommitAtMs,
+            ),
+        )
+        while (commitGuards.size > 8) {
+            commitGuards.removeAt(0)
+        }
+        tokenContextAnchor = null
         clearPendingEcho()
+        mainHandler.postDelayed(
+            { verifyLastCommitGuard() }, 120L,
+        )
+        mainHandler.postDelayed(
+            { verifyLastCommitGuard() }, 320L,
+        )
         // Đuôi token dài là mảnh token, không học thành từ.
         if (learn && !wasLiteralTail && word.length >= 2) {
             learnWord(word)
@@ -5469,7 +6168,7 @@ class StickerKeyboardService : InputMethodService() {
         // Verify DISCARD (gui/xoa that) thi khong commit
         // tien to cu; caller dat buffer thanh duoi segment
         // cua phim hien tai nhu token moi.
-        if (!composingRewriteMode) verifyPendingEcho(false)
+        if (!composingRewriteMode) verifyPendingEcho(false, immediate = true)
         if (composing.isEmpty()) {
             composingCancel.clear()
             composingLiteralTail = false
@@ -5480,11 +6179,29 @@ class StickerKeyboardService : InputMethodService() {
         }
         val word = TelexEngine.composeForCommit(prefix)
         val displayed = composedText()
+        // v6.9 overflow do duoi that nhu bien chot: span mat
+        // thi commitText(word) chen tien to sau displayed
+        // thua chu; do duoc duoi thi xoa dung duoi do roi
+        // commit tien to, anchor cap nhat thanh ngu canh
+        // moi cho duoi segment sau.
+        val measuredOverflow = measureEditorTail(ic, displayed)
         if (composingRewriteMode) {
-            if (word != composingCommittedText) {
-                rewriteComposingInEditor(ic, word)
-            }
+            rewriteComposingInEditor(ic, word)
             composingCommittedText = ""
+        } else if (measuredOverflow.verdict !=
+            EditorCompat.MeasuredVerdict.UNKNOWN
+        ) {
+            if (measuredOverflow.verdict ==
+                EditorCompat.MeasuredVerdict.REPAIR
+            ) {
+                composingRewriteMode = true
+            }
+            composingCommittedText = measuredOverflow.actualTail
+            rewriteComposingInEditor(ic, word)
+            composingCommittedText = ""
+            tokenContextAnchor = tokenContextAnchor?.let {
+                (it + word).takeLast(48)
+            }
         } else if (!ic.commitText(word, 1)) {
             val before = readTextBeforeCursor(
                 ic, maxOf(word.length, displayed.length),
@@ -5767,7 +6484,7 @@ class StickerKeyboardService : InputMethodService() {
             // discard buffer (gui/xoa that) thi DEL nay khong
             // xoa tiep vao van ban khac.
             if (!composingRewriteMode) {
-                verifyPendingEcho(false)
+                verifyPendingEcho(false, immediate = true)
                 if (composing.isEmpty()) {
                     refreshSuggestions()
                     return 0
@@ -9706,7 +10423,7 @@ class StickerKeyboardService : InputMethodService() {
                 // tính lại một lần ở nền.
                 if (input.readInt() != 0x4D4C4436) return result
                 val count = input.readInt()
-                if (count < 0 || count > 30000) return result
+                if (count < 0 || count > 50000) return result
                 repeat(count) {
                     val key = ByteArray(16)
                     input.readFully(key)

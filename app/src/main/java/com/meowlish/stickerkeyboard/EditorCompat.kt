@@ -415,6 +415,118 @@ object EditorCompat {
         val staleInEditor: String = "",
     )
 
+    /**
+     * v6.9 sua theo duoi DO THAT (measured-tail repair), thay
+     * viec doan stale tu snapshot: Service chup [anchor] la
+     * ngu canh ngay truoc token luc token bat dau (toi da 48
+     * ky tu cuoi truoc con tro). Moi lan kiem chung, duoi
+     * that cua token trong editor la phan sau lan xuat hien
+     * cuoi cua anchor trong anh chup sau. Duoi == [expected]
+     * la HONORED; khac la REPAIR voi actualTail do duoc de
+     * xoa dung phan do roi commit expected, khong doan, khong
+     * commit chong len duoi chua do. Anchor ngan lap nhieu
+     * lan cho cac duoi khac nhau, anchor khong con trong anh
+     * chup, anh chup bao hoa khong chua du anchor+duoi, hoac
+     * khong doc duoc deu UNKNOWN de caller widen/doc lai
+     * hoac fallback judge cu, tuyet doi khong sua mu.
+     * Anchor rong nghia la token o dau van ban: anh chup
+     * chua bao hoa thi toan bo anh chup la duoi that.
+     */
+    enum class MeasuredVerdict { HONORED, REPAIR, UNKNOWN }
+
+    data class MeasuredRepair(
+        val verdict: MeasuredVerdict,
+        val actualTail: String = "",
+    )
+
+    fun measuredRepair(
+        anchor: String?,
+        expected: String,
+        after: String?,
+        window: Int,
+        maxTail: Int,
+    ): MeasuredRepair {
+        if (anchor == null || after == null) {
+            return MeasuredRepair(MeasuredVerdict.UNKNOWN)
+        }
+        val saturated = window > 0 && after.length >= window
+        if (anchor.isEmpty()) {
+            if (saturated) {
+                return MeasuredRepair(MeasuredVerdict.UNKNOWN)
+            }
+            return if (after.equals(expected, ignoreCase = true)) {
+                MeasuredRepair(MeasuredVerdict.HONORED, after)
+            } else if (after.length <= maxTail) {
+                MeasuredRepair(MeasuredVerdict.REPAIR, after)
+            } else {
+                MeasuredRepair(MeasuredVerdict.UNKNOWN)
+            }
+        }
+        // HONORED do truc tiep: anh chup ket thuc anchor +
+        // expected (autocap hoa dau van tinh). Bao hoa ma
+        // anchor+expected dai hon cua so thi phan anchor con
+        // thay duoc phai khop hau to anchor.
+        if (after.endsWith(expected, ignoreCase = true) &&
+            (anchor.length >= 4 || anchor.contains(' '))
+        ) {
+            val beforeExpected = after.dropLast(expected.length)
+            val anchorVisible = if (saturated &&
+                anchor.length > beforeExpected.length
+            ) {
+                anchor.takeLast(beforeExpected.length)
+            } else {
+                anchor
+            }
+            if (beforeExpected.endsWith(
+                    anchorVisible, ignoreCase = true,
+                )
+            ) {
+                return MeasuredRepair(
+                    MeasuredVerdict.HONORED, expected,
+                )
+            }
+        }
+        // Tim moi lan xuat hien anchor, duoi sau no trong
+        // gioi han do dai token hop ly. Token khong chua
+        // khoang trang: duoi chua khoang trang khi anchor
+        // ket thuc bang khoang trang la lan xuat hien cu
+        // trong ngu canh, loai bo.
+        val tails = mutableListOf<String>()
+        var from = 0
+        while (true) {
+            val at = after.indexOf(anchor, from, ignoreCase = true)
+            if (at < 0) break
+            val tail = after.substring(at + anchor.length)
+            if (tail.length <= maxTail &&
+                !(anchor.endsWith(' ') && tail.contains(' '))
+            ) {
+                tails.add(tail)
+            }
+            from = at + 1
+        }
+        if (tails.isEmpty()) {
+            return MeasuredRepair(MeasuredVerdict.UNKNOWN)
+        }
+        // Lan xuat hien cuoi (duoi ngan nhat) la neo sat
+        // token nhat khi anchor du dai hoac chua khoang
+        // trang. Anchor ngan lap cho duoi khac nhau la mo
+        // ho that: UNKNOWN, khong doan xoa vao ngu canh.
+        val distinct = tails.distinct()
+        val tail = when {
+            distinct.size == 1 -> distinct[0]
+            anchor.length >= 8 || anchor.contains(' ') ->
+                tails.last()
+            else -> return MeasuredRepair(
+                MeasuredVerdict.UNKNOWN,
+            )
+        }
+        return if (tail.equals(expected, ignoreCase = true)) {
+            MeasuredRepair(MeasuredVerdict.HONORED, tail)
+        } else {
+            MeasuredRepair(MeasuredVerdict.REPAIR, tail)
+        }
+    }
+
     private fun removeSuffixIgnoreCase(
         text: String,
         suffix: String,
@@ -2436,38 +2548,23 @@ object EditorCompat {
          *  để bộ đếm dò định kỳ trong token dài chạy đúng. */
         fun shouldProbe(previous: String, composed: String): Boolean {
             if (discarded || composed.isEmpty()) return false
-            // v6.0: phim bien doi (a->á, aa->â, dd->đ, tiêng->
-            // tiếng) luon do, ke ca khi da qua tran null: editor
-            // controlled co the ton trong append (chu thuong an)
-            // nhung nuot/hoan bien doi cung do dai, va lan doc
-            // dong bo truoc echo co the null/chua cap nhat.
-            // Tran null chi ap cho append de khong them IPC vo
-            // han vao duong go nhanh o editor khong cho doc.
-            val transform = previous.isNotEmpty() &&
-                !composed.startsWith(previous)
-            if (!transform &&
-                consecutiveUnknown >= MAX_CONSECUTIVE_UNKNOWN
-            ) {
-                return false
-            }
+            // v6.9: do MOI phim, ke ca append sau khi phien da
+            // proven. Ban cu giam do append khi sessionProven
+            // de tiet kiem IPC: editor controlled mat span/
+            // hoan chu o token append-only (cook sau cau tieng
+            // Viet da proven transform: o -> coo, k chen ok
+            // thanh coook) khong ai phat hien toi space, commit
+            // tin span nen thua ky tu vinh vien. Invariant
+            // editor == compose(raw) tung phim quan trong hon
+            // mot IPC doc cua so nho moi phim; Service co
+            // duong nhanh HONORED do truc tiep, judge nang chi
+            // chay khi anh chup lech ky vong.
             updatesSinceHonoredProbe++
             if (previous.isEmpty()) {
-                // Âm tiết mới: phán quyết tôn trọng của âm
-                // tiết trước không mang sang, editor có thể
-                // bắt đầu nuốt từ âm tiết này. Chung minh
-                // theo phien giu nguyen de giam IPC khi editor
-                // da ton trong ca hai dang trong phien.
                 appendHonored = false
                 transformHonored = false
-                return true
             }
-            if (transform) return true
-            if (!sessionProven) return true
-            if (!appendHonored) return true
-            // Đã tôn trọng cả append lẫn transform trong âm
-            // tiết/token này: chỉ dò lại định kỳ, phòng editor
-            // nuốt muộn giữa token dài không biên âm tiết.
-            return updatesSinceHonoredProbe >= RECHECK_EVERY_UPDATES
+            return true
         }
 
         /**
