@@ -220,7 +220,12 @@ class StickerKeyboardService : InputMethodService() {
     // span + probe/rewrite/guard tren duong go chinh. composing
     // van la raw token; detEditor giu display da gui + con tro
     // ky vong + hang doi echo. Xem DeterministicEditor.kt.
-    private val detEditor = DeterministicEditor()
+    private val detEditor = DeterministicEditor().apply {
+        // Dong ho that de residue batch no-op da settled lau
+        // (echo no-op bi editor bo) het hieu luc, tap/clear
+        // trung composite mot phan cua residue reset token.
+        nowMsProvider = { System.currentTimeMillis() }
+    }
     // Đuôi token dài literal (vòng sửa 4): buffer chạm trần
     // MAX_COMPOSING_RAW thì phần đầu chốt thành chữ thường, phần
     // đuôi còn lại của CÙNG token giữ nguyên văn, không bị Telex
