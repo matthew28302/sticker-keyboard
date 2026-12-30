@@ -238,6 +238,23 @@ private class Driver(
     var display = ""
     var icNull = false
     private var step = 0
+    private var clockOffsetMs = 0L
+
+    /** Dong ho luc batch ops gan nhat gui di, de dat tuoi echo. */
+    var lastBatchClockMs = 0L
+        private set
+
+    /** So echo batch ops gan nhat xep hang doi. */
+    var lastBatchEchoCount = 0
+        private set
+
+    // Buffer phim khi ambiguous residue, mirror Service:
+    // phim den khi chuoi step chua hoan tat thi giu lai, chuoi
+    // hoan tat thi flush nhu bien doi tiep, het timeout thi
+    // reset tap/clear roi flush tai vi tri tap.
+    private val bufferedActions = ArrayDeque<() -> Unit>()
+    private var flushingBuffered = false
+    val bufferedKeyCount: Int get() = bufferedActions.size
 
     private data class Echo(
         val dueStep: Int,
@@ -269,7 +286,7 @@ private class Driver(
         // 200ms tro len. deliverAllEchoes nhay 1000 step nhu
         // cho settled lau; deliverAllEchoesSettledNoWait chi
         // giao het echo dang cho, khong cho them (W=0).
-        det.nowMsProvider = { step * 100L }
+        det.nowMsProvider = { step * 100L + clockOffsetMs }
     }
 
     private fun handleVerdict(
@@ -283,6 +300,52 @@ private class Driver(
         }
     }
 
+    private fun runOrBuffer(action: () -> Unit) {
+        if (!flushingBuffered &&
+            (det.ambiguousResidueActive ||
+                bufferedActions.isNotEmpty())
+        ) {
+            bufferedActions.addLast(action)
+        } else {
+            action()
+        }
+    }
+
+    private fun flushBuffered() {
+        if (flushingBuffered) return
+        flushingBuffered = true
+        try {
+            while (bufferedActions.isNotEmpty() &&
+                !det.ambiguousResidueActive
+            ) {
+                bufferedActions.removeFirst()()
+            }
+        } finally {
+            flushingBuffered = false
+        }
+    }
+
+    /**
+     * Cho het cua buffer ambiguous (timeout Service): chuoi
+     * step khong hoan tat thi coi tap/clear, reset token roi
+     * flush phim da buffer tai vi tri tap.
+     */
+    fun waitAmbiguousTimeout() {
+        step += 3
+        if (det.expireAmbiguousResidue()) {
+            handleVerdict(
+                DeterministicEditor.SelectionVerdict
+                    .MISMATCH_RESET,
+            )
+        }
+        flushBuffered()
+    }
+
+    /** Dat dong ho mo phong toi moc tuyet doi [ms]. */
+    fun setClockMs(ms: Long) {
+        clockOffsetMs = ms - step * 100L
+    }
+
     fun deliverEchoes() {
         val due = echoDue.filter { it.dueStep <= step }
         echoDue.removeAll(due)
@@ -293,45 +356,80 @@ private class Driver(
                     echo.newStart, echo.newEnd,
                 ),
             )
+            flushBuffered()
         }
     }
 
-    fun deliverAllEchoes() {
-        // Giao tung echo tai han cua no (echo den luc nao
-        // thi tuoi residue tinh luc do), giao het moi nhay
-        // thoi gian settled lau sau do.
+    /** Giao moi echo dang cho ngay tai dong ho hien tai,
+     *  khong tien step toi han (echo den theo tuoi dat san). */
+    fun deliverEchoesNow() {
         val due = echoDue.toList()
         echoDue.clear()
         for (echo in due) {
-            if (echo.dueStep > step) step = echo.dueStep
             handleVerdict(
                 det.onSelection(
                     echo.oldStart, echo.oldEnd,
                     echo.newStart, echo.newEnd,
                 ),
             )
+            flushBuffered()
         }
+    }
+
+    /** Giao dung echo cu nhat ngay tai dong ho hien tai. */
+    fun deliverNextEchoNow() {
+        if (echoDue.isEmpty()) return
+        val echo = echoDue.removeAt(0)
+        handleVerdict(
+            det.onSelection(
+                echo.oldStart, echo.oldEnd,
+                echo.newStart, echo.newEnd,
+            ),
+        )
+        flushBuffered()
+    }
+
+    fun deliverAllEchoes() {
+        quiesceEchoes()
         step += 1000
     }
 
     /**
      * Giao het echo dang cho dung FIFO tai han cua tung echo,
-     * khong nhay thoi gian cho them: trang thai settled W=0,
-     * tuoi batch moi nhat luc tap sau do van duoi 800ms o
-     * delay 0-5. Echo no-op bi bo thi khong co gi de giao,
-     * hang doi song chi con residue.
+     * khong nhay thoi gian cho them: trang thai settled W=0.
+     * Echo no-op bi bo thi khong co gi de giao, hang doi song
+     * chi con residue. Ambiguous con song sau khi giao het
+     * echo thi cho het timeout buffer (tap/clear) roi flush
+     * phim buffer, giao tiep echo cua phim do toi khi yen.
      */
     fun deliverAllEchoesSettledNoWait() {
-        val due = echoDue.toList()
-        echoDue.clear()
-        for (echo in due) {
-            if (echo.dueStep > step) step = echo.dueStep
-            handleVerdict(
-                det.onSelection(
-                    echo.oldStart, echo.oldEnd,
-                    echo.newStart, echo.newEnd,
-                ),
-            )
+        quiesceEchoes()
+    }
+
+    private fun quiesceEchoes() {
+        repeat(50) {
+            val due = echoDue.toList()
+            echoDue.clear()
+            for (echo in due) {
+                if (echo.dueStep > step) step = echo.dueStep
+                handleVerdict(
+                    det.onSelection(
+                        echo.oldStart, echo.oldEnd,
+                        echo.newStart, echo.newEnd,
+                    ),
+                )
+                flushBuffered()
+            }
+            if (det.ambiguousResidueActive) {
+                waitAmbiguousTimeout()
+            }
+            flushBuffered()
+            if (echoDue.isEmpty() &&
+                bufferedActions.isEmpty() &&
+                !det.ambiguousResidueActive
+            ) {
+                return
+            }
         }
     }
 
@@ -346,6 +444,7 @@ private class Driver(
                 echo.newStart, echo.newEnd,
             ),
         )
+        flushBuffered()
     }
 
     val pendingEchoCount: Int get() = echoDue.size
@@ -371,6 +470,8 @@ private class Driver(
      */
     fun applyOps(ops: List<DeterministicEditor.Op>) {
         if (ops.isEmpty()) return
+        lastBatchClockMs = step * 100L + clockOffsetMs
+        val echoCountBefore = echoDue.size
         if (icNull) {
             det.noteCursorMoved()
             raw.clear()
@@ -409,14 +510,16 @@ private class Driver(
                 oldStart, oldEnd, editor.selStart, editor.selEnd,
             )
         }
+        lastBatchEchoCount = echoDue.size - echoCountBefore
     }
 
     private fun afterKey() {
         step++
         deliverEchoes()
+        flushBuffered()
     }
 
-    fun type(ch: Char) {
+    private fun typeNow(ch: Char) {
         val ops: List<DeterministicEditor.Op>
         if (det.hasManualSelection) {
             raw.clear()
@@ -437,7 +540,7 @@ private class Driver(
         for (ch in word) type(ch)
     }
 
-    fun space() {
+    private fun spaceNow() {
         if (det.hasManualSelection) {
             raw.clear()
             det.abandonToken()
@@ -454,7 +557,7 @@ private class Driver(
         afterKey()
     }
 
-    fun punct(p: String) {
+    private fun punctNow(p: String) {
         if (raw.isNotEmpty()) {
             applyOps(
                 det.finalizeTo(
@@ -468,7 +571,7 @@ private class Driver(
         afterKey()
     }
 
-    fun backspace() {
+    private fun backspaceNow() {
         if (det.hasManualSelection ||
             (det.autocompleteTail && raw.isEmpty())
         ) {
@@ -490,7 +593,7 @@ private class Driver(
     }
 
     /** Vuot/giữ Delete xoa tu, mirror deleteWord cua service. */
-    fun deleteWord() {
+    private fun deleteWordNow() {
         when {
             det.hasManualSelection ||
                 (det.autocompleteTail && raw.isEmpty()) -> {
@@ -517,11 +620,26 @@ private class Driver(
         afterKey()
     }
 
+
+    // Phim vao buffer khi ambiguous residue dang cho chuoi
+    // step, mirror buffer phim cua Service.
+    fun type(ch: Char) = runOrBuffer { typeNow(ch) }
+    fun space() = runOrBuffer { spaceNow() }
+    fun punct(p: String) = runOrBuffer { punctNow(p) }
+    fun backspace() = runOrBuffer { backspaceNow() }
+    fun deleteWord() = runOrBuffer { deleteWordNow() }
+    fun sendAndClear() = runOrBuffer { sendAndClearNow() }
+    fun sendAndClearQueued() =
+        runOrBuffer { sendAndClearQueuedNow() }
+
     /**
      * Cham con tro: buoc nguoi dung sau phim cuoi (step tien
      * truoc khi bao), echo tap giao ngay.
      */
     fun tap(pos: Int) {
+        if (bufferedActions.isNotEmpty()) {
+            waitAmbiguousTimeout()
+        }
         step++
         val oldStart = editor.selStart
         val oldEnd = editor.selEnd
@@ -530,6 +648,9 @@ private class Driver(
     }
 
     fun select(start: Int, end: Int) {
+        if (bufferedActions.isNotEmpty()) {
+            waitAmbiguousTimeout()
+        }
         step++
         val oldStart = editor.selStart
         val oldEnd = editor.selEnd
@@ -542,6 +663,9 @@ private class Driver(
     /** Editor chen duoi autocomplete va boi den duoi do. */
     fun addAutocompleteTail(tail: String):
         DeterministicEditor.SelectionVerdict {
+        if (bufferedActions.isNotEmpty()) {
+            waitAmbiguousTimeout()
+        }
         val oldStart = editor.selStart
         val oldEnd = editor.selEnd
         val start = editor.selEnd
@@ -556,7 +680,7 @@ private class Driver(
     }
 
     /** App gui tin + xoa sach o, echo xoa sach giao ngay. */
-    fun sendAndClear() {
+    private fun sendAndClearNow() {
         if (raw.isNotEmpty()) {
             applyOps(
                 det.finalizeTo(
@@ -579,7 +703,7 @@ private class Driver(
      * do va giao tre nhu echo thuong: go nhanh tin moi thi
      * echo clear den sau phim dau tin moi.
      */
-    fun sendAndClearQueued() {
+    private fun sendAndClearQueuedNow() {
         if (raw.isNotEmpty()) {
             applyOps(
                 det.finalizeTo(
@@ -603,6 +727,9 @@ private class Driver(
      * hang doi se den sau.
      */
     fun externalClear() {
+        if (bufferedActions.isNotEmpty()) {
+            waitAmbiguousTimeout()
+        }
         step++
         val oldStart = editor.selStart
         val oldEnd = editor.selEnd
@@ -1886,9 +2013,9 @@ private fun freshResidueAndSettledTapW0Cases() {
     }
     // Settled W=0 khong cham: token con song, doi dau tiep.
     // Gop+drop-noop echo no-op khong den nen token song o moi
-    // delay; per-op echo tung buoc den con tuoi o delay0/1
-    // (delay lon hon thi echo den sau cua tuoi, trang thai
-    // settled uu tien tap theo chot vong 6).
+    // delay; per-op chuoi echo hoan tat toi diem cuoi batch
+    // thi ambiguous xac nhan echo o moi delay/tuoi (vong 7),
+    // khong con cua tuoi 100ms quyet dinh reset.
     for (base in ALL_MODES) {
         for (keySteps in listOf(false, true)) {
             val mode = base.copy(
@@ -1898,7 +2025,7 @@ private fun freshResidueAndSettledTapW0Cases() {
                 echoKeySteps = keySteps,
                 dropNoOpEchoes = true,
             )
-            val delays = if (keySteps) listOf(0, 1) else (0..5).toList()
+            val delays = (0..5).toList()
             for (delay in delays) {
                 val d = Driver(echoDelay = delay, mode = mode)
                 d.typeWord("pheej")
@@ -1968,6 +2095,197 @@ private fun freshResidueAndSettledTapW0Cases() {
             word.substring(0, pos) + "ê" + word.substring(pos),
         )
     }
+}
+
+
+/**
+ * Ho vong 7 (tester FAIL echo tre >100ms): pheej dung, echo
+ * per-key-step 3 -> 2 -> 1 -> 0 -> 3 den tuoi 101ms bi expire
+ * coi tap settled reset, go s ra phệs thay phế. Selection +
+ * thoi gian khong phan biet duoc transition dau cua echo tre
+ * voi tap settled, nen tri hoan quyet dinh: ambiguous cho
+ * chuoi step, hoan tat toi diem cuoi batch truoc phim ke thi
+ * echo giu token; phim ke den khi chuoi chua hoan tat thi
+ * buffer phim toi timeout, chuoi hoan tat trong cua thi bien
+ * doi tiep, het timeout thi tap/clear reset xu ly phim tai
+ * vi tri tap. Quet pheej+s/tieengs+f/dduowngf+s/aas+f tuoi
+ * echo 101/150/300/1000ms, fallback per-key-step delay 2-10;
+ * giao mot phan chuoi roi go chen; tap settled go ngay (phim
+ * buffer, timeout flush tai vi tri tap); tap roi cho het
+ * timeout roi go; echo giao do dang dung qua timeout thi coi
+ * tap (danh doi ghi ro).
+ */
+private fun ambiguousResidueCases() {
+    val words = listOf(
+        Triple("pheej", 's', "phế"),
+        Triple("tieengs", 'f', "tiềng"),
+        Triple("dduowngf", 's', "đướng"),
+        Triple("aas", 'f', "ầ"),
+    )
+    val fallbackModes = listOf(
+        DEL_FAIL, COMMIT_FAIL, BOTH_FAIL, KEY_ONLY,
+    ).map {
+        it.copy(name = it.name + "+per-op", echoKeySteps = true)
+    }
+    // Echo tre tuoi bat ky, dung lai cho chuoi giao het roi
+    // moi go phim bien doi tiep: token phai song.
+    for (mode in fallbackModes) {
+        for (delay in 2..10) {
+            for (ageMs in listOf(101L, 150L, 300L, 1000L)) {
+                for ((keys, next, expected) in words) {
+                    val d = Driver(echoDelay = delay, mode = mode)
+                    d.typeWord(keys)
+                    d.setClockMs(d.lastBatchClockMs + ageMs)
+                    d.deliverEchoesNow()
+                    check(
+                        "ambiguous echo age=${ageMs}ms " +
+                            "mode=${mode.name} delay=$delay $keys " +
+                            "resolved",
+                        !d.det.ambiguousResidueActive,
+                    )
+                    d.type(next)
+                    d.deliverAllEchoesSettledNoWait()
+                    checkEq(
+                        "ambiguous echo age=${ageMs}ms " +
+                            "mode=${mode.name} delay=$delay " +
+                            "$keys+$next",
+                        d.editor.toString(), expected,
+                    )
+                }
+            }
+        }
+    }
+    // Giao mot phan chuoi step cua batch cuoi roi go chen:
+    // phim buffer, chuoi giao tiep hoan tat thi flush bien
+    // doi, khong reset nhu tap.
+    for (mode in fallbackModes) {
+        for (partialSteps in listOf(1, 2)) {
+            for ((keys, next, expected) in words) {
+                val d = Driver(echoDelay = 5, mode = mode)
+                d.typeWord(keys)
+                d.setClockMs(d.lastBatchClockMs + 300L)
+                // Giao het echo cac batch truoc, giu echo batch
+                // cuoi de giao mot phan chuoi cua no.
+                while (d.pendingEchoCount >
+                    d.lastBatchEchoCount
+                ) {
+                    d.deliverNextEchoNow()
+                }
+                // Chuoi ngan (aas 1 -> 0 -> 1, commit-false
+                // echo mot step no-op) thi giao mot phan toi
+                // da con mot step chua giao; chuoi mot step
+                // thi khong co trang thai giao do dang.
+                val stepsToDeliver = minOf(
+                    partialSteps,
+                    maxOf(0, d.lastBatchEchoCount - 1),
+                )
+                repeat(stepsToDeliver) { d.deliverNextEchoNow() }
+                if (stepsToDeliver > 0) {
+                    check(
+                        "ambiguous partial=$partialSteps " +
+                            "mode=${mode.name} $keys active",
+                        d.det.ambiguousResidueActive,
+                    )
+                }
+                d.type(next)
+                if (stepsToDeliver > 0) {
+                    check(
+                        "ambiguous partial=$partialSteps " +
+                            "mode=${mode.name} $keys+$next " +
+                            "buffered",
+                        d.bufferedKeyCount == 1,
+                        "buffered=${d.bufferedKeyCount}",
+                    )
+                }
+                d.deliverEchoesNow()
+                d.deliverAllEchoesSettledNoWait()
+                checkEq(
+                    "ambiguous partial=$partialSteps " +
+                        "mode=${mode.name} $keys+$next",
+                    d.editor.toString(), expected,
+                )
+            }
+        }
+    }
+    // Tap settled dung vi tri trung residue (gop+drop-noop,
+    // residue con trong hang doi): go ngay thi phim buffer
+    // toi timeout roi flush tai vi tri tap; cho het timeout
+    // roi go thi token da reset san. Ca hai ra ê tai vi tri
+    // cham, chi khac do tre phim dau.
+    val tapWords = listOf("pheej" to "phệ", "tieengs" to "tiếng")
+    for (base in listOf(DEL_FAIL, COMMIT_FAIL, BOTH_FAIL, KEY_ONLY)) {
+        val mode = base.copy(
+            name = base.name + "+gop+drop-noop",
+            echoKeySteps = false, dropNoOpEchoes = true,
+        )
+        for ((keys, word) in tapWords) {
+            for (pos in 1 until word.length) {
+                val expected = word.substring(0, pos) + "ê" +
+                    word.substring(pos)
+                val d = Driver(echoDelay = 2, mode = mode)
+                d.typeWord(keys)
+                d.deliverAllEchoesSettledNoWait()
+                d.tap(pos)
+                check(
+                    "ambiguous tap mode=${mode.name} $keys " +
+                        "tap=$pos active",
+                    d.det.ambiguousResidueActive,
+                )
+                d.typeWord("ee")
+                check(
+                    "ambiguous tap mode=${mode.name} $keys " +
+                        "tap=$pos buffered",
+                    d.bufferedKeyCount == 2,
+                    "buffered=${d.bufferedKeyCount}",
+                )
+                d.waitAmbiguousTimeout()
+                d.deliverAllEchoesSettledNoWait()
+                checkEq(
+                    "ambiguous tap type-now mode=${mode.name} " +
+                        "$keys tap=$pos",
+                    d.editor.toString(), expected,
+                )
+                val d2 = Driver(echoDelay = 2, mode = mode)
+                d2.typeWord(keys)
+                d2.deliverAllEchoesSettledNoWait()
+                d2.tap(pos)
+                d2.waitAmbiguousTimeout()
+                d2.typeWord("ee")
+                d2.deliverAllEchoesSettledNoWait()
+                checkEq(
+                    "ambiguous tap wait-then-type " +
+                        "mode=${mode.name} $keys tap=$pos",
+                    d2.editor.toString(), expected,
+                )
+            }
+        }
+    }
+    // Danh doi: echo giao do dang roi dung qua timeout buffer
+    // thi khong phan biet duoc voi tap, token bi reset, phim
+    // buffer flush tai con tro editor that (cuoi token) nhung
+    // khong bien doi dau duoc nua (pheej + s thanh phệs thay
+    // phế). Chuoi giao trong cua timeout o tren moi dung.
+    val stallMode = DEL_FAIL.copy(
+        name = "deleteSurrounding-false+per-op",
+        echoKeySteps = true,
+    )
+    val stall = Driver(echoDelay = 5, mode = stallMode)
+    stall.typeWord("pheej")
+    stall.setClockMs(stall.lastBatchClockMs + 300L)
+    while (stall.pendingEchoCount > stall.lastBatchEchoCount) {
+        stall.deliverNextEchoNow()
+    }
+    stall.deliverNextEchoNow()
+    check(
+        "ambiguous stall active", stall.det.ambiguousResidueActive,
+    )
+    stall.type('s')
+    stall.waitAmbiguousTimeout()
+    stall.deliverAllEchoesSettledNoWait()
+    checkEq(
+        "ambiguous stall timeout tradeoff",
+        stall.editor.toString(), "phệs",
+    )
 }
 
 /**
@@ -2280,6 +2598,7 @@ fun main() {
     queuedClearEchoCases()
     settledTapNoOpDropCases()
     freshResidueAndSettledTapW0Cases()
+    ambiguousResidueCases()
     fuzzTapSelectSendCases()
     staleIntermediateCases()
     strategyComparison()

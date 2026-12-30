@@ -221,12 +221,95 @@ class StickerKeyboardService : InputMethodService() {
     // van la raw token; detEditor giu display da gui + con tro
     // ky vong + hang doi echo. Xem DeterministicEditor.kt.
     private val detEditor = DeterministicEditor().apply {
-        // Dong ho that cho cua tuoi batch moi nhat va trang
-        // thai settled cua residue batch no-op (echo no-op bi
-        // editor bo): echo per-op batch vua sinh khong het
-        // hieu luc, tap/clear settled trung composite residue
-        // reset token.
+        // Dong ho that cho residue cu khi echo con pending;
+        // transition trung residue vao ambiguous cho chuoi
+        // step phan biet echo tre voi tap/clear settled, tuoi
+        // khong con quyet dinh reset.
         nowMsProvider = { System.currentTimeMillis() }
+    }
+    // Buffer phim khi DeterministicEditor ambiguous residue:
+    // transition trung residue composite chua phan biet duoc
+    // echo per-key-step tre voi tap/clear settled. Phim den
+    // trong luc cho chuoi step thi giu lai toi da
+    // AMBIGUOUS_RESIDUE_TIMEOUT_MS tu step cuoi; chuoi hoan
+    // tat toi diem cuoi batch thi flush nhu bien doi tiep,
+    // het timeout/chuoi dut thi reset tap/clear roi flush tai
+    // vi tri tap. Danh doi: chi phim dau sau tap dung vi tri
+    // trung residue (hoac go chen luc echo giao do dang) moi
+    // tre toi da timeout, go thuong khong qua buffer.
+    private val ambiguousKeyBuffer = ArrayDeque<() -> Unit>()
+    private var flushingAmbiguousKeys = false
+    private val ambiguousTimeoutRunnable = Runnable {
+        resolveAmbiguousTimeout()
+    }
+
+    private fun scheduleAmbiguousTimeout() {
+        mainHandler.removeCallbacks(ambiguousTimeoutRunnable)
+        mainHandler.postDelayed(
+            ambiguousTimeoutRunnable,
+            DeterministicEditor.AMBIGUOUS_RESIDUE_TIMEOUT_MS,
+        )
+    }
+
+    /** Giu [action] lai khi ambiguous, nguoc lai chay ngay. */
+    private fun runOrBufferAmbiguous(action: () -> Unit): Boolean {
+        if (flushingAmbiguousKeys ||
+            (!detEditor.ambiguousResidueActive &&
+                ambiguousKeyBuffer.isEmpty())
+        ) {
+            return false
+        }
+        ambiguousKeyBuffer.addLast(action)
+        scheduleAmbiguousTimeout()
+        return true
+    }
+
+    private fun flushAmbiguousKeys() {
+        if (flushingAmbiguousKeys) return
+        flushingAmbiguousKeys = true
+        try {
+            while (ambiguousKeyBuffer.isNotEmpty() &&
+                !detEditor.ambiguousResidueActive
+            ) {
+                ambiguousKeyBuffer.removeFirst()()
+            }
+        } finally {
+            flushingAmbiguousKeys = false
+        }
+        if (detEditor.ambiguousResidueActive &&
+            ambiguousKeyBuffer.isNotEmpty()
+        ) {
+            scheduleAmbiguousTimeout()
+        }
+    }
+
+    /**
+     * Het cua buffer ma chuoi step chua hoan tat: coi
+     * tap/clear, reset raw token roi flush phim da buffer tai
+     * vi tri tap.
+     */
+    private fun resolveAmbiguousTimeout() {
+        if (detEditor.expireAmbiguousResidue()) {
+            resetTokenModel()
+            clearAutoSpace()
+            refreshSuggestions()
+        }
+        flushAmbiguousKeys()
+    }
+
+    /**
+     * Entry ngoai duong phim (goi y/clipboard/sticker/ky tu
+     * phu/doi con tro): chot ambiguous nhu tap/clear va flush
+     * phim buffer truoc de giu dung thu tu hanh dong.
+     */
+    private fun flushAmbiguousKeysAsTap() {
+        if (!detEditor.ambiguousResidueActive &&
+            ambiguousKeyBuffer.isEmpty()
+        ) {
+            return
+        }
+        mainHandler.removeCallbacks(ambiguousTimeoutRunnable)
+        resolveAmbiguousTimeout()
     }
     // Đuôi token dài literal (vòng sửa 4): buffer chạm trần
     // MAX_COMPOSING_RAW thì phần đầu chốt thành chữ thường, phần
@@ -4170,6 +4253,14 @@ class StickerKeyboardService : InputMethodService() {
 
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
         super.onStartInput(info, restarting)
+        if (!restarting) {
+            // Phien o moi: phim buffer ambiguous cua o cu (neu
+            // onFinishInputView chua flush) khong mang sang.
+            mainHandler.removeCallbacks(
+                ambiguousTimeoutRunnable,
+            )
+            ambiguousKeyBuffer.clear()
+        }
         // v7.0: token chi song trong mot phien o nhap. Khong
         // restarting la phien moi (doi o/mo lai): bo token cu,
         // chu da gui o lai o cu nhu van ban thuong, khong mang
@@ -4813,6 +4904,7 @@ class StickerKeyboardService : InputMethodService() {
         // timer, khong guard sua chu.
         editorSelStart = newSelStart
         editorSelEnd = newSelEnd
+        val wasAmbiguous = detEditor.ambiguousResidueActive
         val verdict = detEditor.onSelection(
             oldSelStart, oldSelEnd, newSelStart, newSelEnd,
         )
@@ -4825,6 +4917,19 @@ class StickerKeyboardService : InputMethodService() {
         }
         if (composing.isEmpty() && imeMode == ImeMode.TEXT) {
             maybeAutoCapitalize()
+        }
+        // Ambiguous: step chuoi den thi gia han cua buffer tu
+        // step cuoi; chuoi hoan tat/dut thi flush phim buffer
+        // ngay (bien doi tiep hoac tai vi tri tap da reset).
+        if (detEditor.ambiguousResidueActive) {
+            scheduleAmbiguousTimeout()
+        } else if (wasAmbiguous ||
+            ambiguousKeyBuffer.isNotEmpty()
+        ) {
+            mainHandler.removeCallbacks(
+                ambiguousTimeoutRunnable,
+            )
+            flushAmbiguousKeys()
         }
     }
 
@@ -4842,6 +4947,9 @@ class StickerKeyboardService : InputMethodService() {
         if (::keyboardContainer.isInitialized) {
             keyboardContainer.clearPressed()
         }
+        // Phim dang buffer ambiguous khong duoc mat hay mang
+        // sang o sau: chot nhu tap/clear va flush truoc khi an.
+        flushAmbiguousKeysAsTap()
         // An ban phim: chot dang cuoi neu con tro con dung ky
         // vong, nguoc lai bo token khong sua editor.
         finishComposingKeepText()
@@ -5772,6 +5880,11 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     private fun onKey(key: String) {
+        if (runOrBufferAmbiguous { onKeyNow(key) }) return
+        onKeyNow(key)
+    }
+
+    private fun onKeyNow(key: String) {
         // SPACE: delete chờ xuống trước nên flush delete.
         // DEL: chính là hành động xóa, không flush pending delete
         // kẻo xóa đôi (onBackspace tự flush space chờ).
@@ -7665,6 +7778,11 @@ class StickerKeyboardService : InputMethodService() {
      * trước, buffer còn sống (tiếng -> tiến).
      */
     private fun onBackspace(): Int {
+        if (runOrBufferAmbiguous { onBackspaceNow() }) return 0
+        return onBackspaceNow()
+    }
+
+    private fun onBackspaceNow(): Int {
         lastBackspaceAtMs = System.currentTimeMillis()
         clearAutoSpace()
         if (!flushingPendingDelete) flushPendingSpace()
@@ -8027,6 +8145,11 @@ class StickerKeyboardService : InputMethodService() {
 
     /** Vuốt Delete đủ 60dp: tổng xóa đúng 1 từ. */
     private fun onDeleteSwipe() {
+        if (runOrBufferAmbiguous { onDeleteSwipeNow() }) return
+        onDeleteSwipeNow()
+    }
+
+    private fun onDeleteSwipeNow() {
         stopBackspaceRepeat()
         if (delFirstDeleteFired && delInitialWasWholeWord) {
             // Lần xóa đầu đã xóa trọn từ rồi — xóa thêm là lố sang từ trước.
@@ -8150,6 +8273,11 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     private fun onSpace() {
+        if (runOrBufferAmbiguous { onSpaceNow() }) return
+        onSpaceNow()
+    }
+
+    private fun onSpaceNow() {
         if (imeMode == ImeMode.TRANSLATE) {
             clearAutoSpace()
             commitTranslateComposing()
@@ -8333,6 +8461,7 @@ class StickerKeyboardService : InputMethodService() {
 
     /** Di chuyển con trỏ 1 ký tự (vuốt spacebar). */
     private fun moveCursor(direction: Int) {
+        flushAmbiguousKeysAsTap()
         clearAutoSpace()
         if (imeMode != ImeMode.TEXT) return
         commitComposing()
@@ -8544,6 +8673,7 @@ class StickerKeyboardService : InputMethodService() {
 
     private fun pickAlternateText(alt: String, seq: Int, generation: Int) {
         if (generation != inputGeneration) return
+        flushAmbiguousKeysAsTap()
         flushPendingInOrder()
         keyDownSeq++
         if (downUndoState.valid && downUndoState.seq == seq &&
@@ -8782,6 +8912,7 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     private fun acceptSuggestion(word: String) {
+        flushAmbiguousKeysAsTap()
         flushPendingInOrder()
         clearAutoSpace()
         keyDownSeq++
@@ -10177,6 +10308,7 @@ class StickerKeyboardService : InputMethodService() {
 
     /** Chạm đoạn clipboard: dán vào ô đang nhập rồi về bàn phím. */
     private fun pasteClipboardEntry(entry: ClipboardHistory.Entry) {
+        flushAmbiguousKeysAsTap()
         // Panel mở lâu, đoạn chưa ghim có thể vừa quá 1 giờ: không
         // dán đoạn đã hết hạn, vẽ lại panel cho đúng.
         if (!entry.pinned &&
@@ -12961,6 +13093,7 @@ class StickerKeyboardService : InputMethodService() {
         item: StickerAdapter.Item.FileItem,
         fromEmojiSuggestion: Boolean = false,
     ) {
+        flushAmbiguousKeysAsTap()
         val emojiTrigger = if (fromEmojiSuggestion) {
             pendingEmojiTrigger
         } else {
