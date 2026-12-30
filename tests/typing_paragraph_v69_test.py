@@ -58,6 +58,34 @@ sinh chu da xoa + DEL fallback khi delete bi nuot.
 Regression tester vong 2 trong harness: cursor-jump moi
 lop/echo/interval/cand, repeat-late, ctx-snapshot,
 delete-cross moi lop/timing.
+
+Vong 4 (tester FAIL vong 3): nhay con tro raw dang mo bi
+suppression nuot finish (chaof anh cham pos5 go em ->
+anhem), sua giua doan revert/snapshot/apply-delay mat/
+nhan doi duoi, token ngan/so dau cau apply-delay nhan ky
+tu (9h30/aa) va stale-read mat so, chaof x4 revert tre
+thua chao, xoa xuyen bien d263/int17, fuzz mat book/
+ticket. Sua tan goc: suppression finish chi khi sau con
+tro trong + key-entry jump detection + finish-keep khong
+chen word tai con tro moi; edit guard mo hinh prefix/
+journal/token/tail dung lai khi editor ghi de; lag gate
+appendProbeLagCount>=1 (mot phim append tre da du pha
+token ngan) cho guard/rewrite/applied-fallback, sighting
+on dinh 700ms khi lag, currentIntact chi khi rest du
+nguyen dang, mot guard sua mot luot verify; tombstone
+nhan dang hoi sinh nhan doi ky tu; snapshot teleport
+guard sua xong thi huy finish giu raw; gui/xoa o raw
+rong huy guard/journal/edit guard khong hoi chu.
+Regression vong 4 trong harness: jump-raw/jumpmid/
+jumphead/jumpdelhead, short-token apply/stale luoi day,
+chaofx4/delcross, send-raw/send-guard moi lop editor.
+Residual: echo cham den muon sau khi editor teleport/
+ap dung tre da doi con tro va user da go token tai vi
+tri teleport (probe jumpmid/head-del echo120/int30
+revert/snapshot, apply-delay jump giua/dau doan) chua
+phan biet an toan voi echo cu cua chinh editor; co che
+late-recovery thu nghiem gay false positive fuzz nen
+khong dua vao ban nay.
 """
 import os
 import pathlib
@@ -117,6 +145,18 @@ check("tombstone xoa xuyen bien", "verifyTombstone" in SVC
       and "recordDeleted" in SVC)
 check("segment khung chu goc", "plainSubsequence" in COMPAT
       and "extraSkips" in COMPAT)
+check("v4 lag gate >=1", "appendProbeLagCount >= 1" in SVC
+      and "appendProbeLagCount >= 2" not in SVC)
+check("v4 edit guard", "class EditGuard" in SVC
+      and "captureEditGuard" in SVC
+      and "verifyEditGuard" in SVC)
+check("v4 jump raw mo", "jumpAtKey" in SVC
+      and "afterCursorEmpty" in SVC
+      and "captureEdit = true" in SVC)
+check("v4 mot guard mot luot", "Mot guard sua mot luot" in SVC)
+check("v4 sighting lag 700", "700L" in SVC)
+check("v4 gui xoa raw rong", "Gui/xoa o khi raw rong" in SVC)
+check("v4 tombstone nhan doi", "isDeletedResurrection" in COMPAT)
 
 # --- Harness Kotlin that ---
 ANDROID_BUILD = pathlib.Path.home() / "workspace/.android-build"

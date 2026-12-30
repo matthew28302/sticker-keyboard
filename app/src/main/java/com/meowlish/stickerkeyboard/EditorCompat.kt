@@ -774,9 +774,32 @@ object EditorCompat {
             plainLetters(deleted),
             literalTelex(stripTone(deleted)),
         )
+        // Hoan nhieu lop nhan doi ky tu lien tiep trong
+        // phan hoi sinh (tra -> trra) va phan hoi sinh
+        // la doan giua cua chu da xoa, khong chi tien to:
+        // gom ky tu trung lien tiep roi khop doan con
+        // trong moi dang cua deleted.
+        fun dedup(text: String): String {
+            val sb = StringBuilder()
+            for (ch in text) {
+                if (sb.isEmpty() ||
+                    !sb[sb.length - 1].equals(
+                        ch, ignoreCase = true,
+                    )
+                ) {
+                    sb.append(ch)
+                }
+            }
+            return sb.toString()
+        }
+        val xDedup = dedup(x)
         return forms.any { form ->
             form.startsWith(x, ignoreCase = true) ||
-                x.startsWith(form, ignoreCase = true)
+                x.startsWith(form, ignoreCase = true) ||
+                (xDedup.length >= 2 &&
+                    dedup(form).contains(
+                        xDedup, ignoreCase = true,
+                    ))
         }
     }
 
@@ -1154,6 +1177,43 @@ object EditorCompat {
                     ),
                 )
                 continue
+            }
+            // Snapshot cat giua journalRest (mus nay...,
+            // book000đ): segment dung/dang hoan, rest la
+            // hau to cua journalRest + token hien tai,
+            // phan giua bi cat. Hoac segment thua chen
+            // truoc journalRest (cook cook. server, kiêm
+            // cô kiểm cook): rest ket thuc bang dung
+            // journalRest + token, phan thua o dau rest.
+            // Dinh danh anchor + segment + hau to duy
+            // nhat o candidates duoi, dung lai toan suffix.
+            if (honored || reverted) {
+                val expectedRest = journalRest +
+                    currentComposed
+                val cutMiddle = rest.length >= 4 &&
+                    rest.length < expectedRest.length &&
+                    expectedRest.endsWith(
+                        rest, ignoreCase = true,
+                    )
+                val extraPrefix = rest.length >
+                    expectedRest.length &&
+                    rest.endsWith(
+                        expectedRest, ignoreCase = true,
+                    ) && rest.length -
+                    expectedRest.length <=
+                    word.length + currentComposed.length + 8
+                if (cutMiddle || extraPrefix) {
+                    candidates.add(
+                        GuardPlan(
+                            GuardVerdict.REPAIR,
+                            segment, tail,
+                            correctedTail = word +
+                                journalRest +
+                                currentComposed,
+                        ),
+                    )
+                    continue
+                }
             }
             // Segment dinh word sau do mat separator
             // (đddeeuổn,): tien to gan dang hoan cua word,
