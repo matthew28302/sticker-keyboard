@@ -772,7 +772,6 @@ class StickerKeyboardService : InputMethodService() {
         }
     }
 
-    }
     // v6.9 vong 8: echo ledger + model history + late
     // tap recovery. Echo cham con tro den muon (echo >=
     // interval, snapshot/revert teleport keo con tro ve
@@ -786,7 +785,7 @@ class StickerKeyboardService : InputMethodService() {
     // phan chen gan nhat; echo cham la thi dua phan chen
     // ve dung diem cham trong model cu, dung lai editor.
     private val echoLedger = mutableMapOf<String, Int>()
-    private private val echoLedgerAt = mutableMapOf<String, Long>()
+    private val echoLedgerAt = mutableMapOf<String, Long>()
     private fun recordOwnEcho(ns: Int, cs: Int = -1, ce: Int = -1) {
         if (ns < 0) return
         val key = "$ns|$cs|$ce"
@@ -881,7 +880,7 @@ class StickerKeyboardService : InputMethodService() {
                 // cham cuoi: giu model, dua con tro ve.
                 guardRepairAtMs =
                     System.currentTimeMillis()
-                ic.setSelection(expBeforeLen)
+                ic.setSelection(expBeforeLen, expBeforeLen)
                 guardRepairAtMs =
                     System.currentTimeMillis()
                 recordOwnEcho(expBeforeLen)
@@ -1156,6 +1155,8 @@ class StickerKeyboardService : InputMethodService() {
             ic.setSelection(
                 newPrefix.length + newJournal.length +
                     newComposed.length,
+                newPrefix.length + newJournal.length +
+                    newComposed.length,
             )
             guardRepairAtMs = System.currentTimeMillis()
             recordOwnEcho(repaired.length)
@@ -1250,7 +1251,7 @@ class StickerKeyboardService : InputMethodService() {
                 expectedAfter.isNotEmpty()
             ) {
                 guardRepairAtMs = now
-                ic.setSelection(expectedBefore.length)
+                ic.setSelection(expectedBefore.length, expectedBefore.length)
                 recordOwnEcho(expectedBefore.length)
                 eg.sightingKey = ""
                 guardRepairAtMs =
@@ -1386,7 +1387,7 @@ class StickerKeyboardService : InputMethodService() {
             ic.commitText(
                 expectedBefore + expectedAfter, 1,
             )
-            ic.setSelection(expectedBefore.length)
+            ic.setSelection(expectedBefore.length, expectedBefore.length)
             recordOwnEcho(
                 expectedBefore.length +
                     expectedAfter.length,
@@ -1424,7 +1425,7 @@ class StickerKeyboardService : InputMethodService() {
         guardRepairAtMs = now
         repairDeleteText(ic, before, after)
         ic.commitText(expectedBefore + expectedAfter, 1)
-        ic.setSelection(expectedBefore.length)
+        ic.setSelection(expectedBefore.length, expectedBefore.length)
         recordOwnEcho(
             expectedBefore.length + expectedAfter.length,
         )
@@ -5425,7 +5426,7 @@ class StickerKeyboardService : InputMethodService() {
                         // dua ve diem mo hinh, giu raw/model.
                         guardRepairAtMs =
                             System.currentTimeMillis()
-                        icEg.setSelection(expBefore.length)
+                        icEg.setSelection(expBefore.length, expBefore.length)
                         recordOwnEcho(expBefore.length)
                         guardRepairAtMs =
                             System.currentTimeMillis()
