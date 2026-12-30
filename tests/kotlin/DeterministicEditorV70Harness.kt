@@ -225,6 +225,7 @@ private class Driver(
     val echoDelay: Int = 0,
     val mode: EditorMode = NORMAL,
     learnInitialSelection: Boolean = true,
+    initialText: String = "",
 ) {
     val editor = SimEditor(mode)
     val det = DeterministicEditor()
@@ -242,8 +243,18 @@ private class Driver(
     private val echoDue = mutableListOf<Echo>()
 
     init {
+        if (initialText.isNotEmpty()) {
+            editor.text.append(initialText)
+            editor.setSelection(
+                initialText.length, initialText.length,
+            )
+        }
         if (learnInitialSelection) {
-            det.onSelection(-1, -1, 0, 0)
+            // Mirror Service seed EditorInfo.initialSelStart/End
+            // luc mo o (con tro cuoi van ban san co).
+            det.seedInitialSelection(
+                initialText.length, initialText.length,
+            )
         }
     }
 
@@ -1267,6 +1278,217 @@ private fun typeNullCases() {
 }
 
 /**
+ * Ho 1 vong 3 (tester FAIL 157): stale composite sau reset.
+ * Go cook o che do fallback/TYPE_NULL, phim k la Replace
+ * co->cook tach thanh buoc le phim cung trong stale khi
+ * gui tin/xoa sach/cham/boi den truoc echo, go ngay aa.
+ * Editor echo 1 chuyen doi gop cho batch (2,2 -> 4,4) den
+ * giua 2 phim a (hoac sau aa truoc phim dau) phai khop
+ * composite cac buoc stale lien tiep, khong reset token aa.
+ * Echo tung buoc phim cung cung vay: commit-false co buoc
+ * trung gian 2 -> 1 (xoa surrounding ve 0 roi go ky tu dau)
+ * khong nam exact trong stale, chi khop composite 2->0->1.
+ * Quet moi mode x echoKeySteps x delay x trigger reset;
+ * sau aa giao het echo tre roi go s: token con song thi
+ * aas -> a^' (U+1EA5), token bi reset oan thi aa + s.
+ */
+private fun staleCompositeCases() {
+    val triggers: List<Pair<String, (Driver) -> String>> =
+        listOf(
+            "send" to { d: Driver ->
+                d.sendAndClear(); "ấ"
+            },
+            "external-clear" to { d: Driver ->
+                d.externalClear(); "ấ"
+            },
+            "tap0" to { d: Driver ->
+                d.tap(0); "ấcook"
+            },
+            "tap2" to { d: Driver ->
+                d.tap(2); "coấok"
+            },
+            "select-all" to { d: Driver ->
+                d.select(0, 4); "ấ"
+            },
+            "select-part" to { d: Driver ->
+                d.select(0, 2); "ấok"
+            },
+        )
+    for (base in ALL_MODES) {
+        for (keySteps in listOf(false, true)) {
+            val mode = base.copy(
+                name = base.name +
+                    if (keySteps) "+key-step-echoes" else "",
+                echoKeySteps = keySteps,
+            )
+            for (delay in 0..5) {
+                for ((triggerName, trigger) in triggers) {
+                    val d = Driver(echoDelay = delay, mode = mode)
+                    d.typeWord("cook")
+                    val expected = trigger(d)
+                    d.type('a')
+                    d.type('a')
+                    d.deliverAllEchoes()
+                    d.type('s')
+                    checkEq(
+                        "stale composite mode=${mode.name} " +
+                            "delay=$delay trigger=$triggerName",
+                        d.editor.toString(), expected,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Ho 2 vong 3 (tester FAIL 27): unknown-base + gui tin.
+ * Chua hoc vi tri tuyet doi luc mo o (Service khong seed
+ * initialSelStart/End), go cook, gui tin/xoa sach, go aa,
+ * echo tre 3-8 den sau reset. Ky vong unknown-base bi
+ * moveQueueToStale bo han thi echo cu gay MISMATCH_RESET
+ * -> aa thay vi a^. Stale dang offset phai nhan echo cu
+ * (hoc duoc base tu echo stale dau tien), va duong seed
+ * initial selection cua Service cung phai dung. Quet moi
+ * mode x echoKeySteps x delay 3-8, o trong va o co san
+ * chu, seed va khong seed; sau aa giao het echo roi go s.
+ */
+private fun unknownBaseSendCases() {
+    for (initialText in listOf("", "abc")) {
+        for (seeded in listOf(false, true)) {
+            for (base in ALL_MODES) {
+                for (keySteps in listOf(false, true)) {
+                    val mode = base.copy(
+                        name = base.name +
+                            if (keySteps) {
+                                "+key-step-echoes"
+                            } else {
+                                ""
+                            },
+                        echoKeySteps = keySteps,
+                    )
+                    for (delay in 3..8) {
+                        for (send in listOf(true, false)) {
+                            val d = Driver(
+                                echoDelay = delay,
+                                mode = mode,
+                                learnInitialSelection = seeded,
+                                initialText = initialText,
+                            )
+                            d.typeWord("cook")
+                            if (send) {
+                                d.sendAndClear()
+                            } else {
+                                d.externalClear()
+                            }
+                            d.type('a')
+                            d.type('a')
+                            d.deliverAllEchoes()
+                            d.type('s')
+                            checkEq(
+                                "unknown-base send " +
+                                    "initial=<$initialText> " +
+                                    "seeded=$seeded " +
+                                    "mode=${mode.name} " +
+                                    "delay=$delay send=$send",
+                                d.editor.toString(), "ấ",
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Stale intermediate chained: ky vong phim cung khong tach
+ * duoc thanh buoc le (expand khong toi dich) thi echo tung
+ * buoc DEL/go phim lien mach oldSel sau reset van la echo
+ * cua minh, buoc cuoi toi dich thi rut ky vong, token moi
+ * dang go khong bi reset.
+ */
+private fun staleIntermediateCases() {
+    val det = DeterministicEditor()
+    det.onSelection(-1, -1, 0, 0)
+    det.syncTo("cô")
+    det.onSelection(0, 0, 2, 2)
+    det.syncTo("cook")
+    // Buoc thuc thi khong toi dich 4: giu ky vong goc 2 -> 4
+    // danh dau chuoi phim cung.
+    det.expandLastEchoKeyEventSequence(
+        deletePresses = 1, typedLengths = listOf(1),
+    )
+    det.abandonToken()
+    det.syncTo("a")
+    val steps = listOf(
+        2 to 1, 1 to 0, 0 to 1, 1 to 2, 2 to 3, 3 to 4,
+    )
+    for ((old, new) in steps) {
+        val verdict = det.onSelection(old, old, new, new)
+        check(
+            "stale intermediate $old->$new",
+            verdict ==
+                DeterministicEditor.SelectionVerdict.OWN_ECHO,
+            "verdict=$verdict",
+        )
+    }
+    checkEq(
+        "stale intermediate token alive",
+        det.sentDisplay, "a",
+    )
+    // Echo cua token moi van khop hang doi song sau do.
+    val verdict = det.onSelection(4, 4, 5, 5)
+    check(
+        "stale intermediate live echo after",
+        verdict ==
+            DeterministicEditor.SelectionVerdict.OWN_ECHO,
+        "verdict=$verdict",
+    )
+
+    // Seed initial selection: con tro tuyet doi ngay tu dau,
+    // vung chon ban dau la vung chon tay, seed am/khong seed
+    // de len token dang go thi bo qua.
+    val seeded = DeterministicEditor()
+    seeded.seedInitialSelection(3, 3)
+    check(
+        "seed cursor",
+        seeded.expectedCursor == 3 &&
+            seeded.selectionStart == 3,
+        "expected=${seeded.expectedCursor}",
+    )
+    seeded.syncTo("gà")
+    check(
+        "seed then sync cursor",
+        seeded.expectedCursor == 5,
+        "expected=${seeded.expectedCursor}",
+    )
+    seeded.seedInitialSelection(0, 0)
+    check(
+        "seed does not overwrite token",
+        seeded.expectedCursor == 5 &&
+            seeded.sentDisplay == "gà",
+        "expected=${seeded.expectedCursor}",
+    )
+    val seededRange = DeterministicEditor()
+    seededRange.seedInitialSelection(2, 5)
+    check(
+        "seed range manual selection",
+        seededRange.hasManualSelection &&
+            seededRange.knownSelectionLength == 3,
+        "sel=${seededRange.selectionStart}.." +
+            "${seededRange.selectionEnd}",
+    )
+    val unseeded = DeterministicEditor()
+    unseeded.seedInitialSelection(-1, -1)
+    check(
+        "seed unknown ignored",
+        unseeded.expectedCursor == -1 &&
+            unseeded.selectionStart == -1,
+    )
+}
+
+/**
  * Editor controlled go composing span moi render (RN/Shopee):
  * setComposingText chen sau chu cu thay vi thay span.
  */
@@ -1412,6 +1634,9 @@ fun main() {
     autocompleteFallbackCases()
     residualCases()
     typeNullCases()
+    staleCompositeCases()
+    unknownBaseSendCases()
+    staleIntermediateCases()
     strategyComparison()
     println(
         "DeterministicEditorV70Harness: $passed pass, $failed fail",

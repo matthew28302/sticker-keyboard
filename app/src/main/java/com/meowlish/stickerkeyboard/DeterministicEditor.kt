@@ -42,6 +42,18 @@ package com.meowlish.stickerkeyboard
  * vao vi tri trung mot echo cu cung vay. Chuyen doi da bi bo qua
  * khi reset duoc ghi vao danh sach echo cu (stale) de echo tre
  * cua chinh minh den sau reset khong de len vi tri/token moi.
+ * Stale giu ca dang offset khi chua hoc vi tri tuyet doi (echo
+ * stale dau tien hoc duoc diem bat dau, cac stale cung goc con
+ * lai thanh tuyet doi) va khop ca composite cac buoc stale lien
+ * tiep: sua doi phim cung bi tach thanh buoc le (DEL x2 + go
+ * lai) nhung editor chi echo mot chuyen doi gop cho ca batch
+ * (2,2 -> 4,4), hoac echo tung buoc ma buoc dau la trung gian
+ * gop (commit tra false: xoa surrounding ve 0 roi go ky tu dau
+ * echo 2 -> 1 = composite 2->0->1). Ky vong phim cung khong
+ * tach duoc thanh buoc le thi echo trung gian lien mach oldSel
+ * nhu hang doi song. Service seed vi tri ban dau tu
+ * EditorInfo.initialSelStart/End luc mo o khi co, stale offset
+ * la duong du phong khi editor khong bao vi tri ban dau.
  *
  * Logic thuan, khong import Android, harness JVM kiem duoc.
  * Service thuc thi [Op] qua InputConnection: Append =
@@ -149,6 +161,10 @@ class DeterministicEditor {
      * con tro luc mo o), cac truong la offset so voi diem bat
      * dau chua biet; echo khop se hoc duoc diem bat dau do.
      * fromEnd = -1 nghia dau cuoi vung chon cu chua biet.
+     * [unknownBaseId] phan biet cac goc chua biet khac nhau
+     * (mo o, gui tin, doi con tro): hoc duoc base cua goc nao
+     * chi doi cac ky vong cung goc do thanh tuyet doi, khong
+     * doi nham offset cua phien chua biet sau.
      */
     private data class EchoExpectation(
         var fromStart: Int,
@@ -156,6 +172,7 @@ class DeterministicEditor {
         var toStart: Int,
         var toEnd: Int,
         var unknownBase: Boolean = false,
+        var unknownBaseId: Int = -1,
         // Thuc thi bang phim cung (TYPE_NULL/fallback DEL/go
         // phim): editor co the echo tung buoc trung gian thay
         // vi mot chuyen doi duy nhat.
@@ -171,6 +188,82 @@ class DeterministicEditor {
     /** Offset con tro so voi diem bat dau chua biet khi
      *  [expectedCursor] < 0 va da co sua doi gui di. */
     private var unknownCursorOffset: Int = 0
+
+    /** Goc chua biet hien tai va bo dem cap goc moi. */
+    private var unknownBaseIdCounter: Int = 0
+    private var currentUnknownBaseId: Int = 0
+
+    /**
+     * Chuoi echo trung gian phim cung dang do dang trong
+     * stale: ky vong dich, vi tri echo trung gian gan nhat
+     * (oldSel cua buoc tiep theo phai lien mach dung vi tri
+     * nay) va gioi han tren cua sua doi. Null/-1 khi khong co.
+     */
+    private var staleChainExpectation: EchoExpectation? = null
+    private var staleChainStart: Int = -1
+    private var staleChainEnd: Int = -1
+    private var staleChainUpper: Int = -1
+
+    /** Bat dau mot goc vi tri chua biet moi, offset ve 0. */
+    private fun newUnknownBase() {
+        currentUnknownBaseId = ++unknownBaseIdCounter
+        unknownCursorOffset = 0
+    }
+
+    /**
+     * Hoc diem bat dau tuyet doi [base] cua goc [baseId] tu
+     * mot echo khop dang offset: moi ky vong song/stale cung
+     * goc thanh tuyet doi. Goc hien tai thi con tro ky vong
+     * cung thanh tuyet doi neu dang chua biet; goc cu (stale
+     * sau reset) thi khong de len con tro/token hien tai.
+     */
+    private fun learnUnknownBase(base: Int, baseId: Int) {
+        for (queue in listOf(expectedEchoes, staleEchoes)) {
+            for (e in queue) {
+                if (e.unknownBase && e.unknownBaseId == baseId) {
+                    e.fromStart += base
+                    if (e.fromEnd >= 0) e.fromEnd += base
+                    e.toStart += base
+                    e.toEnd += base
+                    e.unknownBase = false
+                    e.unknownBaseId = -1
+                }
+            }
+        }
+        if (baseId == currentUnknownBaseId &&
+            expectedCursor < 0
+        ) {
+            expectedCursor = base + unknownCursorOffset
+            if (selectionStart < 0) {
+                selectionStart = expectedCursor
+                selectionEnd = expectedCursor
+            }
+            // Con tro da biet: goc chua biet tiep theo (neu co)
+            // la mot diem bat dau khac.
+            newUnknownBase()
+        }
+    }
+
+    /**
+     * Seed vung chon ban dau luc mo o tu
+     * EditorInfo.initialSelStart/End: biet vi tri tuyet doi
+     * ngay tu dau thay vi cho echo dau tien hoc. Chi seed khi
+     * chua co token/con tro/hang doi song (ngay sau reset doi
+     * o), khong de len trang thai dang go khi restart cung o.
+     */
+    fun seedInitialSelection(start: Int, end: Int) {
+        if (start < 0 || end < start) return
+        if (sentDisplay.isNotEmpty() || expectedCursor >= 0 ||
+            selectionStart >= 0 || expectedEchoes.isNotEmpty()
+        ) {
+            return
+        }
+        selectionStart = start
+        selectionEnd = end
+        expectedCursor = if (start == end) start else -1
+        autocompleteTail = false
+        newUnknownBase()
+    }
 
     /** Vung chon editor bao gan nhat (newSel cua echo truoc),
      *  de nhan dien chuoi echo trung gian lien mach cua phim
@@ -253,6 +346,7 @@ class DeterministicEditor {
                 EchoExpectation(
                     fromStart, fromEnd, toStart, toEnd,
                     unknownBase = last.unknownBase,
+                    unknownBaseId = last.unknownBaseId,
                     keyEventSequence = true,
                 ),
             )
@@ -260,10 +354,7 @@ class DeterministicEditor {
             fromEnd = toEnd
         }
         while (expectedEchoes.size > MAX_ECHO_QUEUE) {
-            val dropped = expectedEchoes.removeFirst()
-            if (!dropped.unknownBase) {
-                staleEchoes.addLast(dropped)
-            }
+            staleEchoes.addLast(expectedEchoes.removeFirst())
         }
         trimStale()
     }
@@ -287,6 +378,15 @@ class DeterministicEditor {
         while (staleEchoes.size > MAX_ECHO_QUEUE) {
             staleEchoes.removeFirst()
         }
+        val chain = staleChainExpectation
+        if (chain != null &&
+            staleEchoes.none { it === chain }
+        ) {
+            staleChainExpectation = null
+            staleChainStart = -1
+            staleChainEnd = -1
+            staleChainUpper = -1
+        }
     }
 
     private fun pushEcho(expectation: EchoExpectation) {
@@ -295,19 +395,19 @@ class DeterministicEditor {
         // thi chuyen dau cu nhat sang stale: echo tre hon the den
         // sau se bi bo qua thay vi reset token dang go.
         while (expectedEchoes.size > MAX_ECHO_QUEUE) {
-            val dropped = expectedEchoes.removeFirst()
-            if (!dropped.unknownBase) staleEchoes.addLast(dropped)
+            staleEchoes.addLast(expectedEchoes.removeFirst())
         }
         trimStale()
     }
 
-    /** Bo hang doi ky vong, giu chuyen doi tuyet doi lam stale. */
+    /**
+     * Bo hang doi ky vong, giu moi chuyen doi lam stale ke ca
+     * dang offset chua biet base: echo tre cua minh sau reset
+     * (gui tin/xoa sach/cham/boi den) van nhan dien duoc thay
+     * vi gay MISMATCH_RESET len token moi.
+     */
     private fun moveQueueToStale() {
-        for (expectation in expectedEchoes) {
-            if (!expectation.unknownBase) {
-                staleEchoes.addLast(expectation)
-            }
-        }
+        staleEchoes.addAll(expectedEchoes)
         expectedEchoes.clear()
         trimStale()
     }
@@ -344,6 +444,7 @@ class DeterministicEditor {
                     unknownFromStart, unknownFromEnd,
                     unknownToStart, unknownToEnd,
                     unknownBase = true,
+                    unknownBaseId = currentUnknownBaseId,
                 ),
             )
             unknownCursorOffset = unknownToStart
@@ -490,7 +591,7 @@ class DeterministicEditor {
         setTail(display)
         if (start < 0) {
             // Diem bat dau chua biet la dau vung chon bi thay.
-            unknownCursorOffset = 0
+            newUnknownBase()
             recordEcho(
                 -1, -1, -1, -1,
                 unknownFromStart = 0,
@@ -523,7 +624,7 @@ class DeterministicEditor {
         selectionEnd = start
         setTail("")
         if (start < 0) {
-            unknownCursorOffset = 0
+            newUnknownBase()
             recordEcho(
                 -1, -1, -1, -1,
                 unknownFromStart = 0,
@@ -672,7 +773,7 @@ class DeterministicEditor {
         selectionStart = -1
         selectionEnd = -1
         moveQueueToStale()
-        unknownCursorOffset = 0
+        newUnknownBase()
         setTail("")
     }
 
@@ -685,7 +786,7 @@ class DeterministicEditor {
         selectionStart = -1
         selectionEnd = -1
         moveQueueToStale()
-        unknownCursorOffset = 0
+        newUnknownBase()
         setTail("")
     }
 
@@ -698,7 +799,11 @@ class DeterministicEditor {
         selectionEnd = -1
         expectedEchoes.clear()
         staleEchoes.clear()
-        unknownCursorOffset = 0
+        staleChainExpectation = null
+        staleChainStart = -1
+        staleChainEnd = -1
+        staleChainUpper = -1
+        newUnknownBase()
         lastReportedStart = -1
         lastReportedEnd = -1
         setTail("")
@@ -714,7 +819,8 @@ class DeterministicEditor {
                     false
                 } else {
                     val base = oldStart - e.fromStart
-                    newStart == base + e.toStart &&
+                    base >= 0 &&
+                        newStart == base + e.toStart &&
                         newEnd == base + e.toEnd &&
                         (e.fromEnd < 0 ||
                             oldEnd == base + e.fromEnd)
@@ -747,6 +853,7 @@ class DeterministicEditor {
         val base: Int
         if (head.unknownBase) {
             base = oldStart - head.fromStart
+            if (base < 0) return -1
             if (head.fromEnd >= 0 &&
                 oldEnd != base + head.fromEnd
             ) {
@@ -762,6 +869,12 @@ class DeterministicEditor {
         }
         for (index in 1 until expectedEchoes.size) {
             val e = expectedEchoes[index]
+            if (e.unknownBase != head.unknownBase ||
+                (e.unknownBase &&
+                    e.unknownBaseId != head.unknownBaseId)
+            ) {
+                continue
+            }
             val toStart = if (e.unknownBase) {
                 base + e.toStart
             } else {
@@ -779,21 +892,198 @@ class DeterministicEditor {
         return -1
     }
 
-    /** Echo tre cua chuyen doi da bo qua: bo qua, giu trang thai. */
+    /** Mot buoc phim cung: DEL/go phim/truot vung chon. */
+    private fun isHardKeyStep(
+        oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int,
+    ): Boolean = when {
+        // Thu gon vung chon: DEL an tron vung chon, hoac phim
+        // dau thay vung chon bang 1-2 ky tu (mot code point).
+        newStart == newEnd && oldEnd > oldStart ->
+            newStart == oldStart ||
+                newStart == oldStart + 1 ||
+                newStart == oldStart + 2
+        // Con tro thu gon: lui 1 (DEL), tien 1-2 (go phim).
+        newStart == newEnd ->
+            newStart == oldStart - 1 ||
+                newStart == oldStart + 1 ||
+                newStart == oldStart + 2
+        // Vung chon truot lui nguyen do dai khi
+        // deleteSurroundingText thanh cong truoc khi go phim.
+        else ->
+            newEnd - newStart == oldEnd - oldStart &&
+                newStart < oldStart
+    }
+
+    private fun clearStaleChain() {
+        staleChainExpectation = null
+        staleChainStart = -1
+        staleChainEnd = -1
+        staleChainUpper = -1
+    }
+
+    /**
+     * Echo tre cua chuyen doi da bo qua/reset: bo qua, giu
+     * trang thai/token moi. Ba dang khop, theo thu tu:
+     * 1. Composite cac buoc stale lien tiep (gom exact mot
+     *    buoc): oldSel = dau vao buoc dau, newSel = dau ra
+     *    buoc cuoi, cac buoc lien mach to = from buoc sau va
+     *    cung dang tuyet doi/offset cung goc. Editor echo mot
+     *    chuyen doi gop cho ca batch phim cung da tach buoc
+     *    le (2,2 -> 4,4 qua DEL,DEL,go lai) va buoc trung
+     *    gian gop cua commit tra false (2 -> 1 qua xoa
+     *    surrounding 2->0 roi go ky tu dau 0->1) deu khop
+     *    dang nay; chi exact tung buoc thi lech va reset oan
+     *    token moi (aa thay vi a^). Dang offset thi base suy
+     *    tu oldSel - from buoc dau, khop xong hoc base do
+     *    cho cac stale cung goc con lai.
+     * 2. Chuoi trung gian phim cung dang do dang: oldSel
+     *    lien mach buoc trung gian truoc, newSel la buoc
+     *    phim cung tiep theo trong pham vi sua doi, hoac
+     *    dung dich ky vong thi rut ky vong do.
+     * 3. Buoc trung gian dau tien cua mot ky vong phim cung
+     *    chua tach buoc le (expand khong toi dich): oldSel
+     *    dung dau vao ky vong, newSel mot buoc phim cung
+     *    trong pham vi sua doi.
+     * Cham con tro that trung dung mot chuyen doi stale
+     * composite la khong phan biet duoc voi echo tre cua
+     * chinh minh bang oldSel/newSel; uu tien echo cua minh
+     * nhu hang doi song, neu khong moi echo gop tre sau
+     * reset deu pha token dang go.
+     */
     private fun consumeStaleEcho(
         oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int,
     ): Boolean {
-        if (oldStart < 0) return false
-        val iterator = staleEchoes.iterator()
-        while (iterator.hasNext()) {
-            val e = iterator.next()
-            if (oldStart == e.fromStart &&
-                (e.fromEnd < 0 || oldEnd == e.fromEnd) &&
-                newStart == e.toStart && newEnd == e.toEnd
+        if (oldStart < 0 || staleEchoes.isEmpty()) return false
+        val stale = staleEchoes.toList()
+        for (i in stale.indices) {
+            val first = stale[i]
+            val base: Int
+            if (first.unknownBase) {
+                base = oldStart - first.fromStart
+                if (base < 0) continue
+                if (first.fromEnd >= 0 &&
+                    oldEnd != base + first.fromEnd
+                ) {
+                    continue
+                }
+            } else {
+                base = 0
+                if (oldStart != first.fromStart ||
+                    (first.fromEnd >= 0 &&
+                        oldEnd != first.fromEnd)
+                ) {
+                    continue
+                }
+            }
+            for (j in i until stale.size) {
+                val e = stale[j]
+                if (e.unknownBase != first.unknownBase ||
+                    (e.unknownBase &&
+                        e.unknownBaseId != first.unknownBaseId)
+                ) {
+                    break
+                }
+                if (j > i) {
+                    val prev = stale[j - 1]
+                    if (prev.toStart != e.fromStart ||
+                        (e.fromEnd >= 0 &&
+                            prev.toEnd != e.fromEnd)
+                    ) {
+                        break
+                    }
+                }
+                val toStart = if (e.unknownBase) {
+                    base + e.toStart
+                } else {
+                    e.toStart
+                }
+                val toEnd = if (e.unknownBase) {
+                    base + e.toEnd
+                } else {
+                    e.toEnd
+                }
+                if (newStart == toStart && newEnd == toEnd) {
+                    val remaining = stale.filterIndexed {
+                        index, _ -> index !in i..j
+                    }
+                    staleEchoes.clear()
+                    staleEchoes.addAll(remaining)
+                    val chain = staleChainExpectation
+                    if (chain != null &&
+                        remaining.none { it === chain }
+                    ) {
+                        clearStaleChain()
+                    }
+                    if (first.unknownBase) {
+                        learnUnknownBase(
+                            base, first.unknownBaseId,
+                        )
+                    }
+                    return true
+                }
+            }
+        }
+        val chain = staleChainExpectation
+        if (chain != null &&
+            oldStart == staleChainStart &&
+            oldEnd == staleChainEnd
+        ) {
+            if (newStart == chain.toStart &&
+                newEnd == chain.toEnd
             ) {
-                iterator.remove()
+                val remaining =
+                    staleEchoes.filterNot { it === chain }
+                staleEchoes.clear()
+                staleEchoes.addAll(remaining)
+                clearStaleChain()
                 return true
             }
+            if (newEnd <= staleChainUpper &&
+                isHardKeyStep(
+                    oldStart, oldEnd, newStart, newEnd,
+                )
+            ) {
+                staleChainStart = newStart
+                staleChainEnd = newEnd
+                return true
+            }
+        }
+        for (e in stale) {
+            if (!e.keyEventSequence) continue
+            val base: Int
+            if (e.unknownBase) {
+                base = oldStart - e.fromStart
+                if (base < 0) continue
+                if (e.fromEnd >= 0 &&
+                    oldEnd != base + e.fromEnd
+                ) {
+                    continue
+                }
+            } else {
+                base = 0
+                if (oldStart != e.fromStart ||
+                    (e.fromEnd >= 0 && oldEnd != e.fromEnd)
+                ) {
+                    continue
+                }
+            }
+            val upper = base + maxOf(e.fromEnd, e.toEnd)
+            if (newEnd > upper ||
+                !isHardKeyStep(
+                    oldStart, oldEnd, newStart, newEnd,
+                )
+            ) {
+                continue
+            }
+            if (e.unknownBase) {
+                // Hoc base truoc de dich chuoi thanh tuyet doi.
+                learnUnknownBase(base, e.unknownBaseId)
+            }
+            staleChainExpectation = e
+            staleChainStart = newStart
+            staleChainEnd = newEnd
+            staleChainUpper = upper
+            return true
         }
         return false
     }
@@ -806,39 +1096,22 @@ class DeterministicEditor {
      * nhat giu nguyen, khong lui ve vi tri echo tre.
      */
     private fun consumeEcho(
-        index: Int, learnedBase: Int?,
+        index: Int, learnedBase: Int?, learnedBaseId: Int,
         newStart: Int, newEnd: Int,
     ) {
         // learnedBase: diem bat dau tuyet doi hoc duoc tu echo
         // khop dang offset (exact: old - from cua ky vong khop;
         // echo gop: old - from cua dau hang doi), null khi ky
-        // vong da tuyet doi.
+        // vong da tuyet doi. Ky vong bi bo qua truoc ky vong
+        // khop sang stale ke ca dang offset, echo tre cua chung
+        // den sau van nhan dien duoc.
         repeat(index) {
-            val skipped = expectedEchoes.removeFirst()
-            if (!skipped.unknownBase) {
-                staleEchoes.addLast(skipped)
-            }
+            staleEchoes.addLast(expectedEchoes.removeFirst())
         }
         expectedEchoes.removeFirst()
         trimStale()
         if (learnedBase != null) {
-            for (e in expectedEchoes) {
-                if (e.unknownBase) {
-                    e.fromStart += learnedBase
-                    if (e.fromEnd >= 0) e.fromEnd += learnedBase
-                    e.toStart += learnedBase
-                    e.toEnd += learnedBase
-                    e.unknownBase = false
-                }
-            }
-            if (expectedCursor < 0) {
-                expectedCursor = learnedBase + unknownCursorOffset
-            }
-            unknownCursorOffset = 0
-            if (selectionStart < 0) {
-                selectionStart = expectedCursor
-                selectionEnd = expectedCursor
-            }
+            learnUnknownBase(learnedBase, learnedBaseId)
         }
         if (expectedEchoes.isEmpty()) {
             selectionStart = newStart
@@ -869,22 +1142,9 @@ class DeterministicEditor {
             val upper = maxOf(head.fromEnd, head.toEnd)
             if (newEnd > upper) return false
         }
-        // Buoc DEL/go phim: thu gon vung chon, lui 1, tien
-        // 1-2 (mot code point), hoac vung chon truot lui khi
-        // deleteSurroundingText thanh cong truoc khi go phim.
-        return when {
-            newStart == newEnd && oldEnd > oldStart ->
-                newStart == oldStart ||
-                    newStart == oldStart + 1 ||
-                    newStart == oldStart + 2
-            newStart == newEnd ->
-                newStart == oldStart - 1 ||
-                    newStart == oldStart + 1 ||
-                    newStart == oldStart + 2
-            else ->
-                newEnd - newStart == oldEnd - oldStart &&
-                    newStart < oldStart
-        }
+        return isHardKeyStep(
+            oldStart, oldEnd, newStart, newEnd,
+        )
     }
 
     /**
@@ -903,6 +1163,19 @@ class DeterministicEditor {
             // ket luan, giu nguyen trang thai.
             return SelectionVerdict.OWN_ECHO
         }
+        // Echo giao theo thu tu thay doi vung chon: chuyen doi
+        // stale (truoc reset) xay ra truoc sua doi song (sau
+        // reset) nen echo cua chung den truoc. Khop stale
+        // truoc hang doi song, neu khong echo stale trung dung
+        // chuyen doi voi echo song (go cook, gui tin, go a:
+        // echo c cu 0 -> 1 trung echo a moi 0 -> 1) se bi hang
+        // doi song an mat, stale offset con lai hoc base lech
+        // tu echo tiep theo va echo stale sau do gay reset oan
+        // token aa. Chuyen doi trung ca stale lan song thi
+        // ban den truoc la stale, ban den sau khop song.
+        if (consumeStaleEcho(oldStart, oldEnd, newStart, newEnd)) {
+            return SelectionVerdict.OWN_ECHO
+        }
         val exact = exactEchoIndex(oldStart, oldEnd, newStart, newEnd)
         if (exact >= 0) {
             val matched = expectedEchoes[exact]
@@ -913,6 +1186,7 @@ class DeterministicEditor {
                 } else {
                     null
                 },
+                matched.unknownBaseId,
                 newStart, newEnd,
             )
             lastReportedStart = newStart
@@ -930,13 +1204,11 @@ class DeterministicEditor {
                 } else {
                     null
                 },
+                head.unknownBaseId,
                 newStart, newEnd,
             )
             lastReportedStart = newStart
             lastReportedEnd = newEnd
-            return SelectionVerdict.OWN_ECHO
-        }
-        if (consumeStaleEcho(oldStart, oldEnd, newStart, newEnd)) {
             return SelectionVerdict.OWN_ECHO
         }
         // Echo buoc cuoi cua chuoi phim cung: oldSel lien mach
@@ -949,7 +1221,7 @@ class DeterministicEditor {
             oldEnd == lastReportedEnd &&
             newStart == head.toStart && newEnd == head.toEnd
         ) {
-            consumeEcho(0, null, newStart, newEnd)
+            consumeEcho(0, null, -1, newStart, newEnd)
             lastReportedStart = newStart
             lastReportedEnd = newEnd
             return SelectionVerdict.OWN_ECHO
@@ -988,7 +1260,7 @@ class DeterministicEditor {
                     selectionStart = newStart
                     selectionEnd = newEnd
                     autocompleteTail = false
-                    unknownCursorOffset = 0
+                    newUnknownBase()
                     SelectionVerdict.LEARNED
                 }
                 else -> {
@@ -998,7 +1270,7 @@ class DeterministicEditor {
                     expectedCursor = newStart
                     selectionStart = newStart
                     selectionEnd = newEnd
-                    unknownCursorOffset = 0
+                    newUnknownBase()
                     setTail("")
                     SelectionVerdict.MISMATCH_RESET
                 }
@@ -1032,24 +1304,16 @@ class DeterministicEditor {
                 SelectionVerdict.AUTOCOMPLETE_TAIL
             }
             expectedCursor < 0 && sentDisplay.isNotEmpty() &&
-                oldStart == newStart && oldEnd == oldStart -> {
+                oldStart == newStart && oldEnd == oldStart &&
+                newStart >= unknownCursorOffset -> {
                 // Duoi autocomplete khi chua hoc vi tri tuyet doi:
                 // dau duoi la con tro truoc khi editor chen duoi.
                 val base = newStart - unknownCursorOffset
-                for (e in expectedEchoes) {
-                    if (e.unknownBase) {
-                        e.fromStart += base
-                        if (e.fromEnd >= 0) e.fromEnd += base
-                        e.toStart += base
-                        e.toEnd += base
-                        e.unknownBase = false
-                    }
-                }
+                learnUnknownBase(base, currentUnknownBaseId)
                 expectedCursor = newStart
                 selectionStart = newStart
                 selectionEnd = newEnd
                 autocompleteTail = true
-                unknownCursorOffset = 0
                 SelectionVerdict.AUTOCOMPLETE_TAIL
             }
             sentDisplay.isEmpty() -> {
@@ -1061,7 +1325,7 @@ class DeterministicEditor {
                 selectionStart = newStart
                 selectionEnd = newEnd
                 autocompleteTail = false
-                unknownCursorOffset = 0
+                newUnknownBase()
                 setTail("")
                 SelectionVerdict.RANGE_KNOWN
             }
@@ -1072,7 +1336,7 @@ class DeterministicEditor {
                 selectionStart = newStart
                 selectionEnd = newEnd
                 autocompleteTail = false
-                unknownCursorOffset = 0
+                newUnknownBase()
                 setTail("")
                 SelectionVerdict.MISMATCH_RESET
             }

@@ -4174,7 +4174,7 @@ class StickerKeyboardService : InputMethodService() {
         fieldCacheKey = null
         updateEnterLabels(info)
         val identity = editorIdentity(info)
-        syncComposingOnStartInput(identity, restarting)
+        syncComposingOnStartInput(identity, restarting, info)
         lastEditorIdentity = identity
     }
 
@@ -4300,6 +4300,22 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     /**
+     * Seed vi tri con tro/vung chon ban dau tu
+     * EditorInfo.initialSelStart/End ngay sau reset doi o:
+     * biet vi tri tuyet doi tu dau thay vi cho echo dau tien
+     * hoc (unknown-base). Editor khong bao (-1) thi bo qua,
+     * DeterministicEditor giu stale dang offset lam du phong
+     * khi echo tre den sau gui tin/reset. Chi goi sau
+     * resetForFieldChange, khong seed khi restart cung o de
+     * khong de len token/con tro dang go.
+     */
+    private fun seedInitialSelection(info: EditorInfo?) {
+        val start = info?.initialSelStart ?: -1
+        val end = info?.initialSelEnd ?: -1
+        detEditor.seedInitialSelection(start, end)
+    }
+
+    /**
      * Đồng bộ buffer khi bắt đầu/restart input, dùng chung
      * onStartInput (kể cả restarting) và nhánh restart của
      * onStartInputView. Trả true khi giữ buffer + trạng thái
@@ -4317,6 +4333,7 @@ class StickerKeyboardService : InputMethodService() {
     private fun syncComposingOnStartInput(
         identity: EditorFieldPolicy.FieldIdentity,
         restarting: Boolean,
+        info: EditorInfo? = null,
     ): Boolean {
         val relation = lastEditorIdentity?.let {
             EditorFieldPolicy.identityRelation(it, identity)
@@ -4326,6 +4343,7 @@ class StickerKeyboardService : InputMethodService() {
         ) {
             abandonToken()
             detEditor.resetForFieldChange()
+            seedInitialSelection(info)
             return false
         }
         // Restart cung o: giu token tru khi vi tri biet gan nhat
@@ -4375,7 +4393,9 @@ class StickerKeyboardService : InputMethodService() {
             // keep khi con trỏ dời mà chữ còn trong editor.
             // Không giữ buffer thì trạng thái viết-lại của âm
             // tiết đó cũng reset trong sync.
-            syncComposingOnStartInput(identity, restarting = true)
+            syncComposingOnStartInput(
+                identity, restarting = true, info,
+            )
         } else {
             // Đổi field: tăng thế hệ để touch stream đang giữ
             // (popup ký tự phụ/Delete/space) không chèn/xóa vào
@@ -4405,6 +4425,7 @@ class StickerKeyboardService : InputMethodService() {
             // nhu van ban thuong, khong sua editor moi.
             abandonToken()
             detEditor.resetForFieldChange()
+            seedInitialSelection(info)
             // Visibility phải khớp imeMode: ẩn khi đang panel/
             // SEARCH rồi mở lại thì về bàn phím chữ, không để
             // panel/ô tìm còn hiện trong khi gõ đi vào app.
