@@ -8,6 +8,16 @@ import com.meowlish.stickerkeyboard.telex.TelexEngine
  * xuyen bien, cau dai sweep, duoi autocomplete, va so sanh
  * composing thuan / hybrid ha cap theo echo vs delete+commit
  * tren editor controlled go composing span (co che cook->coook).
+ *
+ * SimEditor.apply mirror dung executeDetOps cua Service, ke ca
+ * cac duong fallback: commitText tra false -> go phim cung,
+ * deleteSurroundingText tra false -> DEL (DEL dau an tron vung
+ * chon nen phai DEL them 1 khi co vung chon), TYPE_NULL chi
+ * phim cung, commit rong chi xoa khi con vung chon,
+ * DeleteSelection = commitText("",1)/DEL. Echo la chuyen doi
+ * oldSel -> newSel cho tung batch, giao tre theo phim; editor
+ * phim cung con echo tung buoc trung gian khi bat co
+ * echoKeySteps.
  * Chay bang kotlinc embeddable cung TelexEngine +
  * DeterministicEditor (xem tests/deterministic_editor_v70_test.py).
  */
@@ -28,38 +38,163 @@ private fun checkEq(name: String, actual: String, expected: String) {
     check(name, actual == expected, "actual=<$actual> expected=<$expected>")
 }
 
-/** Editor mo phong: van ban + vung chon, ap dung ops nhu Android. */
-private class SimEditor {
+/** Che do thuc thi cua editor mo phong, mirror executeDetOps. */
+private data class EditorMode(
+    val name: String,
+    val deleteSurroundingFails: Boolean = false,
+    val commitFails: Boolean = false,
+    val keyEventsOnly: Boolean = false,
+    val selectedTextReadable: Boolean = true,
+    val echoKeySteps: Boolean = false,
+)
+
+private val NORMAL = EditorMode("normal")
+private val DEL_FAIL = EditorMode(
+    "deleteSurrounding-false", deleteSurroundingFails = true,
+)
+private val COMMIT_FAIL = EditorMode(
+    "commit-false", commitFails = true,
+)
+private val BOTH_FAIL = EditorMode(
+    "both-false",
+    deleteSurroundingFails = true, commitFails = true,
+)
+private val KEY_ONLY = EditorMode(
+    "key-events-only", keyEventsOnly = true,
+    selectedTextReadable = false,
+)
+private val ALL_MODES = listOf(
+    NORMAL, DEL_FAIL, COMMIT_FAIL, BOTH_FAIL, KEY_ONLY,
+)
+
+/**
+ * Editor mo phong: van ban + vung chon, ap dung ops dung nhu
+ * executeDetOps trong StickerKeyboardService. Ghi lai cac buoc
+ * vung chon trung gian khi thuc thi bang phim cung de Driver
+ * echo tung buoc nhu editor that.
+ */
+private class SimEditor(val mode: EditorMode = NORMAL) {
     val text = StringBuilder()
     var selStart = 0
     var selEnd = 0
 
+    /** Vung chon sau tung phim cung trong batch vua ap dung. */
+    val keySteps = mutableListOf<Pair<Int, Int>>()
+    var usedKeyEvents = false
+        private set
+    var deletePresses = 0
+        private set
+    var surroundingDeleteCount = 0
+        private set
+    val typedLengths = mutableListOf<Int>()
+
+    private fun selectionPresent(knownLength: Int): Boolean =
+        if (mode.selectedTextReadable) {
+            selEnd > selStart
+        } else {
+            knownLength > 0
+        }
+
+    private fun delKey() {
+        usedKeyEvents = true
+        deletePresses++
+        if (selEnd > selStart) {
+            text.delete(selStart, selEnd)
+            selEnd = selStart
+        } else if (selStart > 0) {
+            text.delete(selStart - 1, selStart)
+            selStart--
+            selEnd = selStart
+        }
+        keySteps.add(selStart to selEnd)
+    }
+
+    private fun typeKeyEvents(s: String) {
+        usedKeyEvents = true
+        for (ch in s) typedLengths.add(1)
+        // Phim dau thay vung chon, cac phim sau chen tiep.
+        text.replace(selStart, selEnd, s)
+        selStart += s.length
+        selEnd = selStart
+        // Echo tung ky tu: vi tri trung gian sau moi ky tu.
+        var pos = selStart - s.length
+        for (ch in s) {
+            pos++
+            keySteps.add(pos to pos)
+        }
+    }
+
+    private fun commitPart(text: String, knownSelectionLength: Int) {
+        if (text.isEmpty()) {
+            if (selectionPresent(knownSelectionLength)) {
+                if (mode.keyEventsOnly || mode.commitFails) {
+                    delKey()
+                } else {
+                    this.text.delete(selStart, selEnd)
+                    selEnd = selStart
+                }
+            }
+            return
+        }
+        if (mode.keyEventsOnly || mode.commitFails) {
+            typeKeyEvents(text)
+        } else {
+            if (deletePresses > 0 || surroundingDeleteCount > 0) {
+                typedLengths.add(text.length)
+            }
+            this.text.replace(selStart, selEnd, text)
+            selStart += text.length
+            selEnd = selStart
+        }
+    }
+
+    /** Tra true khi fallback DEL da an tron vung chon. */
+    private fun deletePart(
+        count: Int, knownSelectionLength: Int,
+    ): Boolean {
+        if (count <= 0) return false
+        if (mode.keyEventsOnly || mode.deleteSurroundingFails) {
+            val hasSelection = selectionPresent(knownSelectionLength)
+            repeat(count + if (hasSelection) 1 else 0) { delKey() }
+            return hasSelection
+        }
+        surroundingDeleteCount = count
+        val from = maxOf(0, selStart - count)
+        val shift = selStart - from
+        text.delete(from, selStart)
+        selStart -= shift
+        selEnd -= shift
+        return false
+    }
+
     fun apply(ops: List<DeterministicEditor.Op>) {
+        keySteps.clear()
+        usedKeyEvents = false
+        deletePresses = 0
+        surroundingDeleteCount = 0
+        typedLengths.clear()
         for (op in ops) {
             when (op) {
-                is DeterministicEditor.Op.Append -> {
-                    text.replace(selStart, selEnd, op.text)
-                    selStart += op.text.length
-                    selEnd = selStart
-                }
+                is DeterministicEditor.Op.Append ->
+                    commitPart(op.text, op.selectionLength)
                 is DeterministicEditor.Op.Replace -> {
-                    val from = maxOf(0, selStart - op.deleteCount)
-                    text.delete(from, selStart)
-                    selStart = from
-                    selEnd = from + (selEnd - (from + op.deleteCount))
-                        .coerceAtLeast(0)
-                    // commitText thay vung chon con lai (duoi
-                    // autocomplete) nhu BaseInputConnection.
-                    val tailLen = selEnd - selStart
-                    text.replace(selStart, selStart + tailLen, op.text)
-                    selStart += op.text.length
-                    selEnd = selStart
+                    val consumed = deletePart(
+                        op.deleteCount, op.selectionLength,
+                    )
+                    commitPart(
+                        op.text,
+                        if (consumed) 0 else op.selectionLength,
+                    )
                 }
-                is DeterministicEditor.Op.DeleteBefore -> {
-                    val from = maxOf(0, selStart - op.count)
-                    text.delete(from, selStart)
-                    selEnd -= selStart - from
-                    selStart = from
+                is DeterministicEditor.Op.DeleteBefore ->
+                    deletePart(op.count, op.selectionLength)
+                is DeterministicEditor.Op.DeleteSelection -> {
+                    if (mode.keyEventsOnly || mode.commitFails) {
+                        delKey()
+                    } else {
+                        text.delete(selStart, selEnd)
+                        selEnd = selStart
+                    }
                 }
             }
         }
@@ -81,35 +216,58 @@ private class SimEditor {
 
 /**
  * Driver go phim mirror duong service v7.0 (raw token +
- * DeterministicEditor), echo selection giao tre [echoDelay] phim.
+ * DeterministicEditor), echo chuyen doi oldSel -> newSel giao
+ * tre [echoDelay] phim. Moi batch ops la mot echo; thuc thi
+ * bang phim cung thi danh dau chuoi echo trung gian va (khi
+ * mode.echoKeySteps) giao echo tung buoc.
  */
-private class Driver(val echoDelay: Int = 0) {
-    val editor = SimEditor()
+private class Driver(
+    val echoDelay: Int = 0,
+    val mode: EditorMode = NORMAL,
+    learnInitialSelection: Boolean = true,
+) {
+    val editor = SimEditor(mode)
     val det = DeterministicEditor()
     val raw = StringBuilder()
     var display = ""
-    private val pendingEchoes = ArrayDeque<Pair<Int, Int>>()
+    var icNull = false
     private var step = 0
-    private val echoDue = mutableListOf<Triple<Int, Int, Int>>()
+
+    private data class Echo(
+        val dueStep: Int,
+        val oldStart: Int, val oldEnd: Int,
+        val newStart: Int, val newEnd: Int,
+    )
+
+    private val echoDue = mutableListOf<Echo>()
 
     init {
-        det.onSelection(0, 0)
+        if (learnInitialSelection) {
+            det.onSelection(-1, -1, 0, 0)
+        }
     }
 
-    private fun queueEcho() {
-        echoDue.add(Triple(step + echoDelay, editor.selStart, editor.selEnd))
+    private fun handleVerdict(
+        verdict: DeterministicEditor.SelectionVerdict,
+    ) {
+        if (verdict ==
+            DeterministicEditor.SelectionVerdict.MISMATCH_RESET
+        ) {
+            raw.clear()
+            display = ""
+        }
     }
 
     fun deliverEchoes() {
-        val due = echoDue.filter { it.first <= step }
+        val due = echoDue.filter { it.dueStep <= step }
         echoDue.removeAll(due)
-        for ((_, s, e) in due) {
-            val verdict = det.onSelection(s, e)
-            if (verdict ==
-                DeterministicEditor.SelectionVerdict.MISMATCH_RESET
-            ) {
-                raw.clear()
-            }
+        for (echo in due) {
+            handleVerdict(
+                det.onSelection(
+                    echo.oldStart, echo.oldEnd,
+                    echo.newStart, echo.newEnd,
+                ),
+            )
         }
     }
 
@@ -118,10 +276,75 @@ private class Driver(val echoDelay: Int = 0) {
         deliverEchoes()
     }
 
-    private fun afterKey(sentOp: Boolean = true) {
-        // Phim display khong doi khong gui op nao, editor
-        // khong echo selection cho phim do.
-        if (sentOp) queueEcho()
+    /** Giao dung echo cu nhat dang cho, bat ke han. */
+    fun deliverNextEcho() {
+        if (echoDue.isEmpty()) return
+        val echo = echoDue.removeAt(0)
+        handleVerdict(
+            det.onSelection(
+                echo.oldStart, echo.oldEnd,
+                echo.newStart, echo.newEnd,
+            ),
+        )
+    }
+
+    val pendingEchoCount: Int get() = echoDue.size
+
+    /**
+     * Thuc thi ops nhu executeDetOps: ic null thi bo ops va
+     * reset trang thai; con lai ap dung vao editor, xep echo
+     * chuyen doi (hoac tung buoc phim cung) giao tre.
+     */
+    fun applyOps(ops: List<DeterministicEditor.Op>) {
+        if (ops.isEmpty()) return
+        if (icNull) {
+            det.noteCursorMoved()
+            raw.clear()
+            display = ""
+            return
+        }
+        val oldStart = editor.selStart
+        val oldEnd = editor.selEnd
+        editor.apply(ops)
+        if (editor.usedKeyEvents) {
+            det.expandLastEchoKeyEventSequence(
+                editor.deletePresses, editor.typedLengths,
+                editor.surroundingDeleteCount,
+            )
+        }
+        if (mode.echoKeySteps && editor.keySteps.isNotEmpty()) {
+            var prevStart = oldStart
+            var prevEnd = oldEnd
+            for ((s, e) in editor.keySteps) {
+                echoDue.add(
+                    Echo(step + echoDelay, prevStart, prevEnd, s, e),
+                )
+                prevStart = s
+                prevEnd = e
+            }
+            // Buoc cuoi co the chua toi vi tri cuoi neu commit
+            // thuong sau fallback DEL: echo chot chuyen doi.
+            if (prevStart != editor.selStart ||
+                prevEnd != editor.selEnd
+            ) {
+                echoDue.add(
+                    Echo(
+                        step + echoDelay, prevStart, prevEnd,
+                        editor.selStart, editor.selEnd,
+                    ),
+                )
+            }
+        } else {
+            echoDue.add(
+                Echo(
+                    step + echoDelay, oldStart, oldEnd,
+                    editor.selStart, editor.selEnd,
+                ),
+            )
+        }
+    }
+
+    private fun afterKey() {
         step++
         deliverEchoes()
     }
@@ -139,8 +362,8 @@ private class Driver(val echoDelay: Int = 0) {
             display = TelexEngine.compose(raw.toString())
             ops = det.syncTo(display)
         }
-        editor.apply(ops)
-        afterKey(ops.isNotEmpty())
+        applyOps(ops)
+        afterKey()
     }
 
     fun typeWord(word: String) {
@@ -152,7 +375,7 @@ private class Driver(val echoDelay: Int = 0) {
             raw.clear()
             det.abandonToken()
         } else if (raw.isNotEmpty()) {
-            editor.apply(
+            applyOps(
                 det.finalizeTo(
                     TelexEngine.composeForCommit(raw.toString()),
                 ),
@@ -160,20 +383,21 @@ private class Driver(val echoDelay: Int = 0) {
             raw.clear()
             display = ""
         }
-        editor.apply(det.commitBoundary(" "))
+        applyOps(det.commitBoundary(" "))
         afterKey()
     }
 
     fun punct(p: String) {
         if (raw.isNotEmpty()) {
-            editor.apply(
+            applyOps(
                 det.finalizeTo(
                     TelexEngine.composeForCommit(raw.toString()),
                 ),
             )
             raw.clear()
+            display = ""
         }
-        editor.apply(det.commitBoundary(p))
+        applyOps(det.commitBoundary(p))
         afterKey()
     }
 
@@ -182,7 +406,8 @@ private class Driver(val echoDelay: Int = 0) {
             (det.autocompleteTail && raw.isEmpty())
         ) {
             raw.clear()
-            editor.apply(det.deleteSelection())
+            display = ""
+            applyOps(det.deleteSelection())
         } else if (raw.isNotEmpty()) {
             // Service backspaceTelexBuffer xoa dung 1 ky tu
             // hien thi, raw ve tien to hien thi khoa literal.
@@ -190,54 +415,105 @@ private class Driver(val echoDelay: Int = 0) {
             raw.clear()
             raw.append(target)
             display = target
-            editor.apply(det.syncTo(target))
+            applyOps(det.syncTo(target))
         } else if (editor.selStart > 0) {
-            editor.apply(det.deleteBefore(1))
+            applyOps(det.deleteBefore(1))
+        }
+        afterKey()
+    }
+
+    /** Vuot/giữ Delete xoa tu, mirror deleteWord cua service. */
+    fun deleteWord() {
+        when {
+            det.hasManualSelection ||
+                (det.autocompleteTail && raw.isEmpty()) -> {
+                raw.clear()
+                display = ""
+                applyOps(det.deleteSelection())
+            }
+            raw.isNotEmpty() -> {
+                raw.clear()
+                display = ""
+                applyOps(det.syncTo(""))
+            }
+            else -> {
+                val before = editor.text.substring(
+                    0, editor.selStart,
+                )
+                var end = before.length
+                while (end > 0 && before[end - 1] == ' ') end--
+                while (end > 0 && before[end - 1] != ' ') end--
+                val count = before.length - end
+                if (count > 0) applyOps(det.deleteBefore(count))
+            }
         }
         afterKey()
     }
 
     /** Cham con tro: echo giao ngay (user da doi ngon tay). */
     fun tap(pos: Int) {
+        val oldStart = editor.selStart
+        val oldEnd = editor.selEnd
         editor.setSelection(pos, pos)
-        val verdict = det.onSelection(pos, pos)
-        if (verdict ==
-            DeterministicEditor.SelectionVerdict.MISMATCH_RESET
-        ) {
-            raw.clear()
-        }
+        handleVerdict(det.onSelection(oldStart, oldEnd, pos, pos))
         step++
     }
 
     fun select(start: Int, end: Int) {
+        val oldStart = editor.selStart
+        val oldEnd = editor.selEnd
         editor.setSelection(start, end)
-        val verdict = det.onSelection(start, end)
-        if (verdict ==
-            DeterministicEditor.SelectionVerdict.MISMATCH_RESET
-        ) {
-            raw.clear()
-        }
+        handleVerdict(
+            det.onSelection(oldStart, oldEnd, start, end),
+        )
         step++
     }
 
-    /** App gui tin + xoa sach o, echo (0,0) giao ngay. */
+    /** Editor chen duoi autocomplete va boi den duoi do. */
+    fun addAutocompleteTail(tail: String):
+        DeterministicEditor.SelectionVerdict {
+        val oldStart = editor.selStart
+        val oldEnd = editor.selEnd
+        val start = editor.selEnd
+        editor.text.insert(editor.selEnd, tail)
+        editor.setSelection(start, start + tail.length)
+        val verdict = det.onSelection(
+            oldStart, oldEnd, start, start + tail.length,
+        )
+        handleVerdict(verdict)
+        step++
+        return verdict
+    }
+
+    /** App gui tin + xoa sach o, echo xoa sach giao ngay. */
     fun sendAndClear() {
         if (raw.isNotEmpty()) {
-            editor.apply(
+            applyOps(
                 det.finalizeTo(
                     TelexEngine.composeForCommit(raw.toString()),
                 ),
             )
             raw.clear()
+            display = ""
         }
+        val oldStart = editor.selStart
+        val oldEnd = editor.selEnd
         editor.clear()
         det.noteEnterKey()
-        val verdict = det.onSelection(0, 0)
-        if (verdict ==
-            DeterministicEditor.SelectionVerdict.MISMATCH_RESET
-        ) {
-            raw.clear()
-        }
+        handleVerdict(det.onSelection(oldStart, oldEnd, 0, 0))
+        step++
+    }
+
+    /**
+     * App tu xoa sach o (khong qua Enter cua minh): echo
+     * oldSel -> (0,0) giao ngay, echo cua minh con tre trong
+     * hang doi se den sau.
+     */
+    fun externalClear() {
+        val oldStart = editor.selStart
+        val oldEnd = editor.selEnd
+        editor.clear()
+        handleVerdict(det.onSelection(oldStart, oldEnd, 0, 0))
         step++
     }
 }
@@ -268,7 +544,41 @@ private fun settledCases() {
             )
         }
     }
-    // cook tung phim o moi lop echo.
+    // Moi che do thuc thi fallback/TYPE_NULL ops: dung tung phim.
+    for (mode in ALL_MODES) {
+        for ((keys, expected) in cases) {
+            val d = Driver(mode = mode)
+            d.typeWord(keys)
+            d.space()
+            d.deliverAllEchoes()
+            checkEq(
+                "settled mode=${mode.name} $keys+space",
+                d.editor.toString(), "$expected ",
+            )
+        }
+    }
+    // Echo tung buoc phim cung trung gian o moi che do fallback.
+    for (base in ALL_MODES) {
+        val mode = base.copy(
+            name = base.name + "+key-step-echoes",
+            echoKeySteps = true,
+        )
+        for ((keys, expected) in listOf(
+            "cook" to "cook", "tieengs" to "tiếng",
+            "pheej" to "phệ", "office" to "office",
+            "gaf" to "gà",
+        )) {
+            val d = Driver(echoDelay = 1, mode = mode)
+            d.typeWord(keys)
+            d.space()
+            d.deliverAllEchoes()
+            checkEq(
+                "key-step settled mode=${mode.name} $keys",
+                d.editor.toString(), "$expected ",
+            )
+        }
+    }
+    // cook tung phim o moi lop echo va moi che do thuc thi.
     for (delay in listOf(0, 1, 2, 5)) {
         val d = Driver(echoDelay = delay)
         val seen = mutableListOf<String>()
@@ -278,6 +588,19 @@ private fun settledCases() {
         }
         check(
             "cook intermediate delay=$delay",
+            seen == listOf("c", "co", "cô", "cook"),
+            "seen=$seen",
+        )
+    }
+    for (mode in ALL_MODES) {
+        val d = Driver(mode = mode)
+        val seen = mutableListOf<String>()
+        for (ch in "cook") {
+            d.type(ch)
+            seen.add(d.editor.toString())
+        }
+        check(
+            "cook intermediate mode=${mode.name}",
             seen == listOf("c", "co", "cô", "cook"),
             "seen=$seen",
         )
@@ -298,6 +621,18 @@ private fun paragraphCases() {
         d.deliverAllEchoes()
         checkEq(
             "paragraph delay=$delay", d.editor.toString(),
+            "$expected.",
+        )
+    }
+    for (mode in ALL_MODES) {
+        val d = Driver(echoDelay = 1, mode = mode)
+        for (ch in keys) {
+            if (ch == ' ') d.space() else d.type(ch)
+        }
+        d.punct(".")
+        d.deliverAllEchoes()
+        checkEq(
+            "paragraph mode=${mode.name}", d.editor.toString(),
             "$expected.",
         )
     }
@@ -338,14 +673,8 @@ private fun boundaryCases() {
     // App tu xoa sach (echo lech) roi go tiep.
     val d2 = Driver()
     d2.typeWord("gaf")
-    d2.editor.clear()
-    val verdict = d2.det.onSelection(0, 0)
-    check(
-        "external clear mismatch",
-        verdict ==
-            DeterministicEditor.SelectionVerdict.MISMATCH_RESET,
-    )
-    d2.raw.clear()
+    d2.externalClear()
+    checkEq("external clear text", d2.editor.toString(), "")
     d2.type('a')
     checkEq("external clear then a", d2.editor.toString(), "a")
 
@@ -401,9 +730,7 @@ private fun boundaryCases() {
     // Duoi autocomplete: space thay duoi, backspace sua token.
     val d7 = Driver()
     d7.typeWord("tieengs")
-    d7.editor.text.append(" việt")
-    d7.editor.setSelection(5, 10)
-    val v7 = d7.det.onSelection(5, 10)
+    val v7 = d7.addAutocompleteTail(" việt")
     check(
         "autocomplete tail verdict",
         v7 == DeterministicEditor.SelectionVerdict.AUTOCOMPLETE_TAIL,
@@ -413,49 +740,530 @@ private fun boundaryCases() {
 
     val d8 = Driver()
     d8.typeWord("tieengs")
-    d8.editor.text.append(" việt")
-    d8.editor.setSelection(5, 10)
-    d8.det.onSelection(5, 10)
+    d8.addAutocompleteTail(" việt")
     d8.backspace()
     checkEq(
         "autocomplete backspace", d8.editor.toString(), "tiến",
     )
 
-    // Nap lai chu da chot them dau (gi + f = gi huyen).
-    val d9 = Driver()
+    // Nap lai chu da chot them dau (gi + f = gi huyen), ke ca
+    // echo xoa chu cu den tre sau khi display moi da gui.
+    val d9 = Driver(echoDelay = 3)
     d9.typeWord("gi")
     d9.space()
     d9.backspace()
     val rawAfter = TelexEngine.readoptBuffer("gi", 'f')
     check("readopt buffer", rawAfter != null)
     if (rawAfter != null) {
-        d9.editor.apply(
-            listOf(DeterministicEditor.Op.DeleteBefore(2)),
-        )
+        // Mirror tryReadoptWordBeforeCursor: xoa chu cu ngoai
+        // batch sync, ghi chuyen doi echo cua lan xoa.
+        val oldStart = d9.editor.selStart
+        val oldEnd = d9.editor.selEnd
+        d9.editor.text.delete(oldStart - 2, oldStart)
+        d9.editor.setSelection(oldStart - 2, oldStart - 2)
         d9.det.noteReadopted(2)
         d9.raw.clear()
         d9.raw.append(rawAfter)
-        d9.editor.apply(
-            d9.det.syncTo(TelexEngine.compose(rawAfter)),
-        )
+        d9.display = TelexEngine.compose(rawAfter)
+        d9.applyOps(d9.det.syncTo(d9.display))
         checkEq("readopt display", d9.editor.toString(), "gì")
+        d9.deliverAllEchoes()
+        // Token con song sau echo tre: go tiep bien doi tiep.
+        d9.type('n')
+        checkEq(
+            "readopt token alive after late echoes",
+            d9.editor.toString(), "gìn",
+        )
+    }
+}
+
+/**
+ * Ho 1 (tester FAIL): boi den + Backspace/deleteWord phai xoa
+ * that o moi che do thuc thi, ke ca TYPE_NULL. Ban cu tra
+ * Append("") bi commitPart bo qua nen khong xoa gi.
+ */
+private fun selectionDeleteCases() {
+    for (mode in ALL_MODES) {
+        val d = Driver(mode = mode)
+        d.typeWord("hello")
+        d.space()
+        d.typeWord("world")
+        d.deliverAllEchoes()
+        d.select(6, 11)
+        d.backspace()
+        checkEq(
+            "selection backspace mode=${mode.name}",
+            d.editor.toString(), "hello ",
+        )
+        d.deliverAllEchoes()
+        d.select(0, 5)
+        d.deleteWord()
+        checkEq(
+            "selection deleteWord mode=${mode.name}",
+            d.editor.toString(), " ",
+        )
+        d.deliverAllEchoes()
+        d.typeWord("cook")
+        checkEq(
+            "type after selection delete mode=${mode.name}",
+            d.editor.toString(), "cook ",
+        )
+    }
+    // Boi den mot phan trong token dang go roi Backspace.
+    for (mode in ALL_MODES) {
+        val d = Driver(mode = mode)
+        d.typeWord("tieengs")
+        d.deliverAllEchoes()
+        d.select(2, 5)
+        d.backspace()
+        checkEq(
+            "partial selection backspace mode=${mode.name}",
+            d.editor.toString(), "ti",
+        )
+        d.type('x')
+        checkEq(
+            "type after partial delete mode=${mode.name}",
+            d.editor.toString(), "tix",
+        )
+    }
+    // Boi den toan bo roi go thay the / space thay the.
+    for (mode in ALL_MODES) {
+        val d = Driver(mode = mode)
+        d.typeWord("gaf")
+        d.space()
+        d.deliverAllEchoes()
+        d.select(0, 3)
+        d.space()
+        checkEq(
+            "selection space mode=${mode.name}",
+            d.editor.toString(), " ",
+        )
+    }
+}
+
+/**
+ * Ho 2 (tester FAIL): echo trung gia tri cu. Chi newSel thi
+ * xoa-ve-rong tre (1 -> 0) trung app xoa sach (2 -> 0), va
+ * cham vao vi tri trung echo cu trung echo tre. Chuyen doi
+ * oldSel -> newSel phai phan biet, lech thi reset token, echo
+ * tre cua minh den sau reset bi bo qua (stale).
+ */
+private fun duplicateEchoCases() {
+    // Ca A: xoa ve rong echo 0 tre, go gaf, app xoa sach echo
+    // (2,2)->(0,0), go x khong duoc hoi chu ga -> ga.
+    run {
+        val d = Driver(echoDelay = 100)
+        d.typeWord("ab")
+        d.backspace()
+        d.backspace()
+        checkEq("dupA deleted to empty", d.editor.toString(), "")
+        d.typeWord("gaf")
+        checkEq("dupA gaf", d.editor.toString(), "gà")
+        // Echo tre chua giao het; app gui/xoa sach giao ngay.
+        d.externalClear()
+        checkEq("dupA cleared", d.editor.toString(), "")
+        d.type('x')
+        checkEq("dupA x no resurrect", d.editor.toString(), "x")
+        // Echo tre cua minh den sau reset: bo qua, khong de
+        // trang thai/vi tri moi.
+        d.deliverAllEchoes()
+        d.typeWord("cook")
+        checkEq(
+            "dupA late echoes ignored", d.editor.toString(),
+            "xcook",
+        )
+    }
+    // Ca A bien the: echo xoa-ve-rong da giao, echo gaf tre,
+    // app xoa sach van phai reset.
+    run {
+        val d = Driver(echoDelay = 2)
+        d.typeWord("ab")
+        d.backspace()
+        d.backspace()
+        d.deliverAllEchoes()
+        d.typeWord("gaf")
+        d.externalClear()
+        d.type('x')
+        checkEq("dupA2 x no resurrect", d.editor.toString(), "x")
+        d.deliverAllEchoes()
+        checkEq("dupA2 late echoes", d.editor.toString(), "x")
+    }
+    // Ca B: go tieeng echo tre, cham vi tri 2 trung echo cu
+    // (ti), go s khong duoc thanh tiengeng.
+    run {
+        val d = Driver(echoDelay = 100)
+        d.typeWord("tieeng")
+        checkEq("dupB tieeng", d.editor.toString(), "tiêng")
+        d.tap(2)
+        d.type('s')
+        check(
+            "dupB tap then s not garbled",
+            d.editor.toString() != "tiếngêng",
+            "actual=<${d.editor}>",
+        )
+        checkEq("dupB tap then s", d.editor.toString(), "tisêng")
+        d.deliverAllEchoes()
+        checkEq(
+            "dupB late echoes ignored", d.editor.toString(),
+            "tisêng",
+        )
+    }
+    // Cham ve dung cuoi token khi echo tre: token giu nguyen
+    // hoac reset sach, go s ra tieng dung, khong nhan doi.
+    run {
+        val d = Driver(echoDelay = 100)
+        d.typeWord("tieeng")
+        d.tap(5)
+        d.type('s')
+        checkEq("dupB tap end then s", d.editor.toString(), "tiếng")
+    }
+    // Echo gop: editor chi giao echo cuoi old=dau hang doi.
+    run {
+        val d = Driver(echoDelay = 100)
+        d.typeWord("tieeng")
+        // Giao tay echo gop (0,0)->(5,5) thay 6 echo tung phim.
+        val verdict = d.det.onSelection(0, 0, 5, 5)
+        check(
+            "coalesced echo accepted",
+            verdict ==
+                DeterministicEditor.SelectionVerdict.OWN_ECHO,
+        )
+        d.type('s')
+        checkEq("coalesced then s", d.editor.toString(), "tiếng")
+    }
+    // Echo tung phim den dung thu tu sau khi go nhanh: token
+    // song, bien doi tiep dung.
+    run {
+        val d = Driver(echoDelay = 3)
+        d.typeWord("tieeng")
+        d.deliverAllEchoes()
+        d.type('s')
+        checkEq("late echoes in order", d.editor.toString(), "tiếng")
+        d.deliverAllEchoes()
+        d.space()
+        d.typeWord("vieetj")
+        d.deliverAllEchoes()
+        checkEq(
+            "late echoes paragraph", d.editor.toString(),
+            "tiếng việt",
+        )
+    }
+    // Boi den tay khi echo go tre, echo tre den sau khong de
+    // vung chon tay.
+    run {
+        val d = Driver(echoDelay = 100)
+        d.typeWord("hello")
+        d.space()
+        d.typeWord("world")
+        d.select(6, 11)
+        d.deliverAllEchoes()
+        check(
+            "manual selection survives late echoes",
+            d.det.hasManualSelection,
+            "sel=${d.det.selectionStart}..${d.det.selectionEnd}",
+        )
+        d.backspace()
+        checkEq(
+            "manual selection delete after late echoes",
+            d.editor.toString(), "hello ",
+        )
+    }
+    // Chua hoc vi tri luc mo o (khong echo focus): go gaf,
+    // echo tung phim den tre van hoc duoc diem bat dau.
+    run {
+        val d = Driver(
+            echoDelay = 100, learnInitialSelection = false,
+        )
+        // Gia lap o co san 3 ky tu, con tro o cuoi.
+        d.editor.text.append("abc")
+        d.editor.setSelection(3, 3)
+        d.typeWord("gaf")
+        checkEq("unknown base gaf", d.editor.toString(), "abcgà")
+        d.deliverAllEchoes()
+        check(
+            "unknown base learned",
+            d.det.expectedCursor == 5,
+            "expected=${d.det.expectedCursor}",
+        )
+        d.type('x')
+        checkEq(
+            "unknown base then x", d.editor.toString(), "abcgã",
+        )
+    }
+    // Chua hoc vi tri ma cham con tro truoc echo: reset sach.
+    run {
+        val d = Driver(
+            echoDelay = 100, learnInitialSelection = false,
+        )
+        d.editor.text.append("abc")
+        d.editor.setSelection(3, 3)
+        d.typeWord("gaf")
+        d.tap(0)
+        d.type('x')
+        checkEq(
+            "unknown base tap then x", d.editor.toString(),
+            "xabcgà",
+        )
+    }
+    // Chua hoc vi tri + TYPE_NULL echo tung buoc phim cung:
+    // hoc duoc diem bat dau tu buoc dau, token song.
+    run {
+        val mode = KEY_ONLY.copy(echoKeySteps = true)
+        val d = Driver(
+            echoDelay = 1, mode = mode,
+            learnInitialSelection = false,
+        )
+        d.editor.text.append("abc")
+        d.editor.setSelection(3, 3)
+        d.typeWord("gaf")
+        checkEq(
+            "unknown base key-only gaf", d.editor.toString(),
+            "abcgà",
+        )
+        d.deliverAllEchoes()
+        d.type('x')
+        checkEq(
+            "unknown base key-only then x", d.editor.toString(),
+            "abcgã",
+        )
+    }
+}
+
+/**
+ * Ho 3 (tester FAIL): duoi autocomplete + deleteSurroundingText
+ * tra false. Fallback DEL phai xoa dung luong da tinh (duoi +
+ * display cu) roi commit display moi: tieng + duoi " viet"
+ * backspace ra tien, khong phai ttien. Moi che do thuc thi,
+ * ke ca echo tung buoc phim cung va duoi chua kip echo.
+ */
+private fun autocompleteFallbackCases() {
+    for (mode in ALL_MODES) {
+        val d = Driver(mode = mode)
+        d.typeWord("tieengs")
+        d.deliverAllEchoes()
+        d.addAutocompleteTail(" việt")
+        d.backspace()
+        checkEq(
+            "tail backspace mode=${mode.name}",
+            d.editor.toString(), "tiến",
+        )
+        d.deliverAllEchoes()
+        d.backspace()
+        checkEq(
+            "tail backspace again mode=${mode.name}",
+            d.editor.toString(), "tiế",
+        )
+    }
+    // Echo tung buoc DEL/go phim trung gian khong reset token.
+    for (base in listOf(DEL_FAIL, BOTH_FAIL, KEY_ONLY)) {
+        val mode = base.copy(
+            name = base.name + "+key-step-echoes",
+            echoKeySteps = true,
+        )
+        val d = Driver(mode = mode)
+        d.typeWord("tieengs")
+        d.deliverAllEchoes()
+        checkEq(
+            "key-step tieengs mode=${mode.name}",
+            d.editor.toString(), "tiếng",
+        )
+        d.addAutocompleteTail(" việt")
+        d.backspace()
+        checkEq(
+            "key-step tail backspace mode=${mode.name}",
+            d.editor.toString(), "tiến",
+        )
+        d.deliverAllEchoes()
+        // Token con song sau echo trung gian: xoa tiep dung.
+        d.backspace()
+        checkEq(
+            "key-step token alive mode=${mode.name}",
+            d.editor.toString(), "tiế",
+        )
+        d.deliverAllEchoes()
+    }
+    // Duoi autocomplete chua kip echo (det chua biet duoi) ma
+    // fallback DEL van xoa dung nho doc vung chon thuc te.
+    run {
+        val d = Driver(mode = DEL_FAIL)
+        d.typeWord("tieengs")
+        d.deliverAllEchoes()
+        // Editor chen duoi nhung echo chua giao cho det.
+        d.editor.text.append(" việt")
+        d.editor.setSelection(5, 10)
+        d.backspace()
+        checkEq(
+            "tail unknown fallback backspace",
+            d.editor.toString(), "tiến",
+        )
+    }
+    // Xoa token ve rong khi con duoi: duoi cung phai mat.
+    for (mode in ALL_MODES) {
+        val d = Driver(mode = mode)
+        d.typeWord("gaf")
+        d.deliverAllEchoes()
+        d.addAutocompleteTail(" x")
+        d.backspace()
+        checkEq(
+            "tail shrink mode=${mode.name}",
+            d.editor.toString(), "g",
+        )
+        d.deliverAllEchoes()
+        // Editor lai chen duoi sau display moi.
+        d.addAutocompleteTail("a")
+        d.backspace()
+        checkEq(
+            "tail delete to empty mode=${mode.name}",
+            d.editor.toString(), "",
+        )
+        d.deliverAllEchoes()
+        d.typeWord("cook")
+        checkEq(
+            "tail empty then cook mode=${mode.name}",
+            d.editor.toString(), "cook",
+        )
+    }
+    // Space/dau cau thay duoi o moi che do.
+    for (mode in ALL_MODES) {
+        val d = Driver(mode = mode)
+        d.typeWord("tieengs")
+        d.deliverAllEchoes()
+        d.addAutocompleteTail(" việt")
+        d.space()
+        checkEq(
+            "tail space mode=${mode.name}",
+            d.editor.toString(), "tiếng ",
+        )
+        val d2 = Driver(mode = mode)
+        d2.typeWord("tieengs")
+        d2.deliverAllEchoes()
+        d2.addAutocompleteTail(" việt")
+        d2.punct(".")
+        checkEq(
+            "tail punct mode=${mode.name}",
+            d2.editor.toString(), "tiếng.",
+        )
+    }
+    // deleteWord khi token da chot con duoi: xoa dung duoi o
+    // moi che do, khong lech normal/fallback.
+    for (mode in ALL_MODES) {
+        val d = Driver(mode = mode)
+        d.typeWord("tieengs")
+        d.space()
+        d.deliverAllEchoes()
+        d.addAutocompleteTail(" việt")
+        d.deleteWord()
+        checkEq(
+            "tail deleteWord mode=${mode.name}",
+            d.editor.toString(), "tiếng ",
+        )
+    }
+    // Go tiep khi con duoi: ky tu moi thay duoi, token song.
+    for (mode in ALL_MODES) {
+        val d = Driver(mode = mode)
+        d.typeWord("tieeng")
+        d.deliverAllEchoes()
+        d.addAutocompleteTail(" việt")
+        d.type('s')
+        checkEq(
+            "tail type modifier mode=${mode.name}",
+            d.editor.toString(), "tiếng",
+        )
+    }
+}
+
+/** Residual: noteExternalCommit boi den, ic null, tail cu. */
+private fun residualCases() {
+    // Dan/emoji thay vung chon tay: committedTail la text moi,
+    // khong giu duoi cu truoc vung chon.
+    run {
+        val det = DeterministicEditor()
+        det.onSelection(-1, -1, 0, 0)
+        det.noteExternalCommit("anh ")
+        det.onSelection(0, 0, 4, 4)
+        det.onSelection(4, 4, 0, 3)
+        check("residual manual selection", det.hasManualSelection)
+        det.noteExternalCommit("em ")
+        checkEq(
+            "residual external commit tail",
+            det.committedTail ?: "<null>", "em ",
+        )
+        check(
+            "residual external commit cursor",
+            det.expectedCursor == 3,
+            "expected=${det.expectedCursor}",
+        )
+    }
+    // ic null giua chung: ops bi bo, trang thai reset, phim sau
+    // khong xoa/commit theo vi tri khong co that.
+    run {
+        val d = Driver()
+        d.typeWord("gaf")
+        d.deliverAllEchoes()
+        d.icNull = true
+        d.type('x')
+        checkEq("ic null text kept", d.editor.toString(), "gà")
+        d.icNull = false
+        d.typeWord("cook")
+        checkEq(
+            "ic null then cook appends", d.editor.toString(),
+            "gàcook",
+        )
+    }
+    // Double-space sau khi dan text ket thuc bang chu + space
+    // van dung duoi da theo doi.
+    run {
+        val d = Driver()
+        d.typeWord("anh")
+        d.space()
+        d.deliverAllEchoes()
+        checkEq(
+            "tail after space", d.det.committedTail ?: "<null>",
+            "anh ",
+        )
     }
 }
 
 private fun typeNullCases() {
-    // TYPE_NULL: phim cung thang, khong Telex, DEL xoa 1 ky tu.
-    val editor = SimEditor()
+    // TYPE_NULL: phim cung thang, khong Telex, DEL xoa 1 ky tu,
+    // boi den + DEL xoa tron vung chon. Mirror duong service:
+    // noteExternalCommit + Append tung ky tu.
+    val editor = SimEditor(KEY_ONLY)
+    val det = DeterministicEditor()
+    det.onSelection(-1, -1, 0, 0)
     fun keyText(s: String) {
+        val selLen = det.knownSelectionLength
+        det.noteExternalCommit(s)
         editor.apply(
-            listOf(DeterministicEditor.Op.Append(s)),
+            listOf(DeterministicEditor.Op.Append(s, selLen)),
         )
+        if (editor.usedKeyEvents) {
+            det.expandLastEchoKeyEventSequence(
+                editor.deletePresses, editor.typedLengths,
+                editor.surroundingDeleteCount,
+            )
+        }
     }
     for (ch in "tieengs") keyText(ch.toString())
     checkEq("type_null literal", editor.toString(), "tieengs")
-    editor.apply(listOf(DeterministicEditor.Op.DeleteBefore(1)))
+    val selLen = det.knownSelectionLength
+    det.noteExternalDelete(1)
+    editor.apply(
+        listOf(DeterministicEditor.Op.DeleteBefore(1, selLen)),
+    )
     checkEq("type_null del", editor.toString(), "tieeng")
     for (ch in " cook") keyText(ch.toString())
     checkEq("type_null cook", editor.toString(), "tieeng cook")
+    // Boi den "cook" roi DEL: xoa tron vung chon mot lan.
+    val oldStart = editor.selStart
+    editor.setSelection(7, 11)
+    det.onSelection(oldStart, oldStart, 7, 11)
+    check("type_null manual selection", det.hasManualSelection)
+    editor.apply(det.deleteSelection())
+    checkEq(
+        "type_null selection delete", editor.toString(),
+        "tieeng ",
+    )
 }
 
 /**
@@ -599,6 +1407,10 @@ fun main() {
     settledCases()
     paragraphCases()
     boundaryCases()
+    selectionDeleteCases()
+    duplicateEchoCases()
+    autocompleteFallbackCases()
+    residualCases()
     typeNullCases()
     strategyComparison()
     println(

@@ -4572,11 +4572,15 @@ class StickerKeyboardService : InputMethodService() {
      *  chuỗi ký tự — đường editor chỉ-nhận-phím (terminal,
      *  view tự vẽ) nhận chữ qua characters, không ký tự nào
      *  rớt lặng lẽ như bản cũ chỉ dựa KeyCharacterMap. */
-    private fun sendTextAsKeyEvents(text: String) {
-        val ic = currentInputConnection ?: return
+    /** Tra do dai tung buoc go phim cung de tang editor xac
+     *  dinh mo rong ky vong echo thanh tung buoc trung gian. */
+    private fun sendTextAsKeyEvents(text: String): List<Int> {
+        val ic = currentInputConnection ?: return emptyList()
+        val typedLengths = mutableListOf<Int>()
         for (step in EditorCompat.keySendPlan(text)) {
             when (step) {
                 is EditorCompat.KeySend.Stroke -> {
+                    typedLengths.add(1)
                     val stroke = step.stroke
                     val now = android.os.SystemClock.uptimeMillis()
                     ic.sendKeyEvent(
@@ -4595,6 +4599,7 @@ class StickerKeyboardService : InputMethodService() {
                     )
                 }
                 is EditorCompat.KeySend.Characters -> {
+                    typedLengths.add(step.text.length)
                     val events = android.view.KeyCharacterMap.load(
                         android.view.KeyCharacterMap.VIRTUAL_KEYBOARD,
                     ).getEvents(step.text.toCharArray())
@@ -4616,6 +4621,7 @@ class StickerKeyboardService : InputMethodService() {
                 }
             }
         }
+        return typedLengths
     }
 
     /**
@@ -4715,13 +4721,13 @@ class StickerKeyboardService : InputMethodService() {
         // chup truoc/sau: commitText tra false thi gui phim
         // cung theo hop dong API, TYPE_NULL gui phim cung ngay.
         if (text.isEmpty()) return true
+        val selLen = detEditor.knownSelectionLength
         detEditor.noteExternalCommit(
             text, trackTail = !isPasswordField(),
         )
-        executeDetOps(
-            listOf(DeterministicEditor.Op.Append(text)),
+        return executeDetOps(
+            listOf(DeterministicEditor.Op.Append(text, selLen)),
         )
-        return true
     }
 
     /**
@@ -4748,9 +4754,12 @@ class StickerKeyboardService : InputMethodService() {
         // deleteSurroundingText tra false thi KEYCODE_DEL dung
         // so ky tu theo hop dong API.
         if (count <= 0) return
+        val selLen = detEditor.knownSelectionLength
         detEditor.noteExternalDelete(count)
         executeDetOps(
-            listOf(DeterministicEditor.Op.DeleteBefore(count)),
+            listOf(
+                DeterministicEditor.Op.DeleteBefore(count, selLen),
+            ),
         )
     }
 
@@ -4776,7 +4785,9 @@ class StickerKeyboardService : InputMethodService() {
         // timer, khong guard sua chu.
         editorSelStart = newSelStart
         editorSelEnd = newSelEnd
-        val verdict = detEditor.onSelection(newSelStart, newSelEnd)
+        val verdict = detEditor.onSelection(
+            oldSelStart, oldSelEnd, newSelStart, newSelEnd,
+        )
         if (verdict ==
             DeterministicEditor.SelectionVerdict.MISMATCH_RESET
         ) {
@@ -5566,56 +5577,145 @@ class StickerKeyboardService : InputMethodService() {
      * Thuc thi ops cua [DeterministicEditor] qua InputConnection
      * trong mot batch. Append = commitText(text, 1) thay vung
      * chon neu co; Replace = deleteSurroundingText + commitText;
-     * DeleteBefore = deleteSurroundingText. TYPE_NULL gui phim
-     * cung. Lenh tra false thi gui phim cung tuong ung theo hop
-     * dong API (false = chua thuc hien), khong doc lai van ban
-     * de doan trang thai editor, khong timer sua chu.
+     * DeleteBefore = deleteSurroundingText; DeleteSelection =
+     * commitText("", 1). TYPE_NULL gui phim cung. Lenh tra false
+     * thi gui phim cung tuong ung theo hop dong API (false =
+     * chua thuc hien), khong doc lai van ban de doan trang thai
+     * editor, khong timer sua chu.
+     *
+     * Vung chon (duoi autocomplete/boi den) la diem khac nhau
+     * giua hai duong: deleteSurroundingText xoa truoc vung chon
+     * roi commit thay vung chon, con phim DEL dau tien xoa tron
+     * vung chon. Fallback DEL vi vay phai DEL them 1 lan ngoai
+     * so ky tu truoc vung chon de xoa dung luong da tinh
+     * (selectionLength + count), ke ca khi text commit rong
+     * (xoa token con duoi autocomplete thi duoi cung phai mat).
+     * Vung chon thuc te chi doc o duong fallback/commit rong de
+     * biet DEL dau co an vung chon khong khi echo duoi chua toi;
+     * doc khong duoc thi tin selectionLength da tinh trong op.
+     *
+     * Khong co InputConnection thi ops khong thuc thi duoc ma
+     * trang thai DeterministicEditor da tien: reset token +
+     * trang thai editor ve chua biet thay vi de phim sau xoa/
+     * commit theo vi tri khong co that. Tra false khi do.
      */
-    private fun executeDetOps(ops: List<DeterministicEditor.Op>) {
-        if (ops.isEmpty()) return
-        val ic = currentInputConnection ?: return
+    private fun executeDetOps(
+        ops: List<DeterministicEditor.Op>,
+    ): Boolean {
+        if (ops.isEmpty()) return true
+        val ic = currentInputConnection ?: run {
+            detEditor.noteCursorMoved()
+            resetTokenModel()
+            return false
+        }
         val keyEventsOnly = isKeyEventsOnlyField()
-        fun commitPart(text: String) {
-            if (text.isEmpty()) return
+        var usedKeyEvents = false
+        var deletePresses = 0
+        var surroundingDeleteCount = 0
+        val typedLengths = mutableListOf<Int>()
+        fun selectionPresent(knownLength: Int): Boolean =
+            try {
+                ic.getSelectedText(0)?.let { it.isNotEmpty() }
+                    ?: (knownLength > 0)
+            } catch (e: Exception) {
+                knownLength > 0
+            }
+        fun delKey() {
+            usedKeyEvents = true
+            deletePresses++
+            sendDownUpKeyEvents(
+                android.view.KeyEvent.KEYCODE_DEL,
+            )
+        }
+        fun commitPart(text: String, knownSelectionLength: Int) {
+            if (text.isEmpty()) {
+                // Commit rong chi co nghia khi con vung chon
+                // phai xoa (duoi autocomplete sau khi xoa token).
+                if (selectionPresent(knownSelectionLength)) {
+                    if (keyEventsOnly) {
+                        delKey()
+                    } else if (!ic.commitText("", 1)) {
+                        delKey()
+                    }
+                }
+                return
+            }
             if (keyEventsOnly) {
-                sendTextAsKeyEvents(text)
+                usedKeyEvents = true
+                typedLengths.addAll(sendTextAsKeyEvents(text))
             } else if (!ic.commitText(text, 1)) {
-                sendTextAsKeyEvents(text)
+                usedKeyEvents = true
+                typedLengths.addAll(sendTextAsKeyEvents(text))
+            } else if (deletePresses > 0 ||
+                surroundingDeleteCount > 0
+            ) {
+                // Commit thuong sau fallback DEL/xoa surrounding:
+                // mot buoc echo chot tu vi tri sau khi xoa.
+                typedLengths.add(text.length)
             }
         }
-        fun deletePart(count: Int) {
-            if (count <= 0) return
-            if (keyEventsOnly) {
-                repeat(count) {
-                    sendDownUpKeyEvents(
-                        android.view.KeyEvent.KEYCODE_DEL,
-                    )
+        // Tra true khi fallback DEL da an tron vung chon, commit
+        // tiep theo khong con vung chon de thay/xoa nua.
+        fun deletePart(
+            count: Int, knownSelectionLength: Int,
+        ): Boolean {
+            if (count <= 0) return false
+            if (keyEventsOnly ||
+                !ic.deleteSurroundingText(count, 0)
+            ) {
+                val hasSelection =
+                    selectionPresent(knownSelectionLength)
+                repeat(count + if (hasSelection) 1 else 0) {
+                    delKey()
                 }
-            } else if (!ic.deleteSurroundingText(count, 0)) {
-                repeat(count) {
-                    sendDownUpKeyEvents(
-                        android.view.KeyEvent.KEYCODE_DEL,
-                    )
-                }
+                return hasSelection
             }
+            surroundingDeleteCount = count
+            return false
         }
         ic.beginBatchEdit()
         try {
             for (op in ops) {
                 when (op) {
                     is DeterministicEditor.Op.Append ->
-                        commitPart(op.text)
+                        commitPart(op.text, op.selectionLength)
                     is DeterministicEditor.Op.Replace -> {
-                        deletePart(op.deleteCount)
-                        commitPart(op.text)
+                        val selectionConsumed = deletePart(
+                            op.deleteCount, op.selectionLength,
+                        )
+                        commitPart(
+                            op.text,
+                            if (selectionConsumed) {
+                                0
+                            } else {
+                                op.selectionLength
+                            },
+                        )
                     }
                     is DeterministicEditor.Op.DeleteBefore ->
-                        deletePart(op.count)
+                        deletePart(op.count, op.selectionLength)
+                    is DeterministicEditor.Op.DeleteSelection -> {
+                        if (keyEventsOnly) {
+                            delKey()
+                        } else if (!ic.commitText("", 1)) {
+                            delKey()
+                        }
+                    }
                 }
             }
         } finally {
             ic.endBatchEdit()
         }
+        if (usedKeyEvents) {
+            // Editor co the echo tung buoc DEL/go phim trung
+            // gian thay vi mot chuyen doi duy nhat: mo rong ky
+            // vong echo thanh tung buoc da thuc thi.
+            detEditor.expandLastEchoKeyEventSequence(
+                deletePresses, typedLengths,
+                surroundingDeleteCount,
+            )
+        }
+        return true
     }
 
     /** Xoa mo hinh raw token, khong sua editor. */
@@ -5769,11 +5869,12 @@ class StickerKeyboardService : InputMethodService() {
                 ch = ch.uppercase()
                 consumeShiftOnce()
             }
+            val selLen = detEditor.knownSelectionLength
             detEditor.noteExternalCommit(
                 ch, trackTail = !isPasswordField(),
             )
             executeDetOps(
-                listOf(DeterministicEditor.Op.Append(ch)),
+                listOf(DeterministicEditor.Op.Append(ch, selLen)),
             )
             return ch.length
         }
@@ -7960,7 +8061,13 @@ class StickerKeyboardService : InputMethodService() {
             return count
         }
         val ic = currentInputConnection ?: return 0
-        if (detEditor.hasManualSelection) {
+        if (detEditor.hasManualSelection ||
+            (detEditor.autocompleteTail && composing.isEmpty())
+        ) {
+            // Boi den tay, hoac duoi autocomplete khi token da
+            // chot: xoa dung vung chon nhu Backspace, khong xoa
+            // tu truoc duoi o duong thuong roi de duoi lai trong
+            // khi fallback DEL an ca duoi lan tu.
             val count =
                 detEditor.selectionEnd - detEditor.selectionStart
             resetTokenModel()
@@ -12142,6 +12249,16 @@ class StickerKeyboardService : InputMethodService() {
             ) {
                 editorSelStart = start
                 editorSelEnd = start
+                // Dong bo tang editor xac dinh: con tro/duoi
+                // theo doi truot lui dung do dai emoji, echo
+                // xoa khop chuyen doi da ghi.
+                if (detEditor.expectedCursor ==
+                    trigger.cursorAfter
+                ) {
+                    detEditor.noteExternalDelete(len)
+                } else {
+                    detEditor.noteCursorMoved()
+                }
                 if (pendingEmojiTrigger == trigger) {
                     pendingEmojiTrigger = null
                 }
@@ -12193,6 +12310,10 @@ class StickerKeyboardService : InputMethodService() {
             ic.setSelection(adjStart, adjEnd)
             editorSelStart = adjStart
             editorSelEnd = adjEnd
+            // Chuoi setSelection/commit/setSelection ngoai duong
+            // go: trang thai xac dinh ve chua biet, echo tiep
+            // theo hoc lai vi tri da khoi phuc.
+            detEditor.noteCursorMoved()
             if (pendingEmojiTrigger == trigger) {
                 pendingEmojiTrigger = null
             }
