@@ -810,6 +810,30 @@ object EditorCompat {
         // (co tu cook, tombstone ghi tung ky tu xoa
         // thanh coook/coôk): dang tron chu cai cua x
         // la doan con cua dang tron chu cai da xoa.
+        // v6.9 vong 7: x co separator cuoi (coo + space
+        // tu stage coo cua cook, DELETE_SWALLOW xoa
+        // khong het) thi core tron chu cai khong con
+        // la doan con nguyen van cua deleted (cook
+        // space): bo separator hai dau roi khop core
+        // voi tung tu da xoa (core la tien to tu da
+        // xoa hoac tu da xoa la tien to core).
+        val xCore = x.trim(' ', '\n', '.', ',', '!', '?', ';', ':')
+        val plainCore = plainLetters(xCore)
+        if (plainCore.length >= 2) {
+            val deletedWords = plainLetters(deleted)
+                .split(' ', '\n', '.', ',', '!', '?', ';', ':')
+                .filter { it.isNotEmpty() }
+            if (deletedWords.any { word ->
+                    word.startsWith(plainCore, ignoreCase = true) ||
+                        plainCore.startsWith(word, ignoreCase = true) ||
+                        dedup(word).startsWith(
+                            dedup(plainCore), ignoreCase = true,
+                        )
+                }
+            ) {
+                return true
+            }
+        }
         val plainX = plainLetters(x)
         val plainDeleted = plainLetters(deleted)
         if (plainX.length >= 2 &&
@@ -1663,6 +1687,119 @@ object EditorCompat {
         for (ch in text) append(map[ch] ?: ch)
     }
 
+    // Dang stage cua mot tien to tu: tien to nguyen van,
+    // literal/strip/plain, va tien to voi nguyen am cuoi
+    // mang dau thanh/mu/moc (se -> sẻ/sé/sê, co -> cô/cố,
+    // dd -> đ). Editor revert ve stage giua chung cua tu
+    // dang go luc gui (serv -> sẻ) sinh dang nay, khong
+    // phai hau to cua model da gui.
+    private fun stageFormsOfPrefix(prefix: String): Set<String> {
+        if (prefix.isEmpty()) return emptySet()
+        val out = mutableSetOf(
+            prefix, literalTelex(prefix), stripTone(prefix),
+            plainLetters(prefix),
+        )
+        val last = prefix.last()
+        val base = stripToneMap[last] ?: last
+        val head = prefix.dropLast(1)
+        for ((groupBase, toned) in toneGroups) {
+            if (groupBase == base.lowercaseChar() ||
+                plainMap[groupBase] == base.lowercaseChar()
+            ) {
+                out.add(head + groupBase)
+                for (ch in toned) out.add(head + ch)
+            }
+        }
+        if (prefix.endsWith("dd", ignoreCase = true)) {
+            out.add(prefix.dropLast(2) + "đ")
+        }
+        if (last.lowercaseChar() == 'd' &&
+            prefix.length >= 2 &&
+            prefix[prefix.length - 2].lowercaseChar() == 'd'
+        ) {
+            out.add(head.dropLast(1) + "đ")
+        }
+        return out.filter { it.isNotEmpty() }.toSet()
+    }
+
+    /** v6.9 vong 7: candidate co phai dang hoan/cat cua
+     *  model khong (literal dd thay đ, snapshot cat tien
+     *  to, stage giua chung, tron chu cai cung goc).
+     *  Dung chup edit guard khi editor da hoan token
+     *  dang mo truoc luc cham con tro: mo hinh intent
+     *  van dung, anh chup editor chi la dang hoan. */
+    fun isRevertFormOf(candidate: String, model: String): Boolean {
+        if (candidate.isEmpty() || model.isEmpty()) return false
+        if (candidate.equals(model, ignoreCase = true)) return true
+        if (candidate.length >= 2 &&
+            model.startsWith(candidate, ignoreCase = true)
+        ) {
+            return true
+        }
+        if (candidate.startsWith(model, ignoreCase = true)) {
+            return true
+        }
+        if (plainLetters(candidate).equals(
+                plainLetters(model), ignoreCase = true,
+            ) ||
+            literalTelex(model).equals(
+                candidate, ignoreCase = true,
+            ) ||
+            stripTone(model).equals(
+                candidate, ignoreCase = true,
+            )
+        ) {
+            return true
+        }
+        // Cat giua model roi hoan tu cuoi (anh dd / anh đ
+        // cat, chao anh d): tien to chung tron chu cai
+        // dai it nhat 2 va phan con lai ngan.
+        val plainCand = plainLetters(candidate)
+        val plainModel = plainLetters(model)
+        val common = commonPrefixLength(plainCand, plainModel)
+        return common >= 2 &&
+            common >= minOf(plainCand.length, plainModel.length) - 2
+    }
+
+    /** v6.9 vong 7: editor co phai dang garble cua model
+     *  journal khong (revert/snapshot ghi de mot doan,
+     *  cook shop -> cookcookop): tron chu cai bo
+     *  separator, day con chung dai nhat chiem phan lon
+     *  model va do dai khong lech qua xa. Chi xet hau to
+     *  160 ky tu de khong ton tren duong phim. */
+    fun isModelGarble(editor: String, model: String): Boolean {
+        if (editor.isEmpty() || model.isEmpty()) return false
+        fun core(text: String): String =
+            plainLetters(text.takeLast(160)).lowercase()
+                .filter { it.isLetterOrDigit() }
+        val a = core(editor)
+        val b = core(model)
+        if (a.isEmpty() || b.isEmpty()) return false
+        if (a == b) return true
+        if (kotlin.math.abs(a.length - b.length) >
+            maxOf(16, b.length / 2)
+        ) {
+            return false
+        }
+        // LCS hai day ngan (<=160) bang DP mot hang.
+        var prev = IntArray(b.length + 1)
+        var cur = IntArray(b.length + 1)
+        for (i in 1..a.length) {
+            for (j in 1..b.length) {
+                cur[j] = if (a[i - 1] == b[j - 1]) {
+                    prev[j - 1] + 1
+                } else {
+                    maxOf(prev[j], cur[j - 1])
+                }
+            }
+            val tmp = prev; prev = cur; cur = tmp
+            cur.fill(0)
+        }
+        val lcs = prev[b.length]
+        return lcs >= 3 && lcs * 5 >= b.length * 3 &&
+            lcs * 5 >= a.length * 3
+    }
+
     /** v6.9 vong 5: dang hoi sinh cua van ban vua gui/xoa
      *  o khi lenh editor hen truoc luc gui (revert/snapshot/
      *  ap dung tre) ban sau o trong: moi hau to bat dau tai
@@ -1727,7 +1864,47 @@ object EditorCompat {
             out.add(stripTone(suffix))
             out.add(plainLetters(suffix))
         }
+        // v6.9 vong 7: snapshot hen truoc gui cat van ban
+        // tai stage giua chung roi ban sau o trong: dang
+        // hoi sinh la tien to cua model (ticket nay gap
+        // cat thanh ticket nay ga), hoac tien to toi mot
+        // tu roi tu do o dang stage (server -> sẻ, phan
+        // sau bi cat sach). Them moi tien to nguyen van
+        // va dang stage cua tu tai diem cat.
+        for (end in 2..model.length) {
+            val prefix = model.substring(0, end)
+            out.add(prefix)
+            out.add(prefix.trimEnd(' ', '\n'))
+        }
+        var wordStart = 0
+        for (i in model.indices) {
+            if (model[i] in " \n.,!?;:") {
+                wordStart = i + 1
+                continue
+            }
+            val head = model.substring(0, wordStart)
+            val wordPrefix = model.substring(wordStart, i + 1)
+            for (form in stageFormsOfPrefix(wordPrefix)) {
+                out.add(head + form)
+            }
+        }
         return out.filter { it.length >= 2 }.toSet()
+    }
+
+    /**
+     * Hai van ban chi khac dau/khoang trang thua:
+     * "chào  anh" ~ "chào anh". Dung chung minh editor
+     * da ghi de mat phan chen (con prefix+tail, dau
+     * cach cua phan chen con lai thanh khoang trang
+     * doi) ke ca khi probe lag khong ve 0 (editor hoan
+     * tu truoc dong bo).
+     */
+    fun isPlainEquivalent(a: String, b: String): Boolean {
+        fun norm(t: String): String =
+            plainLetters(t).lowercase()
+                .replace(Regex("\\s+"), " ").trim()
+        val na = norm(a)
+        return na.length >= 2 && na == norm(b)
     }
 
     /** Bo dau thanh, giu dau mu/moc/trang: phệ -> phê. */

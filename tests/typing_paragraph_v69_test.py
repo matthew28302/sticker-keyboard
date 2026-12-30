@@ -135,6 +135,29 @@ xep hang. Regression vong 6 trong harness: stable-tap
 733 echo>interval moi lop, insert-twice/delete,
 jump-end, del-mid/head(+type), send-twice/thrice,
 delcross revert/snapshot/apply, jump-stable/vn.
+
+Vong 7 (tester FAIL vong 6, 65/5040): gui tin 2-3 lan/
+gui khi token mo/cho 1200ms moi go echo>0 hoi/garble
+tin cu, mat tin moi; nhay con tro raw mo echo tre
+REVERT_LITERAL_SYNC 8/8 anh dd, snapshot mat em,
+jump-rawhead mat/garble apply-delay; delcross
+DELETE_SWALLOW con khong coo duoc. Sua tan goc: sent
+variant gom tien to/stage cua model (se -> sẻ) + sua
+ngay khi khop variant chinh xac + nhan dien ghi de
+toan bo; edit guard chup intent khi after la dang hoan
+(anh dd), giu mo hinh tail rong khi cham cuoi/teleport,
+sua ngay overwrite da chung minh, khong chup lai
+literal sau verifyGuard, garble trung tien to hang doi
+ap dung tre mo edit guard tai bien tu; journal model
+guard authoritative cuoi van ban dung lai garble guard
+tung tu khong dinh danh (cookcookop); o trong tam thoi
+do hang doi ap dung tre hoan quyet dinh gui tin
+(pending clear tach journal moi), khong capture token
+moi thanh tin da gui; finish snapshot cat giu journal;
+tombstone core tron chu cai khop tu da xoa (coo/cook).
+Regression vong 7 trong harness: send2/send3/send-open/
+send-wait gap 0/37/211/733, jump-rawopen/rawhead,
+delcross, repeat moi lop editor timing lech tester.
 """
 import os
 import pathlib
@@ -229,6 +252,20 @@ check("v6 teleport cursor repair",
 check("v6 del fallback defer", "deferDelFallback" in SVC)
 check("v6 tombstone anchor",
       "isDeletedResurrection(" in SVC)
+check("v7 sent prefix stage variants",
+      "stageFormsOfPrefix" in COMPAT
+      and "isRevertFormOf" in COMPAT
+      and "isModelGarble" in COMPAT)
+check("v7 journal model guard",
+      "verifyJournalModel" in SVC
+      and "verifyJournalModel" in
+      (ROOT / "tests/kotlin/V69Harness.kt").read_text())
+check("v7 pending clear",
+      "schedulePendingClear" in SVC)
+check("v7 edit guard proven overwrite",
+      "provenOverwrite" in SVC)
+check("v7 lag garble jump",
+      "duplicateGarble" in SVC)
 
 # --- Harness Kotlin that ---
 ANDROID_BUILD = pathlib.Path.home() / "workspace/.android-build"
