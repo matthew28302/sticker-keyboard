@@ -528,6 +528,9 @@ class StickerKeyboardService : InputMethodService() {
         var sightingKey = ""
         var sightingAtMs = 0L
         var endTapSuspect = false
+        var lastRepairBefore = "\u0000"
+        var lastRepairAfter = "\u0000"
+        var capturedRawOpen = false
     }
     private var editGuard: EditGuard? = null
     // v6.9 vong 5 send guard: lenh editor hen truoc luc
@@ -536,6 +539,7 @@ class StickerKeyboardService : InputMethodService() {
     // sinh cua model da gui, chi xoa khi phan thua dung
     // variant + journal/composed moi on dinh.
     private var sentVariants: Set<String> = emptySet()
+    private var sentAnchorVariants: Set<String> = emptySet()
     private var sentModelLength = 0
     private var sentAtMs = 0L
     private var sentRepairs = 0
@@ -612,6 +616,7 @@ class StickerKeyboardService : InputMethodService() {
         cursorPos: Int,
         forceIntent: Boolean = false,
     ): EditGuard? {
+        val rawOpenAtCapture = composing.isNotEmpty()
         val ic = currentInputConnection ?: return null
         val after = ic.getTextAfterCursor(4096, 0)
             ?.toString() ?: return null
@@ -656,20 +661,26 @@ class StickerKeyboardService : InputMethodService() {
                     return EditGuard(
                         before, after,
                         System.currentTimeMillis(),
-                    )
+                    ).also {
+                        it.capturedRawOpen = rawOpenAtCapture
+                    }
                 }
             }
             if (tailOk && prefixOk && tail.isNotEmpty()) {
                 return EditGuard(
                     prefix, tail,
                     System.currentTimeMillis(),
-                )
+                ).also {
+                    it.capturedRawOpen = rawOpenAtCapture
+                }
             }
             if (forceIntent && tail.isNotEmpty()) {
                 return EditGuard(
                     prefix, tail,
                     System.currentTimeMillis(),
-                )
+                ).also {
+                    it.capturedRawOpen = rawOpenAtCapture
+                }
             }
         }
         if (appendProbeLagCount == 0 && before != null &&
@@ -680,7 +691,9 @@ class StickerKeyboardService : InputMethodService() {
             return EditGuard(
                 before, after,
                 System.currentTimeMillis(),
-            )
+            ).also {
+                it.capturedRawOpen = rawOpenAtCapture
+            }
         }
         return null
     }
@@ -701,7 +714,15 @@ class StickerKeyboardService : InputMethodService() {
 
     private fun assignEditGuard(eg: EditGuard?) {
         editGuard = eg
-        if (eg != null) scheduleGuardRecheck()
+        if (eg != null) {
+            if (!(pendingTapPos == 0 &&
+                    eg.prefix.isEmpty())
+            ) {
+                pendingTapPos = -1
+            }
+            recordModelSnap()
+            scheduleGuardRecheck()
+        }
     }
 
     // Xoa de sua mo hinh: editor nuot deleteSurrounding
@@ -716,6 +737,9 @@ class StickerKeyboardService : InputMethodService() {
         if (beforeText.isEmpty() && afterText.isEmpty()) {
             return
         }
+        recordOwnEcho(
+            maxOf(0, modelCursorPos() - beforeText.length),
+        )
         val snapBefore = readTextBeforeCursor(
             ic, maxOf(4096, beforeText.length + 256),
         )
@@ -748,6 +772,413 @@ class StickerKeyboardService : InputMethodService() {
         }
     }
 
+    }
+    // v6.9 vong 8: echo ledger + model history + late
+    // tap recovery. Echo cham con tro den muon (echo >=
+    // interval, snapshot/revert teleport keo con tro ve
+    // cuoi truoc phim chen) lam token chen nam sai cho
+    // trong model du editor/model deu biet van ban dung.
+    // Phan biet echo cham that voi echo cu cua chinh
+    // minh (commit/stage/repair) bang ledger hinh hoc
+    // echo du kien: echo khop ledger la cua minh, echo
+    // la (khong khop) tai vi tri trong van ban la cham/
+    // teleport ngoai. Model history giu van ban truoc
+    // phan chen gan nhat; echo cham la thi dua phan chen
+    // ve dung diem cham trong model cu, dung lai editor.
+    private val echoLedger = mutableMapOf<String, Int>()
+    private private val echoLedgerAt = mutableMapOf<String, Long>()
+    private fun recordOwnEcho(ns: Int, cs: Int = -1, ce: Int = -1) {
+        if (ns < 0) return
+        val key = "$ns|$cs|$ce"
+        echoLedger[key] = (echoLedger[key] ?: 0) + 1
+        echoLedgerAt[key] = System.currentTimeMillis()
+        if (echoLedger.size > 256) {
+            val old = echoLedgerAt.entries
+                .sortedBy { it.value }.take(64)
+            for ((k, _) in old) {
+                echoLedger.remove(k); echoLedgerAt.remove(k)
+            }
+        }
+    }
+    private fun consumeOwnEcho(ns: Int, cs: Int, ce: Int): Boolean {
+        val key = "$ns|$cs|$ce"
+        val count = echoLedger[key] ?: 0
+        if (count <= 0) return false
+        if (System.currentTimeMillis() - (echoLedgerAt[key] ?: 0L) > 4000) {
+            echoLedger.remove(key); echoLedgerAt.remove(key)
+            return false
+        }
+        if (count == 1) {
+            echoLedger.remove(key); echoLedgerAt.remove(key)
+        } else {
+            echoLedger[key] = count - 1
+        }
+        return true
+    }
+    private fun modelCursorPos(): Int {
+        val eg = editGuard
+        return if (eg != null) {
+            eg.prefix.length + commitJournal.length +
+                composedText().length
+        } else {
+            (journalBase?.length ?: 0) + commitJournal.length +
+                composedText().length
+        }
+    }
+    private fun fullModelText(): String {
+        val eg = editGuard
+        return if (eg != null) {
+            eg.prefix + commitJournal.toString() + composedText() +
+                eg.tail
+        } else {
+            (journalBase ?: "") + commitJournal.toString() +
+                composedText()
+        }
+    }
+    private class ModelSnap(
+        val at: Long, val full: String, val keySeq: Int,
+    )
+    private val modelHistory = mutableListOf<ModelSnap>()
+    private fun recordModelSnap() {
+        val full = fullModelText()
+        if (full.isEmpty() || full.length > 512) return
+        if (modelHistory.lastOrNull()?.full == full) return
+        modelHistory.add(ModelSnap(System.currentTimeMillis(), full, keySeq))
+        while (modelHistory.size > 32) {
+            modelHistory.removeAt(0)
+        }
+    }
+    // Cham lai khi composing rong: chia lai edit guard tai
+    // diem cham theo model (ke ca doc tre lam before/
+    // after lech, double-tap stale), commitJournal chen cu
+    // nhap vao prefix. Teleport ve cuoi khi capture luc
+    // composing dang mo + van ban garble thi giu diem chia cu.
+    private fun tryEditGuardResplit(ns: Int): Boolean {
+        val eg = editGuard ?: return false
+        val ic = currentInputConnection ?: return false
+        if (composing.isNotEmpty() || ns < 0) return false
+        val full = eg.prefix + commitJournal.toString() + eg.tail
+        if (ns > full.length) return false
+        val expBeforeLen = eg.prefix.length + commitJournal.length
+        if (ns == expBeforeLen) return false
+        if (ns > 0 && ns < full.length &&
+            full[ns - 1] !in " \n.,!?;:"
+        ) {
+            return false
+        }
+        if (ns == full.length && eg.tail.isNotEmpty()) {
+            val before = readTextBeforeCursor(ic, 4096) ?: ""
+            val after = ic.getTextAfterCursor(4096, 0)
+                ?.toString() ?: ""
+            val intact = before + after == full
+            if (eg.capturedRawOpen &&
+                commitJournal.isEmpty() &&
+                System.currentTimeMillis() - eg.atMs < 2000 ||
+                !intact && commitJournal.isEmpty() &&
+                    System.currentTimeMillis() - eg.atMs < 2000
+            ) {
+                // Teleport snapshot/revert, khong phai
+                // cham cuoi: giu model, dua con tro ve.
+                guardRepairAtMs =
+                    System.currentTimeMillis()
+                ic.setSelection(expBeforeLen)
+                guardRepairAtMs =
+                    System.currentTimeMillis()
+                recordOwnEcho(expBeforeLen)
+                return true
+            }
+            if (!intact) return false
+        }
+        val beforeNow = readTextBeforeCursor(ic, 4096) ?: ""
+        val afterNow = ic.getTextAfterCursor(4096, 0)
+            ?.toString() ?: ""
+        if ((beforeNow.length != ns &&
+                afterNow.length != full.length - ns) ||
+            (ns > 0 && beforeNow.length == ns &&
+                beforeNow != full.substring(0, ns) &&
+                !(commitJournal.isNotEmpty() &&
+                    beforeNow.length + afterNow.length <=
+                    full.length + 1))
+        ) {
+            return false
+        }
+        val keepPrefix = full.substring(0, ns)
+        val keepTail = full.substring(ns)
+        commitJournal.clear(); commitGuards.clear()
+        journalBase = null; tombstone.clear()
+        editGuard = EditGuard(keepPrefix, keepTail, System.currentTimeMillis())
+        pendingTapPos = -1
+        recordModelSnap()
+        scheduleGuardRecheck()
+        return true
+    }
+    private var pendingTapPos = -1
+    private var pendingTapAt = 0L
+    private var pendingTapKeySeq = 0
+    private var keySeq = 0
+    private fun notePendingTap(ns: Int) {
+        if (ns < 0) return
+        if (ns == 0 &&
+            (editGuard?.prefix?.isNotEmpty() == true ||
+                (composing.isNotEmpty() &&
+                    editGuard?.prefix?.isNotEmpty() != false))
+        ) {
+            return
+        }
+        val full = fullModelText()
+        if (ns > full.length) return
+        if (ns > 0 && full[ns - 1] !in " \n.,!?;:") {
+            return
+        }
+        if (pendingTapPos >= 0 &&
+            System.currentTimeMillis() - pendingTapAt < 350 &&
+            kotlin.math.abs(ns - pendingTapPos) <= 4
+        ) {
+            return
+        }
+        pendingTapPos = ns
+        pendingTapAt = System.currentTimeMillis()
+        pendingTapKeySeq = keySeq
+        val at = System.currentTimeMillis()
+        mainHandler.postDelayed(
+            {
+                if (pendingTapPos == ns &&
+                    pendingTapAt == at
+                ) {
+                    applyPendingTap()
+                }
+            },
+            350L,
+        )
+    }
+    private fun applyPendingTap() {
+        val ns = pendingTapPos
+        if (ns < 0) return
+        if (System.currentTimeMillis() - pendingTapAt > 2500 ||
+            keySeq - pendingTapKeySeq > 10
+        ) {
+            pendingTapPos = -1; return
+        }
+        if (tryLateTapRecovery(ns, pendingTapAt)) {
+            pendingTapPos = -1
+        }
+    }
+    private fun tryLateTapRecovery(
+        ns: Int, pendingAt: Long = -1L,
+    ): Boolean {
+        if (ns < 0) return false
+        val currentFull = fullModelText()
+        if (currentFull.isEmpty() ||
+            currentFull.length > 512
+        ) {
+            return false
+        }
+        val journalComposed = commitJournal.toString() +
+            composedText()
+        if (journalComposed.isEmpty() &&
+            editGuard == null
+        ) {
+            return false
+        }
+        // Edit guard tail rong = dang go cuoi van ban
+        // theo model, segment da dung cho.
+        if (editGuard != null &&
+            editGuard!!.tail.isEmpty()
+        ) {
+            return false
+        }
+        // Con tro that dang o ns (echo cham vua toi,
+        // chua go chen): capture/resplit xu ly, recovery
+        // chi cho echo cham den sau khi da go chen o
+        // cho khac (con tro khong con o ns).
+        val ic = currentInputConnection ?: return false
+        val afterNow = ic.getTextAfterCursor(4096, 0)
+            ?.toString() ?: ""
+        if (ns <= currentFull.length &&
+            afterNow == currentFull.substring(ns)
+        ) {
+            return false
+        }
+        for (snap in modelHistory.asReversed()) {
+            if (System.currentTimeMillis() - snap.at > 2500) continue
+            if (pendingAt >= 0 &&
+                (snap.at > pendingAt + 200 ||
+                    snap.keySeq < pendingTapKeySeq - 6 ||
+                    snap.keySeq > pendingTapKeySeq + 1 ||
+                    (ns == 0 &&
+                        snap.keySeq < pendingTapKeySeq - 3))
+            ) {
+                continue
+            }
+            val base = snap.full
+            if (base == currentFull ||
+                (ns > base.length &&
+                    snap.keySeq < pendingTapKeySeq - 1) ||
+                base.none { it in " \n" } ||
+                (ns == 0 && base.length < 8)
+            ) {
+                continue
+            }
+            // Phan chen = doan duy nhat xoa khoi current
+            // thi ra base (tien to/hau to chung).
+            var pre = 0
+            while (pre < minOf(
+                    base.length, currentFull.length,
+                ) && base[pre] == currentFull[pre]
+            ) {
+                pre++
+            }
+            var suf = 0
+            while (suf < minOf(
+                    base.length - pre,
+                    currentFull.length - pre,
+                ) && base[base.length - 1 - suf] ==
+                currentFull[currentFull.length - 1 - suf]
+            ) {
+                suf++
+            }
+            if (pre + suf < base.length) continue
+            val segment = currentFull.substring(
+                pre, currentFull.length - suf,
+            )
+            if (segment.isEmpty() ||
+                segment.length > 32 ||
+                !segment.first().isLetterOrDigit() ||
+                pre == ns ||
+                (ns in 1 until base.length &&
+                    base[ns - 1] !in " \n.,!?;:")
+            ) {
+                continue
+            }
+            // Segment la token/commitJournal nguyen ven da
+            // chot (ket thuc separator), hoac tach composing
+            // cu/chen (comp ket thuc segment, base ket
+            // thuc phan comp cu). Segment cat giua token
+            // dang go (x/a cua ddax) khong phai phan chen.
+            val compNow = composedText()
+            val rawSplit = composing.isNotEmpty() &&
+                compNow.length > segment.length &&
+                segment.length >= 2 &&
+                pre - ns >= 3 &&
+                compNow.endsWith(segment) &&
+                base.endsWith(
+                    compNow.dropLast(segment.length),
+                ) &&
+                composing.length > segment.length &&
+                TelexEngine.compose(
+                    composing.toString()
+                        .dropLast(segment.length),
+                ) == compNow.dropLast(segment.length) &&
+                compNow.dropLast(segment.length)
+                    .any { it.code > 127 }
+            if (!segment.last().isWhitespace() &&
+                segment.last() !in ".,!?;:" &&
+                !rawSplit
+            ) {
+                continue
+            }
+            if (pre > 0 &&
+                currentFull[pre - 1] !in " \n.,!?;:" &&
+                !rawSplit &&
+                !(segment.length in 3..4 &&
+                    base.lastOrNull()?.let { it.code > 127 } ==
+                    true)
+            ) {
+                continue
+            }
+            if (pendingAt >= 0 && !rawSplit &&
+                ns < base.length && pre - ns < 8 &&
+                !(pre - ns >= 3 && segment.length in 3..4 &&
+                    base.lastOrNull()?.let { it.code > 127 } ==
+                    true)
+            ) {
+                continue
+            }
+            if (!journalComposed.endsWith(segment) &&
+                !currentFull.endsWith(segment)
+            ) {
+                continue
+            }
+            // Segment la nguyen token dang mo (dd -> đ)
+            // la token cu truoc cham, khong phai phan
+            // chen sau cham.
+            if (composing.isNotEmpty() &&
+                segment == composedText()
+            ) {
+                continue
+            }
+            // Phan chen phai la token/commitJournal gan nhat,
+            // khong phai toan bo van ban tu dau o.
+            if (segment.length >= journalComposed.length &&
+                editGuard == null &&
+                journalBase.isNullOrEmpty() &&
+                base.length < segment.length
+            ) {
+                continue
+            }
+            val splitAt = minOf(ns, base.length)
+            val newPrefix = base.substring(0, splitAt)
+            val newTail = base.substring(splitAt)
+            val comp = composedText()
+            var newJournal = segment
+            var newRaw = composing.toString()
+            if (composing.isNotEmpty() && comp.isNotEmpty() &&
+                segment.endsWith(comp)
+            ) {
+                newJournal = segment.dropLast(comp.length)
+            } else if (composing.isNotEmpty() &&
+                comp.endsWith(segment) &&
+                segment.length < comp.length
+            ) {
+                // Raw cu + token chen gop mot token
+                // (dd + em -> dem): tach composing chen ra,
+                // phan cu nam trong tail cua base.
+                newJournal = ""
+                newRaw = composing.toString()
+                    .takeLast(segment.length)
+            } else if (composing.isNotEmpty()) {
+                continue
+            }
+            val before = readTextBeforeCursor(ic, 4096) ?: ""
+            val after = ic.getTextAfterCursor(4096, 0)
+                ?.toString() ?: ""
+            commitJournal.clear(); commitJournal.append(newJournal)
+            commitGuards.clear(); journalBase = null
+            tombstone.clear()
+            composing.clear(); composing.append(newRaw)
+            val newComposed = composedText()
+            editGuard = EditGuard(newPrefix, newTail, System.currentTimeMillis())
+            val repaired = newPrefix + newJournal +
+                newComposed + newTail
+            guardRepairAtMs = System.currentTimeMillis()
+            repairDeleteText(ic, before, after)
+            ic.commitText(repaired, 1)
+            ic.setSelection(
+                newPrefix.length + newJournal.length +
+                    newComposed.length,
+            )
+            guardRepairAtMs = System.currentTimeMillis()
+            recordOwnEcho(repaired.length)
+            recordOwnEcho(
+                newPrefix.length + newJournal.length +
+                    newComposed.length,
+            )
+            if (composing.isNotEmpty()) {
+                composingRewriteMode = true
+                composingCommittedText = newComposed
+                composingRegionStart = newPrefix.length +
+                    newJournal.length
+            } else {
+                composingCommittedText = ""
+                composingRegionStart = -1
+            }
+            tokenContextAnchor = null; clearPendingEcho()
+            recordModelSnap()
+            scheduleGuardRecheck()
+            return true
+        }
+        return false
+    }
     private fun verifyEditGuard(): Boolean {
         val eg = editGuard ?: return false
         val now = System.currentTimeMillis()
@@ -768,6 +1199,12 @@ class StickerKeyboardService : InputMethodService() {
             after == expectedAfter
         ) {
             eg.sightingKey = ""
+            return false
+        }
+        if (before == eg.lastRepairBefore &&
+            (after == eg.lastRepairAfter ||
+                after == expectedAfter)
+        ) {
             return false
         }
         if (before.isEmpty() && after.isEmpty()) {
@@ -805,11 +1242,16 @@ class StickerKeyboardService : InputMethodService() {
                 scheduleGuardRecheck()
                 return false
             }
-            if (composing.isNotEmpty() && after.isEmpty() &&
+            if ((composing.isNotEmpty() ||
+                    (eg.capturedRawOpen &&
+                        commitJournal.isEmpty() &&
+                        now - eg.atMs < 2000)) &&
+                after.isEmpty() &&
                 expectedAfter.isNotEmpty()
             ) {
                 guardRepairAtMs = now
                 ic.setSelection(expectedBefore.length)
+                recordOwnEcho(expectedBefore.length)
                 eg.sightingKey = ""
                 guardRepairAtMs =
                     System.currentTimeMillis()
@@ -892,6 +1334,9 @@ class StickerKeyboardService : InputMethodService() {
             if (extra.trim().isNotEmpty() &&
                 !expectedFull.contains(extra.trim()) &&
                 now - lastBackspaceAtMs >= 700 &&
+                !(editorSelStart >= 0 &&
+                    before.length > editorSelStart + 2) &&
+                before !in sentVariants &&
                 !EditorCompat.isDeletedResurrection(
                     tombstone.toString(), extra,
                 )
@@ -942,8 +1387,15 @@ class StickerKeyboardService : InputMethodService() {
                 expectedBefore + expectedAfter, 1,
             )
             ic.setSelection(expectedBefore.length)
+            recordOwnEcho(
+                expectedBefore.length +
+                    expectedAfter.length,
+            )
+            recordOwnEcho(expectedBefore.length)
             eg.repairs++
             eg.sightingKey = ""
+            eg.lastRepairBefore = before
+            eg.lastRepairAfter = after
             guardRepairAtMs = System.currentTimeMillis()
             if (composing.isNotEmpty()) {
                 composingRewriteMode = true
@@ -973,8 +1425,14 @@ class StickerKeyboardService : InputMethodService() {
         repairDeleteText(ic, before, after)
         ic.commitText(expectedBefore + expectedAfter, 1)
         ic.setSelection(expectedBefore.length)
+        recordOwnEcho(
+            expectedBefore.length + expectedAfter.length,
+        )
+        recordOwnEcho(expectedBefore.length)
         eg.repairs++
         eg.sightingKey = ""
+        eg.lastRepairBefore = before
+        eg.lastRepairAfter = after
         guardRepairAtMs = System.currentTimeMillis()
         if (composing.isNotEmpty()) {
             composingRewriteMode = true
@@ -993,6 +1451,11 @@ class StickerKeyboardService : InputMethodService() {
             commitJournal.isNotEmpty()
         ) {
             return candidate
+        }
+        if (System.currentTimeMillis() - sentAtMs >
+            30000
+        ) {
+            sentAnchorVariants = emptySet()
         }
         val deleted = tombstone.toString()
         // Chu vua xoa hoi sinh mot phan (co/co/sh) nam
@@ -1035,16 +1498,20 @@ class StickerKeyboardService : InputMethodService() {
         ) {
             return ""
         }
-        if (sentVariants.isEmpty()) return candidate
-        if (candidate in sentVariants ||
-            sentVariants.any {
+        if (sentAnchorVariants.isEmpty()) {
+            return candidate
+        }
+        if (candidate in sentAnchorVariants ||
+            sentAnchorVariants.any {
                 candidate.isNotEmpty() &&
-                    it.startsWith(candidate)
+                    (it.startsWith(candidate) ||
+                        (it.length >= 4 &&
+                            candidate.startsWith(it)))
             }
         ) {
             return ""
         }
-        val v = sentVariants.filter {
+        val v = sentAnchorVariants.filter {
             candidate.endsWith(it)
         }.maxByOrNull { it.length }
         return if (v != null) {
@@ -1070,9 +1537,22 @@ class StickerKeyboardService : InputMethodService() {
         // dang hoi sinh moi tin trong cua so 4s, khong
         // giu rieng tin dai nhat roi sot dang cua tin
         // ngan vua gui (chao hoi lai truoc server).
-        val fresh = EditorCompat.sentResurrectVariants(
+        var fresh = EditorCompat.sentResurrectVariants(
             model,
         )
+        fresh = fresh + (3..model.length).map {
+            model.takeLast(it)
+        }
+        for (snap in modelHistory) {
+            if (now - snap.at <= 2500 &&
+                snap.full.length > model.length
+            ) {
+                fresh = fresh +
+                    EditorCompat.sentResurrectVariants(
+                        snap.full,
+                    )
+            }
+        }
         sentVariants = if (sentVariants.isNotEmpty() &&
             now - sentAtMs < 4000
         ) {
@@ -1080,8 +1560,10 @@ class StickerKeyboardService : InputMethodService() {
         } else {
             fresh
         }
+        sentAnchorVariants = sentAnchorVariants + fresh
         sentModelLength = maxOf(sentModelLength, model.length)
         sentAtMs = now; sentRepairs = 0; sentSighting = ""
+        sentRepairKey = ""
         val gen = ++sentGen
         for (d in listOf(250L, 600L, 1200L, 2500L, 3500L)) {
             mainHandler.postDelayed(
@@ -1168,7 +1650,7 @@ class StickerKeyboardService : InputMethodService() {
             if (reachable[extra.length]) matched = extra
         }
         val v = matched ?: return false
-        if (before + "|" + expected == sentRepairKey) {
+        if (before == sentRepairKey) {
             return false
         }
         val exactMatch = before == v ||
@@ -1191,6 +1673,10 @@ class StickerKeyboardService : InputMethodService() {
         }
         guardRepairAtMs = now
         repairDeleteText(ic, before, "")
+        recordOwnEcho(journalPart.length)
+        recordOwnEcho(
+            journalPart.length + composedText().length,
+        )
         if (journalPart.isNotEmpty()) {
             ic.commitText(journalPart, 1)
         }
@@ -1203,7 +1689,7 @@ class StickerKeyboardService : InputMethodService() {
             composingRegionStart = journalPart.length
         }
         sentRepairs++; sentSighting = ""; sentAtMs = now
-        sentRepairKey = before + "|" + expected
+        sentRepairKey = before
         guardRepairAtMs = System.currentTimeMillis()
         scheduleGuardRecheck()
         return true
@@ -1260,7 +1746,16 @@ class StickerKeyboardService : InputMethodService() {
             val resurrect = extra in sentVariants ||
                 EditorCompat.isDeletedResurrection(
                     tombstone.toString(), extra,
-                )
+                ) ||
+                before in sentVariants ||
+                sentVariants.any {
+                    before.startsWith(it) ||
+                        it.startsWith(before) ||
+                        it.startsWith(extra.trim()) ||
+                        extra.trim().startsWith(it)
+                } ||
+                (editorSelStart >= 0 &&
+                    before.length > editorSelStart + 2)
             if (!resurrect && extra.trim().isNotEmpty() &&
                 now - lastBackspaceAtMs >= 700
             ) {
@@ -1278,7 +1773,7 @@ class StickerKeyboardService : InputMethodService() {
             return false
         }
         val key = before + "|" + model
-        if (key == modelRepairKey) return false
+        if (before == modelRepairKey) return false
         val sightingMs = if (appendProbeLagCount >= 1) {
             700L
         } else {
@@ -1311,6 +1806,10 @@ class StickerKeyboardService : InputMethodService() {
         } else {
             repairDeleteText(ic, before, "")
         }
+        recordOwnEcho(journalPart.length)
+        recordOwnEcho(
+            journalPart.length + composedText().length,
+        )
         if (journalPart.isNotEmpty()) {
             ic.commitText(journalPart, 1)
         }
@@ -1324,7 +1823,7 @@ class StickerKeyboardService : InputMethodService() {
                 maxOf(0, baseAt)
         }
         modelRepairs++
-        modelRepairKey = key
+        modelRepairKey = before
         modelSighting = ""
         guardRepairAtMs = System.currentTimeMillis()
         scheduleGuardRecheck()
@@ -1698,36 +2197,45 @@ class StickerKeyboardService : InputMethodService() {
         return true
     }
 
+    private var guardChecksPending = false
+    private var guardRecheckPending = false
+    private var guardRecheckChain = 0
+    private var guardRecheckJournalAtMs = -10000L
     private fun scheduleGuardChecks() {
-        val gen = ++guardChainGen
+        if (guardChecksPending) return
+        guardChecksPending = true
         mainHandler.postDelayed(
             {
-                if (gen == guardChainGen) {
-                    verifyLastCommitGuard()
-                    mainHandler.postDelayed(
-                        {
-                            if (gen == guardChainGen) {
-                                verifyLastCommitGuard()
-                            }
-                        },
-                        200L,
-                    )
-                }
+                guardChecksPending = false
+                verifyLastCommitGuard()
+                mainHandler.postDelayed(
+                    { verifyLastCommitGuard() },
+                    200L,
+                )
             },
             120L,
         )
     }
 
     private fun scheduleGuardRecheck() {
-        // Khong vo hieu timer recheck truoc: sighting
-        // tombstone/guard can timer cua chinh no chin,
-        // lenh schedule sau (echo/timer khac) lam timer
-        // truoc chet thi phan thua on dinh khong bao gio
-        // duoc sua. Huy guard van tang gen de cat het.
-        val gen = guardRecheckGen
+        if (guardRecheckPending) return
+        if (lastJournalAtMs != guardRecheckJournalAtMs) {
+            guardRecheckJournalAtMs = lastJournalAtMs
+            guardRecheckChain = 0
+        }
+        if (guardRecheckChain >= 60) return
+        guardRecheckPending = true
         mainHandler.postDelayed(
             {
-                if (gen == guardRecheckGen) {
+                guardRecheckPending = false
+                guardRecheckChain++
+                if (sentVariants.isNotEmpty() ||
+                    editGuard != null ||
+                    commitGuards.isNotEmpty() ||
+                    tombstone.isNotEmpty() ||
+                    commitJournal.isNotEmpty() ||
+                    composing.isNotEmpty()
+                ) {
                     verifyLastCommitGuard()
                 }
             },
@@ -2210,6 +2718,13 @@ class StickerKeyboardService : InputMethodService() {
             ) {
                 return false
             }
+            recordOwnEcho(
+                maxOf(
+                    0,
+                    (before?.length ?: tail.length) -
+                        tail.length,
+                ),
+            )
             guardRepairAtMs = System.currentTimeMillis()
             deleteBeforeCursorOrKeyEvents(
                 ic, tail.length,
@@ -2228,6 +2743,19 @@ class StickerKeyboardService : InputMethodService() {
                     )
                 }
             }
+        }
+        recordOwnEcho(modelCursorPos())
+        recordOwnEcho(
+            (journalBase?.length ?: 0) +
+                guard.journalOffset + corrected.length,
+        )
+        if ((journalBase?.length ?: 0) +
+            guard.journalOffset > 0
+        ) {
+            recordOwnEcho(
+                (journalBase?.length ?: 0) +
+                    guard.journalOffset,
+            )
         }
         ic.commitText(corrected, 1)
         // Anchor guard sau chup luc segment con dang hoan
@@ -3763,6 +4291,7 @@ class StickerKeyboardService : InputMethodService() {
      * ngay trước con trỏ, ô đã trống thì không xóa gì thêm.
      */
     private fun discardComposingFromEditor() {
+        pendingTapPos = -1
         captureSentGuard()
         val ic = currentInputConnection
         val rewrite = composingRewriteMode
@@ -3780,6 +4309,7 @@ class StickerKeyboardService : InputMethodService() {
         tokenContextAnchor = null
         cancelCommitGuards()
         composingProbe.reset()
+        recordOwnEcho(modelCursorPos())
         if (ic == null) return
         if (rewrite) {
             if (committed.isNotEmpty() &&
@@ -4557,6 +5087,8 @@ class StickerKeyboardService : InputMethodService() {
         // chu chot thang (space/dau cau/so/goi y/dan/emoji)
         // deu vao nhat ky dung thu tu da gui editor.
         commitJournal.append(text)
+        recordOwnEcho(modelCursorPos())
+        recordModelSnap()
         trimCommitJournal()
         if (isKeyEventsOnlyField()) {
             sendTextAsKeyEvents(text)
@@ -4722,6 +5254,28 @@ class StickerKeyboardService : InputMethodService() {
         )
         editorSelStart = newSelStart
         editorSelEnd = newSelEnd
+        val ownEcho = consumeOwnEcho(
+            newSelStart, candidatesStart, candidatesEnd,
+        )
+        if (!ownEcho && newSelStart == newSelEnd &&
+            newSelStart >= 0 && candidatesStart < 0
+        ) {
+            val icTap = currentInputConnection
+            val editorNonEmpty = icTap != null &&
+                (readTextBeforeCursor(icTap, 1)
+                    ?.isNotEmpty() == true ||
+                    icTap.getTextAfterCursor(1, 0)
+                        ?.toString()?.isNotEmpty() == true)
+            if (editorNonEmpty) {
+                if (tryEditGuardResplit(newSelStart)) return
+                if (composing.isNotEmpty() &&
+                    tryLateTapRecovery(newSelStart)
+                ) {
+                    pendingTapPos = -1; return
+                }
+                notePendingTap(newSelStart)
+            }
+        }
         // Con trỏ bị dời đi nơi khác (chạm chọn vị trí) sau khi khoảng
         // trắng tự động đã ổn định: bỏ cờ nuốt space. Cập nhật chọn do
         // chính commit dấu câu + khoảng trắng gây ra đến ngay sau đó
@@ -4859,15 +5413,20 @@ class StickerKeyboardService : InputMethodService() {
                     }
                     beforeNow + afterNow ==
                         expBefore + expAfter &&
-                        composing.isNotEmpty() &&
+                        (composing.isNotEmpty() ||
+                            (eg.capturedRawOpen &&
+                                commitJournal.isEmpty() &&
+                                System.currentTimeMillis() -
+                                eg.atMs < 2000)) &&
                         afterNow.isEmpty() &&
                         expAfter.isNotEmpty() -> {
                         // Snapshot/revert teleport con tro
                         // ve cuoi khi raw dang mo giua doan:
-                        // dua ve diem mo hinh, giu raw.
+                        // dua ve diem mo hinh, giu raw/model.
                         guardRepairAtMs =
                             System.currentTimeMillis()
                         icEg.setSelection(expBefore.length)
+                        recordOwnEcho(expBefore.length)
                         guardRepairAtMs =
                             System.currentTimeMillis()
                         return
@@ -5043,6 +5602,22 @@ class StickerKeyboardService : InputMethodService() {
                     // verify sua, khong chot giua token.
                     finishForCursorJump = false
                 }
+            }
+        }
+        if (finishForCursorJump && composing.isNotEmpty() &&
+            appendProbeLagCount >= 1
+        ) {
+            val icLag = currentInputConnection
+            if (icLag != null &&
+                measureEditorTail(
+                    icLag, composedText(),
+                ).verdict !=
+                EditorCompat.MeasuredVerdict.HONORED &&
+                (composingRegionStart < 0 ||
+                    newSelEnd != composingRegionStart +
+                    composedText().length)
+            ) {
+                finishForCursorJump = false
             }
         }
         if (!finishForCursorJump && composing.isNotEmpty() &&
@@ -6099,6 +6674,8 @@ class StickerKeyboardService : InputMethodService() {
         }
         val ic = currentInputConnection ?: return 0
         lastJournalAtMs = System.currentTimeMillis()
+        keySeq++
+        recordModelSnap()
         // Cham con tro giua doan khi raw rong (doan da on
         // dinh, token truoc da chot) ma echo cham chua
         // toi: sau con tro con chu la dau hieu nhay duy
@@ -7691,6 +8268,18 @@ class StickerKeyboardService : InputMethodService() {
             return
         }
         val composed = composedText()
+        recordOwnEcho(
+            modelCursorPos(),
+            modelCursorPos() - composed.length,
+            modelCursorPos(),
+        )
+        recordOwnEcho(modelCursorPos())
+        if (appendProbeLagCount >= 1 &&
+            editorEmptyState(ic) == true &&
+            sentVariants.isNotEmpty()
+        ) {
+            recordOwnEcho(0)
+        }
         if (composingRewriteMode) {
             if (composingCommittedText.isEmpty()) {
                 // Token moi trong rewrite mode: chup anchor
@@ -8156,6 +8745,11 @@ class StickerKeyboardService : InputMethodService() {
             if (before == null ||
                 before.endsWith(stale, ignoreCase = true)
             ) {
+                if (before != null) {
+                    recordOwnEcho(
+                        maxOf(0, before.length - stale.length),
+                    )
+                }
                 deleteBeforeCursorOrKeyEvents(
                     ic, stale.length,
                     knownBefore = before,
@@ -8211,6 +8805,9 @@ class StickerKeyboardService : InputMethodService() {
             ic,
             composed.length + EditorCompat.FALLBACK_CONTEXT_CHARS,
         )
+        if (beforeCommit != null) {
+            recordOwnEcho(beforeCommit.length + composed.length)
+        }
         if (!ic.commitText(composed, 1)) {
             val verdict = EditorCompat.commitFallbackVerdict(
                 composed, beforeCommit,
@@ -8294,6 +8891,10 @@ class StickerKeyboardService : InputMethodService() {
         val word = commitWord(
             composing, composingLiteralTail,
             composingLiteralTailFromBackspace, composingCancel,
+        )
+        recordOwnEcho(
+            modelCursorPos() - composedText().length +
+                word.length,
         )
         val rawSnapshot = composing.toString()
         val stageForms = pendingEchoStages.map { it.composed }
@@ -8737,6 +9338,8 @@ class StickerKeyboardService : InputMethodService() {
      */
     private fun onBackspace(): Int {
         lastJournalAtMs = System.currentTimeMillis()
+        keySeq++
+        recordModelSnap()
         lastBackspaceAtMs = System.currentTimeMillis()
         clearAutoSpace()
         if (!flushingPendingDelete) flushPendingSpace()
@@ -8940,6 +9543,9 @@ class StickerKeyboardService : InputMethodService() {
                 repairSightingExpected = ""
                 repairSightingTail = ""
                 repairSightingStage = 0
+                recordOwnEcho(
+                    maxOf(0, modelCursorPos() - 1),
+                )
                 deleteBeforeCursorOrKeyEvents(
                     ic, count,
                     knownBefore = before,
@@ -9341,6 +9947,8 @@ class StickerKeyboardService : InputMethodService() {
         }
         val ic = currentInputConnection ?: return
         lastJournalAtMs = System.currentTimeMillis()
+        keySeq++
+        recordModelSnap()
         if (editGuard != null || sentVariants.isNotEmpty() ||
             ic.getTextAfterCursor(1, 0)?.toString()
                 ?.isNotEmpty() == true

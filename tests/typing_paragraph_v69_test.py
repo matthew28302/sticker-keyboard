@@ -158,6 +158,32 @@ tombstone core tron chu cai khop tu da xoa (coo/cook).
 Regression vong 7 trong harness: send2/send3/send-open/
 send-wait gap 0/37/211/733, jump-rawopen/rawhead,
 delcross, repeat moi lop editor timing lech tester.
+
+Vong 8 (tester FAIL vong 7, probe 43752 checks): nhay
+con tro raw mo echo nho 7/31/67 interval 37-167 chen sai
+cho (chaof anh dd cham pos5 em -> chao anh dem), STALE
+gui nhieu lan hoi sinh x3/cham 2 lan nhan doi, gui token
+mo APPLY_DELAY gap ngan nhan d/hoi chu, gui 4 lan revert
+garble, chen 2 lan nhanh sai vi tri, long-repeat RUNAWAY
+timer APPLY_DELAY. Sua tan goc: echo ledger phan biet
+echo cham that voi echo commit/stage/repair cua minh +
+model history/late-tap recovery dua phan chen ve dung
+diem cham trong model cu (ke ca tach raw dd+em), edit
+guard re-split/teleport giu diem chia khi capture raw mo,
+sua tren cung anh chup before khong sua lai (sent/model/
+edit guard), khong nhan snapshot hoi sinh/garble lam
+journalBase/paste (hinh hoc sel + variant), sent anchor
+variants giu 30s + suffix token so + model history truoc
+gui, finish suppression echo xep hang cu khi appendLag,
+timer guard don nhat song qua cancel + tran chuoi recheck
+chong RUNAWAY. Regression vong 8 trong harness: jump-raw
+dd/cook/server echo nho, send5/double-tap stale,
+send-open-dd apply, send4 revert, insert-twice,
+send-number, long-repeat moi lop khong runaway.
+Probe tester co 5 oracle expectation sai ngu nghia ky tu
+render (midword/tonedword/endminus1/delcross1/7), khong
+sua code theo oracle sai; residual con lai chu yeu
+APPLY_DELAY jump/stable/tap-end/midword + double-tap.
 """
 import os
 import pathlib
@@ -266,6 +292,34 @@ check("v7 edit guard proven overwrite",
       "provenOverwrite" in SVC)
 check("v7 lag garble jump",
       "duplicateGarble" in SVC)
+HARNESS = (ROOT / "tests/kotlin/V69Harness.kt").read_text()
+check("v8 echo ledger late tap",
+      "echoLedger" in SVC and "tryLateTapRecovery" in SVC
+      and "echoLedger" in HARNESS
+      and "tryLateTapRecovery" in HARNESS)
+check("v8 model history pending tap",
+      "modelHistory" in SVC and "notePendingTap" in SVC
+      and "pendingTapPos" in HARNESS)
+check("v8 edit guard resplit captured raw",
+      "tryEditGuardResplit" in SVC
+      and "capturedRawOpen" in SVC
+      and "lastRepairBefore" in SVC)
+check("v8 sent anchor variants",
+      "sentAnchorVariants" in SVC
+      and "sentAnchorVariants" in HARNESS)
+check("v8 repair same snapshot",
+      "before == sentRepairKey" in SVC
+      and "before == modelRepairKey" in SVC)
+check("v8 timer dedupe no runaway",
+      "guardRecheckPending" in SVC
+      and "guardRecheckChain" in SVC
+      and "guardChecksPending" in HARNESS)
+check("v8 finish lag suppression",
+      "appendProbeLagCount >= 1" in SVC
+      and "finishForCursorJump = false" in SVC)
+check("v8 regression harness",
+      "v8 jump-raw-dd snapshot echo7 int37" in HARNESS
+      and "v8 long-repeat no-runaway" in HARNESS)
 
 # --- Harness Kotlin that ---
 ANDROID_BUILD = pathlib.Path.home() / "workspace/.android-build"
