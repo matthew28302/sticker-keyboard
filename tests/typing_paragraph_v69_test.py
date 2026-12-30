@@ -86,6 +86,30 @@ revert/snapshot, apply-delay jump giua/dau doan) chua
 phan biet an toan voi echo cu cua chinh editor; co che
 late-recovery thu nghiem gay false positive fuzz nen
 khong dua vao ban nay.
+
+Vong 5 (tester FAIL vong 4): chen token Viet ddax giua
+doan on dinh revert/snapshot d150 garble/nhan doi, echo
+cham muon NORMAL echo60-120 nhan doi duoi ke ca cho
+300-600ms, gui tin nhanh revert/snapshot/apply-delay
+hoi chu cu vao o moi, xoa xuyen bien apply-delay d263
+int83 mat c thanh ook. Sua tan goc: edit guard la mo
+hinh authoritative khi raw dang mo (echo dung mo hinh
+giu raw, van ban nguyen con tro khac la cham that, lech
+mo hinh la editor ghi de dung lai sau on dinh), echo
+cham dung hinh hoc stage cu + duoi HONORED khong chot
+giua doan, send guard giu dang hoi sinh model da gui
+va chi xoa phan thua variant + journal moi on dinh,
+anchor khong nuot chu hoi sinh/chu vua xoa, token xoa
+het reset rewrite mode, discard-on-empty khong giet
+token mo sau xoa xuyen bien, tombstone diff phan thua
+giua journal/token + khong xoa tombstone khi con tro
+giua van ban do hang doi tre + quiet khi dang xoa doc
+tre, guard segment da dung word khong sua tail, DEL
+fallback chan theo probeLag, committedText sanitize
+phan journal lot vao duoi token. Oracle phan loai ro:
+luoon=luôn, khaaur=khẩu, 2.450.000dd=2.450.000đ.
+Regression vong 5 trong harness: jumpmid-vn-stable/
+echo, send-fast/long/wait, delcross-apply, oracle-para.
 """
 import os
 import pathlib
@@ -157,6 +181,16 @@ check("v4 mot guard mot luot", "Mot guard sua mot luot" in SVC)
 check("v4 sighting lag 700", "700L" in SVC)
 check("v4 gui xoa raw rong", "Gui/xoa o khi raw rong" in SVC)
 check("v4 tombstone nhan doi", "isDeletedResurrection" in COMPAT)
+check("v5 send guard", "captureSentGuard" in SVC
+      and "verifySentGuard" in SVC
+      and "sentResurrectVariants" in COMPAT)
+check("v5 edit guard authoritative",
+      "if (editGuard != null) return verifyEditGuard()" in SVC)
+check("v5 recent delete token", "recentDeleteToken" in SVC)
+check("v5 segment dung word khong sua",
+      "plan.segment == guardWord" in SVC)
+check("v5 sanitize committed", "sanitizeCommittedText" in SVC
+      and "tokenTailCap" in SVC)
 
 # --- Harness Kotlin that ---
 ANDROID_BUILD = pathlib.Path.home() / "workspace/.android-build"

@@ -1628,6 +1628,73 @@ object EditorCompat {
         for (ch in text) append(map[ch] ?: ch)
     }
 
+    /** v6.9 vong 5: dang hoi sinh cua van ban vua gui/xoa
+     *  o khi lenh editor hen truoc luc gui (revert/snapshot/
+     *  ap dung tre) ban sau o trong: moi hau to bat dau tai
+     *  bien tu cua model da gui, moi tu thay bang dang hoan
+     *  da biet (literal/strip/plain) hoac giu nguyen, kem
+     *  dang cat separator cuoi. Chi dung de nhan dien phan
+     *  thua truoc journal token moi, khong tu sua. */
+    fun sentResurrectVariants(model: String): Set<String> {
+        if (model.isBlank()) return emptySet()
+        val out = mutableSetOf<String>()
+        val starts = mutableListOf(0)
+        for (i in model.indices) {
+            if (model[i] in " \n.,!?;:") starts.add(i + 1)
+        }
+        for (start in starts) {
+            if (start >= model.length) continue
+            val suffix = model.substring(start)
+            if (suffix.isBlank()) continue
+            // Tach tu giu separator de thay dang hoan tung tu.
+            val parts = mutableListOf<String>()
+            var cur = StringBuilder()
+            for (ch in suffix) {
+                if (ch in " \n.,!?;:") {
+                    if (cur.isNotEmpty()) {
+                        parts.add(cur.toString())
+                        cur = StringBuilder()
+                    }
+                    parts.add(ch.toString())
+                } else {
+                    cur.append(ch)
+                }
+            }
+            if (cur.isNotEmpty()) parts.add(cur.toString())
+            var combos = listOf("")
+            for (part in parts) {
+                val options = if (part.length == 1 &&
+                    part[0] in " \n.,!?;:"
+                ) {
+                    listOf(part)
+                } else {
+                    (setOf(part) + revertVariants(
+                        part, "", emptyList(),
+                    )).filter { it.isNotEmpty() }
+                }
+                val next = mutableListOf<String>()
+                for (base in combos) {
+                    for (opt in options) {
+                        next.add(base + opt)
+                        if (next.size >= 512) break
+                    }
+                    if (next.size >= 512) break
+                }
+                combos = next
+            }
+            for (combo in combos) {
+                out.add(combo)
+                val trimmed = combo.trimEnd(' ', '\n')
+                if (trimmed.isNotEmpty()) out.add(trimmed)
+            }
+            out.add(suffix)
+            out.add(literalTelex(suffix))
+            out.add(stripTone(suffix))
+            out.add(plainLetters(suffix))
+        }
+        return out.filter { it.length >= 2 }.toSet()
+    }
+
     /** Bo dau thanh, giu dau mu/moc/trang: phệ -> phê. */
     private fun stripTone(text: String): String =
         mapChars(text, stripToneMap)
