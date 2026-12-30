@@ -58,11 +58,18 @@ package com.meowlish.stickerkeyboard
  * han echo no-op, buoc expand con ton thanh residue sau khi
  * settled va composite mot phan cua no trung dung tap/clear
  * (3 -> 1 trung DEL 3 -> 2 -> 1). Composite mot phan chi hop
- * le khi batch chua settled/chua tieu thu diem cuoi: batch
- * no-op da bi batch sau thay the, bi echo sau nhay qua, hoac
- * editor da lo bang chung echo gop/bo no-op thi buoc con lai
- * het hieu luc truoc moi duong khop, tap/clear trung chuyen
- * doi reset token thay vi bi nuot. Gui tin ghi ky vong echo
+ * le khi echo con pending hoac batch moi nhat con tuoi: echo
+ * tung buoc phim cung cua batch vua sinh (dduowngf phim w
+ * Replace delete3 net 3 -> 3, echo buoc dau 3 -> 1) khong
+ * duoc het hieu luc boi bang chung echo gop/pending truoc
+ * residue cua cac batch truoc. Nguoc lai hang doi song chi
+ * con residue ket thuc tai con tro ky vong la settled that
+ * (echo giao het, chi con buoc expand cua batch no-op bi bo
+ * echo): qua cua tuoi cua batch moi nhat thi tap/clear trung
+ * composite reset token bat ke tuoi duoi nguong settled cu,
+ * khong can bang chung gop/thay the. Echo con pending trong
+ * hang doi (ky vong khac residue, batch sau dang cho echo)
+ * thi uu tien echo cua minh. Gui tin ghi ky vong echo
  * clear oldSel -> (0,0) vao stale dung FIFO sau echo go, echo
  * clear tre den sau phim dau tin moi bi bo qua khong reset
  * token moi. Ky vong phim cung khong
@@ -147,13 +154,16 @@ class DeterministicEditor {
 
     /**
      * Dong ho mili-giay do Service cap (System.currentTimeMillis),
-     * harness cap theo buoc mo phong. Dung de phan biet echo
-     * trung gian per-op den ngay sau batch voi residue batch
-     * no-op da settled lau ma echo no-op khong bao gio den:
-     * chuyen doi roi khoi diem cuoi batch sau khi residue da
-     * qua tuoi settled la tap/clear that. Mac dinh 0 (khong
-     * dong ho) thi chi bang chung cau truc moi het hieu luc
-     * residue, khong suy doan theo thoi gian.
+     * harness cap theo buoc mo phong (moi buoc 100ms, echo giao
+     * trong buoc phim cua batch, tap la buoc nguoi dung sau do).
+     * Dung lam cua tuoi cho batch moi nhat: echo trung gian
+     * per-op cua batch vua sinh den trong cua tuoi thi khong
+     * het hieu luc boi bang chung cu; hang doi chi con residue
+     * (settled that) ma da qua cua tuoi thi tap/clear trung
+     * composite reset token bat ke tuoi duoi nguong settled cu.
+     * Mac dinh 0 (khong dong ho) thi tuoi tinh tu moc 0, chi
+     * bang chung cau truc/tuoi lon moi het hieu luc residue
+     * khi echo con pending.
      */
     var nowMsProvider: () -> Long = { 0L }
 
@@ -249,6 +259,27 @@ class DeterministicEditor {
 
     /** Bo dem cap batch-id cho moi sua doi gui di. */
     private var batchIdCounter: Int = 0
+
+    /**
+     * Moc gui batch moi nhat theo [nowMsProvider], -1 khi chua
+     * gui batch nao trong o hien tai. Cua tuoi tinh tu moc nay:
+     * chuyen doi trung composite residue den trong cua tuoi la
+     * echo tung buoc cua batch vua sinh, khong phai tap settled.
+     */
+    private var lastBatchSentMs: Long = -1L
+
+    /**
+     * Token hien tai da co bien doi tren am tiet da bien doi
+     * (phim dau tren display co dau, hoac phim bien doi trung
+     * display da co dau nhu tiee/daja): batch residue hien tai
+     * la bien doi tiep theo cua mot am tiet da settled mot
+     * lan, editor gop/bo echo no-op thi residue chet khi hang
+     * doi chi con residue. Batch bien doi dau tien cua token
+     * (aa/cook/gaf) chua co bang chung nay: echo per-op tre
+     * den sau cua tuoi van uu tien echo den tuoi settled lon,
+     * khong reset token dang cho bien doi tiep (aa + s).
+     */
+    private var tokenHadEarlierTransform: Boolean = false
 
     /**
      * Editor da lo bang chung echo gop trong batch edit /
@@ -533,12 +564,14 @@ class DeterministicEditor {
         unknownToEnd: Int = unknownCursorOffset,
     ) {
         val batchId = ++batchIdCounter
+        val sentMs = nowMsProvider()
+        lastBatchSentMs = sentMs
         if (toStart >= 0) {
             pushEcho(
                 EchoExpectation(
                     fromStart, fromEnd, toStart, toEnd,
                     batchId = batchId,
-                    batchSentMs = nowMsProvider(),
+                    batchSentMs = sentMs,
                 ),
             )
         } else {
@@ -549,7 +582,7 @@ class DeterministicEditor {
                     unknownBase = true,
                     unknownBaseId = currentUnknownBaseId,
                     batchId = batchId,
-                    batchSentMs = nowMsProvider(),
+                    batchSentMs = sentMs,
                 ),
             )
             unknownCursorOffset = unknownToStart
@@ -571,8 +604,21 @@ class DeterministicEditor {
      * Commit thay duoi autocomplete dang boi den neu co.
      */
     fun syncTo(newDisplay: String): List<Op> {
-        if (newDisplay == sentDisplay) return emptyList()
+        if (newDisplay == sentDisplay) {
+            if (newDisplay.any { it.code > 127 }) {
+                tokenHadEarlierTransform = true
+            }
+            return emptyList()
+        }
         val old = sentDisplay
+        if (old.isNotEmpty() && old.any { it.code > 127 } &&
+            newDisplay.length == old.length
+        ) {
+            tokenHadEarlierTransform = true
+        }
+        if (newDisplay.isEmpty()) {
+            tokenHadEarlierTransform = false
+        }
         val selLen = knownSelectionLength
         val (fromStart, fromEnd) = predictedFrom()
         val ops: List<Op> = if (newDisplay.startsWith(old)) {
@@ -628,6 +674,7 @@ class DeterministicEditor {
     fun finalizeTo(finalForm: String): List<Op> {
         val ops = syncTo(finalForm)
         sentDisplay = ""
+        tokenHadEarlierTransform = false
         return ops
     }
 
@@ -635,6 +682,7 @@ class DeterministicEditor {
      *  Echo tre cua token cu thanh stale, khong de trang thai. */
     fun abandonToken() {
         sentDisplay = ""
+        tokenHadEarlierTransform = false
         autocompleteTail = false
         moveQueueToStale()
     }
@@ -685,6 +733,7 @@ class DeterministicEditor {
         val (fromStart, fromEnd) = predictedFrom()
         moveQueueToStale()
         sentDisplay = display
+        tokenHadEarlierTransform = false
         expectedCursor = if (start >= 0) {
             start + display.length
         } else {
@@ -810,6 +859,7 @@ class DeterministicEditor {
         shiftSelectionBefore(wordLength)
         committedTail?.let { setTail(it.dropLast(wordLength)) }
         sentDisplay = ""
+        tokenHadEarlierTransform = false
         recordEcho(
             fromStart, fromEnd, selectionStart, selectionEnd,
             unknownFromStart = unknownFrom,
@@ -831,6 +881,7 @@ class DeterministicEditor {
         val (fromStart, fromEnd) = predictedFrom()
         val unknownFrom = unknownCursorOffset
         sentDisplay = ""
+        tokenHadEarlierTransform = false
         autocompleteTail = false
         expectedCursor = when {
             hasSelectionRange -> selectionStart + text.length
@@ -885,18 +936,21 @@ class DeterministicEditor {
         val unknownFrom = unknownCursorOffset
         val unknownBaseId = currentUnknownBaseId
         sentDisplay = ""
+        tokenHadEarlierTransform = false
         autocompleteTail = false
         expectedCursor = -1
         selectionStart = -1
         selectionEnd = -1
         moveQueueToStale()
+        val sentMs = nowMsProvider()
+        lastBatchSentMs = sentMs
         staleEchoes.addLast(
             if (fromStart >= 0) {
                 EchoExpectation(
                     fromStart, fromEnd, 0, 0,
                     batchId = ++batchIdCounter,
                     clearToZero = true,
-                    batchSentMs = nowMsProvider(),
+                    batchSentMs = sentMs,
                 )
             } else {
                 EchoExpectation(
@@ -905,7 +959,7 @@ class DeterministicEditor {
                     unknownBaseId = unknownBaseId,
                     batchId = ++batchIdCounter,
                     clearToZero = true,
-                    batchSentMs = nowMsProvider(),
+                    batchSentMs = sentMs,
                 )
             },
         )
@@ -918,6 +972,7 @@ class DeterministicEditor {
      *  moi chua biet, token bo, echo tre thanh stale. */
     fun noteCursorMoved() {
         sentDisplay = ""
+        tokenHadEarlierTransform = false
         autocompleteTail = false
         expectedCursor = -1
         selectionStart = -1
@@ -930,6 +985,7 @@ class DeterministicEditor {
     /** Doi o nhap: quen moi trang thai, khong sua editor cu/moi. */
     fun resetForFieldChange() {
         sentDisplay = ""
+        tokenHadEarlierTransform = false
         autocompleteTail = false
         expectedCursor = -1
         selectionStart = -1
@@ -944,6 +1000,7 @@ class DeterministicEditor {
         newUnknownBase()
         lastReportedStart = -1
         lastReportedEnd = -1
+        lastBatchSentMs = -1L
         setTail("")
     }
 
@@ -1132,18 +1189,21 @@ class DeterministicEditor {
             (e.batchToEnd == pos || e.batchToEnd < 0)
 
     /**
-     * Chuyen doi co trung composite prefix cua mot batch con
-     * lai trong [queue] khong: oldSel la dau vao buoc dau con
-     * lai cua batch, newSel la dau ra mot buoc sau do trong
-     * cung batch. [predicate] loc batch xet (residue no-op
-     * ket thuc tai con tro ky vong, hoac batch stale khac).
+     * Cac batch con lai trong [queue] ma chuyen doi trung
+     * composite prefix cua chung: oldSel la dau vao buoc dau
+     * con lai cua batch, newSel la dau ra mot buoc sau do
+     * trong cung batch. [predicate] loc batch xet (residue
+     * no-op ket thuc tai con tro ky vong, hoac batch stale
+     * khac). Tra buoc dau cua moi batch trung de caller xet
+     * tuoi batch (batchSentMs) va trang thai hang doi.
      */
-    private fun batchPrefixMatchLength(
+    private fun batchPrefixMatches(
         queue: ArrayDeque<EchoExpectation>,
         oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int,
         predicate: (EchoExpectation) -> Boolean,
-    ): Int {
+    ): List<EchoExpectation> {
         val list = queue.toList()
+        val matches = mutableListOf<EchoExpectation>()
         for (i in list.indices) {
             if (i > 0 && list[i - 1].batchId == list[i].batchId) {
                 continue
@@ -1189,137 +1249,145 @@ class DeterministicEditor {
                     else -> e.toEnd
                 }
                 if (newStart == toStart && newEnd == toEnd) {
-                    return j - i + 1
+                    matches.add(first)
+                    break
                 }
             }
         }
-        return 0
+        return matches
     }
 
     /**
      * Het hieu luc buoc expand con ton cua batch no-op da
-     * settled truoc khi khop echo: chuyen doi roi khoi dung
-     * diem cuoi batch/con tro ky vong, hang doi song chi con
-     * residue no-op ket thuc tai do, hoac residue nam sau
-     * echo batch truoc con pending (echo residue theo FIFO
-     * khong the den truoc echo batch truoc, chuyen doi trung
-     * prefix residue luc nay la tap vuot echo), va batch da
-     * settled theo mot trong cac bang chung: editor da echo gop/bo
-     * no-op truoc do, residue gom tu hai batch no-op tro len
-     * (batch dau da bi batch sau thay the ma echo cua no
-     * van khong den), residue no-op cung diem cuoi da nam
-     * trong stale, hoac residue da qua tuoi settled ma echo
-     * no-op van khong den (batch tieng don le: echo per-op
-     * den ngay sau phim thi con tuoi, tap sau khi settled
-     * lau thi residue da chet). Khi do composite mot phan/
-     * exact step cua residue khong con hop le cho chinh
-     * chuyen doi nay: tap/clear trung chuyen doi (3 -> 1
-     * trung DEL 3 -> 2 -> 1 cua batch phệ) phai roi vao
-     * nhanh lech va reset token, khong bi nuot de Replace
-     * sau an chu truoc con tro. Residue khong xoa han ma
-     * sang stale: echo that cua batch do (gop tron batch
-     * hoac tung buoc per-op) den sau tap/send van duoc nuot,
-     * khong reset token moi. Chuyen doi trung echo stale
-     * cua batch khac (cook 2 -> 4) van uu tien la echo cua
-     * minh, khong het hieu luc residue theo duong nay.
-     * Chua co bang chung va chi mot batch no-op moi nhat
-     * thi giu nguyen: echo tung buoc phim cung ngay sau
-     * phim (per-op delay0) van la echo cua minh. Tra true
-     * khi chuyen doi nay la tap/clear ngoai trung prefix
-     * residue, caller bo qua moi duong khop echo cho no.
+     * settled truoc khi khop echo, theo trang thai hang doi
+     * va do tuoi batch moi nhat, khong theo bang chung cu:
+     *
+     * - Batch moi nhat con tuoi ([FRESH_RESIDUE_MS]): chuyen
+     *   doi trung composite prefix residue la echo tung buoc
+     *   phim cung cua batch vua sinh (dduowngf phim w Replace
+     *   delete3 net 3 -> 3, echo buoc dau 3 -> 1; gaf echo
+     *   2 -> 1). Bang chung echo gop/bo no-op, residue nam
+     *   sau echo pending, hay residue bi batch sau thay the
+     *   deu la cua cac batch truoc, khong ap cho batch vua
+     *   sinh nay: giu nguyen de duong khop echo tieu thu.
+     * - Echo con pending trong hang doi song (ky vong khac
+     *   residue ket thuc tai con tro, ke ca batch sau dang
+     *   cho echo khi go nhanh/echo tre: dajaaaaa delay2,
+     *   paragraph commit-false per-key-step): uu tien echo
+     *   cua minh, tap vuot echo trung prefix residue bi nuot
+     *   nhu echo. Chi khi residue da qua tuoi settled lon
+     *   ([SETTLED_RESIDUE_MS]) kem bang chung cau truc thi
+     *   tap/clear vuot echo moi het hieu luc residue.
+     * - Hang doi song chi con residue ket thuc tai con tro
+     *   ky vong (hoac rong, residue chi con trong stale) la
+     *   settled that: echo da giao het, chi con buoc expand
+     *   cua batch no-op bi editor bo echo gop. Qua cua tuoi
+     *   batch moi nhat, token da co bien doi tren am tiet da
+     *   bien doi truoc do (pheej/tieengs) thi tap/clear trung
+     *   composite/exact step cua residue (3 -> 1, 3 -> 0,
+     *   5 -> 1) la chuyen doi ngoai, het hieu luc residue bat
+     *   ke tuoi duoi nguong settled cu va bat ke bang chung
+     *   gop/thay the co hay khong, de nhanh lech reset token
+     *   thay vi nuot tap roi Replace sau an chu truoc con tro.
+     *   Batch bien doi dau tien cua token (aa/cook/gaf) chua
+     *   co bang chung do: echo per-op tre den sau cua tuoi
+     *   van uu tien echo den tuoi settled lon, token con song
+     *   de bien doi tiep (aa + s, cook).
+     *
+     * Residue het hieu luc khong xoa han ma sang stale: echo
+     * that cua batch do den sau tap/send van duoc nuot, khong
+     * reset token moi. Chuyen doi trung echo stale cua batch
+     * khac (cook 2 -> 4) van uu tien la echo cua minh. Tra
+     * true khi chuyen doi nay la tap/clear ngoai trung prefix
+     * residue, caller bo qua moi duong khop echo cho no;
+     * chuyen doi khong trung prefix residue thi tra false de
+     * duong khop/nhanh lech binh thuong xu ly.
      */
     private fun expireSettledNoOpResidue(
         oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int,
     ): Boolean {
         if (expectedCursor < 0 ||
             oldStart != expectedCursor || oldEnd != expectedCursor ||
-            (newStart == oldStart && newEnd == oldEnd)
+            (newStart == oldStart && newEnd == oldEnd) ||
+            newStart != newEnd
         ) {
             return false
         }
-        val liveResidue = expectedEchoes.filter {
+        val isResidue: (EchoExpectation) -> Boolean = {
             isNoOpBatch(it) && batchEndsAt(it, expectedCursor)
         }
-        val liveResidueOnly =
-            liveResidue.size == expectedEchoes.size
-        val firstResidueIndex = expectedEchoes.indexOfFirst {
-            isNoOpBatch(it) && batchEndsAt(it, expectedCursor)
-        }
-        val pendingBeforeResidue = firstResidueIndex > 0
-        if (!liveResidueOnly && !pendingBeforeResidue) {
-            return false
-        }
-        val liveBatchCount =
-            liveResidue.map { it.batchId }.distinct().size
-        val staleResidue = staleEchoes.any {
-            isNoOpBatch(it) && batchEndsAt(it, expectedCursor)
-        }
-        val latestResidueSentMs = liveResidue
-            .maxOfOrNull { it.batchSentMs } ?: 0L
-        val residueSettledByAge =
-            latestResidueSentMs > 0L &&
-                nowMsProvider() - latestResidueSentMs >
-                SETTLED_RESIDUE_MS
-        val strongEvidence =
-            coalescedOrDroppedNoOpEvidence || staleResidue ||
-                residueSettledByAge || pendingBeforeResidue
-        val supersededEvidence = liveBatchCount >= 2
-        if (!strongEvidence && !supersededEvidence) {
+        val liveResidue = expectedEchoes.filter(isResidue)
+        val liveMatches = batchPrefixMatches(
+            expectedEchoes, oldStart, oldEnd, newStart, newEnd,
+            isResidue,
+        )
+        val staleMatches = batchPrefixMatches(
+            staleEchoes, oldStart, oldEnd, newStart, newEnd,
+            isResidue,
+        )
+        if (liveMatches.isEmpty() && staleMatches.isEmpty()) {
             return false
         }
         // Echo stale that cua batch khac trung chuyen doi
         // nay thi van la echo cua minh, khong phai tap/clear.
-        val staleOwnEcho = batchPrefixMatchLength(
+        val staleOwnEcho = batchPrefixMatches(
             staleEchoes, oldStart, oldEnd, newStart, newEnd,
-        ) {
-            !(isNoOpBatch(it) && batchEndsAt(it, expectedCursor))
-        } > 0
+        ) { !isResidue(it) }.isNotEmpty()
         if (staleOwnEcho) return false
-        val residuePrefixLength = if (newStart == newEnd) {
-            maxOf(
-                batchPrefixMatchLength(
-                    expectedEchoes, oldStart, oldEnd,
-                    newStart, newEnd,
-                ) {
-                    isNoOpBatch(it) &&
-                        batchEndsAt(it, expectedCursor)
-                },
-                batchPrefixMatchLength(
-                    staleEchoes, oldStart, oldEnd,
-                    newStart, newEnd,
-                ) {
-                    isNoOpBatch(it) &&
-                        batchEndsAt(it, expectedCursor)
-                },
-            )
+        val nowMs = nowMsProvider()
+        // Cua tuoi batch moi nhat: echo per-op cua batch vua
+        // sinh den trong cua nay, bang chung cu khong ap.
+        val latestBatchAgeMs = if (lastBatchSentMs >= 0L) {
+            nowMs - lastBatchSentMs
         } else {
-            0
+            Long.MAX_VALUE
         }
-        // Residue bi batch sau thay the ma chua co bang
-        // chung manh thi exact step dau tien van co the la
-        // echo per-op that den sau phim tiep theo (phê
-        // 3 -> 2 sau phim j), chi composite tu hai buoc
-        // (tap 3 -> 1 trung DEL 3 -> 2 -> 1) moi het hieu
-        // luc theo bang chung nay.
-        if (!strongEvidence && residuePrefixLength < 2) {
+        if (latestBatchAgeMs <= FRESH_RESIDUE_MS) {
             return false
         }
-        val residuePrefix = residuePrefixLength > 0
+        // Settled that theo trang thai hang doi: hang doi
+        // song rong hoac chi con residue ket thuc tai con
+        // tro ky vong, khong con echo nao dang pending.
+        val settledQueue = expectedEchoes.isEmpty() ||
+            liveResidue.size == expectedEchoes.size
+        val matchingAgeMs = (liveMatches + staleMatches)
+            .minOf { nowMs - it.batchSentMs }
+        if (settledQueue && !tokenHadEarlierTransform &&
+            matchingAgeMs <= SETTLED_RESIDUE_MS
+        ) {
+            // Bien doi dau tien cua token: echo per-op tre
+            // den sau cua tuoi van la echo cua minh.
+            return false
+        }
+        if (!settledQueue) {
+            // Echo con pending: uu tien echo cua minh. Chi
+            // residue qua tuoi settled lon kem bang chung
+            // cau truc moi la tap/clear vuot echo.
+            val firstResidueIndex =
+                expectedEchoes.indexOfFirst(isResidue)
+            val pendingBeforeResidue = firstResidueIndex > 0
+            val liveBatchCount =
+                liveResidue.map { it.batchId }.distinct().size
+            val staleResidue = staleEchoes.any(isResidue)
+            val strongEvidence =
+                coalescedOrDroppedNoOpEvidence || staleResidue ||
+                    pendingBeforeResidue || liveBatchCount >= 2
+            if (!strongEvidence ||
+                matchingAgeMs <= SETTLED_RESIDUE_MS
+            ) {
+                return false
+            }
+        }
         // Residue sang stale de echo that den sau van duoc
         // nuot; chi chinh chuyen doi tap/clear nay bi bo qua
-        // moi duong khop khi no trung prefix residue.
-        val residue = expectedEchoes.filter {
-            isNoOpBatch(it) && batchEndsAt(it, expectedCursor)
-        }
-        expectedEchoes.removeAll(residue.toSet())
-        for (e in residue) {
+        // moi duong khop echo.
+        expectedEchoes.removeAll(liveResidue.toSet())
+        for (e in liveResidue) {
             staleEchoes.addLast(e)
         }
-        consumedBatchStepChain.removeAll {
-            isNoOpBatch(it) && batchEndsAt(it, expectedCursor)
-        }
+        consumedBatchStepChain.removeAll(isResidue)
         trimStale()
-        return residuePrefix
+        return true
     }
 
     /**
@@ -1844,6 +1912,7 @@ class DeterministicEditor {
                 else -> {
                     moveQueueToStale()
                     sentDisplay = ""
+                    tokenHadEarlierTransform = false
                     autocompleteTail = false
                     expectedCursor = newStart
                     selectionStart = newStart
@@ -1910,6 +1979,7 @@ class DeterministicEditor {
             else -> {
                 moveQueueToStale()
                 sentDisplay = ""
+                tokenHadEarlierTransform = false
                 expectedCursor = -1
                 selectionStart = newStart
                 selectionEnd = newEnd
@@ -1926,11 +1996,21 @@ class DeterministicEditor {
         private const val MAX_ECHO_QUEUE = 64
 
         /**
-         * Tuoi residue batch no-op coi nhu da settled: echo
-         * trung gian per-op cua editor den trong khoang nay
-         * sau batch; qua khoang nay ma echo no-op van khong
-         * den thi chuyen doi roi khoi diem cuoi batch la
-         * tap/clear that, khong phai echo trung gian nua.
+         * Cua tuoi batch moi nhat: echo trung gian per-op cua
+         * batch vua sinh den trong khoang nay sau batch thi
+         * khong het hieu luc boi bang chung echo gop/pending/
+         * thay the cua cac batch truoc. Tap settled den sau
+         * cua nay (hang doi chi con residue) thi reset token
+         * bat ke tuoi duoi [SETTLED_RESIDUE_MS].
+         */
+        private const val FRESH_RESIDUE_MS = 100L
+
+        /**
+         * Tuoi residue batch no-op coi nhu da settled khi echo
+         * con pending trong hang doi: qua khoang nay ma echo
+         * no-op van khong den, kem bang chung cau truc, thi
+         * chuyen doi roi khoi diem cuoi batch la tap/clear
+         * vuot echo, khong phai echo trung gian nua.
          */
         private const val SETTLED_RESIDUE_MS = 800L
     }

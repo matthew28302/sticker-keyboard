@@ -262,9 +262,13 @@ private class Driver(
             )
         }
         // Mirror Service cap dong ho that: moi step mo phong
-        // la 100ms, deliverAllEchoes nhay 1000 step nhu cho
-        // settled lau, echo delay 5 phim van trong tuoi echo
-        // trung gian per-op.
+        // la 100ms. Batch gui o step cua phim, echo giao trong
+        // afterKey cua phim do (delay0 tuoi 100ms, con tuoi),
+        // tap/select/clear la buoc nguoi dung sau phim cuoi
+        // nen tuoi batch moi nhat luc tap settled W=0 la
+        // 200ms tro len. deliverAllEchoes nhay 1000 step nhu
+        // cho settled lau; deliverAllEchoesSettledNoWait chi
+        // giao het echo dang cho, khong cho them (W=0).
         det.nowMsProvider = { step * 100L }
     }
 
@@ -308,6 +312,27 @@ private class Driver(
             )
         }
         step += 1000
+    }
+
+    /**
+     * Giao het echo dang cho dung FIFO tai han cua tung echo,
+     * khong nhay thoi gian cho them: trang thai settled W=0,
+     * tuoi batch moi nhat luc tap sau do van duoi 800ms o
+     * delay 0-5. Echo no-op bi bo thi khong co gi de giao,
+     * hang doi song chi con residue.
+     */
+    fun deliverAllEchoesSettledNoWait() {
+        val due = echoDue.toList()
+        echoDue.clear()
+        for (echo in due) {
+            if (echo.dueStep > step) step = echo.dueStep
+            handleVerdict(
+                det.onSelection(
+                    echo.oldStart, echo.oldEnd,
+                    echo.newStart, echo.newEnd,
+                ),
+            )
+        }
     }
 
     /** Giao dung echo cu nhat dang cho, bat ke han. */
@@ -492,23 +517,26 @@ private class Driver(
         afterKey()
     }
 
-    /** Cham con tro: echo giao ngay (user da doi ngon tay). */
+    /**
+     * Cham con tro: buoc nguoi dung sau phim cuoi (step tien
+     * truoc khi bao), echo tap giao ngay.
+     */
     fun tap(pos: Int) {
+        step++
         val oldStart = editor.selStart
         val oldEnd = editor.selEnd
         editor.setSelection(pos, pos)
         handleVerdict(det.onSelection(oldStart, oldEnd, pos, pos))
-        step++
     }
 
     fun select(start: Int, end: Int) {
+        step++
         val oldStart = editor.selStart
         val oldEnd = editor.selEnd
         editor.setSelection(start, end)
         handleVerdict(
             det.onSelection(oldStart, oldEnd, start, end),
         )
-        step++
     }
 
     /** Editor chen duoi autocomplete va boi den duoi do. */
@@ -575,11 +603,11 @@ private class Driver(
      * hang doi se den sau.
      */
     fun externalClear() {
+        step++
         val oldStart = editor.selStart
         val oldEnd = editor.selEnd
         editor.clear()
         handleVerdict(det.onSelection(oldStart, oldEnd, 0, 0))
-        step++
     }
 }
 
@@ -1711,6 +1739,238 @@ private fun settledTapNoOpDropCases() {
 }
 
 /**
+ * Ho vong 6 (tester FAIL regression + residue tap W=0):
+ *
+ * 1. Echo batch moi nhat con tuoi khong het hieu luc:
+ * dduowngf commit-false per-key-step delay0/1, phim w
+ * Replace delete3 net 3 -> 3, echo buoc dau 3 -> 1 trung
+ * composite residue bi bang chung echo gop cua batch dd coi
+ * la tap -> reset, duongf thay duong. dajaaaaa delay2 echo
+ * tre sau batch sau (echo con pending) mat a, paragraph
+ * commit-false per-key-step vo. Guard do tuoi + trang thai
+ * hang doi: batch vua sinh con tuoi hoac echo con pending
+ * thi uu tien echo, bang chung pending/gop khong ap batch
+ * vua sinh.
+ * 2. Residue tap W=0 settled duoi 800ms: pheej/tieengs
+ * drop-no-op fallback gop/per-op, giao het echo khong cho
+ * them (W=0), hang doi chi con residue, tap moi vi tri +
+ * external-clear phai reset token bat ke tuoi, ee bien doi
+ * tai dung vi tri cham. Settled khong cham thi token van
+ * song de doi dau tiep.
+ * 3. Fuzz FIFO: go tu bien doi voi echo tre giao dung thu
+ * tu hang doi, rut mot phan FIFO ngau nhien roi giao het
+ * khong cho, tap settled W=0 + ee.
+ */
+private fun freshResidueAndSettledTapW0Cases() {
+    // 1a. dduowngf/dajaaaaa commit-false per-key-step.
+    val commitPerOp = COMMIT_FAIL.copy(
+        name = "commit-false+per-op", echoKeySteps = true,
+    )
+    for (delay in listOf(0, 1)) {
+        val d = Driver(echoDelay = delay, mode = commitPerOp)
+        d.typeWord("dduowngf")
+        d.deliverAllEchoesSettledNoWait()
+        checkEq(
+            "fresh echo dduowngf commit-false per-op delay=$delay",
+            d.editor.toString(), "đường",
+        )
+        d.space()
+        d.deliverAllEchoesSettledNoWait()
+        checkEq(
+            "fresh echo dduowngf+space delay=$delay",
+            d.editor.toString(), "đường ",
+        )
+    }
+    for (delay in listOf(0, 1, 2, 3)) {
+        val d = Driver(echoDelay = delay, mode = commitPerOp)
+        d.typeWord("dajaaaaa")
+        d.deliverAllEchoesSettledNoWait()
+        checkEq(
+            "fresh/pending echo dajaaaaa commit-false " +
+                "per-op delay=$delay",
+            d.editor.toString(), "dạaaaaa",
+        )
+    }
+    // Cung hai tu o cac fallback phim cung khac, per-op.
+    for (base in listOf(BOTH_FAIL, KEY_ONLY, DEL_FAIL)) {
+        val mode = base.copy(
+            name = base.name + "+per-op", echoKeySteps = true,
+        )
+        for (delay in listOf(0, 1, 2)) {
+            for ((keys, word) in listOf(
+                "dduowngf" to "đường",
+                "dajaaaaa" to "dạaaaaa",
+            )) {
+                val d = Driver(echoDelay = delay, mode = mode)
+                d.typeWord(keys)
+                d.deliverAllEchoesSettledNoWait()
+                checkEq(
+                    "fresh echo mode=${mode.name} delay=$delay $keys",
+                    d.editor.toString(), word,
+                )
+            }
+        }
+    }
+    // 1b. Paragraph commit-false per-key-step, echo tre dan.
+    val paragraphKeys = "server database cook shop tieengs " +
+        "vieetj dduowngf hello welcome happy"
+    val paragraphExpected = "server database cook shop " +
+        "tiếng việt đường hello welcome happy"
+    for (delay in listOf(0, 1, 2, 3)) {
+        val d = Driver(echoDelay = delay, mode = commitPerOp)
+        for (ch in paragraphKeys) {
+            if (ch == ' ') d.space() else d.type(ch)
+        }
+        d.punct(".")
+        d.deliverAllEchoesSettledNoWait()
+        checkEq(
+            "paragraph commit-false per-op delay=$delay",
+            d.editor.toString(), "$paragraphExpected.",
+        )
+    }
+    // 2. Tap/clear W=0 settled drop-no-op, gop va per-op.
+    val words = listOf("pheej" to "phệ", "tieengs" to "tiếng")
+    for (base in ALL_MODES) {
+        for (keySteps in listOf(false, true)) {
+            val mode = base.copy(
+                name = base.name +
+                    (if (keySteps) "+per-op" else "+gop") +
+                    "+drop-noop",
+                echoKeySteps = keySteps,
+                dropNoOpEchoes = true,
+            )
+            for (delay in 0..5) {
+                for ((keys, word) in words) {
+                    for (pos in 0 until word.length) {
+                        val d = Driver(
+                            echoDelay = delay, mode = mode,
+                        )
+                        d.typeWord(keys)
+                        d.deliverAllEchoesSettledNoWait()
+                        checkEq(
+                            "W0 settled word mode=${mode.name} " +
+                                "delay=$delay $keys tap=$pos",
+                            d.editor.toString(), word,
+                        )
+                        check(
+                            "W0 settled queue mode=${mode.name} " +
+                                "delay=$delay $keys tap=$pos",
+                            d.pendingEchoCount == 0,
+                            "pending=${d.pendingEchoCount}",
+                        )
+                        d.tap(pos)
+                        d.typeWord("ee")
+                        d.deliverAllEchoesSettledNoWait()
+                        checkEq(
+                            "W0 settled tap mode=${mode.name} " +
+                                "delay=$delay $keys tap=$pos",
+                            d.editor.toString(),
+                            word.substring(0, pos) + "ê" +
+                                word.substring(pos),
+                        )
+                    }
+                    val d = Driver(echoDelay = delay, mode = mode)
+                    d.typeWord(keys)
+                    d.deliverAllEchoesSettledNoWait()
+                    d.externalClear()
+                    d.typeWord("ee")
+                    d.deliverAllEchoesSettledNoWait()
+                    checkEq(
+                        "W0 settled clear mode=${mode.name} " +
+                            "delay=$delay $keys",
+                        d.editor.toString(), "ê",
+                    )
+                }
+            }
+        }
+    }
+    // Settled W=0 khong cham: token con song, doi dau tiep.
+    // Gop+drop-noop echo no-op khong den nen token song o moi
+    // delay; per-op echo tung buoc den con tuoi o delay0/1
+    // (delay lon hon thi echo den sau cua tuoi, trang thai
+    // settled uu tien tap theo chot vong 6).
+    for (base in ALL_MODES) {
+        for (keySteps in listOf(false, true)) {
+            val mode = base.copy(
+                name = base.name +
+                    (if (keySteps) "+per-op" else "+gop") +
+                    "+drop-noop",
+                echoKeySteps = keySteps,
+                dropNoOpEchoes = true,
+            )
+            val delays = if (keySteps) listOf(0, 1) else (0..5).toList()
+            for (delay in delays) {
+                val d = Driver(echoDelay = delay, mode = mode)
+                d.typeWord("pheej")
+                d.deliverAllEchoesSettledNoWait()
+                d.type('r')
+                d.deliverAllEchoesSettledNoWait()
+                checkEq(
+                    "W0 settled transform pheej+r " +
+                        "mode=${mode.name} delay=$delay",
+                    d.editor.toString(), "phể",
+                )
+                val d2 = Driver(echoDelay = delay, mode = mode)
+                d2.typeWord("tieengs")
+                d2.deliverAllEchoesSettledNoWait()
+                d2.type('f')
+                d2.deliverAllEchoesSettledNoWait()
+                checkEq(
+                    "W0 settled transform tieengs+f " +
+                        "mode=${mode.name} delay=$delay",
+                    d2.editor.toString(), "tiềng",
+                )
+            }
+        }
+    }
+    // 3. Fuzz FIFO: echo tre giao dung thu tu hang doi khi
+    // go, rut mot phan FIFO roi giao het W=0, tap + ee.
+    val fuzzWords = listOf(
+        "pheej" to "phệ", "tieengs" to "tiếng",
+        "dduowngf" to "đường", "dajaaaaa" to "dạaaaaa",
+        "vieetj" to "việt", "cook" to "cook",
+    )
+    val random = kotlin.random.Random(20261231)
+    repeat(700) { caseIndex ->
+        val (keys, word) = fuzzWords[random.nextInt(fuzzWords.size)]
+        val base = ALL_MODES[random.nextInt(ALL_MODES.size)]
+        val keySteps = random.nextBoolean()
+        val dropNoOp = random.nextBoolean()
+        val mode = base.copy(
+            name = base.name +
+                (if (keySteps) "+per-op" else "+gop") +
+                if (dropNoOp) "+drop-noop" else "",
+            echoKeySteps = keySteps,
+            dropNoOpEchoes = dropNoOp,
+        )
+        val delay = random.nextInt(0, 6)
+        val pos = random.nextInt(0, word.length)
+        val d = Driver(echoDelay = delay, mode = mode)
+        d.typeWord(keys)
+        // Rut mot phan echo cu nhat dang cho, dung FIFO, roi
+        // giao het con lai khong cho them.
+        repeat(random.nextInt(0, 4)) {
+            d.deliverNextEcho()
+        }
+        d.deliverAllEchoesSettledNoWait()
+        checkEq(
+            "fuzz FIFO#$caseIndex mode=${mode.name} " +
+                "delay=$delay $keys settled",
+            d.editor.toString(), word,
+        )
+        d.tap(pos)
+        d.typeWord("ee")
+        d.deliverAllEchoesSettledNoWait()
+        checkEq(
+            "fuzz FIFO#$caseIndex mode=${mode.name} " +
+                "delay=$delay $keys tap=$pos",
+            d.editor.toString(),
+            word.substring(0, pos) + "ê" + word.substring(pos),
+        )
+    }
+}
+
+/**
  * Fuzz vong 5: tap/select/send ngau nhien (seed co dinh)
  * tren pheej/tieengs/cook/vieetj, moi mode fallback, echo
  * gop/per-op/drop-noop, delay 0-5. Tap fuzz o trang thai
@@ -2019,6 +2279,7 @@ fun main() {
     settledClearTapCases()
     queuedClearEchoCases()
     settledTapNoOpDropCases()
+    freshResidueAndSettledTapW0Cases()
     fuzzTapSelectSendCases()
     staleIntermediateCases()
     strategyComparison()

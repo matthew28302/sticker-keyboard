@@ -221,9 +221,11 @@ class StickerKeyboardService : InputMethodService() {
     // van la raw token; detEditor giu display da gui + con tro
     // ky vong + hang doi echo. Xem DeterministicEditor.kt.
     private val detEditor = DeterministicEditor().apply {
-        // Dong ho that de residue batch no-op da settled lau
-        // (echo no-op bi editor bo) het hieu luc, tap/clear
-        // trung composite mot phan cua residue reset token.
+        // Dong ho that cho cua tuoi batch moi nhat va trang
+        // thai settled cua residue batch no-op (echo no-op bi
+        // editor bo): echo per-op batch vua sinh khong het
+        // hieu luc, tap/clear settled trung composite residue
+        // reset token.
         nowMsProvider = { System.currentTimeMillis() }
     }
     // Đuôi token dài literal (vòng sửa 4): buffer chạm trần
