@@ -216,6 +216,11 @@ class StickerKeyboardService : InputMethodService() {
 
     // --- Trạng thái gõ ---
     private val composing = StringBuilder()
+    // v7.0: tang editor xac dinh delete+commit, thay composing
+    // span + probe/rewrite/guard tren duong go chinh. composing
+    // van la raw token; detEditor giu display da gui + con tro
+    // ky vong + hang doi echo. Xem DeterministicEditor.kt.
+    private val detEditor = DeterministicEditor()
     // Đuôi token dài literal (vòng sửa 4): buffer chạm trần
     // MAX_COMPOSING_RAW thì phần đầu chốt thành chữ thường, phần
     // đuôi còn lại của CÙNG token giữ nguyên văn, không bị Telex
@@ -4158,36 +4163,18 @@ class StickerKeyboardService : InputMethodService() {
 
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
         super.onStartInput(info, restarting)
-        // Đổi ô khi bàn phím đang hiện không phải lúc nào cũng
-        // kèm onStartInputView (tùy app/ROM, trình duyệt chuyển
-        // giữa thanh địa chỉ và form web): phân loại lại ngay và
-        // đồng bộ buffer của ô cũ theo danh tính + chữ thật
-        // trong editor, không để phân loại URI/email của ô
-        // trước dính sang ô mới.
-        // v6.1: restarting=true cũng phải đồng bộ. App gửi tin
-        // xong thường restartInput cùng ô mà không kèm
-        // onStartInputView; bản cũ bỏ qua restarting ở đây nên
-        // buffer âm tiết cuối ("gaf") sống nguyên sau khi ô đã
-        // bị app xóa sạch, phím/timer echo sau viết lại "gà"
-        // vào ô trống. Restart cùng ô mà chữ còn đó/không đọc
-        // được vẫn giữ buffer như GeckoView (syncComposingOn-
-        // StartInput), ô đã trống/ngữ cảnh mất thì discard.
+        // v7.0: token chi song trong mot phien o nhap. Khong
+        // restarting la phien moi (doi o/mo lai): bo token cu,
+        // chu da gui o lai o cu nhu van ban thuong, khong mang
+        // sang o moi. Restarting cung o (app controlled-state
+        // restartInput, GeckoView) thi giu token neu vi tri con
+        // tro biet gan nhat khong lech ky vong; app da gui/xoa
+        // sach thi echo (0,0) lech ky vong se reset o
+        // onUpdateSelection, khong hoi chu.
         fieldCacheKey = null
         updateEnterLabels(info)
         val identity = editorIdentity(info)
-        val keepBuffer =
-            syncComposingOnStartInput(identity, restarting)
-        if (!keepBuffer) {
-            // syncComposingOnStartInput đã chốt/discard buffer
-            // và reset trạng thái viết-lại/probe/pending đi
-            // kèm; giữ buffer thì giữ cả trạng thái đó, không
-            // reset vô điều kiện (editor từ chối composing còn
-            // chứa chữ đã commit mà mất nhớ chữ cũ là chồng
-            // "tiêtiếng", tester v4.7).
-            probeReadLagCount = 0
-            appendProbeLagCount = 0
-            cancelCommitGuards()
-        }
+        syncComposingOnStartInput(identity, restarting)
         lastEditorIdentity = identity
     }
 
@@ -4292,38 +4279,12 @@ class StickerKeyboardService : InputMethodService() {
      * ngay trước con trỏ, ô đã trống thì không xóa gì thêm.
      */
     private fun discardComposingFromEditor() {
-        pendingTapPos = -1
-        captureSentGuard()
-        val ic = currentInputConnection
-        val rewrite = composingRewriteMode
-        val committed = composingCommittedText
-        clearPendingEcho()
-        clearPendingEscape()
+        // v7.0: editor da tu gui/xoa/doi noi dung, ban phim chi
+        // bo token, tuyet doi khong sua editor tai vi tri moi
+        // (display cu da la van ban thuong o vi tri cu, hoac da
+        // bi app xoa sach).
+        abandonToken()
         clearAutoSpace()
-        composing.clear()
-        composingCancel.clear()
-        composingLiteralTail = false
-        composingRegionStart = -1
-        composingAnchorUnknownReads = 0
-        composingRewriteMode = false
-        composingCommittedText = ""
-        tokenContextAnchor = null
-        cancelCommitGuards()
-        composingProbe.reset()
-        recordOwnEcho(modelCursorPos())
-        if (ic == null) return
-        if (rewrite) {
-            if (committed.isNotEmpty() &&
-                readTextBeforeCursor(ic, committed.length) ==
-                committed
-            ) {
-                deleteBeforeCursorOrKeyEvents(ic, committed.length)
-            }
-            ic.finishComposingText()
-        } else {
-            ic.setComposingText("", 1)
-            ic.finishComposingText()
-        }
     }
 
     /** Editor cùng ô đã bị xóa sạch trong lúc buffer còn sống
@@ -4333,17 +4294,9 @@ class StickerKeyboardService : InputMethodService() {
     private fun discardIfEditorCleared(
         relation: EditorFieldPolicy.IdentityRelation,
     ): Boolean {
-        if (composing.isEmpty() ||
-            relation == EditorFieldPolicy.IdentityRelation.DIFFERENT
-        ) {
-            return false
-        }
-        val ic = currentInputConnection ?: return false
-        if (editorEmptyState(ic) != true) return false
-        // v6.2: o trong la gui/xoa ke ca pending tuoi/am
-        // tiet mot minh, khong giu buffer hoi chu cu.
-        discardComposingFromEditor()
-        return true
+        // v7.0: khong doc editor de quyet dinh discard nua; echo
+        // lech ky vong va doi phien o da reset token xac dinh.
+        return false
     }
 
     /**
@@ -4368,55 +4321,25 @@ class StickerKeyboardService : InputMethodService() {
         val relation = lastEditorIdentity?.let {
             EditorFieldPolicy.identityRelation(it, identity)
         } ?: EditorFieldPolicy.IdentityRelation.AMBIGUOUS
-        if (composing.isEmpty()) {
-            if (relation ==
-                EditorFieldPolicy.IdentityRelation.DIFFERENT
-            ) {
-                composingRewriteMode = false
-                composingCommittedText = ""
-                composingProbe.reset()
-                clearPendingEcho()
-            }
+        if (!restarting ||
+            relation == EditorFieldPolicy.IdentityRelation.DIFFERENT
+        ) {
+            abandonToken()
+            detEditor.resetForFieldChange()
             return false
         }
-        val ic = currentInputConnection
-        val containsComposing =
-            if (relation ==
-                EditorFieldPolicy.IdentityRelation.DIFFERENT
-            ) {
-                null
-            } else {
-                editorStillContainsComposing()
-            }
-        val action = ComposingEchoGuard.syncActionOnRestart(
-            relation = relation,
-            restarting = restarting,
-            containsComposing = containsComposing,
-            editorEmpty = ic?.let { editorEmptyState(it) },
-            composedStillPresent = when {
-                containsComposing == true -> true
-                ic == null -> null
-                else -> composedAtExpectedRegion(ic, composedText())
-            },
-            hasContext = composingHasContext(),
-            pendingTransformAgeMs = pendingEchoAgeMs(),
-            contextGone = pendingContextGone(ic),
-        )
-        return when (action) {
-            ComposingEchoGuard.SyncAction.KEEP -> true
-            ComposingEchoGuard.SyncAction.FINISH_KEEP -> {
-                finishComposingKeepText()
-                composingRewriteMode = false
-                composingCommittedText = ""
-                composingProbe.reset()
-                clearPendingEcho()
-                false
-            }
-            ComposingEchoGuard.SyncAction.DISCARD -> {
-                discardComposingFromEditor()
-                false
-            }
+        // Restart cung o: giu token tru khi vi tri biet gan nhat
+        // da lech ky vong (con tro da doi cho/app da xoa).
+        if (composing.isNotEmpty() &&
+            detEditor.expectedCursor >= 0 &&
+            detEditor.selectionStart >= 0 &&
+            detEditor.selectionStart != detEditor.expectedCursor &&
+            !detEditor.autocompleteTail
+        ) {
+            abandonToken()
+            return false
         }
+        return composing.isNotEmpty()
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
@@ -4478,18 +4401,10 @@ class StickerKeyboardService : InputMethodService() {
             if (::keyboardContainer.isInitialized) {
                 keyboardContainer.clearPressed()
             }
-            // Ý định (1) CHỐT GIỮ chữ: finishComposingText chỉ gỡ
-            // gạch chân, chữ composing thành chữ thường — đúng
-            // khi đổi field. Riêng mở lại cùng ô mà app đã
-            // gửi/xóa sạch trong lúc bàn phím ẩn thì discard
-            // (v6.1), finish-keep sẽ giữ chữ sót lại.
-            if (!discardIfEditorCleared(identityRelation)) {
-                finishComposingKeepText()
-            }
-            composingRewriteMode = false
-            composingCommittedText = ""
-            composingProbe.reset()
-                clearPendingEcho()
+            // v7.0 doi field: bo token, display cu o lai o cu
+            // nhu van ban thuong, khong sua editor moi.
+            abandonToken()
+            detEditor.resetForFieldChange()
             // Visibility phải khớp imeMode: ẩn khi đang panel/
             // SEARCH rồi mở lại thì về bàn phím chữ, không để
             // panel/ô tìm còn hiện trong khi gõ đi vào app.
@@ -4525,214 +4440,29 @@ class StickerKeyboardService : InputMethodService() {
     private fun finishComposingKeepText(
         captureEdit: Boolean = false,
     ) {
-        var finishWord = ""
-        var finishRaw = ""
-        if (composing.isNotEmpty()) {
-            // Echo snapshot cat van ban trong nhu nhay con
-            // tro: guard sua hau to bi cat truoc khi huy
-            // guard, nhay con tro that hau to nguyen thi
-            // guard honored/unknown khong sua gi.
-            verifyLastCommitGuard(immediate = true)
-            // Vòng sửa 2: finish (ẩn bàn phím/đổi ô/nhảy con
-            // trỏ) chốt cùng dạng như space ở cả rewrite lẫn
-            // thường: đuôi chưa chứng minh chữ đôi lúc gõ
-            // (trafic/giafe/lesen/lufy/pases/poses) chốt
-            // traffic/giraffe/lessen/luffy/passes/possess,
-            // phiên hủy dấu còn sống giữ literal chữ đơn
-            // (af/of/mis), không mở khóa lật dấu.
+        // v7.0: display da nam trong editor nhu van ban thuong.
+        // Con tro van dung ky vong thi chot dang cuoi (office);
+        // da lech thi bo token, khong xoa/commit tai vi tri la.
+        if (composing.isEmpty()) {
+            resetTokenModel()
+            return
+        }
+        val selMatches = detEditor.expectedCursor >= 0 &&
+            (detEditor.autocompleteTail ||
+                (detEditor.selectionStart ==
+                    detEditor.expectedCursor &&
+                    detEditor.selectionEnd ==
+                    detEditor.selectionStart))
+        if (selMatches && !detEditor.hasManualSelection) {
             val word = commitWord(
                 composing, composingLiteralTail,
                 composingLiteralTailFromBackspace, composingCancel,
             )
-            finishWord = word
-            finishRaw = composing.toString()
-            if (!composingRewriteMode) verifyPendingEcho(false, immediate = true)
-            if (composing.isEmpty()) {
-                // verifyPendingEcho đã discard buffer vì ngữ
-                // cảnh mất (editor tự gửi/xóa, v6.1): không ghi
-                // dạng chốt đã chụp trước đó vào ô trống.
-                composingCancel.clear()
-                composingLiteralTail = false
-                composingRegionStart = -1
-                composingCommittedText = ""
-                clearPendingEcho()
-                cancelCommitGuards()
-                return
-            }
-            val icAfterFinish = currentInputConnection
-            val afterNonEmpty = captureEdit &&
-                icAfterFinish?.getTextAfterCursor(1, 0)
-                    ?.toString()?.isNotEmpty() == true
-            if (afterNonEmpty) {
-                // Nhay giua doan: chu composing da nam tai
-                // vi tri cu, chi go span. commit/setComposing
-                // tai con tro moi chen trung word.
-                icAfterFinish?.finishComposingText()
-            } else if (composingRewriteMode) {
-                // Chữ đã commit trong editor, không có span
-                // composing. Chỉ viết lại khi chữ trước con
-                // trỏ đúng là chữ đã viết: con trỏ đã nhảy/đổi
-                // ô mà echo chưa tới thì giữ nguyên chữ cũ,
-                // không xóa nhầm và không commit nhân đôi ở
-                // vị trí mới.
-                val ic = currentInputConnection
-                if (ic != null && word != composingCommittedText &&
-                    composingCommittedText.isNotEmpty() &&
-                    readTextBeforeCursor(
-                        ic, composingCommittedText.length,
-                    ) == composingCommittedText
-                ) {
-                    rewriteComposingInEditor(ic, word)
-                }
-            } else {
-                val ic = currentInputConnection
-                val displayed = composedText()
-                if (ic != null && appendProbeLagCount >= 1) {
-                    // Ap dung tre: commitText xep hang thay
-                    // span dung thu tu, finish ngay xoa span
-                    // lam stage xep hang chen trung.
-                    ic.commitText(word, 1)
-                } else if (ic != null && word != displayed &&
-                    displayedStillInEditor(ic, displayed) != false
-                ) {
-                    // Chỉ ghi dạng chốt khi chữ hiển thị còn
-                    // quanh con trỏ hoặc không đọc được. Đọc
-                    // được mà chữ đã mất là ô đã gửi/xóa hoặc
-                    // ô mới: setComposingText ở đây chen chữ
-                    // cũ vào ô trống (v6.1), finish gỡ span là
-                    // đủ. Dạng chốt ở ô cũ khi đổi ô đành giữ
-                    // dạng hiển thị, không hồi chữ sang ô mới.
-                    ic.setComposingText(word, 1)
-                }
-                if (appendProbeLagCount < 1) {
-                    ic?.finishComposingText()
-                }
-            }
-        }
-        val egFinish = if (captureEdit &&
-            editGuard != null
-        ) {
-            // Cham cho khac van ban nguyen: chup lai diem
-            // chia moi ke ca tail rong, khong giu mo hinh
-            // cu lam mat phan chen.
-            val egOld = editGuard!!
-            val icEg = currentInputConnection
-            val beforeEg = icEg?.let {
-                readTextBeforeCursor(it, 4096)
-            }
-            val afterEg = icEg?.getTextAfterCursor(
-                4096, 0,
-            )?.toString()
-            val expectedFull = egOld.prefix +
-                commitJournal.toString() + finishWord +
-                egOld.tail
-            if (beforeEg != null && afterEg != null &&
-                beforeEg + afterEg == expectedFull
-            ) {
-                EditGuard(
-                    beforeEg, afterEg,
-                    System.currentTimeMillis(),
-                )
-            } else {
-                null
-            }
-        } else if (captureEdit &&
-            editGuard == null
-        ) {
-            val icEg = currentInputConnection
-            val intentEg = (journalBase ?: "") +
-                commitJournal.toString() + finishWord
-            if (icEg != null && intentEg.isNotEmpty()) {
-                captureEditGuard(
-                    inferJumpPos(
-                        intentEg,
-                        readTextBeforeCursor(icEg, 4096)
-                            ?: "",
-                        icEg.getTextAfterCursor(4096, 0)
-                            ?.toString() ?: "",
-                    ),
-                    forceIntent = true,
-                )
-            } else {
-                captureEditGuard(editorSelStart)
-            }
+            executeDetOps(detEditor.finalizeTo(word))
         } else {
-            null
+            detEditor.abandonToken()
         }
-        // Snapshot cat/garble trong nhu nhay con tro,
-        // capture that bai ma editor la dang hoan cua
-        // intent: giu journal + ghi word nhu da chot,
-        // model/send guard con model de dung lai.
-        if (captureEdit && egFinish == null &&
-            editGuard == null && finishWord.isNotEmpty()
-        ) {
-            val icKeep = currentInputConnection
-            val editorFull = if (icKeep == null) {
-                ""
-            } else {
-                (readTextBeforeCursor(icKeep, 4096)
-                    ?: "") + (icKeep.getTextAfterCursor(
-                    4096, 0,
-                )?.toString() ?: "")
-            }
-            val intentFinish = (journalBase ?: "") +
-                commitJournal.toString() + finishWord
-            if (editorFull.isNotEmpty() &&
-                (EditorCompat.isRevertFormOf(
-                    editorFull, intentFinish,
-                ) || EditorCompat.isModelGarble(
-                    editorFull, intentFinish,
-                ))
-            ) {
-                val journalOffset = commitJournal.length
-                ensureJournalBase(
-                    tokenContextAnchor, journalOffset,
-                )
-                commitJournal.append(finishWord)
-                commitGuards.add(
-                    CommitGuard(
-                        journalBase?.let {
-                            (it + commitJournal.substring(
-                                0, journalOffset,
-                            )).takeLast(48)
-                        } ?: tokenContextAnchor, finishWord,
-                        EditorCompat.revertVariants(
-                            finishWord, finishRaw,
-                            pendingEchoStages.map {
-                                it.composed
-                            },
-                            (1..finishRaw.length).map {
-                                TelexEngine.compose(
-                                    finishRaw.substring(0, it),
-                                )
-                            },
-                        ),
-                        journalOffset,
-                        System.currentTimeMillis(),
-                    ),
-                )
-                composing.clear()
-                composingCancel.clear()
-                composingLiteralTail = false
-                composingRegionStart = -1
-                composingCommittedText = ""
-                tokenContextAnchor = null
-                clearPendingEcho()
-                scheduleGuardChecks()
-                return
-            }
-        }
-        composing.clear()
-        composingCancel.clear()
-        composingLiteralTail = false
-        composingRegionStart = -1
-        composingCommittedText = ""
-        clearPendingEcho()
-        // Nhay con tro/an ban phim/doi o: guard + nhat ky
-        // khong con dinh danh duoc vi tri, huy het.
-        val keepEg = editGuard
-        cancelCommitGuards()
-        assignEditGuard(egFinish ?: keepEg)
+        resetTokenModel()
     }
 
     /**
@@ -4740,118 +4470,15 @@ class StickerKeyboardService : InputMethodService() {
      * bằng rỗng rồi mới finish gỡ span còn sót. finishComposingText()
      * một mình sẽ CHỐT chữ lại chứ không xóa (lỗi chặn audit r2).
      */
-    private fun deleteComposingFromEditor(ic: android.view.inputmethod.InputConnection) {
-        // Echo hoan dau chua kip kiem: buffer da rong (xoa
-        // het nhanh truoc timer) thi cham echo bang dang
-        // pending, chung minh stale con trong editor thi xoa
-        // dung stale, khong de chu thuong sot lai (v6.0).
-        if (!composingRewriteMode &&
-            pendingEchoComposed.isNotEmpty()
-        ) {
-            val window = pendingEchoWindow
-            val (judged, _, _) = judgePendingEchoAdaptive(
-                ic, pendingEchoComposed,
-                readTextBeforeCursor(ic, window),
-            )
-            if (judged.verdict ==
-                EditorCompat.SnapshotVerdict.DISCARDED &&
-                judged.staleInEditor.isNotEmpty()
-            ) {
-                composingRewriteMode = true
-                composingCommittedText = judged.staleInEditor
-            }
-            clearPendingEcho()
-        }
+    private fun deleteComposingFromEditor(
+        ic: android.view.inputmethod.InputConnection,
+    ) {
+        // v7.0: xoa dung display da gui truoc con tro.
+        executeDetOps(detEditor.syncTo(""))
         composing.clear()
         composingCancel.clear()
         composingRegionStart = -1
-        sanitizeCommittedText()
-        if (composingRewriteMode && probeReadLagCount >= 1) {
-            // Hang doi ap dung tre: stage span xep truoc
-            // da thu nho duoi editor, xoa stale theo do
-            // dai cu an tien to; tombstone sua phan con
-            // sot sau khi on dinh. Span op dung thu tu.
-            ic.setComposingText("", 1)
-            ic.finishComposingText()
-            composingCommittedText = ""
-            clearPendingEcho()
-            composingRewriteMode = false
-            return
-        }
-        if (composingRewriteMode &&
-            composingCommittedText.isNotEmpty() &&
-            composingCommittedText.length > tokenTailCap()
-        ) {
-            ic.setComposingText("", 1)
-            ic.finishComposingText()
-            composingCommittedText = ""
-            clearPendingEcho()
-            composingRewriteMode = false
-            return
-        }
-        if (composingRewriteMode) {
-            // Chữ âm tiết đã commit: chỉ xóa khi chữ trước
-            // con trỏ đúng là phần đã viết (echo trễ/đổi ô/
-            // con trỏ nhảy không xóa nhầm chữ trước, v5.0), và
-            // xóa qua đường kiểm chứng fallback: editor trả
-            // false nhưng đã xóa thì không DEL xóa thừa, trả
-            // false chưa xóa thì DEL mới xóa thật thay vì để
-            // chữ cũ chồng với chữ gõ tiếp.
-            if (composingCommittedText.isNotEmpty()) {
-                val stale = composingCommittedText
-                val (before, window) = readSnapshot(
-                    ic,
-                    stale.length +
-                        EditorCompat.FALLBACK_CONTEXT_CHARS,
-                )
-                // Vong 4: stale khop khong phan biet hoa/
-                // thuong (editor autocap Cc, stale ghi cc
-                // khong xoa duoc -> chong Ccc); cung chu
-                // cung do dai sat con tro la chu composing.
-                if (before?.endsWith(
-                        stale, ignoreCase = true,
-                    ) == true
-                ) {
-                    deleteBeforeCursorOrKeyEvents(
-                        ic, stale.length,
-                        knownBefore = before,
-                        knownBeforeProvided = true,
-                    )
-                    // Hau kiem xoa nuot lang le (v6.0) nhu
-                    // rewrite: anh chup khong doi thi DEL.
-                    if (before != null &&
-                        EditorCompat.deleteAppliedVerdict(
-                            before, stale,
-                            readTextBeforeCursor(ic, window),
-                            window,
-                        ) ==
-                        EditorCompat.AppliedVerdict.SWALLOWED
-                    ) {
-                        repeat(if (appendProbeLagCount >= 1 || probeReadLagCount >= 1) 0 else stale.length) {
-                            sendDownUpKeyEvents(
-                                android.view.KeyEvent.KEYCODE_DEL,
-                            )
-                        }
-                    }
-                }
-            }
-            composingCommittedText = ""
-            clearPendingEcho()
-            // Token xoa het: rewrite mode khong ro sang
-            // token sau (commit tung stage vao hang doi
-            // ap dung tre nhan doi). Token sau probe lai.
-            composingRewriteMode = false
-            return
-        }
-        ic.setComposingText("", 1)
-        ic.finishComposingText()
-        // Token xoa het: committedText cu khong ro sang
-        // token sau (previous != rong lam anchor khong
-        // chup lai, chu hoi sinh thanh ngu canh token
-        // moi: co + shop).
         composingCommittedText = ""
-        composingRewriteMode = false
-        clearPendingEcho()
     }
 
     /** Reset visibility về bàn phím chữ, khớp imeMode = TEXT. */
@@ -5083,47 +4710,17 @@ class StickerKeyboardService : InputMethodService() {
         ic: android.view.inputmethod.InputConnection,
         text: String,
     ): Boolean {
+        // v7.0: commit ngoai duong go (dan/emoji/sticker/dich).
+        // Token phai da chot truoc o caller. Khong probe anh
+        // chup truoc/sau: commitText tra false thi gui phim
+        // cung theo hop dong API, TYPE_NULL gui phim cung ngay.
         if (text.isEmpty()) return true
-        // Nhat ky commit cho guard dinh danh hau to: moi
-        // chu chot thang (space/dau cau/so/goi y/dan/emoji)
-        // deu vao nhat ky dung thu tu da gui editor.
-        commitJournal.append(text)
-        recordOwnEcho(modelCursorPos())
-        recordModelSnap()
-        trimCommitJournal()
-        if (isKeyEventsOnlyField()) {
-            sendTextAsKeyEvents(text)
-            return true
-        }
-        val (beforeSnapshot, window) = readSnapshot(
-            ic,
-            text.length + EditorCompat.FALLBACK_CONTEXT_CHARS,
+        detEditor.noteExternalCommit(
+            text, trackTail = !isPasswordField(),
         )
-        if (ic.commitText(text, 1)) {
-            // Hau kiem true-nuots lang le (v6.0): anh chup
-            // khong doi thi gui lai bang phim cung, khong mat
-            // space/dau cau o editor controlled.
-            if (beforeSnapshot != null &&
-                EditorCompat.commitAppliedVerdict(
-                    beforeSnapshot, text,
-                    readTextBeforeCursor(ic, window), window,
-                ) == EditorCompat.AppliedVerdict.SWALLOWED
-            ) {
-                sendTextAsKeyEvents(text)
-            }
-            return true
-        }
-        val verdict = EditorCompat.commitFallbackVerdict(
-            text, beforeSnapshot,
-            readTextBeforeCursor(ic, window),
-            ic.getTextAfterCursor(text.length, 0)?.toString(),
-            window,
+        executeDetOps(
+            listOf(DeterministicEditor.Op.Append(text)),
         )
-        if (verdict ==
-            EditorCompat.FallbackVerdict.SEND_FALLBACK
-        ) {
-            sendTextAsKeyEvents(text)
-        }
         return true
     }
 
@@ -5146,98 +4743,15 @@ class StickerKeyboardService : InputMethodService() {
         knownBeforeProvided: Boolean = false,
         deferDelFallback: Boolean = false,
     ) {
+        // v7.0: xoa ngoai duong go chinh (hoan tac nhan giu,
+        // xoa emoji trigger). Khong hau kiem anh chup/timer:
+        // deleteSurroundingText tra false thi KEYCODE_DEL dung
+        // so ky tu theo hop dong API.
         if (count <= 0) return
-        if (isKeyEventsOnlyField()) {
-            repeat(count) {
-                sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_DEL)
-            }
-            return
-        }
-        // v6.8: anh chup caller da doc thich ung (khong bao
-        // hoa) thi giu nguyen do dai lam cua so so sanh, cat
-        // ve count+64 la bao hoa lai o van ban dai. Chua co
-        // anh chup thi doc thich ung nhu commit.
-        val (beforeSnapshot, window) = if (knownBeforeProvided) {
-            knownBefore to maxOf(
-                count + EditorCompat.FALLBACK_CONTEXT_CHARS,
-                (knownBefore?.length ?: 0) + 1,
-            )
-        } else {
-            readSnapshot(
-                ic,
-                count + EditorCompat.FALLBACK_CONTEXT_CHARS,
-            )
-        }
-        if (ic.deleteSurroundingText(count, 0)) {
-            // Hau kiem true-nuots lang le (v6.0): anh chup
-            // khong doi thi KEYCODE_DEL dung so ky tu.
-            if (beforeSnapshot != null &&
-                beforeSnapshot.length >= count &&
-                EditorCompat.deleteAppliedVerdict(
-                    beforeSnapshot,
-                    beforeSnapshot.takeLast(count),
-                    readTextBeforeCursor(ic, window), window,
-                ) == EditorCompat.AppliedVerdict.SWALLOWED
-            ) {
-                if (deferDelFallback &&
-                    appendProbeLagCount == 0 &&
-                    probeReadLagCount == 0
-                ) {
-                    // Anh chup khong doi ngay sau delete
-                    // co the la editor nuot delete hoac
-                    // lenh xep hang ap dung tre (apply-
-                    // delay cung chua ap dung dong bo).
-                    // DEL ngay xoa doi. Cho 180ms: van
-                    // nguyen anh chup thi moi gui DEL.
-                    val snapshotDel = beforeSnapshot
-                    mainHandler.postDelayed(
-                        {
-                            val icNow =
-                                currentInputConnection
-                            if (icNow != null &&
-                                readTextBeforeCursor(
-                                    icNow, window,
-                                ) == snapshotDel
-                            ) {
-                                repeat(count) {
-                                    sendDownUpKeyEvents(
-                                        android.view.KeyEvent
-                                            .KEYCODE_DEL,
-                                    )
-                                }
-                                scheduleGuardChecks()
-                            }
-                        },
-                        180L,
-                    )
-                } else {
-                    repeat(count) {
-                        sendDownUpKeyEvents(
-                            android.view.KeyEvent.KEYCODE_DEL,
-                        )
-                    }
-                }
-            }
-            return
-        }
-        // Đọc lại đúng độ dài ảnh chụp trước (ảnh chụp caller
-        // có thể ngắn hơn cửa sổ khi tới đầu văn bản hoặc từ
-        // xóa dài hơn ngữ cảnh): so hai ảnh chụp cùng cửa sổ
-        // mới kết luận được không đổi/đã đổi.
-        val afterWindow = beforeSnapshot?.length
-            ?.takeIf { it > 0 } ?: window
-        val verdict = EditorCompat.deleteFallbackVerdict(
-            count, beforeSnapshot,
-            readTextBeforeCursor(ic, afterWindow),
-            window,
+        detEditor.noteExternalDelete(count)
+        executeDetOps(
+            listOf(DeterministicEditor.Op.DeleteBefore(count)),
         )
-        if (verdict ==
-            EditorCompat.FallbackVerdict.SEND_FALLBACK
-        ) {
-            repeat(count) {
-                sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_DEL)
-            }
-        }
     }
 
     /**
@@ -5253,511 +4767,23 @@ class StickerKeyboardService : InputMethodService() {
             oldSelStart, oldSelEnd, newSelStart, newSelEnd,
             candidatesStart, candidatesEnd,
         )
+        // v7.0: chi phan loai echo, khong bao gio sua text o
+        // day (bai hoc HeliBoard/FlorisBoard). Echo khop hang
+        // doi ky vong/duoi autocomplete thi giu token; lech
+        // (cham con tro, gui tin xoa sach, doi o) thi reset
+        // token, chu da gui o lai nhu van ban thuong, phim sau
+        // mo token moi tai vi tri moi. Khong probe, khong
+        // timer, khong guard sua chu.
         editorSelStart = newSelStart
         editorSelEnd = newSelEnd
-        val ownEcho = consumeOwnEcho(
-            newSelStart, candidatesStart, candidatesEnd,
-        )
-        if (!ownEcho && newSelStart == newSelEnd &&
-            newSelStart >= 0 && candidatesStart < 0
+        val verdict = detEditor.onSelection(newSelStart, newSelEnd)
+        if (verdict ==
+            DeterministicEditor.SelectionVerdict.MISMATCH_RESET
         ) {
-            val icTap = currentInputConnection
-            val editorNonEmpty = icTap != null &&
-                (readTextBeforeCursor(icTap, 1)
-                    ?.isNotEmpty() == true ||
-                    icTap.getTextAfterCursor(1, 0)
-                        ?.toString()?.isNotEmpty() == true)
-            if (editorNonEmpty) {
-                if (tryEditGuardResplit(newSelStart)) return
-                if (composing.isNotEmpty() &&
-                    tryLateTapRecovery(newSelStart)
-                ) {
-                    pendingTapPos = -1; return
-                }
-                notePendingTap(newSelStart)
-            }
-        }
-        // Con trỏ bị dời đi nơi khác (chạm chọn vị trí) sau khi khoảng
-        // trắng tự động đã ổn định: bỏ cờ nuốt space. Cập nhật chọn do
-        // chính commit dấu câu + khoảng trắng gây ra đến ngay sau đó
-        // (trong 500ms) thì giữ cờ.
-        if (autoSpacePending &&
-            System.currentTimeMillis() - autoSpaceAtMs > 500
-        ) {
+            resetTokenModel()
             clearAutoSpace()
-        }
-        // v6.1: editor tự gửi/xóa thì selection sụp về ô trống,
-        // candidates mất, hoặc span composing sót lại lùi về đầu
-        // ô sau khi tiền tố bị xóa. Chỉ đọc kiểm chứng editor
-        // khi hình học đáng ngờ như vậy, echo gõ thường (con
-        // trỏ cuối vùng, candidates đúng vùng) không thêm IPC.
-        // DISCARD xóa buffer + span sót; nhảy con trỏ thật mà
-        // chữ còn ở vị trí cũ, echo trễ, đuôi autocomplete và
-        // editor controlled nuốt dấu vừa biến đổi đều KEEP để
-        // logic cũ bên dưới xử lý.
-        if (composing.isNotEmpty()) {
-            val composed = composedText()
-            val expectedEnd = if (composingRegionStart >= 0) {
-                composingRegionStart + composed.length
-            } else {
-                -1
-            }
-            val suspicious =
-                (newSelStart == 0 && newSelEnd == 0 &&
-                    expectedEnd != 0) ||
-                    (candidatesStart >= 0 &&
-                        composingRegionStart >= 0 &&
-                        candidatesStart < composingRegionStart) ||
-                    (candidatesStart < 0 &&
-                        composingRegionStart >= 0 &&
-                        newSelStart >= 0 &&
-                        newSelStart == newSelEnd &&
-                        newSelStart != expectedEnd)
-            val ic = currentInputConnection
-            if (suspicious && ic != null) {
-                val action =
-                    ComposingEchoGuard.syncActionOnSelection(
-                        composedLength = composed.length,
-                        knownRegionStart = composingRegionStart,
-                        newSelStart = newSelStart,
-                        newSelEnd = newSelEnd,
-                        candidatesStart = candidatesStart,
-                        candidatesEnd = candidatesEnd,
-                        editorEmpty = editorEmptyState(ic),
-                        textBeforeEndsWithComposed =
-                            readTextBeforeCursor(
-                                ic, composed.length,
-                            )?.endsWith(composed, ignoreCase = true),
-                        composedAtExpectedRegion =
-                            composedAtExpectedRegion(ic, composed),
-                        hasContext = composingHasContext(),
-                        pendingTransformAgeMs = pendingEchoAgeMs(),
-                        contextGone = pendingContextGone(ic),
-                    )
-                if (action ==
-                    ComposingEchoGuard.SyncAction.DISCARD &&
-                    !recentDeleteToken()
-                ) {
-                    discardComposingFromEditor()
-                    refreshSuggestions()
-                    if (imeMode == ImeMode.TEXT) {
-                        maybeAutoCapitalize()
-                    }
-                    return
-                }
-            }
-        }
-        if (sentVariants.isNotEmpty()) verifySentGuard()
-        if (editGuard != null) {
-            // Raw dang mo giua doan: echo cham/revert/
-            // snapshot teleport khong phai nhay con tro.
-            // Van ban nguyen + con tro dung mo hinh = echo
-            // cham, giu raw. Van ban nguyen + con tro cho
-            // khac = cham that. Van ban lech mo hinh =
-            // editor ghi de, giu raw, edit guard dung lai.
-            val eg = editGuard!!
-            val icEg = currentInputConnection
-            val expBefore = eg.prefix +
-                commitJournal.toString() + composedText()
-            val expAfter = eg.tail
-            val beforeNow = icEg?.let {
-                readTextBeforeCursor(
-                    it,
-                    maxOf(4096, expBefore.length + 256),
-                )
-            }
-            val afterNow = icEg?.getTextAfterCursor(
-                maxOf(4096, expAfter.length + 256), 0,
-            )?.toString()
-            if (beforeNow != null && afterNow != null) {
-                // Echo stage cu (doc tre/stale): hinh hoc
-                // dung stage truoc trong mo hinh thi giu
-                // raw, khong finish token giua chung
-                // (dda + x thanh dax khi snapshot tre).
-                val modelRegionStart = expBefore.length -
-                    composedText().length
-                val staleStageEcho =
-                    composing.isNotEmpty() &&
-                        newSelStart == newSelEnd &&
-                        pendingEchoStages.any {
-                            val stageEnd = modelRegionStart +
-                                it.composed.length
-                            newSelStart == stageEnd &&
-                                (candidatesStart ==
-                                    modelRegionStart &&
-                                    candidatesEnd == stageEnd ||
-                                    candidatesStart < 0)
-                        } && newSelStart != expBefore.length
-                if (staleStageEcho) return
-                when {
-                    beforeNow == expBefore &&
-                        afterNow == expAfter -> {
-                        if (composing.isEmpty() &&
-                            imeMode == ImeMode.TEXT
-                        ) {
-                            maybeAutoCapitalize()
-                        }
-                        return
-                    }
-                    beforeNow + afterNow ==
-                        expBefore + expAfter &&
-                        (afterNow == expAfter ||
-                            (System.currentTimeMillis() -
-                                lastBackspaceAtMs < 700 &&
-                                beforeNow.length <
-                                expBefore.length)) -> {
-                        // Xoa/chen xep hang chua ap dung:
-                        // giu mo hinh, khong chup lai diem
-                        // chia theo anh chup giua chung.
-                        verifyEditGuard()
-                        return
-                    }
-                    beforeNow + afterNow ==
-                        expBefore + expAfter &&
-                        (composing.isNotEmpty() ||
-                            (eg.capturedRawOpen &&
-                                commitJournal.isEmpty() &&
-                                System.currentTimeMillis() -
-                                eg.atMs < 2000)) &&
-                        afterNow.isEmpty() &&
-                        expAfter.isNotEmpty() -> {
-                        // Snapshot/revert teleport con tro
-                        // ve cuoi khi raw dang mo giua doan:
-                        // dua ve diem mo hinh, giu raw/model.
-                        guardRepairAtMs =
-                            System.currentTimeMillis()
-                        icEg.setSelection(expBefore.length, expBefore.length)
-                        recordOwnEcho(expBefore.length)
-                        guardRepairAtMs =
-                            System.currentTimeMillis()
-                        return
-                    }
-                    beforeNow + afterNow ==
-                        expBefore + expAfter -> {
-                        finishComposingKeepText(
-                            captureEdit = true,
-                        )
-                        refreshSuggestions()
-                        return
-                    }
-                    else -> {
-                        verifyEditGuard()
-                        return
-                    }
-                }
-            }
-        }
-        // Chỉ chốt khi con trỏ ra NGOÀI vùng composing kỳ vọng.
-        // Echo chọn vùng app báo trễ lúc gõ nhanh/rollover mang
-        // candidates cũ (vùng "la" 0..2) trong khi con trỏ đã ở
-        // cuối "làm" (3); thanh địa chỉ trình duyệt bôi đen đuôi
-        // autocomplete kéo vùng chọn ra ngoài vùng composing.
-        // ComposingEchoGuard phân biệt các echo đó với nhảy con
-        // trỏ thật (v3.1 Telegram, v4.7 Firefox). Chỉ học điểm
-        // bắt đầu vùng khi đang composing: echo sau khi chốt
-        // token không được để lại điểm bắt đầu cũ cho token sau.
-        var finishForCursorJump = composing.isNotEmpty() &&
-            ComposingEchoGuard.shouldFinishComposing(
-                composingRawLength = composing.length,
-                composedLength = composedText().length,
-                knownRegionStart = composingRegionStart,
-                newSelStart = newSelStart,
-                newSelEnd = newSelEnd,
-                candidatesStart = candidatesStart,
-                candidatesEnd = candidatesEnd,
-            )
-        if (!finishForCursorJump && composing.isNotEmpty() &&
-            candidatesStart < 0 && newSelStart >= 0
-        ) {
-            // Editor không báo candidates (-1, contenteditable
-            // WebView/GeckoView): bản cũ không bao giờ chốt
-            // buffer khi nhảy con trỏ giữa âm tiết, phím sau
-            // ghi đè/xóa nhầm ở vị trí mới. Học neo vùng bằng
-            // văn bản thật trước con trỏ (chữ đang compose
-            // nằm ngay trước neo chọn), sau đó con trỏ rời
-            // cuối vùng kỳ vọng là nhảy thật trừ echo trễ
-            // kiểm chứng được bằng văn bản, xem
-            // ComposingEchoGuard.shouldFinishWithoutCandidates.
-            val composed = composedText()
-            val ic = currentInputConnection
-            if (composingRegionStart < 0) {
-                if (composingRewriteMode &&
-                    newSelStart >= composed.length
-                ) {
-                    // Editor viết-lại: chữ đã commit, neo chọn
-                    // là cuối chữ âm tiết, suy ra đầu vùng như
-                    // bản cũ kể cả khi không đọc được văn bản.
-                    composingRegionStart =
-                        newSelStart - composed.length
-                    composingAnchorUnknownReads = 0
-                } else if (ic != null &&
-                    newSelStart >= composed.length &&
-                    composingAnchorUnknownReads < 4
-                ) {
-                    val before = readTextBeforeCursor(
-                        ic, composed.length,
-                    )
-                    if (before == null) {
-                        composingAnchorUnknownReads++
-                    } else {
-                        composingRegionStart =
-                            ComposingEchoGuard
-                                .regionStartInferred(
-                                    composed.length, newSelStart,
-                                    newSelEnd,
-                                    before.endsWith(
-                                        composed,
-                                        ignoreCase = true,
-                                    ),
-                                )
-                        if (composingRegionStart >= 0) {
-                            composingAnchorUnknownReads = 0
-                        }
-                    }
-                }
-            } else if (newSelStart !=
-                composingRegionStart + composed.length
-            ) {
-                val before = ic?.let {
-                    readTextBeforeCursor(it, composed.length)
-                }
-                finishForCursorJump = ComposingEchoGuard
-                    .shouldFinishWithoutCandidates(
-                        composed.length, composingRegionStart,
-                        newSelStart, newSelEnd,
-                        before?.endsWith(
-                            composed, ignoreCase = true,
-                        ),
-                    )
-            }
-        }
-        if (composing.isEmpty()) {
-            composingAnchorUnknownReads = 0
-        }
-        if (finishForCursorJump && composing.isNotEmpty()) {
-            // Echo cham dung hinh hoc stage cu + duoi that
-            // con nguyen composed = echo tre, ke ca sau
-            // con tro con chu (chen giua doan).
-            val icStale = currentInputConnection
-            if (icStale != null &&
-                composingRegionStart >= 0 &&
-                candidatesStart == composingRegionStart &&
-                pendingEchoStages.any {
-                    candidatesEnd ==
-                        composingRegionStart +
-                        it.composed.length &&
-                        newSelStart == candidatesEnd
-                } &&
-                measureEditorTail(
-                    icStale, composedText(),
-                ).verdict ==
-                EditorCompat.MeasuredVerdict.HONORED
-            ) {
-                finishForCursorJump = false
-            }
-            // v6.9 echo tre hoc nham region token cu (candidates
-            // token truoc dai bang composed hien tai) roi hinh
-            // hoc chon lech lam chot giua token (cook -> côk o
-            // go nhanh echo tre). Duoi do that theo anchor con
-            // dung composed thi con tro that van o cuoi token,
-            // echo la cu: khong chot. Nhay con tro that thi
-            // duoi do o vi tri moi khong HONORED, chot nhu cu.
-            val ic = currentInputConnection
-            val afterCursorEmpty = ic == null ||
-                ic.getTextAfterCursor(1, 0)?.toString()
-                    ?.isEmpty() != false
-            if (ic != null && afterCursorEmpty) {
-                val measuredFinish = measureEditorTail(
-                    ic, composedText(),
-                )
-                if (measuredFinish.verdict ==
-                    EditorCompat.MeasuredVerdict.HONORED ||
-                    (measuredFinish.verdict ==
-                        EditorCompat.MeasuredVerdict.REPAIR &&
-                        (composingRegionStart < 0 ||
-                            kotlin.math.abs(
-                                newSelEnd -
-                                    (composingRegionStart +
-                                        measuredFinish
-                                            .actualTail.length),
-                            ) <= 2))
-                ) {
-                    finishForCursorJump = false
-                }
-                if (probeReadLagCount >= 3 ||
-                    System.currentTimeMillis() -
-                        guardRepairAtMs < 300 ||
-                    composingRewriteMode ||
-                    (measuredFinish.verdict ==
-                        EditorCompat.MeasuredVerdict.UNKNOWN &&
-                        composingRegionStart >= 0 &&
-                        kotlin.math.abs(
-                            newSelEnd -
-                                (composingRegionStart +
-                                    composedText().length),
-                        ) <= 4)
-                ) {
-                    // REPAIR ma con tro dung cuoi duoi do that
-                    // la echo editor hoan/nhan doi (dd thay đ),
-                    // khong phai nhay con tro: giu buffer de
-                    // verify sua, khong chot giua token.
-                    finishForCursorJump = false
-                }
-            }
-        }
-        if (finishForCursorJump && composing.isNotEmpty() &&
-            appendProbeLagCount >= 1
-        ) {
-            val icLag = currentInputConnection
-            if (icLag != null &&
-                measureEditorTail(
-                    icLag, composedText(),
-                ).verdict !=
-                EditorCompat.MeasuredVerdict.HONORED &&
-                (composingRegionStart < 0 ||
-                    newSelEnd != composingRegionStart +
-                    composedText().length)
-            ) {
-                finishForCursorJump = false
-            }
-        }
-        if (!finishForCursorJump && composing.isNotEmpty() &&
-            composingRegionStart >= 0 &&
-            newSelStart >= 0 && newSelStart == newSelEnd &&
-            newSelStart != composingRegionStart +
-                composedText().length &&
-            currentInputConnection?.getTextAfterCursor(1, 0)
-                ?.toString()?.isNotEmpty() == true
-        ) {
-            // Sau con tro con chu ma con tro roi cuoi vung
-            // composing: nhay that ke ca anh chup truoc con
-            // tro tre van ket thuc bang composed.
-            finishForCursorJump = true
-        }
-        if (!finishForCursorJump && composing.isNotEmpty()) {
-            // Echo sau bien doi dau: kiem lai mot lan, editor
-            // controlled hoan chu cu o echo nay thi chuyen
-            // viet-lai ngay, khong doi phim/space sau (v6.0).
-            verifyPendingEcho(fromSelection = true)
-        }
-        if (finishForCursorJump) {
-            val icFinish = currentInputConnection
-            val guardRepaired =
-                verifyLastCommitGuard(immediate = true)
-            if (guardRepaired && composing.isNotEmpty() &&
-                icFinish != null &&
-                icFinish.getTextAfterCursor(1, 0)?.toString()
-                    ?.isEmpty() != false &&
-                measureEditorTail(
-                    icFinish, composedText(),
-                ).verdict ==
-                    EditorCompat.MeasuredVerdict.HONORED
-            ) {
-                // Snapshot/revert teleport trong nhu nhay
-                // con tro, guard vua dung lai duoi dung
-                // composed: huy finish, giu raw go tiep.
-                composingRegionStart =
-                    newSelEnd - composedText().length
-                refreshSuggestions()
-                return
-            }
-            // Nhảy con trỏ: chốt giữ chữ (ý định 1), không xóa.
-            finishComposingKeepText(captureEdit = true)
             refreshSuggestions()
-        } else if (composing.isNotEmpty()) {
-            composingRegionStart =
-                ComposingEchoGuard.regionStartAfter(
-                    composingRegionStart, candidatesStart,
-                    candidatesEnd, composedText().length,
-                    newSelStart, newSelEnd,
-                )
-            if (composingRewriteMode && composingRegionStart < 0 &&
-                newSelStart >= composedText().length
-            ) {
-                // Editor viết-lại không báo candidates: neo vùng
-                // chọn là cuối chữ âm tiết đã commit, suy ra đầu
-                // vùng để nhảy con trỏ thật vẫn chốt buffer,
-                // không xóa nhầm chữ ở vị trí mới khi viết lại.
-                composingRegionStart =
-                    newSelStart - composedText().length
-            }
         }
-        // Nhay con tro giua doan khi raw rong: sau con tro
-        // con chu, guard/journal + trang thai token cu
-        // khong con dung vi tri, huy het truoc khi go tiep
-        // (khong thi guard nhan doi duoi sau con tro).
-        // Snapshot/revert cat chu thi con tro o cuoi van
-        // ban, sau con tro rong, khong vao nhanh nay.
-        if (composing.isEmpty()) {
-            val icJump = currentInputConnection
-            if (icJump != null &&
-                editorEmptyState(icJump) == true &&
-                (commitGuards.isNotEmpty() ||
-                    commitJournal.isNotEmpty() ||
-                    editGuard != null)
-            ) {
-                if (!recentDeleteToken()) {
-                    if (appendProbeLagCount >= 1 ||
-                        probeReadLagCount >= 1 ||
-                        System.currentTimeMillis() -
-                        guardRepairAtMs < 700
-                    ) {
-                        // O trong tam thoi do hang doi ap
-                        // dung tre: hoan quyet dinh gui tin.
-                        schedulePendingClear()
-                    } else {
-                        captureSentGuard()
-                        cancelCommitGuards()
-                    }
-                }
-            } else if (editGuard != null) {
-                verifyEditGuard()
-            }
-            if (editGuard == null &&
-                (commitGuards.isNotEmpty() ||
-                    commitJournal.isNotEmpty() ||
-                    composingRewriteMode) &&
-                icJump != null &&
-                icJump.getTextAfterCursor(1, 0)?.toString()
-                    ?.isNotEmpty() == true
-            ) {
-                val egJump = captureEditGuard(
-                    inferJumpPos(
-                        (journalBase ?: "") +
-                            commitJournal.toString(),
-                        readTextBeforeCursor(icJump, 4096)
-                            ?: "",
-                        icJump.getTextAfterCursor(4096, 0)
-                            ?.toString() ?: "",
-                    ),
-                    forceIntent = true,
-                )
-                if (egJump != null ||
-                    (appendProbeLagCount == 0 &&
-                        probeReadLagCount == 0)
-                ) {
-                    cancelCommitGuards()
-                    assignEditGuard(egJump)
-                    composingRewriteMode = false
-                    composingCommittedText = ""
-                    tokenContextAnchor = null
-                    clearPendingEcho()
-                    consecutiveMeasuredRepairs = 0
-                }
-            }
-        }
-        // Echo khi khong compose co the la editor hoan chu
-        // da chot muon hon timer guard: kiem guard, tiet
-        // che 40ms de echo commit thuong khong doc IPC thua.
-        if (composing.isEmpty() &&
-            (commitGuards.isNotEmpty() ||
-                tombstone.isNotEmpty()) &&
-            System.currentTimeMillis() - lastGuardVerifyAtMs >= 40
-        ) {
-            verifyLastCommitGuard()
-        }
-        // Con trỏ nhảy/dán/xóa về đầu câu: auto-cap tính lại (chỉ khi
-        // không đang composing để không đọc IPC mỗi phím).
         if (composing.isEmpty() && imeMode == ImeMode.TEXT) {
             maybeAutoCapitalize()
         }
@@ -5777,15 +4803,9 @@ class StickerKeyboardService : InputMethodService() {
         if (::keyboardContainer.isInitialized) {
             keyboardContainer.clearPressed()
         }
-        // Ẩn bàn phím: chốt giữ chữ (ý định 1), không xóa âm
-        // tiết dở. Riêng ô đã bị app gửi/xóa sạch thì discard
-        // (v6.1), không giữ chữ sót lại trong ô trống.
-        if (!discardIfEditorCleared(
-                EditorFieldPolicy.IdentityRelation.SAME,
-            )
-        ) {
-            finishComposingKeepText()
-        }
+        // An ban phim: chot dang cuoi neu con tro con dung ky
+        // vong, nguoc lai bo token khong sua editor.
+        finishComposingKeepText()
         // Panel/SEARCH visibility reset theo imeMode để lần mở sau
         // không thấy panel mở trong khi đang gõ vào app.
         resetInputViewToText()
@@ -6540,6 +5560,89 @@ class StickerKeyboardService : InputMethodService() {
         }
     }
 
+    // ================= Tang editor xac dinh v7.0 =================
+
+    /**
+     * Thuc thi ops cua [DeterministicEditor] qua InputConnection
+     * trong mot batch. Append = commitText(text, 1) thay vung
+     * chon neu co; Replace = deleteSurroundingText + commitText;
+     * DeleteBefore = deleteSurroundingText. TYPE_NULL gui phim
+     * cung. Lenh tra false thi gui phim cung tuong ung theo hop
+     * dong API (false = chua thuc hien), khong doc lai van ban
+     * de doan trang thai editor, khong timer sua chu.
+     */
+    private fun executeDetOps(ops: List<DeterministicEditor.Op>) {
+        if (ops.isEmpty()) return
+        val ic = currentInputConnection ?: return
+        val keyEventsOnly = isKeyEventsOnlyField()
+        fun commitPart(text: String) {
+            if (text.isEmpty()) return
+            if (keyEventsOnly) {
+                sendTextAsKeyEvents(text)
+            } else if (!ic.commitText(text, 1)) {
+                sendTextAsKeyEvents(text)
+            }
+        }
+        fun deletePart(count: Int) {
+            if (count <= 0) return
+            if (keyEventsOnly) {
+                repeat(count) {
+                    sendDownUpKeyEvents(
+                        android.view.KeyEvent.KEYCODE_DEL,
+                    )
+                }
+            } else if (!ic.deleteSurroundingText(count, 0)) {
+                repeat(count) {
+                    sendDownUpKeyEvents(
+                        android.view.KeyEvent.KEYCODE_DEL,
+                    )
+                }
+            }
+        }
+        ic.beginBatchEdit()
+        try {
+            for (op in ops) {
+                when (op) {
+                    is DeterministicEditor.Op.Append ->
+                        commitPart(op.text)
+                    is DeterministicEditor.Op.Replace -> {
+                        deletePart(op.deleteCount)
+                        commitPart(op.text)
+                    }
+                    is DeterministicEditor.Op.DeleteBefore ->
+                        deletePart(op.count)
+                }
+            }
+        } finally {
+            ic.endBatchEdit()
+        }
+    }
+
+    /** Xoa mo hinh raw token, khong sua editor. */
+    private fun resetTokenModel() {
+        composing.clear()
+        composingCancel.clear()
+        composingLiteralTail = false
+        composingRegionStart = -1
+        composingCommittedText = ""
+        clearPendingEscape()
+    }
+
+    /** Bo token ca mo hinh lan display da gui, khong sua editor. */
+    private fun abandonToken() {
+        detEditor.abandonToken()
+        resetTokenModel()
+    }
+
+    /** Dong bo display cua raw token hien tai vao editor. */
+    private fun syncDisplayToEditor() {
+        executeDetOps(
+            detEditor.syncTo(
+                if (composing.isEmpty()) "" else composedText(),
+            ),
+        )
+    }
+
     private fun onKey(key: String) {
         // SPACE: delete chờ xuống trước nên flush delete.
         // DEL: chính là hành động xóa, không flush pending delete
@@ -6654,94 +5757,60 @@ class StickerKeyboardService : InputMethodService() {
         if (imeMode == ImeMode.MEDIA || imeMode == ImeMode.CLIPBOARD ||
             imeMode == ImeMode.SETTINGS
         ) {
-            // Rollover: phím chữ chạm xuống đúng lúc panel vừa mở
-            // bằng ngón kia — không gõ xuyên qua panel vào app.
             return 0
         }
         if (isPasswordField() || !isTelexAllowedField()) {
-            // Mật khẩu/email/username/TYPE_NULL/số: commit thẳng
-            // từng ký tự, không composing lộ chữ, không Telex bỏ
-            // dấu ("maisa" ở ô username giữ nguyên), không gợi ý.
-            // Ô URI thanh địa chỉ trình duyệt KHÔNG vào đây:
-            // Telex bật để tìm kiếm tiếng Việt (v4.7).
-            val ic = currentInputConnection ?: return 0
+            // Mat khau/email/username/TYPE_NULL/so: commit thang
+            // tung ky tu, khong Telex, khong goi y. TYPE_NULL di
+            // phim cung trong executeDetOps.
+            if (composing.isNotEmpty()) abandonToken()
             var ch = key
             if (shiftOn && ch.length == 1 && ch[0].isLetter()) {
                 ch = ch.uppercase()
                 consumeShiftOnce()
             }
-            commitTextOrKeyEvents(ic, ch)
+            detEditor.noteExternalCommit(
+                ch, trackTail = !isPasswordField(),
+            )
+            executeDetOps(
+                listOf(DeterministicEditor.Op.Append(ch)),
+            )
             return ch.length
         }
-        val ic = currentInputConnection ?: return 0
-        lastJournalAtMs = System.currentTimeMillis()
-        keySeq++
-        recordModelSnap()
-        // Cham con tro giua doan khi raw rong (doan da on
-        // dinh, token truoc da chot) ma echo cham chua
-        // toi: sau con tro con chu la dau hieu nhay duy
-        // nhat truoc phim dau tien. Khong verify o day
-        // thi anchor lay journal cuoi doan, echo cham den
-        // giua token finish/garble token chen.
-        if (editGuard != null || sentVariants.isNotEmpty() ||
-            ic.getTextAfterCursor(1, 0)?.toString()
-                ?.isNotEmpty() == true ||
-            (composing.isEmpty() && tombstone.isNotEmpty())
-        ) {
-            verifyLastCommitGuard()
-        }
-        if (composing.isEmpty()) {
-            tokenStartedAtMs = System.currentTimeMillis()
-        }
-        if (composing.isNotEmpty()) {
-            var replacement = key
-            if (shiftOn && replacement.length == 1 &&
-                replacement[0].isLetter()
-            ) {
-                replacement = replacement.uppercase()
-            }
-            if (replaceSelectionInComposing(replacement)) {
-                consumeShiftOnce()
-                return replacement.length
-            }
+        // Boi den tay: phim thay dung vung chon, token cu bo
+        // (chu token cu ngoai vung chon o lai nhu van ban thuong).
+        val replacingSelection = detEditor.hasManualSelection
+        if (replacingSelection && composing.isNotEmpty()) {
+            abandonToken()
         }
         if (key == "." || key == "," || key == "!" || key == "?" ||
             key == ";" || key == ":"
         ) {
-            // Dấu câu dính vào từ trước: xóa khoảng trắng thừa
-            // ("từ ." → "từ."). Chốt từ bằng dấu câu cũng học từ.
             commitComposing(learn = true)
             consumeShiftOnce()
-            val before = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
-            if (before.endsWith(" ") && before.length >= 2 &&
-                (before[before.length - 2].isLetterOrDigit())
+            val tail = detEditor.committedTail
+            if (!replacingSelection && tail != null &&
+                tail.length >= 2 && tail.endsWith(" ") &&
+                tail[tail.length - 2].isLetterOrDigit()
             ) {
-                deleteBeforeCursorOrKeyEvents(ic, 1)
-                if (commitJournal.isNotEmpty() &&
-                    commitJournal[commitJournal.length - 1] == ' '
-                ) {
-                    commitJournal.deleteCharAt(
-                        commitJournal.length - 1,
-                    )
-                }
+                executeDetOps(detEditor.deleteBefore(1))
             }
-            // Khoảng trắng sau dấu câu (Settings, mặc định tắt): logic
-            // dùng chung PunctuationSpacing nhận diện token email/url/
-            // domain/scheme/số thập phân/giờ trong cả ô chat thường,
-            // không chèn khoảng trắng phá token.
-            // Chỉ đọc 64 ký tự trước con trỏ (IPC sang app đích) khi
-            // setting khoảng trắng sau dấu câu đang bật.
             val addSpace = settings.spaceAfterPunctuation &&
                 PunctuationSpacing.shouldAutoSpace(
                     enabled = true,
                     structuredField = isStructuredField(),
                     punct = key,
                     textBeforePunct =
-                        ic.getTextBeforeCursor(64, 0)?.toString() ?: "",
+                        detEditor.committedTail ?: "",
                 )
-            commitTextOrKeyEvents(ic, if (addSpace) "$key " else key)
-            verifyLastCommitGuard()
-            if (key == "." || key == "!" || key == "?") lastSpaceMs = 0L
+            executeDetOps(
+                detEditor.commitBoundary(
+                    if (addSpace) "$key " else key,
+                ),
+            )
+            if (key == "." || key == "!" || key == "?") {
+                lastSpaceMs = 0L
+            }
             if (addSpace) {
                 markAutoSpace()
                 maybeAutoCapitalize()
@@ -6750,19 +5819,14 @@ class StickerKeyboardService : InputMethodService() {
             return if (addSpace) 2 else 1
         }
         if (key.length == 1 && key[0].isDigit()) {
-            // Hàng số riêng: số commit thẳng, không vào buffer Telex
-            // (trang ký tự số cũng vậy qua nhánh symbolMode dưới).
-            // Số nằm giữa token dài literal (username123tions) thì
-            // đuôi chữ sau số vẫn literal; số sau âm tiết Việt
-            // thường thì biên token như cũ.
             val digitInLongToken =
                 (composingLiteralTail &&
                     !composingLiteralTailFromBackspace) ||
-                (composing.length > 12 &&
-                    composedText() == composing.toString())
+                    (composing.length > 12 &&
+                        composedText() == composing.toString())
             commitComposing(learn = true)
             consumeShiftOnce()
-            commitTextOrKeyEvents(ic, key)
+            executeDetOps(detEditor.commitBoundary(key))
             if (digitInLongToken) composingLiteralTail = true
             refreshSuggestions()
             return 1
@@ -6770,7 +5834,7 @@ class StickerKeyboardService : InputMethodService() {
         if (symbolMode) {
             commitComposing(learn = true)
             consumeShiftOnce()
-            commitTextOrKeyEvents(ic, key)
+            executeDetOps(detEditor.commitBoundary(key))
             refreshSuggestions()
             return 1
         }
@@ -6779,32 +5843,19 @@ class StickerKeyboardService : InputMethodService() {
             ch = ch.uppercase()
             consumeShiftOnce()
         }
-        // Đuôi literal mà buffer đã xóa hết: chỉ còn literal khi
-        // ký tự ngay trước con trỏ vẫn là chữ/số của token dài
-        // (xóa lùi qua phần đã chốt); đã về khoảng trắng/đầu ô
-        // hoặc con trỏ nhảy chỗ khác thì tắt cờ, gõ Việt bình
-        // thường. Chỉ đọc IPC ở trạng thái hiếm này.
+        // Duoi literal da xoa het buffer: chi con literal khi
+        // duoi van ban ta commit van ket thuc bang chu/so cua
+        // token dai; mat theo doi thi tat co, go Viet thuong.
         if (composing.isEmpty() && composingLiteralTail) {
             if (composingLiteralTailFromBackspace) {
-                // Buffer khóa literal bởi backspace đã xóa hết:
-                // từ đó không còn, gõ tiếp là từ mới kể cả khi
-                // sát chữ trước không có khoảng trắng.
                 composingLiteralTail = false
             } else {
-                val before = ic.getTextBeforeCursor(1, 0)?.toString()
-                if (before.isNullOrEmpty() ||
-                    !before[before.length - 1].isLetterOrDigit()
-                ) {
+                val last = detEditor.committedTail?.lastOrNull()
+                if (last == null || !last.isLetterOrDigit()) {
                     composingLiteralTail = false
                 }
             }
         }
-        // Gõ lại sau xóa ký tự: khóa literal do backspace đặt
-        // phải mở lại Telex khi buffer đã về âm tiết Việt hoặc
-        // phím mới khép thành âm tiết Việt (nhaws + c = nhắc,
-        // casa + n = cấn), không vướng nguyên văn tới khi xóa
-        // hết từ (video user 19/12). Token cấu trúc lạ gõ tiếp
-        // nguyên văn (server + e) vẫn giữ khóa.
         if (composing.isNotEmpty() && composingLiteralTail &&
             composingLiteralTailFromBackspace && ch.length == 1 &&
             shouldResumeAfterBackspace(
@@ -6813,16 +5864,15 @@ class StickerKeyboardService : InputMethodService() {
         ) {
             composingLiteralTail = false
         }
-        // Thêm dấu thoải mái vào chữ đã chốt trước con trỏ
-        // (lỗi user 23:23 18/12: "gi" + cách + xóa cách + f
-        // không ra "gì" vì buffer đã chốt ở space, f thành
-        // token mới). Buffer trống + phím biến đổi Telex thì
-        // nạp lại chữ ngay trước con trỏ vào composing rồi áp
-        // phím như đang gõ dở, mọi dấu, không autocorrect.
+        // Them dau vao chu da chot truoc con tro (xoa space roi
+        // go f: gi -> gi huyen). Chi khi khong boi den tay.
         if (composing.isEmpty() && !composingLiteralTail &&
-            tryReadoptWordBeforeCursor(ic, ch)
+            !replacingSelection &&
+            currentInputConnection?.let {
+                tryReadoptWordBeforeCursor(it, ch)
+            } == true
         ) {
-            updateComposing()
+            syncDisplayToEditor()
             refreshSuggestions()
             return 0
         }
@@ -6846,133 +5896,9 @@ class StickerKeyboardService : InputMethodService() {
                 if (pendSession != null) {
                     composingCancel.restore(pendSession)
                 }
-                updateComposing()
+                syncDisplayToEditor()
                 refreshSuggestions()
                 return 0
-            }
-        }
-        // Nhay con tro ma echo chua toi: phim chu dau tien
-        // sau cham thay sau con tro con chu ma van ban truoc
-        // con tro khong ket thuc anchor + composed thi chot
-        // giu chu tai cho, phim nay mo token moi tai vi tri
-        // moi (anh + em -> anhem). Doc tre trung chu hai
-        // phia con tro cung la dau hieu nhay.
-        run {
-            val afterEmptyNow = ic.getTextAfterCursor(1, 0)
-                ?.toString()?.isEmpty() != false
-            val prevKeyAfterEmpty = lastKeyAfterEmpty
-            val jumpAtKey = composing.isNotEmpty() &&
-                editGuard == null &&
-                ch.length == 1 && ch[0].isLetter() &&
-                !afterEmptyNow &&
-                (appendProbeLagCount == 0 ||
-                    prevKeyAfterEmpty == true)
-            lastKeyAfterEmpty = afterEmptyNow
-            if (jumpAtKey) {
-                val composedNow = composedText()
-                val expectedSuffix =
-                    (tokenContextAnchor ?: "") + composedNow
-                val beforeNow = readTextBeforeCursor(
-                    ic, expectedSuffix.length + 8,
-                )
-                val afterNowText = ic.getTextAfterCursor(
-                    maxOf(
-                        composedNow.length,
-                        (journalBase ?: "").length +
-                            commitJournal.length,
-                    ), 0,
-                )?.toString() ?: ""
-                val journalIntent = (journalBase ?: "") +
-                    commitJournal.toString()
-                val duplicateAcross =
-                    prevKeyAfterEmpty == true &&
-                        afterNowText.isNotEmpty() &&
-                        (afterNowText.startsWith(
-                            composedNow, ignoreCase = true,
-                        ) || (afterNowText.length <
-                            composedNow.length &&
-                            composedNow.endsWith(
-                                afterNowText,
-                                ignoreCase = true,
-                            )) || (journalIntent.isNotEmpty() &&
-                            afterNowText.startsWith(
-                                journalIntent,
-                                ignoreCase = true,
-                            )))
-                if (beforeNow != null &&
-                    (!beforeNow.endsWith(
-                        expectedSuffix, ignoreCase = true,
-                    ) || duplicateAcross)
-                ) {
-                    finishComposingKeepText(
-                        captureEdit = true,
-                    )
-                }
-            }
-            // Cham con tro khi hang doi ap dung tre chua
-            // hien van ban: lenh xep hang chen trung vao
-            // diem cham thanh garble trung tien to (c+ch),
-            // sau con tro trong. Chot token dang mo, mo
-            // edit guard tai bien tu sau diem trung.
-            if (composing.isNotEmpty() &&
-                editGuard == null &&
-                appendProbeLagCount >= 1 && afterEmptyNow &&
-                ch.length == 1 && ch[0].isLetter()
-            ) {
-                val intent = (journalBase ?: "") +
-                    commitJournal.toString() + composedText()
-                val editorFull = (readTextBeforeCursor(
-                    ic, 4096,
-                ) ?: "") + (ic.getTextAfterCursor(
-                    4096, 0,
-                )?.toString() ?: "")
-                var dupAt = 0
-                while (dupAt < minOf(
-                        editorFull.length, intent.length,
-                    ) && editorFull[dupAt].equals(
-                        intent[dupAt], ignoreCase = true,
-                    )
-                ) {
-                    dupAt++
-                }
-                val duplicateGarble =
-                    !recentDeleteToken() &&
-                        editorFull.length >= 2 &&
-                        editorFull.length <=
-                        intent.length - 4 &&
-                        dupAt >= 1 &&
-                        editorFull.length - dupAt >= 2 &&
-                        intent.startsWith(
-                            editorFull.substring(dupAt),
-                            ignoreCase = true,
-                        ) &&
-                        !intent.startsWith(
-                            editorFull, ignoreCase = true,
-                        )
-                if (duplicateGarble) {
-                    val boundary = (1 until intent.length)
-                        .firstOrNull { pos ->
-                            intent[pos - 1] in
-                                " \n.,!?;:" && pos > dupAt
-                        }
-                    if (boundary != null) {
-                        val egGarble = EditGuard(
-                            intent.substring(0, boundary),
-                            intent.substring(boundary),
-                            System.currentTimeMillis(),
-                        )
-                        ic.finishComposingText()
-                        composing.clear()
-                        composingCancel.clear()
-                        composingLiteralTail = false
-                        composingRegionStart = -1
-                        composingCommittedText = ""
-                        tokenContextAnchor = null
-                        clearPendingEcho()
-                        cancelCommitGuards()
-                        assignEditGuard(egGarble)
-                    }
-                }
             }
         }
         composingLiteralTail = appendTelexKey(
@@ -6981,7 +5907,15 @@ class StickerKeyboardService : InputMethodService() {
         ) { prefix ->
             commitComposingOverflowPrefix(prefix)
         }
-        updateComposing()
+        if (replacingSelection) {
+            executeDetOps(
+                detEditor.startTokenReplacingSelection(
+                    composedText(),
+                ),
+            )
+        } else {
+            syncDisplayToEditor()
+        }
         refreshSuggestions()
         return 0
     }
@@ -7069,11 +6003,15 @@ class StickerKeyboardService : InputMethodService() {
         ic: android.view.inputmethod.InputConnection,
         ch: String,
     ): Boolean {
+        // v7.0 xac dinh: doc chu ngay truoc con tro (dau vao cua
+        // tinh nang them dau, khong phai probe sua chu), engine
+        // xac nhan nap lai duoc va phim that su bien doi thi xoa
+        // dung chu do roi token moi hien dang co dau qua
+        // syncDisplayToEditor o caller. Xoa tra false thi huy,
+        // phim di duong thuong, khong doan trang thai editor.
         if (!isTelexModifierKey(ch)) return false
-        if (tryReadoptSelectedWord(ic, ch)) return true
-        val (beforeSnapshot, snapshotWindow) =
-            readSnapshot(ic, 24)
-        val before = beforeSnapshot ?: return false
+        val before = ic.getTextBeforeCursor(24, 0)?.toString()
+            ?: return false
         var start = before.length
         while (start > 0 && before[start - 1].isLetter()) start--
         val word = before.substring(start)
@@ -7089,108 +6027,28 @@ class StickerKeyboardService : InputMethodService() {
         }
         val rawAfter = TelexEngine.readoptBuffer(word, ch[0])
         if (rawAfter == null) {
-            // Phím thoát w lặp sau chữ đã chốt (canw + w):
-            // nối literal như cans + s, không composing ư.
             if (!TelexEngine.isEscapeRepeatLiteral(word, ch[0])) {
                 return false
             }
-            val selectedNow = ic.getSelectedText(0)
-            if (selectedNow == null) {
-                if (editorSelStart >= 0 &&
-                    editorSelEnd > editorSelStart
-                ) {
-                    return false
-                }
-            } else if (selectedNow.isNotEmpty()) {
-                val wordEndsWithCoda =
-                    word.last().lowercaseChar() in
-                        "bcdfghjklmnpqrstvwxzđ"
-                val autocompleteSuffix =
-                    selectedNow[0].isWhitespace() ||
-                        (selectedNow[0].isLetter() &&
-                            wordEndsWithCoda)
-                if (!autocompleteSuffix) return false
-            }
-            // Commit qua đường kiểm chứng: editor trả false
-            // nhưng đã chèn mà caller gõ tiếp phím này là
-            // nhân đôi; chưa chèn chứng minh được mới gửi
-            // phím cứng, không đọc được thì không gửi mù.
-            commitTextOrKeyEvents(ic, ch)
+            executeDetOps(detEditor.commitBoundary(ch))
             return true
         }
-        // Vùng chọn hiện tại: rỗng thì readopt như cũ; có chữ
-        // được chọn thì chỉ readopt khi đó là đuôi
-        // autocomplete sau một chữ trọn vẹn — đuôi bắt đầu
-        // bằng khoảng trắng (gợi ý từ tiếp theo: tiếng +
-        // " việt") hoặc chữ trước neo đã khép bằng phụ âm cuối
-        // và đuôi là phần nối gợi ý (tiến + "g việt"). Neo
-        // chọn nằm giữa chữ chưa khép (tiế + bôi đen "ng")
-        // là bôi đen tay trong chữ: chặn readopt. App không
-        // trả được chữ được chọn mà đang theo dõi có vùng
-        // chọn thì chặn cho an toàn như bản cũ.
-        val selected = ic.getSelectedText(0)
-        if (selected == null) {
-            if (editorSelStart >= 0 &&
-                editorSelEnd > editorSelStart
-            ) {
-                return false
-            }
-        } else if (selected.isNotEmpty()) {
-            val wordEndsWithCoda = word.last().lowercaseChar() in
-                "bcdfghjklmnpqrstvwxzđ"
-            val autocompleteSuffix = selected[0].isWhitespace() ||
-                (selected[0].isLetter() && wordEndsWithCoda)
-            if (!autocompleteSuffix) return false
-        }
         if (!ic.deleteSurroundingText(word.length, 0)) {
-            // false không đồng nghĩa chưa xóa: editor lạ có
-            // thể đã xóa chữ rồi mới trả false, bản cũ trả
-            // false luôn làm chữ đã chốt biến mất và phím dấu
-            // thành token mới. Đối chiếu ảnh chụp trước/sau
-            // cùng cửa sổ 24 ký tự như fallback xóa v5.8: đã
-            // đổi là đã xóa, nạp buffer như thường; không đổi
-            // chứng minh được và không có vùng chọn đuôi
-            // autocomplete thì xóa bằng KEYCODE_DEL rồi kiểm
-            // chứng lại mới nạp; không đọc được thì không nạp
-            // mù (nạp khi chữ cũ còn đó là nhân đôi chữ).
-            val after = readTextBeforeCursor(ic, before.length)
-            val verdict = EditorCompat.deleteFallbackVerdict(
-                word.length, before, after, snapshotWindow,
-            )
-            when (verdict) {
-                EditorCompat.FallbackVerdict.ALREADY_APPLIED ->
-                    Unit
-                EditorCompat.FallbackVerdict.SEND_FALLBACK -> {
-                    if (selected?.isNotEmpty() == true) {
-                        return false
-                    }
-                    repeat(word.length) {
-                        sendDownUpKeyEvents(
-                            android.view.KeyEvent.KEYCODE_DEL,
-                        )
-                    }
-                    val afterDel = readTextBeforeCursor(
-                        ic, before.length,
-                    ) ?: return false
-                    if (afterDel == before) return false
-                }
-                EditorCompat.FallbackVerdict.UNKNOWN ->
-                    return false
-            }
+            return false
         }
+        detEditor.noteReadopted(word.length)
         composing.clear()
         composing.append(rawAfter)
         composingLiteralTail = false
         composingRegionStart = -1
         composingCommittedText = ""
-        clearPendingEcho()
-        val cancelIndex = TelexEngine.toneCancelDisplayIndex(word, ch[0])
+        composingCancel.clear()
+        val cancelIndex =
+            TelexEngine.toneCancelDisplayIndex(word, ch[0])
         if (cancelIndex >= 0) {
             composingCancel.add(ch[0].lowercaseChar(), cancelIndex)
         }
         refreshToneCancelSession(composing, composingCancel)
-        // Nhấn giữ chọn ký tự phụ ngay sau phím này: hoàn tác
-        // phải khôi phục chữ gốc, không xóa mất chữ đã nạp.
         if (downUndoState.valid) {
             downUndoState.adoptedWordBefore = word
         }
@@ -8258,366 +7116,10 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     private fun updateComposing() {
-        val ic = currentInputConnection ?: return
-        if (composing.isEmpty()) {
-            // Buffer rỗng ở đây nghĩa là vừa XÓA ký tự composing cuối
-            // (backspace hết âm tiết, hoặc 'z' gỡ dấu cuối): phải xóa
-            // vùng composing khỏi editor (ý định 2). Dùng
-            // finishComposingText() ở đây sẽ chốt ký tự cuối lại,
-            // không xóa — lỗi chặn audit r2.
-            deleteComposingFromEditor(ic)
-            return
-        }
-        val composed = composedText()
-        recordOwnEcho(
-            modelCursorPos(),
-            modelCursorPos() - composed.length,
-            modelCursorPos(),
-        )
-        recordOwnEcho(modelCursorPos())
-        if (appendProbeLagCount >= 1 &&
-            editorEmptyState(ic) == true &&
-            sentVariants.isNotEmpty()
-        ) {
-            recordOwnEcho(0)
-        }
-        if (composingRewriteMode) {
-            if (composingCommittedText.isEmpty()) {
-                // Token moi trong rewrite mode: chup anchor
-                // ngu canh truoc khi viet chu dau token.
-                tokenContextAnchor = tokenAnchor()
-                    ?: cleanSentAnchor(
-                        readTextBeforeCursor(
-                            ic, 48,
-                        )?.takeLast(48),
-                    )
-            }
-            val previousRewrite = composingCommittedText
-            rewriteComposingInEditor(ic, composed)
-            // v6.9: len lich do lai duoi sau 70ms/echo ke.
-            // Editor ap dung lenh tre (WebView/Flutter) co
-            // the lech sau rewrite dong bo; verify do that
-            // hoi tu ve compose(raw) thay vi mu vinh vien
-            // trong rewrite mode nhu ban cu.
-            schedulePendingEcho(
-                previousRewrite, composed, null,
-                composed.length +
-                    EditorCompat.FALLBACK_CONTEXT_CHARS,
-            )
-            return
-        }
-        // Chữ âm tiết phím trước đã hiện trong editor, để nếu
-        // editor bắt đầu từ chối composing giữa âm tiết thì
-        // viết-lại xóa đúng phần cũ, không nhân đôi.
-        val previous = composingCommittedText
-        // Vong 5 F4: token moi xoa lich su stage token cu,
-        // ghi stage moi phim ke ca append sessionProven
-        // khong qua schedulePendingEcho.
-        if (previous.isEmpty() &&
-            pendingEchoComposed.isEmpty()
-        ) {
-            pendingEchoStages.clear()
-        }
-        recordPendingEchoStage(composed)
-        // v6.0: bien doi dau (a->á, aa->â, dd->đ, tiêng->
-        // tiếng) luon do bang anh chup rong truoc/sau lenh,
-        // khong chi endsWith cua so hep (editor chen á sau a
-        // thanh "aá" tung duoc cham HONORED). Append do o
-        // phim dau am tiet + dinh ky token dai nhu v5.8.
-        val transform = previous.isNotEmpty() &&
-            !composed.startsWith(previous)
-        val probe = composingProbe.shouldProbe(previous, composed)
-        // v6.9: verify bat dong bo len lich o MOI phim (probe
-        // moi phim), ke ca append sessionProven: echo hoan/
-        // mat span sau doc dong bo HONORED van bi bat sau
-        // 70ms/echo/commit, khong thua ky tu toi space nhu
-        // cook -> coook. Timer dat lai moi phim nen mot lan
-        // doc sau burst, khong doc tung phim o timer.
-        var scheduleVerify = transform || probe
-        val minWindow = maxOf(composed.length, previous.length) +
-            EditorCompat.FALLBACK_CONTEXT_CHARS
-        val (beforeSnapshot, window) = when {
-            transform -> readSnapshot(ic, minWindow)
-            probe -> readTextBeforeCursor(ic, minWindow) to
-                minWindow
-            else -> null to minWindow
-        }
-        if (previous.isEmpty()) {
-            // v6.9 chup anchor ngu canh dau token tu anh chup
-            // truoc lenh (beforeSnapshot la van ban truoc
-            // token o phim dau; readopt thi anchor chua ca tu
-            // cu, measuredRepair UNKNOWN fallback judge, an
-            // toan). Ghi de anchor token truoc ke ca khi doc
-            // null.
-            tokenContextAnchor = tokenAnchor()
-                ?: cleanSentAnchor(
-                    beforeSnapshot?.takeLast(48),
-                )
-        }
-        if (ic.setComposingText(composed, 1)) {
-            if (probe) {
-                var after = readTextBeforeCursor(ic, window)
-                if (after != null &&
-                    !after.endsWith(composed) &&
-                    ic.getTextAfterCursor(composed.length, 0)
-                        ?.toString()?.startsWith(composed) == true
-                ) {
-                    // Editor giu con tro truoc vung composing:
-                    // chu van vao editor, khong phai bi nuot.
-                    val context = if (previous.isNotEmpty() &&
-                        beforeSnapshot?.endsWith(previous) == true
-                    ) {
-                        beforeSnapshot.dropLast(previous.length)
-                    } else {
-                        beforeSnapshot ?: ""
-                    }
-                    after = context + composed
-                }
-                // v6.9 duong nhanh do truc tiep: anh chup sau
-                // dung bang ngu canh truoc + composed (cat cua
-                // so khi bao hoa) la HONORED, khong chay judge
-                // ung vien nang o moi phim go nhanh. Lech moi
-                // vao judgeSnapshot phan loai stale nhu cu.
-                val fastContext = if (beforeSnapshot != null &&
-                    (previous.isEmpty() ||
-                        beforeSnapshot.endsWith(
-                            previous, ignoreCase = true,
-                        ))
-                ) {
-                    beforeSnapshot.dropLast(previous.length)
-                } else {
-                    null
-                }
-                val fastExpected = fastContext?.plus(composed)
-                if (after != null && fastExpected != null &&
-                    (after.equals(fastExpected, ignoreCase = true) ||
-                        (after.length >= window &&
-                            after.equals(
-                                fastExpected.takeLast(window),
-                                ignoreCase = true,
-                            )))
-                ) {
-                    composingProbe.judge(previous, composed, after)
-                    composingCommittedText = composed
-                    if (scheduleVerify) {
-                        schedulePendingEcho(
-                            previous, composed,
-                            beforeSnapshot, window,
-                        )
-                    }
-                    return
-                }
-                // v6.9 do duoi that truoc judge: anchor do
-                // duoc thi khong chay judge ung vien nang moi
-                // phim lech. HONORED la dung; REPAIR nhan doi
-                // sua ngay; REPAIR khac hoan verify (doc tre/
-                // ap dung tre khong phan biet duoc dong bo);
-                // UNKNOWN moi judge fallback nhu cu.
-                if (after != null && beforeSnapshot != null &&
-                    after == beforeSnapshot
-                ) {
-                    probeReadLagCount++
-                    // Append ma anh chup khong doi la doc/ap
-                    // dung tre that (apply-delay/stale): moi
-                    // lenh sua dua tren anh chup cu deu xep
-                    // hang sau lenh chua ap dung lam nhan
-                    // doi. Revert dong bo chi lag o phim bien
-                    // doi, append sau do honored reset.
-                    if (!transform) appendProbeLagCount++
-                }
-                val measuredFirst = measureEditorTail(
-                    ic, composed,
-                )
-                if (measuredFirst.verdict ==
-                    EditorCompat.MeasuredVerdict.HONORED
-                ) {
-                    // Chi reset lag khi anh chup that su ket
-                    // thuc bang composed hien tai: anchor
-                    // khop o lan xuat hien cu trong van ban
-                    // tre khong chung minh editor da bat kip.
-                    if (after?.endsWith(
-                            composed, ignoreCase = true,
-                        ) == true
-                    ) {
-                        probeReadLagCount = 0
-                        appendProbeLagCount = 0
-                    }
-                    composingProbe.judge(previous, composed, after)
-                    composingCommittedText = composed
-                    schedulePendingEcho(
-                        previous, composed,
-                        beforeSnapshot, window,
-                    )
-                    return
-                }
-                if (measuredFirst.verdict ==
-                    EditorCompat.MeasuredVerdict.REPAIR
-                ) {
-                    val duplicationProven =
-                        appendProbeLagCount < 1 &&
-                            measuredFirst.actualTail.length >
-                            composed.length &&
-                            measuredFirst.actualTail.endsWith(
-                                composed, ignoreCase = true,
-                            )
-                    if (!duplicationProven) {
-                        composingCommittedText = composed
-                        schedulePendingEcho(
-                            previous, composed,
-                            beforeSnapshot, window,
-                        )
-                        return
-                    }
-                    composingRewriteMode = true
-                    composingCommittedText =
-                        measuredFirst.actualTail
-                    clearPendingEcho()
-                    rewriteComposingInEditor(ic, composed)
-                    return
-                }
-                if (after != null && composed.length >= 2 &&
-                    appendProbeLagCount < 1 &&
-                    after.endsWith(
-                        composed + composed, ignoreCase = true,
-                    )
-                ) {
-                    // Nhan doi nguyen composed o cuoi duoi la
-                    // bang chung du ke ca khi anchor hong do
-                    // token truoc bi hoan (kiekiê): xoa ca hai
-                    // ban, viet lai mot ban.
-                    composingRewriteMode = true
-                    composingCommittedText = composed + composed
-                    clearPendingEcho()
-                    rewriteComposingInEditor(ic, composed)
-                    return
-                }
-                if (tokenContextAnchor != null) {
-                    // Anchor co ma khong do duoc duoi (doc tre/
-                    // ngu canh doi/bao hoa): hoan verify, khong
-                    // chay judge nang moi phim va khong sua mu
-                    // theo anh chup chua on dinh. Timer/echo/
-                    // commit do lai, judge chi o verify.
-                    composingCommittedText = composed
-                    schedulePendingEcho(
-                        previous, composed,
-                        beforeSnapshot, window,
-                    )
-                    return
-                }
-                val judged = composingProbe.judgeSnapshot(
-                    previous, composed, beforeSnapshot, after,
-                    window,
-                    stageHistory = pendingEchoStages.toList(),
-                )
-                // Vong 5 F4: probe UNKNOWN (append
-                // sessionProven scheduleVerify=false) phai
-                // len lich pending de verify widen + lich
-                // su stage phan biet, khong ket UNKNOWN
-                // vinh vien toi space.
-                if (judged.verdict ==
-                    EditorCompat.SnapshotVerdict.UNKNOWN
-                ) {
-                    scheduleVerify = true
-                }
-                if (judged.verdict ==
-                    EditorCompat.SnapshotVerdict.DISCARDED
-                ) {
-                    // v6.9: doc dong bo lech ky vong co hai
-                    // lop khong phan biet duoc ngay: editor
-                    // controlled hoan/nhan doi that, va editor
-                    // ap dung lenh tre/doc tre (WebView/
-                    // Flutter) chua kip cap nhat anh chup.
-                    // Sua ngay o lop thu hai la pha chu dung.
-                    // Chi sua dong bo khi duoi do that chung
-                    // minh nhan doi (duoi chua composed o cuoi
-                    // ma dai hon composed: cocô/coook/aá);
-                    // con lai giu composing + pending, verify
-                    // sau 70ms/echo/commit do lai khi anh chup
-                    // da on dinh roi sua dung duoi that.
-                    val measuredProbe =
-                        measureEditorTail(ic, composed)
-                    val duplicationProven =
-                        appendProbeLagCount < 1 &&
-                        measuredProbe.verdict ==
-                        EditorCompat.MeasuredVerdict.REPAIR &&
-                        measuredProbe.actualTail.length >
-                        composed.length &&
-                        measuredProbe.actualTail.endsWith(
-                            composed, ignoreCase = true,
-                        )
-                    if (!duplicationProven) {
-                        composingCommittedText = composed
-                        schedulePendingEcho(
-                            previous, composed,
-                            beforeSnapshot, window,
-                        )
-                        return
-                    }
-                    composingRewriteMode = true
-                    composingCommittedText =
-                        measuredProbe.actualTail
-                    clearPendingEcho()
-                    rewriteComposingInEditor(ic, composed)
-                    return
-                }
-                if (probeReadLagCount == 0 &&
-                    EditorCompat.contextGone(
-                        beforeSnapshot, previous, after, window,
-                    )
-                ) {
-                    if (!recentDeleteToken()) {
-                        discardComposingFromEditor()
-                        return
-                    }
-                }
-            }
-            composingCommittedText = composed
-            if (scheduleVerify) {
-                // Doc dong bo co the HONORED truoc echo
-                // controlled hoan chu cu: kiem lai khi echo
-                // toi/sau 70ms/truoc khi chot (v6.0/v6.8).
-                schedulePendingEcho(
-                    previous, composed, beforeSnapshot, window,
-                )
-            }
-            return
-        }
-        // Editor tu choi vung composing: chi chuyen sang
-        // commit-viet-lai khi kiem chung duoc chu moi that su
-        // khong vao editor bang anh chup truoc/sau. Editor
-        // tra false nhung van ap dung, hoac khong doc duoc,
-        // thi giu duong composing thuong, khong nhan doi.
-        val before = readTextBeforeCursor(ic, window) ?: return
-        // setComposingText tra false dong bo trong phim nay:
-        // wipe/refuse am tiet mot minh la editor controlled,
-        // khong phai gui/xoa bat dong bo (v6.8 F4).
-        val judged = EditorCompat.judgeTransformSnapshot(
-            beforeSnapshot, previous, composed, before, window,
-            synchronous = true,
-            stageHistory = pendingEchoStages.toList(),
-        )
-        if (judged.verdict !=
-            EditorCompat.SnapshotVerdict.DISCARDED
-        ) {
-            if (EditorCompat.contextGone(
-                    beforeSnapshot, previous, before, window,
-                )
-            ) {
-                discardComposingFromEditor()
-                return
-            }
-            composingCommittedText = composed
-            if (scheduleVerify) {
-                schedulePendingEcho(
-                    previous, composed, beforeSnapshot, window,
-                )
-            }
-            return
-        }
-        composingRewriteMode = true
-        composingCommittedText = judged.staleInEditor
-        clearPendingEcho()
-        rewriteComposingInEditor(ic, composed)
+        // v7.0: moi duong cu goi updateComposing (hoan tac nhan
+        // giu, nap lai chu) deu dong bo display qua tang xac
+        // dinh. Buffer rong thi xoa display da gui.
+        syncDisplayToEditor()
     }
 
     /**
@@ -8851,38 +7353,22 @@ class StickerKeyboardService : InputMethodService() {
      * (audit v2.5: bản cũ chỉ học khi space/chạm gợi ý).
      */
     private fun commitComposing(learn: Boolean = false) {
+        // v7.0: chot token thanh dang cuoi commitWord (office,
+        // dessign -> design) bang delete+commit neu khac display,
+        // roi quen token. Boi den tay thi bo token, khong chot
+        // de len vung chon. Khong kiem chung editor, khong guard.
         clearPendingEscape()
-        val ic = currentInputConnection ?: return
+        if (detEditor.hasManualSelection) {
+            abandonToken()
+            return
+        }
         if (composing.isEmpty()) {
-            // Biên token (space/dấu câu/Enter...) kể cả khi đuôi
-            // literal đã bị xóa hết buffer: tắt cờ đuôi.
             composingCancel.clear()
             composingLiteralTail = false
             composingRegionStart = -1
             composingCommittedText = ""
             return
         }
-        // v6.1: bien chot la diem kiem chung cuoi truoc khi
-        // commitText chen chu vao editor. O da bi app gui/xoa
-        // sach ma selection/restart chua kip dong bo thi
-        // discard buffer, khong commit hoi am tiet cu vao o
-        // trong. Editor controlled nuot bien doi am tiet dung
-        // mot minh (pending con tuoi, khong ngu canh) van
-        // commit binh thuong de dau an nhu v6.0.
-        if (editorEmptyState(ic) == true &&
-            !recentDeleteToken()
-        ) {
-            // v6.2: o trong chung minh duoc la gui/xoa ke ca
-            // pending tuoi am tiet mot minh: discard, khong
-            // commit hoi am tiet cu vao o trong.
-            discardComposingFromEditor()
-            return
-        }
-        // commitWord: phiên hủy dấu còn sống (bất kỳ site
-        // nào) không mở khóa literal sau xóa, chốt giữ chữ
-        // đơn (af/afu/of/mis/cof/pus/cary), không lật dấu
-        // Việt ở space/Enter/dấu câu/số; đuôi mơ hồ chốt
-        // chữ đôi thật (trafic -> traffic).
         val wasLiteralTail = composingLiteralTail &&
             !(composingLiteralTailFromBackspace &&
                 composingCancel.isEmpty &&
@@ -8893,155 +7379,8 @@ class StickerKeyboardService : InputMethodService() {
             composing, composingLiteralTail,
             composingLiteralTailFromBackspace, composingCancel,
         )
-        recordOwnEcho(
-            modelCursorPos() - composedText().length +
-                word.length,
-        )
-        val rawSnapshot = composing.toString()
-        val stageForms = pendingEchoStages.map { it.composed }
-        // v6.0: kiem echo lan cuoi truoc khi chot space/dau
-        // cau/Enter; editor hoan dau muon hon timer thi
-        // chuyen viet-lai va viet lai dang hien tai truoc,
-        // commit ben duoi chi con chot dang cuoi.
-        if (!composingRewriteMode) verifyPendingEcho(false, immediate = true)
-        if (composing.isEmpty()) {
-            // verifyPendingEcho da discard vi ngu canh mat
-            // (editor tu gui/xoa, v6.1): khong commit dang
-            // chot da chup truoc do vao o trong. Space/dau
-            // cau/Enter cua phim nay van duoc caller xu ly
-            // tiep tren o hien tai.
-            composingCancel.clear()
-            composingLiteralTail = false
-            composingRegionStart = -1
-            composingCommittedText = ""
-            clearPendingEcho()
-            return
-        }
-        // v6.9 bien chot do duoi that: editor lech word du
-        // pending/judge UNKNOWN (span mat o token append,
-        // cook -> coook) thi sua dung duoi do duoc truoc khi
-        // space/dau cau/Enter chen tiep. Duoi da dung word
-        // thi finish giu chu, khong commitText chen chong khi
-        // span da mat. UNKNOWN moi commitText thay span nhu
-        // cu (editor khong cho doc).
-        val measuredCommit = measureEditorTail(ic, word)
-        if (composingRewriteMode) {
-            // Viet-lai do duoi that ben trong: HONORED khong
-            // dung editor, REPAIR xoa dung duoi thua/thieu.
-            rewriteComposingInEditor(ic, word)
-        } else if (measuredCommit.verdict ==
-            EditorCompat.MeasuredVerdict.HONORED
-        ) {
-            // Editor ap dung tre: finish co the ap dung
-            // ngay xoa span truoc khi setComposing xep
-            // hang toi, stage sau chen trung (nhnhé) hoac
-            // commit sau de mat chu (9h30 -> 930).
-            // commitText xep hang dung thu tu thay span.
-            if (appendProbeLagCount >= 1) {
-                ic.commitText(word, 1)
-            } else {
-                ic.finishComposingText()
-            }
-        } else if (measuredCommit.verdict ==
-            EditorCompat.MeasuredVerdict.REPAIR &&
-            appendProbeLagCount < 1
-        ) {
-            composingRewriteMode = true
-            composingCommittedText = measuredCommit.actualTail
-            rewriteComposingInEditor(ic, word)
-        } else if (!ic.commitText(word, 1)) {
-            // Ý định (3) COMMIT THAY THẾ: commitText thay vùng
-            // composing bằng chữ đã compose, không finish trước
-            // (kẻo nhân đôi). Editor trả false chưa chắc chưa
-            // áp dụng, nên chỉ hành động theo chữ đọc được
-            // trước con trỏ:
-            // - Đúng dạng chốt: đã áp dụng hoặc composing đã
-            //   đúng dạng đó, finish giữ chữ, không gửi phím
-            //   (gửi là nhân đôi cả từ).
-            // - Dạng composing cũ còn đó (dạng chốt khác dạng
-            //   đang hiện, vd trafic -> traffic): finish giữ
-            //   dạng cũ rồi xóa đúng dạng cũ qua đường kiểm
-            //   chứng và gửi dạng chốt bằng phím cứng; gửi
-            //   thẳng không xóa là chồng hai dạng.
-            // - Đọc được mà không dạng nào còn: composing đã bị
-            //   nuốt, finish gỡ span rồi gửi phím cứng.
-            // - Không đọc được (null): finish giữ nguyên trạng
-            //   thái editor, KHÔNG gửi phím — false-nhưng-đã-
-            //   áp-dụng + null mà gửi là nhân đôi, và không có
-            //   cách nào phân biệt với chưa-áp-dụng từ ngoài.
-            val displayed = composedText()
-            val before = readTextBeforeCursor(
-                ic, maxOf(word.length, displayed.length),
-            )
-            when {
-                before == null -> ic.finishComposingText()
-                before != null && before.endsWith(word) -> ic.finishComposingText()
-                displayed.isNotEmpty() && before != null &&
-                    before.endsWith(displayed) -> {
-                    ic.finishComposingText()
-                    deleteBeforeCursorOrKeyEvents(
-                        ic, displayed.length,
-                    )
-                    // Chỉ gửi dạng chốt khi dạng cũ chắc chắn
-                    // đã mất khỏi trước con trỏ; xóa không kiểm
-                    // chứng được (null) mà gửi là chồng hai
-                    // dạng, giữ dạng cũ một mình còn hơn.
-                    val afterDelete = readTextBeforeCursor(
-                        ic, displayed.length,
-                    )
-                    if (afterDelete != null &&
-                        !afterDelete.endsWith(displayed)
-                    ) {
-                        sendTextAsKeyEvents(word)
-                    }
-                }
-                else -> {
-                    ic.finishComposingText()
-                    sendTextAsKeyEvents(word)
-                }
-            }
-        }
-        composing.clear()
-        composingCancel.clear()
-        composingLiteralTail = false
-        composingRegionStart = -1
-        composingCommittedText = ""
-        lastCommitAnchor = tokenContextAnchor
-        lastCommitWord = word
-        lastCommitAtMs = System.currentTimeMillis()
-        val journalOffset = commitJournal.length
-        ensureJournalBase(tokenContextAnchor, journalOffset)
-        commitJournal.append(word)
-        commitGuards.add(
-            CommitGuard(
-                journalBase?.let {
-                    (it + commitJournal.substring(
-                        0, journalOffset,
-                    )).takeLast(48)
-                } ?: tokenContextAnchor, word,
-                EditorCompat.revertVariants(
-                    word, rawSnapshot, stageForms,
-                    (1..rawSnapshot.length).map {
-                        TelexEngine.compose(
-                            rawSnapshot.substring(0, it),
-                        )
-                    },
-                ),
-                journalOffset, lastCommitAtMs,
-            ),
-        )
-        while (commitGuards.size > 12) {
-            commitGuards.removeAt(0)
-        }
-        tokenContextAnchor = null
-        clearPendingEcho()
-        consecutiveMeasuredRepairs = 0
-        // Bien chot: journalRest day du toi word vua chot,
-        // guard cu sua ngay neu segment dang hoan duy nhat.
-        trimCommitJournal()
-        verifyLastCommitGuard(immediate = true)
-        scheduleGuardChecks()
-        // Đuôi token dài là mảnh token, không học thành từ.
+        executeDetOps(detEditor.finalizeTo(word))
+        resetTokenModel()
         if (learn && !wasLiteralTail && word.length >= 2) {
             learnWord(word)
         }
@@ -9063,94 +7402,23 @@ class StickerKeyboardService : InputMethodService() {
      * không xóa mất tiền tố vừa chốt.
      */
     private fun commitComposingOverflowPrefix(prefix: String) {
+        // v7.0: tien to tran tran chot thanh dang cuoi thay toan
+        // bo display cu, duoi segment sau append tiep nhu token
+        // moi qua syncDisplayToEditor o caller.
         if (prefix.length >= composing.length) {
             commitComposing()
             return
         }
-        val ic = currentInputConnection ?: return
-        // Vong 5 F5: kiem chung pending echo truoc
-        // commitText tien to tran, nhu commitComposing.
-        // Ban cu clearPendingEcho cuoi ham khong verify:
-        // editor ket/duplicate thi commitText chen tien to
-        // sau stale thua chu, pending bi xoa mat chung cu.
-        // Verify DISCARD (gui/xoa that) thi khong commit
-        // tien to cu; caller dat buffer thanh duoi segment
-        // cua phim hien tai nhu token moi.
-        if (!composingRewriteMode) verifyPendingEcho(false, immediate = true)
-        if (composing.isEmpty()) {
-            composingCancel.clear()
-            composingLiteralTail = false
-            composingRegionStart = -1
-            composingCommittedText = ""
-            clearPendingEcho()
-            return
-        }
-        val word = TelexEngine.composeForCommit(prefix)
-        ensureJournalBase(
-            tokenContextAnchor, commitJournal.length,
+        executeDetOps(
+            detEditor.finalizeTo(
+                TelexEngine.composeForCommit(prefix),
+            ),
         )
-        commitJournal.append(word)
-        val displayed = composedText()
-        // v6.9 overflow do duoi that nhu bien chot: span mat
-        // thi commitText(word) chen tien to sau displayed
-        // thua chu; do duoc duoi thi xoa dung duoi do roi
-        // commit tien to, anchor cap nhat thanh ngu canh
-        // moi cho duoi segment sau.
-        val measuredOverflow = measureEditorTail(ic, displayed)
-        if (composingRewriteMode) {
-            rewriteComposingInEditor(ic, word)
-            composingCommittedText = ""
-        } else if (measuredOverflow.verdict !=
-            EditorCompat.MeasuredVerdict.UNKNOWN
-        ) {
-            if (measuredOverflow.verdict ==
-                EditorCompat.MeasuredVerdict.REPAIR
-            ) {
-                composingRewriteMode = true
-            }
-            composingCommittedText = measuredOverflow.actualTail
-            rewriteComposingInEditor(ic, word)
-            composingCommittedText = ""
-            tokenContextAnchor = tokenContextAnchor?.let {
-                (it + word).takeLast(48)
-            }
-        } else if (!ic.commitText(word, 1)) {
-            val before = readTextBeforeCursor(
-                ic, maxOf(word.length, displayed.length),
-            )
-            when {
-                before == null -> ic.finishComposingText()
-                before.endsWith(word) -> ic.finishComposingText()
-                displayed.isNotEmpty() &&
-                    before.endsWith(displayed) -> {
-                    ic.finishComposingText()
-                    deleteBeforeCursorOrKeyEvents(
-                        ic, displayed.length,
-                    )
-                    val afterDelete = readTextBeforeCursor(
-                        ic, displayed.length,
-                    )
-                    if (afterDelete != null &&
-                        !afterDelete.endsWith(displayed)
-                    ) {
-                        sendTextAsKeyEvents(word)
-                    }
-                }
-                else -> {
-                    ic.finishComposingText()
-                    sendTextAsKeyEvents(word)
-                }
-            }
-        }
         composing.clear()
         composingCancel.clear()
         composingLiteralTail = false
         composingRegionStart = -1
-        composingAnchorUnknownReads = 0
-        clearPendingEcho()
-        if (!composingRewriteMode) {
-            composingCommittedText = ""
-        }
+        composingCommittedText = ""
     }
 
     /**
@@ -9221,33 +7489,11 @@ class StickerKeyboardService : InputMethodService() {
     private fun selectedTextLength(
         ic: android.view.inputmethod.InputConnection,
     ): Int? {
-        if (editorSelStart >= 0 && editorSelStart == editorSelEnd) {
-            return null
-        }
-        if (hasAutocompleteSuffixSelection(ic)) return null
-        // v6.3: vung chon dung tron chu dang compose la echo
-        // span cua editor, khong phai boi den tay: DEL xoa
-        // ky tu composing phia truoc nhu thuong, khong xoa
-        // tron vung + giet buffer.
-        if (composing.isNotEmpty() &&
-            ComposingEchoGuard.isComposingSpanSelection(
-                composedText().length, composingRegionStart,
-                editorSelStart, editorSelEnd,
-            )
-        ) {
-            return null
-        }
-        val selected = ic.getSelectedText(0)
-        if (selected != null) {
-            if (composing.isNotEmpty() &&
-                selected.toString() == composedText()
-            ) {
-                return null
-            }
-            return if (selected.isEmpty()) null else selected.length
-        }
-        return if (editorSelEnd > editorSelStart && editorSelStart >= 0) {
-            editorSelEnd - editorSelStart
+        // v7.0: chi vung chon tay biet tu echo hinh hoc, khong
+        // doc chu duoc chon de doan. Duoi autocomplete khong
+        // tinh la vung chon tay.
+        return if (detEditor.hasManualSelection) {
+            detEditor.selectionEnd - detEditor.selectionStart
         } else {
             null
         }
@@ -9272,59 +7518,11 @@ class StickerKeyboardService : InputMethodService() {
     private fun deleteSelectedText(
         ic: android.view.inputmethod.InputConnection,
     ): Int? {
-        val count = selectedTextLength(ic) ?: return null
-        if (composing.isNotEmpty()) {
-            if (!composingRewriteMode) {
-                ic.finishComposingText()
-            }
-            composing.clear()
-            composingCancel.clear()
-            composingLiteralTail = false
-            composingRegionStart = -1
-            composingCommittedText = ""
-            clearPendingEcho()
-        }
-        if (isKeyEventsOnlyField()) {
-            sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_DEL)
-        } else {
-            var aroundWindow = count +
-                EditorCompat.FALLBACK_CONTEXT_CHARS
-            fun aroundSnapshot(first: Boolean): String? {
-                val before = if (first) {
-                    val (snapshot, usedWindow) = readSnapshot(
-                        ic, aroundWindow,
-                    )
-                    aroundWindow = usedWindow
-                    snapshot
-                } else {
-                    readTextBeforeCursor(ic, aroundWindow)
-                } ?: return null
-                val after = ic.getTextAfterCursor(aroundWindow, 0)
-                    ?.toString() ?: return null
-                return before + "\u0001" + after
-            }
-            val beforeSelected = ic.getSelectedText(0)?.toString()
-            val beforeAround = aroundSnapshot(first = true)
-            if (!ic.commitText("", 1)) {
-                val afterAround = aroundSnapshot(first = false)
-                val verdict = EditorCompat
-                    .selectionDeleteFallbackVerdict(
-                        beforeSelected,
-                        ic.getSelectedText(0)?.toString(),
-                        beforeAround, afterAround,
-                    )
-                if (verdict ==
-                    EditorCompat.FallbackVerdict.SEND_FALLBACK
-                ) {
-                    sendDownUpKeyEvents(
-                        android.view.KeyEvent.KEYCODE_DEL,
-                    )
-                }
-            }
-        }
-        editorSelStart = -1
-        editorSelEnd = -1
-        composingLiteralTail = false
+        if (!detEditor.hasManualSelection) return null
+        val count =
+            detEditor.selectionEnd - detEditor.selectionStart
+        resetTokenModel()
+        executeDetOps(detEditor.deleteSelection())
         return count
     }
 
@@ -9338,34 +7536,16 @@ class StickerKeyboardService : InputMethodService() {
      * trước, buffer còn sống (tiếng -> tiến).
      */
     private fun onBackspace(): Int {
-        lastJournalAtMs = System.currentTimeMillis()
-        keySeq++
-        recordModelSnap()
         lastBackspaceAtMs = System.currentTimeMillis()
         clearAutoSpace()
         if (!flushingPendingDelete) flushPendingSpace()
-        if (imeMode == ImeMode.TEXT &&
-            (editGuard != null || sentVariants.isNotEmpty() ||
-                currentInputConnection
-                    ?.getTextAfterCursor(1, 0)?.toString()
-                    ?.isNotEmpty() == true)
-        ) {
-            verifyLastCommitGuard()
-        }
         if (imeMode == ImeMode.TRANSLATE) {
             return onTranslateBackspace()
         }
         if (imeMode == ImeMode.SETTINGS) return 0
         if (imeMode == ImeMode.SEARCH) {
             if (searchComposing.isNotEmpty()) {
-                // Xóa 1 ký tự hiển thị của âm tiết đang compose;
-                // đuôi literal xóa thẳng ký tự cuối (backspace
-                // Telex trên mảnh đuôi có thể bỏ hơn 1 phím).
                 val beforeLen = searchComposedText().length
-                // Xóa lùi từ token cấu trúc lạ/literal: tiền tố
-                // còn lại giữ literal (congratulations -> congr...
-                // không thành cỏng). Phiên hủy dấu v5.0 trong
-                // backspaceTelexBuffer.
                 val result = backspaceTelexBuffer(
                     searchComposing, searchLiteralTail,
                     searchLiteralTailFromBackspace, searchCancel,
@@ -9386,43 +7566,36 @@ class StickerKeyboardService : InputMethodService() {
                 return count
             }
             if (searchQuery.isEmpty()) return 0
-            val count = graphemeLengthBefore(searchQuery.toString())
-            searchQuery.delete(searchQuery.length - count, searchQuery.length)
+            val count =
+                graphemeLengthBefore(searchQuery.toString())
+            searchQuery.delete(
+                searchQuery.length - count, searchQuery.length,
+            )
             updateSearchQueryView()
             noteGestureDeleted(count)
             return count
         }
         val ic = currentInputConnection ?: return 0
-        val selectedCount = deleteSelectedText(ic)
-        if (selectedCount != null) {
-            cancelCommitGuards()
-            noteGestureDeleted(selectedCount)
+        // Boi den tay (hoac duoi autocomplete khi khong token):
+        // xoa dung vung chon.
+        if (detEditor.hasManualSelection ||
+            (detEditor.autocompleteTail && composing.isEmpty())
+        ) {
+            val count =
+                detEditor.selectionEnd - detEditor.selectionStart
+            resetTokenModel()
+            executeDetOps(detEditor.deleteSelection())
+            noteGestureDeleted(count)
             maybeAutoCapitalize()
             refreshSuggestions()
-            return selectedCount
+            return count
         }
         val count: Int
         if (composing.isNotEmpty()) {
-            // v6.8 F3: echo hoan/nhan doi chua kip timer thi
-            // kiem chung truoc DEL, xoa tren chu editor dung
-            // dang compose(raw) thay vi chu cu/thua. Verify
-            // discard buffer (gui/xoa that) thi DEL nay khong
-            // xoa tiep vao van ban khac.
-            if (!composingRewriteMode) {
-                verifyPendingEcho(false, immediate = true)
-                if (composing.isEmpty()) {
-                    refreshSuggestions()
-                    return 0
-                }
-            }
-            // Xóa cả ký tự có dấu một lần (vd "cá"→"c", "ầ"→"", "â"→""),
-            // không xóa từng phím thô (giống Gboard/Laban). Buffer hết
-            // thì updateComposing xóa vùng composing khỏi editor.
+            // Xoa 1 ky tu hien thi: raw rut ngan theo
+            // backspaceTelexBuffer roi dong bo display moi.
             val beforeText = composedText()
             val beforeLen = beforeText.length
-            // Vòng 19: nhớ trạng thái trước xóa khi ký
-            // tự cuối là phím thoát đã hủy chưa chứng
-            // minh, để gõ lại đúng phím khôi phục.
             val pendKey = if (beforeText.isNotEmpty() &&
                 !pendingEscapeJustBackspaced &&
                 composingCancel.entries.any {
@@ -9438,20 +7611,9 @@ class StickerKeyboardService : InputMethodService() {
             }
             val pendBuffer = composing.toString()
             val pendLiteral = composingLiteralTail
-            val pendFromBs =
-                composingLiteralTailFromBackspace
+            val pendFromBs = composingLiteralTailFromBackspace
             val pendSession = composingCancel.snapshot()
-            // Xóa lùi từ token cấu trúc lạ/literal: tiền tố còn
-            // lại giữ literal (congratulations xóa dần nguyên
-            // văn, different -> dif không thành dì). Âm tiết
-            // Việt (kể cả test/has/down) không vào nhánh này.
-            // Đuôi literal xóa thẳng ký tự cuối; phiên hủy dấu
-            // v5.0 (affuck/office xóa-gõ lại) trong
-            // backspaceTelexBuffer.
             pendingEscapeJustBackspaced = true
-            beforeText.lastOrNull()?.let {
-                recordDeleted(it.toString())
-            }
             val result = backspaceTelexBuffer(
                 composing, composingLiteralTail,
                 composingLiteralTailFromBackspace, composingCancel,
@@ -9462,7 +7624,7 @@ class StickerKeyboardService : InputMethodService() {
                 result.literalTailFromBackspace
             composing.clear()
             composing.append(next)
-            updateComposing()
+            syncDisplayToEditor()
             val afterLen = if (next.isEmpty()) 0
                 else composedText().length
             if (pendKey != '\u0000' &&
@@ -9479,86 +7641,21 @@ class StickerKeyboardService : InputMethodService() {
             }
             count = maxOf(0, beforeLen - afterLen)
         } else {
-            // Xóa theo grapheme cơ bản: emoji surrogate pair / ZWJ /
-            // cờ / dấu tổ hợp không bị cắt nửa UTF-16. Ảnh chụp
-            // 64 ký tự này dùng luôn cho kiểm chứng fallback
-            // xóa, khỏi đọc IPC trùng ở đường xóa.
-            // Xoa chu da chot (v6.9 vong 3): journal pop
-            // dung so ky tu da xoa, guard word bi xoa mot
-            // phan huy, guard truoc giu; trang thai token cu
-            // reset; tombstone ghi chu da xoa (tu journal ky
-            // vong, khong tu anh chup editor co the da bi
-            // cat/hoan) de chong editor hoi sinh khi go lai.
-            val before = readSnapshot(ic, 64).first
+            // Token rong: xoa 1 grapheme truoc con tro, khong
+            // hoi token cu. Doc 64 ky tu chi de tinh grapheme
+            // (emoji/ZWJ/co), khong quyet dinh sua chu.
+            val before =
+                ic.getTextBeforeCursor(64, 0)?.toString()
             count = when {
                 before == null -> 1
                 before.isEmpty() -> 0
                 else -> graphemeLengthBefore(before)
             }
             if (count > 0) {
-                val deletedText = if (
-                    commitJournal.length >= count
-                ) {
-                    commitJournal.substring(
-                        commitJournal.length - count,
-                    )
-                } else {
-                    before?.takeLast(count) ?: ""
-                }
-                recordDeleted(deletedText)
-                var remaining = count
-                while (remaining > 0 &&
-                    commitJournal.isNotEmpty()
-                ) {
-                    commitJournal.deleteCharAt(
-                        commitJournal.length - 1,
-                    )
-                    remaining--
-                }
-                commitGuards.removeAll {
-                    it.journalOffset + it.word.length >
-                        commitJournal.length
-                }
-                while (remaining > 0 &&
-                    !journalBase.isNullOrEmpty()
-                ) {
-                    journalBase = journalBase!!.dropLast(1)
-                    remaining--
-                }
-                val egBs = editGuard
-                if (egBs != null && remaining > 0 &&
-                    egBs.prefix.isNotEmpty()
-                ) {
-                    val drop = minOf(
-                        remaining, egBs.prefix.length,
-                    )
-                    egBs.prefix =
-                        egBs.prefix.dropLast(drop)
-                    remaining -= drop
-                }
-                composingRewriteMode = false
-                composingCommittedText = ""
-                tokenContextAnchor = null
-                clearPendingEcho()
-                consecutiveMeasuredRepairs = 0
-                repairSightingExpected = ""
-                repairSightingTail = ""
-                repairSightingStage = 0
-                recordOwnEcho(
-                    maxOf(0, modelCursorPos() - 1),
-                )
-                deleteBeforeCursorOrKeyEvents(
-                    ic, count,
-                    knownBefore = before,
-                    knownBeforeProvided = true,
-                    deferDelFallback = true,
-                )
-                scheduleGuardChecks()
+                executeDetOps(detEditor.deleteBefore(count))
             }
         }
         noteGestureDeleted(count)
-        // Xóa về đầu câu thì auto-cap bật lại; xóa khỏi đầu câu thì
-        // Shift auto-cap tự tắt (maybeAutoCapitalize tính lại).
         if (composing.isEmpty()) maybeAutoCapitalize()
         refreshSuggestions()
         return count
@@ -9827,7 +7924,6 @@ class StickerKeyboardService : InputMethodService() {
      */
     private fun deleteWord(): Int {
         if (imeMode == ImeMode.TRANSLATE) {
-            // Xóa cả từ trong ô dịch, không đụng app đích.
             commitTranslateComposing()
             val q = translateQuery.toString().trimEnd()
             val cut = q.lastIndexOf(' ')
@@ -9855,28 +7951,25 @@ class StickerKeyboardService : InputMethodService() {
             }
             val count = wordDeleteCount(searchQuery.toString())
             if (count == 0) return 0
-            searchQuery.delete(searchQuery.length - count, searchQuery.length)
-            // Đã xóa cả từ đã chốt: tắt cờ đuôi literal
+            searchQuery.delete(
+                searchQuery.length - count, searchQuery.length,
+            )
             searchLiteralTail = false
             updateSearchQueryView()
             noteGestureDeleted(count)
             return count
         }
         val ic = currentInputConnection ?: return 0
-        // Vuốt/giữ xóa từ khi đang bôi đen tay: xóa đúng vùng
-        // chọn, không xóa thêm từ phía trước vùng chọn. Đuôi
-        // autocomplete bôi đen thì xóa âm tiết composing ở
-        // nhánh dưới, không ăn đuôi gợi ý.
-        val selectedCount = deleteSelectedText(ic)
-        if (selectedCount != null) {
-            cancelCommitGuards()
-            noteGestureDeleted(selectedCount)
+        if (detEditor.hasManualSelection) {
+            val count =
+                detEditor.selectionEnd - detEditor.selectionStart
+            resetTokenModel()
+            executeDetOps(detEditor.deleteSelection())
+            noteGestureDeleted(count)
             refreshSuggestions()
-            return selectedCount
+            return count
         }
         if (composing.isNotEmpty()) {
-            // Xóa âm tiết composing khỏi editor (ý định 2):
-            // setComposingText("", 1), KHÔNG finish (finish chốt chữ).
             val count = composedText().length
             deleteComposingFromEditor(ic)
             if (composingLiteralTailFromBackspace) {
@@ -9886,12 +7979,10 @@ class StickerKeyboardService : InputMethodService() {
             refreshSuggestions()
             return count
         }
-        // Ảnh chụp thích ứng dùng luôn cho kiểm chứng
-        // fallback xóa từ, khỏi đọc IPC trùng ở đường xóa.
-        val before = readSnapshot(ic, 64).first
+        val before = ic.getTextBeforeCursor(64, 0)?.toString()
         if (before == null) {
-            // Editor không cho đọc văn bản (chỉ nhận phím cứng):
-            // Ctrl+DEL xóa từ như bàn phím cứng, không đứng yên.
+            // Editor khong cho doc (chi nhan phim cung):
+            // Ctrl+DEL xoa tu nhu ban phim cung.
             val now = android.os.SystemClock.uptimeMillis()
             val meta = android.view.KeyEvent.META_CTRL_ON or
                 android.view.KeyEvent.META_CTRL_LEFT_ON
@@ -9907,6 +7998,7 @@ class StickerKeyboardService : InputMethodService() {
                     android.view.KeyEvent.KEYCODE_DEL, 0, meta,
                 ),
             )
+            detEditor.noteCursorMoved()
             composingLiteralTail = false
             noteGestureDeleted(1)
             refreshSuggestions()
@@ -9914,15 +8006,8 @@ class StickerKeyboardService : InputMethodService() {
         }
         val count = wordDeleteCount(before)
         if (count > 0) {
-            cancelCommitGuards()
-            deleteBeforeCursorOrKeyEvents(
-                ic, count,
-                knownBefore = before,
-                knownBeforeProvided = true,
-            )
+            executeDetOps(detEditor.deleteBefore(count))
         }
-        // Đã xóa cả từ đã chốt (kể cả phần đầu token dài): tắt cờ
-        // đuôi literal, từ gõ tiếp theo là từ mới.
         composingLiteralTail = false
         noteGestureDeleted(count)
         refreshSuggestions()
@@ -9946,71 +8031,48 @@ class StickerKeyboardService : InputMethodService() {
             updateSearchQueryView()
             return
         }
-        val ic = currentInputConnection ?: return
-        lastJournalAtMs = System.currentTimeMillis()
-        keySeq++
-        recordModelSnap()
-        if (editGuard != null || sentVariants.isNotEmpty() ||
-            ic.getTextAfterCursor(1, 0)?.toString()
-                ?.isNotEmpty() == true
-        ) {
-            verifyLastCommitGuard()
-        }
-        if (replaceSelectionInComposing(" ")) {
-            clearAutoSpace()
+        currentInputConnection ?: return
+        if (detEditor.hasManualSelection) {
+            abandonToken()
+            executeDetOps(detEditor.commitBoundary(" "))
             lastSpaceMs = System.currentTimeMillis()
             maybeAutoCapitalize()
+            refreshSuggestions()
             return
         }
-        // Bấm space ngay sau khoảng trắng tự động (dấu câu tự thêm hoặc
-        // double-space ra ". "): nuốt lần bấm này, không thành 2 khoảng
-        // trắng. Chỉ nuốt khi đang không composing và văn bản trước con
-        // trỏ thật sự kết thúc bằng dấu câu + khoảng trắng.
+        // Space ngay sau khoang trang tu dong: nuot, chi khi
+        // duoi van ban ta commit that su ket thuc dau cau+space.
         if (autoSpacePending && composing.isEmpty()) {
-            val beforeAuto = ic.getTextBeforeCursor(4, 0)?.toString() ?: ""
             clearAutoSpace()
-            if (PunctuationSpacing.endsWithPunctuationSpace(beforeAuto)) {
+            val tail = detEditor.committedTail
+            if (tail != null &&
+                PunctuationSpacing.endsWithPunctuationSpace(tail)
+            ) {
                 lastSpaceMs = 0L
                 maybeAutoCapitalize()
                 refreshSuggestions()
                 return
             }
-            // Con trỏ không còn ở chỗ cũ: rơi xuống chèn space bình thường.
         }
         val now = System.currentTimeMillis()
-        val word = if (composing.isEmpty()) "" else composedText()
+        val wordEmpty = composing.isEmpty()
         commitComposing(learn = true)
-        // Double-space ra dấu chấm (Gboard/Laban): "từ␣␣" → "từ. ".
-        // Chỉ đọc văn bản trước con trỏ (IPC) khi các điều kiện rẻ
-        // đã thỏa, không đọc ở mọi lần bấm space.
-        val before = if (word.isEmpty() && now - lastSpaceMs < 700 &&
-            settings.doubleSpacePeriod && !isStructuredField()
+        val tail = detEditor.committedTail
+        if (wordEmpty && now - lastSpaceMs < 700 &&
+            settings.doubleSpacePeriod && !isStructuredField() &&
+            tail != null && tail.length >= 2 &&
+            tail.endsWith(" ") &&
+            tail[tail.length - 2].isLetterOrDigit()
         ) {
-            ic.getTextBeforeCursor(3, 0)?.toString() ?: ""
-        } else {
-            ""
-        }
-        if (before.length >= 2 && before.endsWith(" ") &&
-            before[before.length - 2].isLetterOrDigit()
-        ) {
-            deleteBeforeCursorOrKeyEvents(ic, 1)
-            if (commitJournal.isNotEmpty() &&
-                commitJournal[commitJournal.length - 1] == ' '
-            ) {
-                commitJournal.deleteCharAt(
-                    commitJournal.length - 1,
-                )
-            }
-            commitTextOrKeyEvents(ic, ". ")
+            // Double-space ra dau cham: "tu  " -> "tu. ".
+            executeDetOps(detEditor.deleteBefore(1))
+            executeDetOps(detEditor.commitBoundary(". "))
             lastSpaceMs = 0L
-            // ". " của double-space cũng là khoảng trắng tự động: bấm
-            // space tiếp theo bị nuốt như sau dấu câu tự thêm.
             markAutoSpace()
         } else {
-            commitTextOrKeyEvents(ic, " ")
+            executeDetOps(detEditor.commitBoundary(" "))
             lastSpaceMs = now
         }
-        verifyLastCommitGuard()
         maybeAutoCapitalize()
         refreshSuggestions()
     }
@@ -10018,83 +8080,51 @@ class StickerKeyboardService : InputMethodService() {
     private fun onEnter() {
         clearAutoSpace()
         if (imeMode == ImeMode.TRANSLATE) {
-            // Enter trong panel dịch = dịch ngay (không chèn xuống
-            // dòng vào app đích, không gửi tin nhắn nhầm).
             runTranslate(auto = false)
             return
         }
         if (imeMode == ImeMode.SETTINGS) return
         if (imeMode == ImeMode.SEARCH) {
-            // Enter trong ô tìm KLIPY (v6.4 bỏ tìm bộ local).
             runKlipySearch()
             return
         }
         val ic = currentInputConnection ?: return
-        commitComposing(learn = true)
+        if (detEditor.hasManualSelection) {
+            abandonToken()
+        } else {
+            commitComposing(learn = true)
+        }
         val info = currentInputEditorInfo
         val decision = if (info == null)
             EnterAction.Decision(EnterAction.Kind.KEY_ENTER, 0, "⏎")
         else
-            EnterAction.resolve(info.imeOptions, info.inputType, info.actionId, info.actionLabel)
+            EnterAction.resolve(
+                info.imeOptions, info.inputType,
+                info.actionId, info.actionLabel,
+            )
         when (decision.kind) {
             EnterAction.Kind.ACTION -> {
-                // Chụp văn bản quanh con trỏ + vị trí chọn
-                // trước action: performEditorAction trả false
-                // không đồng nghĩa chưa làm, editor lạ có thể
-                // đã gửi/tìm xong rồi mới trả false, gửi
-                // KEYCODE_ENTER ngay là gửi hai lần. Chỉ gửi
-                // phím Enter khi ảnh chụp sau giống hệt trước
-                // (chứng minh chưa làm gì); đã đổi hoặc không
-                // đọc được thì không gửi mù, xem
-                // EditorCompat.editorActionFallbackVerdict.
-                var actionWindow =
-                    EditorCompat.FALLBACK_CONTEXT_CHARS
-                fun actionSnapshot(first: Boolean): String? {
-                    val before = if (first) {
-                        val (snapshot, usedWindow) =
-                            readSnapshot(ic, actionWindow)
-                        actionWindow = usedWindow
-                        snapshot
-                    } else {
-                        readTextBeforeCursor(ic, actionWindow)
-                    } ?: return null
-                    val after = ic.getTextAfterCursor(
-                        actionWindow, 0,
-                    )?.toString() ?: return null
-                    return before + "\u0001" + after + "\u0001" +
-                        editorSelStart + ":" + editorSelEnd
-                }
-                val beforeAction = actionSnapshot(first = true)
+                // Hop dong API: false = action chua thuc hien,
+                // gui phim Enter that cho app tu xu ly. Khong
+                // probe anh chup de doan da gui hay chua.
                 if (!ic.performEditorAction(decision.actionId)) {
-                    val verdict = EditorCompat
-                        .editorActionFallbackVerdict(
-                            beforeAction,
-                            actionSnapshot(first = false),
-                        )
-                    if (verdict ==
-                        EditorCompat.FallbackVerdict
-                            .SEND_FALLBACK
-                    ) {
-                        // Editor khai action nhưng không xử lý
-                        // (ô controlled/search tự vẽ): gửi
-                        // phím Enter thật để app tự tìm/gửi
-                        // như bàn phím cứng.
-                        sendDownUpKeyEvents(
-                            android.view.KeyEvent.KEYCODE_ENTER,
-                        )
-                    }
+                    sendDownUpKeyEvents(
+                        android.view.KeyEvent.KEYCODE_ENTER,
+                    )
                 }
             }
             EnterAction.Kind.NEWLINE ->
-                commitTextOrKeyEvents(ic, "\n")
-            // Ô một dòng không action: gửi KEYCODE_ENTER cho app tự xử lý,
-            // không commit newline vào ô một dòng.
+                executeDetOps(detEditor.commitBoundary("\n"))
             EnterAction.Kind.KEY_ENTER ->
-                sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_ENTER)
+                sendDownUpKeyEvents(
+                    android.view.KeyEvent.KEYCODE_ENTER,
+                )
         }
-        // Gui tin/xuong dong: guard + nhat ky cua cau cu
-        // khong sang cau moi, buffer da chot xoa sach.
-        cancelCommitGuards()
+        if (decision.kind != EnterAction.Kind.NEWLINE) {
+            // Gui tin/tim kiem: token da chot, vi tri sau do
+            // chua biet, echo tiep theo hoc lai tu dau.
+            detEditor.noteEnterKey()
+        }
         maybeAutoCapitalize()
         refreshSuggestions()
     }
@@ -10171,12 +8201,12 @@ class StickerKeyboardService : InputMethodService() {
         clearAutoSpace()
         if (imeMode != ImeMode.TEXT) return
         commitComposing()
-        cancelCommitGuards()
         val keyCode = if (direction < 0)
             android.view.KeyEvent.KEYCODE_DPAD_LEFT
         else
             android.view.KeyEvent.KEYCODE_DPAD_RIGHT
         sendDownUpKeyEvents(keyCode)
+        detEditor.noteCursorMoved()
     }
 
     /** Ký tự phụ khi nhấn giữ phím (hàng trên ra số như Gboard). */
@@ -10401,8 +8431,6 @@ class StickerKeyboardService : InputMethodService() {
             return
         }
         if (imeMode == ImeMode.TRANSLATE) {
-            // Ký tự phụ nhấn giữ trong panel dịch vào ô dịch,
-            // không commit thẳng app đích sau panel.
             invalidateTranslateResult()
             commitTranslateComposing()
             consumeShiftOnce()
@@ -10411,36 +8439,39 @@ class StickerKeyboardService : InputMethodService() {
             scheduleAutoTranslate()
             return
         }
-        val ic = currentInputConnection ?: return
-        commitComposing(learn = true)
+        currentInputConnection ?: return
+        if (detEditor.hasManualSelection) {
+            abandonToken()
+        } else {
+            commitComposing(learn = true)
+        }
         consumeShiftOnce()
         val isPunct = text == "." || text == "," || text == "!" ||
-            text == "?" || text == ";" || text == ":" || text == "…"
+            text == "?" || text == ";" || text == ":" ||
+            text == "…"
         if (isPunct) {
-            // Dấu câu từ popup nhấn giữ cũng ăn khoảng trắng thừa như
-            // gõ phím dấu câu trực tiếp ("từ !" -> "từ!").
-            val before = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
-            if (before.endsWith(" ") && before.length >= 2 &&
-                before[before.length - 2].isLetterOrDigit()
+            val tail = detEditor.committedTail
+            if (tail != null && tail.length >= 2 &&
+                tail.endsWith(" ") &&
+                tail[tail.length - 2].isLetterOrDigit()
             ) {
-                deleteBeforeCursorOrKeyEvents(ic, 1)
+                executeDetOps(detEditor.deleteBefore(1))
             }
             if (text == "." || text == "!" || text == "?") {
                 lastSpaceMs = 0L
             }
         }
-        // Popup dấu câu dùng cùng logic nhận diện token như phím
-        // trực tiếp; chỉ đọc 64 ký tự (IPC) khi setting đang bật.
         val addSpaceAlt = settings.spaceAfterPunctuation &&
             PunctuationSpacing.shouldAutoSpace(
                 enabled = true,
                 structuredField = isStructuredField(),
                 punct = text,
-                textBeforePunct =
-                    ic.getTextBeforeCursor(64, 0)?.toString() ?: "",
+                textBeforePunct = detEditor.committedTail ?: "",
             )
-        commitTextOrKeyEvents(
-            ic, if (addSpaceAlt) "$text " else text,
+        executeDetOps(
+            detEditor.commitBoundary(
+                if (addSpaceAlt) "$text " else text,
+            ),
         )
         if (addSpaceAlt) {
             markAutoSpace()
@@ -10621,59 +8652,38 @@ class StickerKeyboardService : InputMethodService() {
         keyDownSeq++
         val ic = currentInputConnection ?: return
         if (word == "Dán") {
-            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val cm = getSystemService(
+                Context.CLIPBOARD_SERVICE,
+            ) as ClipboardManager
             val text = cm.primaryClip?.takeIf { it.itemCount > 0 }
                 ?.getItemAt(0)?.coerceToText(this)?.toString()
             if (!text.isNullOrEmpty()) {
-                // commitText thay vung composing: buffer cu
-                // phai bo, khong de phim sau hoi am tiet cu
-                // sau doan dan (v6.8 ra soat dan roi go tiep).
-                composing.clear()
-                composingCancel.clear()
-                composingLiteralTail = false
-                composingRegionStart = -1
-                composingCommittedText = ""
-                clearPendingEcho()
+                if (composing.isNotEmpty()) {
+                    deleteComposingFromEditor(ic)
+                    resetTokenModel()
+                }
                 commitTextOrKeyEvents(ic, text)
             }
             maybeAutoCapitalize()
             refreshSuggestions()
             return
         }
-        // Theo Shift/auto-cap: ONCE hoa chữ đầu và tiêu thụ Shift,
-        // LOCKED hoa cả từ. Ý định (3) COMMIT THAY THẾ: commitText
-        // thay vùng composing nên không finish trước (kẻo giữ tiền tố
-        // rồi chèn trùng nhân đôi).
         val cased = when (shiftState) {
             ShiftState.LOCKED -> word.uppercase()
-            ShiftState.ONCE -> word.replaceFirstChar { it.uppercaseChar() }
+            ShiftState.ONCE ->
+                word.replaceFirstChar { it.uppercaseChar() }
             ShiftState.OFF -> word
         }
         consumeShiftOnce()
-        if (composingRewriteMode &&
-            composingCommittedText.isNotEmpty() &&
-            ic.getTextBeforeCursor(
-                composingCommittedText.length, 0,
-            )?.toString() == composingCommittedText
+        // Xoa display token da gui roi commit goi y + space.
+        // Goi y lay tu composedText, khong can composing span.
+        if (composing.isNotEmpty() ||
+            detEditor.sentDisplay.isNotEmpty()
         ) {
-            // Editor không nhận composing: chữ âm tiết đã
-            // commit và kiểm chứng đúng trước con trỏ, xóa
-            // trước khi commit gợi ý kẻo nhân đôi; con trỏ
-            // đã nhảy/echo trễ thì không xóa nhầm (v5.0).
-            deleteBeforeCursorOrKeyEvents(
-                ic, composingCommittedText.length,
-            )
+            executeDetOps(detEditor.syncTo(""))
+            resetTokenModel()
         }
-        composing.clear()
-        composingCancel.clear()
-        composingLiteralTail = false
-        composingRegionStart = -1
-        composingCommittedText = ""
-        clearPendingEcho()
-        // Qua duong chung: TYPE_NULL gui phim cung, editor
-        // nuot/tra false hau kiem anh chup (commitText thay
-        // vung composing nhu cu trong commitTextOrKeyEvents).
-        commitTextOrKeyEvents(ic, cased + " ")
+        executeDetOps(detEditor.commitBoundary(cased + " "))
         learnWord(word)
         maybeAutoCapitalize()
         refreshSuggestions()
@@ -14036,15 +12046,16 @@ class StickerKeyboardService : InputMethodService() {
         // con trỏ = đầu vùng chọn + độ dài emoji; đang composing
         // thì chốt âm tiết trước, con trỏ = đầu vùng composing +
         // chữ đã compose + emoji. Không biết chắc thì -1.
-        var cursorAfter = when {
-            composing.isNotEmpty() && composingRegionStart >= 0 ->
-                composingRegionStart + composedText().length +
-                    emoji.length
-            composing.isEmpty() && editorSelStart >= 0 ->
-                editorSelStart + emoji.length
-            else -> -1
-        }
         commitComposing(learn = true)
+        var cursorAfter = if (detEditor.expectedCursor >= 0) {
+            detEditor.expectedCursor + emoji.length
+        } else if (editorSelStart >= 0 &&
+            editorSelStart == editorSelEnd
+        ) {
+            editorSelStart + emoji.length
+        } else {
+            -1
+        }
         // Qua duong chung (TYPE_NULL phim cung/ACTION_MULTIPLE,
         // hau kiem nuot lang le); trigger xoa emoji chi ghi
         // khi chung minh emoji that su nam truoc con tro.
@@ -14196,10 +12207,13 @@ class StickerKeyboardService : InputMethodService() {
             commitComposing()
             return
         }
-        val before = ic.getTextBeforeCursor(16, 0)?.toString() ?: return
+        val before = ic.getTextBeforeCursor(16, 0)?.toString()
+            ?: return
         if (before.isEmpty()) return
         val count = graphemeLengthBefore(before)
-        if (count > 0) deleteBeforeCursorOrKeyEvents(ic, count)
+        if (count > 0) {
+            executeDetOps(detEditor.deleteBefore(count))
+        }
     }
 
     /**
