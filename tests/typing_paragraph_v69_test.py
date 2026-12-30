@@ -110,6 +110,31 @@ phan journal lot vao duoi token. Oracle phan loai ro:
 luoon=luôn, khaaur=khẩu, 2.450.000dd=2.450.000đ.
 Regression vong 5 trong harness: jumpmid-vn-stable/
 echo, send-fast/long/wait, delcross-apply, oracle-para.
+
+Vong 6 (tester FAIL vong 5): cho doan on dinh 733ms
+roi cham giua doan go ngay khi echo cham chua toi
+(echo>=interval) garble moi editor ke ca NORMAL
+(chao a anh server mail d), chen 2 lan/chen roi xoa/
+nhay ve cuoi/xoa giua-dau sau cham, gui tin 2 lan
+apply-delay hoi chu tin truoc, xoa xuyen bien revert/
+snapshot/apply-delay con cshop/khonngcook, nhay con
+tro snapshot/revert mat anh/mat dau. Sua tan goc:
+phim/xoa/space dau tien sau cham verify guard khi sau
+con tro con chu ke ca raw rong (truoc day chi khi da co
+edit guard), chia nguyen intent tai con tro + ban doc
+tre before==intent la chung minh nhay, anchor token
+giua doan = prefix edit guard + journal, echo stage cu
+theo hinh hoc mo hinh khong finish token, re-split
+khong chup lai khi xoa xep hang/paste la chu vua xoa,
+teleport snapshot khi raw mo dua con tro ve mo hinh,
+send guard union dang hoi sinh cac tin gui lien tiep,
+anchor khong nuot chu hoi sinh mot phan cua tombstone,
+deleteComposing xoa committedText, DEL fallback xoa
+chu da chot cho 180ms phan biet nuot delete voi lenh
+xep hang. Regression vong 6 trong harness: stable-tap
+733 echo>interval moi lop, insert-twice/delete,
+jump-end, del-mid/head(+type), send-twice/thrice,
+delcross revert/snapshot/apply, jump-stable/vn.
 """
 import os
 import pathlib
@@ -191,6 +216,19 @@ check("v5 segment dung word khong sua",
       "plan.segment == guardWord" in SVC)
 check("v5 sanitize committed", "sanitizeCommittedText" in SVC
       and "tokenTailCap" in SVC)
+check("v6 key entry after-cursor verify",
+      "Cham con tro giua doan khi raw rong" in SVC
+      and "beforeText + afterText == intent" in SVC
+      and "beforeText == intent" in SVC)
+check("v6 anchor edit guard", "fun tokenAnchor()" in SVC
+      and "tokenContextAnchor = tokenAnchor()" in SVC)
+check("v6 send union", "sentVariants + fresh" in SVC)
+check("v6 stale stage echo", "staleStageEcho" in SVC)
+check("v6 teleport cursor repair",
+      "teleport con tro" in SVC)
+check("v6 del fallback defer", "deferDelFallback" in SVC)
+check("v6 tombstone anchor",
+      "isDeletedResurrection(" in SVC)
 
 # --- Harness Kotlin that ---
 ANDROID_BUILD = pathlib.Path.home() / "workspace/.android-build"

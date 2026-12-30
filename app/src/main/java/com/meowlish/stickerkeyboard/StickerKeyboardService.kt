@@ -509,6 +509,7 @@ class StickerKeyboardService : InputMethodService() {
     private var tombstoneAtMs = 0L
     private var tombstoneSighting = ""
     private var tombstoneSightingAtMs = 0L
+    private var tombstoneSightingCount = 0
     private var guardChainGen = 0
     private var guardRecheckGen = 0
     private var lastKeyAfterEmpty: Boolean? = null
@@ -526,6 +527,7 @@ class StickerKeyboardService : InputMethodService() {
         var repairs = 0
         var sightingKey = ""
         var sightingAtMs = 0L
+        var endTapSuspect = false
     }
     private var editGuard: EditGuard? = null
     // v6.9 vong 5 send guard: lenh editor hen truoc luc
@@ -613,6 +615,50 @@ class StickerKeyboardService : InputMethodService() {
         if (eg != null) scheduleGuardRecheck()
     }
 
+    // Xoa de sua mo hinh: editor nuot deleteSurrounding
+    // (snapshot khong doi, khong lag xep hang) thi DEL/
+    // FORWARD_DEL dung so ky tu, khong commit chong len
+    // van ban cu thanh nhan doi lap lai.
+    private fun repairDeleteText(
+        ic: android.view.inputmethod.InputConnection,
+        beforeText: String,
+        afterText: String,
+    ) {
+        if (beforeText.isEmpty() && afterText.isEmpty()) {
+            return
+        }
+        val snapBefore = readTextBeforeCursor(
+            ic, maxOf(4096, beforeText.length + 256),
+        )
+        val snapAfter = ic.getTextAfterCursor(
+            maxOf(4096, afterText.length + 256), 0,
+        )?.toString()
+        ic.deleteSurroundingText(
+            beforeText.length, afterText.length,
+        )
+        if (appendProbeLagCount == 0 &&
+            probeReadLagCount == 0 &&
+            snapBefore != null &&
+            readTextBeforeCursor(
+                ic, maxOf(4096, beforeText.length + 256),
+            ) == snapBefore &&
+            ic.getTextAfterCursor(
+                maxOf(4096, afterText.length + 256), 0,
+            )?.toString() == snapAfter
+        ) {
+            repeat(beforeText.length) {
+                sendDownUpKeyEvents(
+                    android.view.KeyEvent.KEYCODE_DEL,
+                )
+            }
+            repeat(afterText.length) {
+                sendDownUpKeyEvents(
+                    android.view.KeyEvent.KEYCODE_FORWARD_DEL,
+                )
+            }
+        }
+    }
+
     private fun verifyEditGuard(): Boolean {
         val eg = editGuard ?: return false
         val now = System.currentTimeMillis()
@@ -650,6 +696,35 @@ class StickerKeyboardService : InputMethodService() {
         if (before + after ==
             expectedBefore + expectedAfter
         ) {
+            // Van ban nguyen, con tro lech diem chia:
+            // - after == tail ky vong ma before lech:
+            //   lenh xoa/chen xep hang chua ap dung het,
+            //   khong phai cham lai, giu mo hinh.
+            // - raw dang mo + sau con tro trong: editor
+            //   teleport (snapshot/revert) keo con tro ve
+            //   cuoi, dua con tro ve diem mo hinh, giu
+            //   raw go tiep dung cho. Cham giua doan raw
+            //   mo thi after con chu, jumpAtKey xu ly.
+            if (after == expectedAfter ||
+                (now - lastBackspaceAtMs < 700 &&
+                    before.length < expectedBefore.length)
+            ) {
+                // Xoa xep hang dang ap dung dan: diem chia
+                // lui dan ve diem mo hinh, khong chup lai
+                // diem chia giua chung mat khoang trang.
+                scheduleGuardRecheck()
+                return false
+            }
+            if (composing.isNotEmpty() && after.isEmpty() &&
+                expectedAfter.isNotEmpty()
+            ) {
+                guardRepairAtMs = now
+                ic.setSelection(expectedBefore.length)
+                eg.sightingKey = ""
+                guardRepairAtMs =
+                    System.currentTimeMillis()
+                return false
+            }
             // Cham con tro cho khac, van ban nguyen: chup
             // lai diem chia, huy guard token cu.
             val keepPrefix = before
@@ -662,7 +737,59 @@ class StickerKeyboardService : InputMethodService() {
             }
             return false
         }
-        if (before.startsWith(expectedBefore) &&
+        // Doc tre + cham lai trong tail: before la
+        // snapshot diem mo hinh cu, after la hau to cua
+        // tail (con tro da cham sang phai trong tail).
+        // Diem chia moi suy tu mo hinh + after, khong
+        // sua nguoc token chen ve diem cu.
+        if (composing.isEmpty() &&
+            before == expectedBefore &&
+            after.isNotEmpty() &&
+            after.length < expectedAfter.length &&
+            expectedAfter.endsWith(after)
+        ) {
+            val moved = expectedAfter.dropLast(after.length)
+            val keepPrefix = expectedBefore + moved
+            val keepTail = after
+            cancelCommitGuards()
+            editGuard = EditGuard(keepPrefix, keepTail, now)
+            scheduleGuardRecheck()
+            return false
+        }
+        // Cham ve cuoi doan/doc tre: raw rong, sau con
+        // tro trong, before la snapshot diem mo hinh cu
+        // ma tail con chu. Go tiep o cuoi doan, khong
+        // sua nguoc token ve diem chen cu.
+        // Cham ve cuoi doan ma echo/doc tre chua toi:
+        // raw rong, sau con tro trong, before la snapshot
+        // diem mo hinh cu. Danh dau nghi cham cuoi, chi
+        // sua mo hinh khi tail that su mat khoi van ban
+        // (editor cat chu), tail con trong before thi
+        // token go o cuoi la dung y user.
+        if (composing.isEmpty() && after.isEmpty() &&
+            before == expectedBefore &&
+            expectedAfter.isNotEmpty()
+        ) {
+            if (!eg.endTapSuspect) {
+                eg.endTapSuspect = true
+                return false
+            }
+        }
+        if (after.isEmpty() &&
+            expectedAfter.isNotEmpty() &&
+            before == eg.prefix + expectedAfter +
+                commitJournal.toString() + composedText()
+        ) {
+            // Token chen sau khi cham ve cuoi doan nam
+            // sau tail trong editor that (doc tre luc
+            // cham lam before giong diem mo hinh cu):
+            // van ban dung thu tu prefix+tail+token,
+            // khong sua nguoc token ve diem chen cu.
+            cancelCommitGuards()
+            editGuard = null
+            return false
+        }
+                if (before.startsWith(expectedBefore) &&
             after == expectedAfter
         ) {
             val extra = before.substring(
@@ -670,7 +797,11 @@ class StickerKeyboardService : InputMethodService() {
             )
             val expectedFull = expectedBefore + expectedAfter
             if (extra.trim().isNotEmpty() &&
-                !expectedFull.contains(extra.trim())
+                !expectedFull.contains(extra.trim()) &&
+                now - lastBackspaceAtMs >= 700 &&
+                !EditorCompat.isDeletedResurrection(
+                    tombstone.toString(), extra,
+                )
             ) {
                 val keepPrefix = before
                 val keepTail = after
@@ -680,6 +811,14 @@ class StickerKeyboardService : InputMethodService() {
                 )
                 return false
             }
+        }
+        if (eg.endTapSuspect && after.isEmpty() &&
+            expectedAfter.trim().isNotEmpty() &&
+            before.contains(
+                expectedAfter.trim(), ignoreCase = true,
+            )
+        ) {
+            return false
         }
         val key = before + "|" + after + "|" +
             expectedBefore
@@ -699,11 +838,7 @@ class StickerKeyboardService : InputMethodService() {
             return false
         }
         guardRepairAtMs = now
-        if (before.isNotEmpty() || after.isNotEmpty()) {
-            ic.deleteSurroundingText(
-                before.length, after.length,
-            )
-        }
+        repairDeleteText(ic, before, after)
         ic.commitText(expectedBefore + expectedAfter, 1)
         ic.setSelection(expectedBefore.length)
         eg.repairs++
@@ -728,6 +863,34 @@ class StickerKeyboardService : InputMethodService() {
             return candidate
         }
         val deleted = tombstone.toString()
+        // Chu vua xoa hoi sinh mot phan (co/co/sh) nam
+        // truoc token moi: candidate la chuoi con cua
+        // tombstone thi khong phai ngu canh, anchor rong
+        // de tombstone/guard xoa phan hoi sinh.
+        if (deleted.isNotEmpty() &&
+            System.currentTimeMillis() - tombstoneAtMs <
+            2500 &&
+            candidate.isNotEmpty() &&
+            (deleted.contains(candidate, ignoreCase = true) ||
+                EditorCompat.isDeletedResurrection(
+                    deleted, candidate,
+                ))
+        ) {
+            return ""
+        }
+        // Ngu canh xuat hien ngay sau xoa xuyen bien ma
+        // dai khong hon chu vua xoa (coco/co sau khi xoa
+        // cook, lenh xoa xep hang chua ap dung het) la
+        // chu hoi sinh, khong phai ngu canh token moi.
+        if (deleted.isNotEmpty() &&
+            System.currentTimeMillis() - tombstoneAtMs < 2500 &&
+            candidate.isNotEmpty() &&
+            candidate.length <= deleted.length + 2 &&
+            !candidate.endsWith(" ") &&
+            !candidate.endsWith("\n")
+        ) {
+            return ""
+        }
         if (deleted.length >= 2 &&
             System.currentTimeMillis() - tombstoneAtMs <
             2500 &&
@@ -767,15 +930,23 @@ class StickerKeyboardService : InputMethodService() {
             commitJournal.toString() + composedText())
         if (model.isBlank()) return
         val now = System.currentTimeMillis()
-        if (sentVariants.isNotEmpty() &&
-            now - sentAtMs < 4000 &&
-            model.length < sentModelLength
+        // Gui tin lien tiep: lenh hen cua ca tin truoc
+        // va tin nay deu co the ban sau o trong (apply-
+        // delay xep hang qua hai lan gui). Giu union
+        // dang hoi sinh moi tin trong cua so 4s, khong
+        // giu rieng tin dai nhat roi sot dang cua tin
+        // ngan vua gui (chao hoi lai truoc server).
+        val fresh = EditorCompat.sentResurrectVariants(
+            model,
+        )
+        sentVariants = if (sentVariants.isNotEmpty() &&
+            now - sentAtMs < 4000
         ) {
-            return
+            sentVariants + fresh
+        } else {
+            fresh
         }
-        sentVariants =
-            EditorCompat.sentResurrectVariants(model)
-        sentModelLength = model.length
+        sentModelLength = maxOf(sentModelLength, model.length)
         sentAtMs = now; sentRepairs = 0; sentSighting = ""
         val gen = ++sentGen
         for (d in listOf(250L, 600L, 1200L, 2500L)) {
@@ -834,6 +1005,30 @@ class StickerKeyboardService : InputMethodService() {
                 }
             }
         }
+        if (matched == null && expected.isNotEmpty() &&
+            before.length > expected.length &&
+            before.endsWith(expected, ignoreCase = true)
+        ) {
+            // Gui lien tiep nhanh: phan thua la ghep dang
+            // hoi sinh cua nhieu tin (chao anh + em chao)
+            // truoc journal moi.
+            val extra = before.dropLast(expected.length)
+            val pieces = (sentVariants + sentVariants
+                .flatMap { v ->
+                    (1 until v.length).map { v.substring(0, it) }
+                }).filter { it.isNotEmpty() }
+            val reachable = BooleanArray(extra.length + 1)
+            reachable[0] = true
+            for (i in extra.indices) {
+                if (!reachable[i]) continue
+                for (piece in pieces) {
+                    if (extra.startsWith(piece, i)) {
+                        reachable[i + piece.length] = true
+                    }
+                }
+            }
+            if (reachable[extra.length]) matched = extra
+        }
         val v = matched ?: return false
         val sightingMs = if (appendProbeLagCount >= 1) {
             700L
@@ -849,7 +1044,7 @@ class StickerKeyboardService : InputMethodService() {
             scheduleGuardRecheck(); return false
         }
         guardRepairAtMs = now
-        ic.deleteSurroundingText(before.length, 0)
+        repairDeleteText(ic, before, "")
         if (journalPart.isNotEmpty()) {
             ic.commitText(journalPart, 1)
         }
@@ -871,6 +1066,14 @@ class StickerKeyboardService : InputMethodService() {
         journalBase?.let {
             (it + commitJournal.toString()).takeLast(48)
         }
+
+    // Anchor token giua doan: prefix edit guard + journal
+    // chen, khong phai journal cuoi doan/anh chup tre
+    // (stale snapshot cuoi doan lam measuredRepair lech,
+    // token chen bi finish giua chung thanh dax).
+    private fun tokenAnchor(): String? = editGuard?.let {
+        (it.prefix + commitJournal.toString()).takeLast(48)
+    } ?: journalAnchor()
 
     private fun ensureJournalBase(
         anchor: String?,
@@ -1033,10 +1236,20 @@ class StickerKeyboardService : InputMethodService() {
                 val expMid = expected.substring(
                     pre, expected.length - suf,
                 )
-                if (expMid.isEmpty() && pre + suf > 0) {
-                    remainder.substring(
-                        pre, remainder.length - suf,
-                    )
+                val mid = remainder.substring(
+                    pre, remainder.length - suf,
+                )
+                if ((expMid.isEmpty() && pre + suf > 0) ||
+                    (pre > 0 && mid.isNotEmpty() &&
+                        EditorCompat.isDeletedResurrection(
+                            tombstone.toString(), mid,
+                        ))
+                ) {
+                    // Editor ghi de token moi bang dang
+                    // cua chu vua xoa sau tien to journal
+                    // chung (chao anh co thay shop): phan
+                    // giua la hoi sinh, dung lai expected.
+                    mid
                 } else {
                     remainder
                 }
@@ -1049,19 +1262,36 @@ class StickerKeyboardService : InputMethodService() {
                     deleted.contains(x, ignoreCase = true)) ||
                 (x.length >= 2 && core.startsWith(
                     x, ignoreCase = true,
+                )) ||
+                // Trung lap mot ky tu dau token vua chot
+                // (ccook): remainder = x + expected.
+                (x.length == 1 && core.startsWith(
+                    x, ignoreCase = true,
+                ) && remainder.equals(
+                    x + expected, ignoreCase = true,
                 ))
         if (!xIsResurrection) return false
         val suffixProven = x.length >= 2 &&
             core.isNotEmpty() &&
             (remainder.endsWith(core, ignoreCase = true) ||
                 remainder.startsWith(core, ignoreCase = true))
+        // Ba lan do cung phan thua on dinh trong >=200ms
+        // la chung minh hang doi editor da dung, sua ngay
+        // khong cho 700ms (timer recheck co the bi gen
+        // moi vo hieu hoa truoc khi sighting chin).
+        val sightingStable = tombstoneSighting == x &&
+            tombstoneSightingCount >= 3 &&
+            now - tombstoneSightingAtMs >= 200
         if (lagging &&
             !(tombstoneSighting == x &&
-                now - tombstoneSightingAtMs >= 700)
+                (now - tombstoneSightingAtMs >= 700 || sightingStable))
         ) {
             if (tombstoneSighting != x) {
                 tombstoneSighting = x
                 tombstoneSightingAtMs = now
+                tombstoneSightingCount = 1
+            } else {
+                tombstoneSightingCount++
             }
             scheduleGuardRecheck()
             return false
@@ -1149,7 +1379,12 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     private fun scheduleGuardRecheck() {
-        val gen = ++guardRecheckGen
+        // Khong vo hieu timer recheck truoc: sighting
+        // tombstone/guard can timer cua chinh no chin,
+        // lenh schedule sau (echo/timer khac) lam timer
+        // truoc chet thi phan thua on dinh khong bao gio
+        // duoc sua. Huy guard van tang gen de cat het.
+        val gen = guardRecheckGen
         mainHandler.postDelayed(
             {
                 if (gen == guardRecheckGen) {
@@ -1251,9 +1486,6 @@ class StickerKeyboardService : InputMethodService() {
         // guard theo intent, huy guard/journal cu.
         val icAfter = currentInputConnection
         if (editGuard == null &&
-            lastKeyAfterEmpty == true &&
-            (composing.isNotEmpty() ||
-                appendProbeLagCount == 0) &&
             icAfter != null &&
             icAfter.getTextAfterCursor(1, 0)?.toString()
                 ?.isNotEmpty() == true
@@ -1266,7 +1498,32 @@ class StickerKeyboardService : InputMethodService() {
             val beforeText =
                 readTextBeforeCursor(icAfter, 4096) ?: ""
             var jumpPos = -1
+            // Chia nguyen van ban intent tai con tro
+            // (before + after == intent, con tro chua o
+            // cuoi) la chung minh nhay con tro ke ca
+            // raw rong sau on dinh/lag con dem: mo hinh
+            // chia dung su that editor.
             if (intent.isNotEmpty() &&
+                beforeText.length < intent.length &&
+                beforeText + afterText == intent
+            ) {
+                jumpPos = beforeText.length
+            } else if (intent.isNotEmpty() &&
+                afterText.isNotEmpty() &&
+                afterText.length <= intent.length &&
+                intent.endsWith(afterText) &&
+                beforeText == intent
+            ) {
+                // Doc tre: anh chup truoc con tro la
+                // snapshot cuoi doan (before == intent)
+                // trong khi sau con tro la hau to intent:
+                // con tro da cham vao giua, diem chia suy
+                // tu do dai hau to.
+                jumpPos = intent.length - afterText.length
+            } else if (lastKeyAfterEmpty == true &&
+                (composing.isNotEmpty() ||
+                    appendProbeLagCount == 0) &&
+                intent.isNotEmpty() &&
                 afterText.length >= 2
             ) {
                 for (pos in 0 until intent.length) {
@@ -3581,6 +3838,11 @@ class StickerKeyboardService : InputMethodService() {
         }
         ic.setComposingText("", 1)
         ic.finishComposingText()
+        // Token xoa het: committedText cu khong ro sang
+        // token sau (previous != rong lam anchor khong
+        // chup lai, chu hoi sinh thanh ngu canh token
+        // moi: co + shop).
+        composingCommittedText = ""
         composingRewriteMode = false
         clearPendingEcho()
     }
@@ -3873,6 +4135,7 @@ class StickerKeyboardService : InputMethodService() {
         count: Int,
         knownBefore: String? = null,
         knownBeforeProvided: Boolean = false,
+        deferDelFallback: Boolean = false,
     ) {
         if (count <= 0) return
         if (isKeyEventsOnlyField()) {
@@ -3907,10 +4170,43 @@ class StickerKeyboardService : InputMethodService() {
                     readTextBeforeCursor(ic, window), window,
                 ) == EditorCompat.AppliedVerdict.SWALLOWED
             ) {
-                repeat(count) {
-                    sendDownUpKeyEvents(
-                        android.view.KeyEvent.KEYCODE_DEL,
+                if (deferDelFallback &&
+                    appendProbeLagCount == 0 &&
+                    probeReadLagCount == 0
+                ) {
+                    // Anh chup khong doi ngay sau delete
+                    // co the la editor nuot delete hoac
+                    // lenh xep hang ap dung tre (apply-
+                    // delay cung chua ap dung dong bo).
+                    // DEL ngay xoa doi. Cho 180ms: van
+                    // nguyen anh chup thi moi gui DEL.
+                    val snapshotDel = beforeSnapshot
+                    mainHandler.postDelayed(
+                        {
+                            val icNow =
+                                currentInputConnection
+                            if (icNow != null &&
+                                readTextBeforeCursor(
+                                    icNow, window,
+                                ) == snapshotDel
+                            ) {
+                                repeat(count) {
+                                    sendDownUpKeyEvents(
+                                        android.view.KeyEvent
+                                            .KEYCODE_DEL,
+                                    )
+                                }
+                                scheduleGuardChecks()
+                            }
+                        },
+                        180L,
                     )
+                } else {
+                    repeat(count) {
+                        sendDownUpKeyEvents(
+                            android.view.KeyEvent.KEYCODE_DEL,
+                        )
+                    }
                 }
             }
             return
@@ -4043,6 +4339,25 @@ class StickerKeyboardService : InputMethodService() {
                 maxOf(4096, expAfter.length + 256), 0,
             )?.toString()
             if (beforeNow != null && afterNow != null) {
+                // Echo stage cu (doc tre/stale): hinh hoc
+                // dung stage truoc trong mo hinh thi giu
+                // raw, khong finish token giua chung
+                // (dda + x thanh dax khi snapshot tre).
+                val modelRegionStart = expBefore.length -
+                    composedText().length
+                val staleStageEcho =
+                    composing.isNotEmpty() &&
+                        newSelStart == newSelEnd &&
+                        pendingEchoStages.any {
+                            val stageEnd = modelRegionStart +
+                                it.composed.length
+                            newSelStart == stageEnd &&
+                                (candidatesStart ==
+                                    modelRegionStart &&
+                                    candidatesEnd == stageEnd ||
+                                    candidatesStart < 0)
+                        } && newSelStart != expBefore.length
+                if (staleStageEcho) return
                 when {
                     beforeNow == expBefore &&
                         afterNow == expAfter -> {
@@ -4051,6 +4366,34 @@ class StickerKeyboardService : InputMethodService() {
                         ) {
                             maybeAutoCapitalize()
                         }
+                        return
+                    }
+                    beforeNow + afterNow ==
+                        expBefore + expAfter &&
+                        (afterNow == expAfter ||
+                            (System.currentTimeMillis() -
+                                lastBackspaceAtMs < 700 &&
+                                beforeNow.length <
+                                expBefore.length)) -> {
+                        // Xoa/chen xep hang chua ap dung:
+                        // giu mo hinh, khong chup lai diem
+                        // chia theo anh chup giua chung.
+                        verifyEditGuard()
+                        return
+                    }
+                    beforeNow + afterNow ==
+                        expBefore + expAfter &&
+                        composing.isNotEmpty() &&
+                        afterNow.isEmpty() &&
+                        expAfter.isNotEmpty() -> {
+                        // Snapshot/revert teleport con tro
+                        // ve cuoi khi raw dang mo giua doan:
+                        // dua ve diem mo hinh, giu raw.
+                        guardRepairAtMs =
+                            System.currentTimeMillis()
+                        icEg.setSelection(expBefore.length)
+                        guardRepairAtMs =
+                            System.currentTimeMillis()
                         return
                     }
                     beforeNow + afterNow ==
@@ -5262,7 +5605,17 @@ class StickerKeyboardService : InputMethodService() {
             return ch.length
         }
         val ic = currentInputConnection ?: return 0
-        if (editGuard != null || sentVariants.isNotEmpty()) {
+        // Cham con tro giua doan khi raw rong (doan da on
+        // dinh, token truoc da chot) ma echo cham chua
+        // toi: sau con tro con chu la dau hieu nhay duy
+        // nhat truoc phim dau tien. Khong verify o day
+        // thi anchor lay journal cuoi doan, echo cham den
+        // giua token finish/garble token chen.
+        if (editGuard != null || sentVariants.isNotEmpty() ||
+            ic.getTextAfterCursor(1, 0)?.toString()
+                ?.isNotEmpty() == true ||
+            (composing.isEmpty() && tombstone.isNotEmpty())
+        ) {
             verifyLastCommitGuard()
         }
         if (composing.isEmpty()) {
@@ -6783,7 +7136,7 @@ class StickerKeyboardService : InputMethodService() {
             if (composingCommittedText.isEmpty()) {
                 // Token moi trong rewrite mode: chup anchor
                 // ngu canh truoc khi viet chu dau token.
-                tokenContextAnchor = journalAnchor()
+                tokenContextAnchor = tokenAnchor()
                     ?: cleanSentAnchor(
                         readTextBeforeCursor(
                             ic, 48,
@@ -6847,7 +7200,7 @@ class StickerKeyboardService : InputMethodService() {
             // cu, measuredRepair UNKNOWN fallback judge, an
             // toan). Ghi de anchor token truoc ke ca khi doc
             // null.
-            tokenContextAnchor = journalAnchor()
+            tokenContextAnchor = tokenAnchor()
                 ?: cleanSentAnchor(
                     beforeSnapshot?.takeLast(48),
                 )
@@ -7821,7 +8174,10 @@ class StickerKeyboardService : InputMethodService() {
         clearAutoSpace()
         if (!flushingPendingDelete) flushPendingSpace()
         if (imeMode == ImeMode.TEXT &&
-            (editGuard != null || sentVariants.isNotEmpty())
+            (editGuard != null || sentVariants.isNotEmpty() ||
+                currentInputConnection
+                    ?.getTextAfterCursor(1, 0)?.toString()
+                    ?.isNotEmpty() == true)
         ) {
             verifyLastCommitGuard()
         }
@@ -8021,6 +8377,7 @@ class StickerKeyboardService : InputMethodService() {
                     ic, count,
                     knownBefore = before,
                     knownBeforeProvided = true,
+                    deferDelFallback = true,
                 )
                 scheduleGuardChecks()
             }
@@ -8416,6 +8773,12 @@ class StickerKeyboardService : InputMethodService() {
             return
         }
         val ic = currentInputConnection ?: return
+        if (editGuard != null || sentVariants.isNotEmpty() ||
+            ic.getTextAfterCursor(1, 0)?.toString()
+                ?.isNotEmpty() == true
+        ) {
+            verifyLastCommitGuard()
+        }
         if (replaceSelectionInComposing(" ")) {
             clearAutoSpace()
             lastSpaceMs = System.currentTimeMillis()

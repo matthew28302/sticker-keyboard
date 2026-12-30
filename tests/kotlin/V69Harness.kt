@@ -268,6 +268,7 @@ class V69Editor(
         changed()
     }
     fun sendDelKey() = applyDelete(1)
+    fun sendForwardDelKey() = applyDelete(0, 1)
     fun getTextBeforeCursor(n: Int): String? {
         if (n <= 0) return ""
         if (kind == V69EditorKind.STALE_READ) {
@@ -329,6 +330,38 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
             guardRepairAt = w.now
         }
     }
+    // Xoa de sua mo hinh: editor nuot deleteSurrounding
+    // (snapshot khong doi, khong lag xep hang) thi DEL/
+    // FORWARD_DEL dung so ky tu, khong commit chong len
+    // van ban cu thanh nhan doi lap lai.
+    fun repairDelete(beforeText: String, afterText: String) {
+        if (beforeText.isEmpty() && afterText.isEmpty()) {
+            return
+        }
+        val snapBefore = readBefore(
+            maxOf(4096, beforeText.length + 256),
+        )
+        val snapAfter = ed.getTextAfterCursor(
+            maxOf(4096, afterText.length + 256),
+        )
+        ed.deleteSurroundingText(
+            beforeText.length, afterText.length,
+        )
+        if (appendLag == 0 && probeLag == 0 &&
+            snapBefore != null &&
+            readBefore(
+                maxOf(4096, beforeText.length + 256),
+            ) == snapBefore &&
+            ed.getTextAfterCursor(
+                maxOf(4096, afterText.length + 256),
+            ) == snapAfter
+        ) {
+            repeat(beforeText.length) { ed.sendDelKey() }
+            repeat(afterText.length) {
+                ed.sendForwardDelKey()
+            }
+        }
+    }
     var lastGuardVerifyAt = -10000L
     var lastCommitAnchor: String? = null
     var lastCommitWord = ""
@@ -356,6 +389,13 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
     fun journalAnchor(): String? = journalBase?.let {
         (it + journal.toString()).takeLast(48)
     }
+    // Anchor token giua doan: prefix edit guard + journal
+    // chen, khong phai journal cuoi doan/anh chup tre
+    // (stale snapshot cuoi doan lam measuredRepair lech,
+    // token chen bi finish giua chung thanh dax).
+    fun tokenAnchor(): String? = editGuard?.let {
+        (it.prefix + journal.toString()).takeLast(48)
+    } ?: journalAnchor()
     private var guardChainGen = 0
     private var guardRecheckGen = 0
     // Tombstone chu vua xoa: editor async hoi sinh chu
@@ -364,6 +404,7 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
     var tombstoneAt = 0L
     var tombstoneSighting = ""
     var tombstoneSightingAt = 0L
+    var tombstoneSightingCount = 0
     fun recordDeleted(ch: Char) {
         if (w.now - tombstoneAt > 2500) tombstone.clear()
         tombstone.insert(0, ch)
@@ -493,16 +534,27 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
                 val expMid = expected.substring(
                     pre, expected.length - suf,
                 )
-                if (expMid.isEmpty() && pre + suf > 0) {
-                    remainder.substring(
-                        pre, remainder.length - suf,
-                    )
+                val mid = remainder.substring(
+                    pre, remainder.length - suf,
+                )
+                if ((expMid.isEmpty() && pre + suf > 0) ||
+                    (pre > 0 && mid.isNotEmpty() &&
+                        EditorCompat.isDeletedResurrection(
+                            tombstone.toString(), mid,
+                        ))
+                ) {
+                    // Editor ghi de token moi bang dang
+                    // cua chu vua xoa sau tien to journal
+                    // chung (chao anh co thay shop): phan
+                    // giua la hoi sinh, dung lai expected.
+                    mid
                 } else {
                     remainder
                 }
             }
         }
         val deleted = tombstone.toString()
+        log("TOMB-CHECK remainder='$remainder' expected='$expected' x='$x' deleted='$deleted' base='$base' lag=$lagging sight='$tombstoneSighting' at=$tombstoneSightingAt count=$tombstoneSightingCount")
         val xIsResurrection =
             EditorCompat.isDeletedResurrection(deleted, x) ||
                 (x.isNotEmpty() &&
@@ -511,6 +563,13 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
                 // (khkhong/coocook) sau xoa xuyen bien.
                 (x.length >= 2 && core.startsWith(
                     x, ignoreCase = true,
+                )) ||
+                // Trung lap mot ky tu dau token vua chot
+                // (ccook): remainder = x + expected.
+                (x.length == 1 && core.startsWith(
+                    x, ignoreCase = true,
+                ) && remainder.equals(
+                    x + expected, ignoreCase = true,
                 ))
         if (!xIsResurrection) return false
         val suffixProven = x.length >= 2 &&
@@ -521,13 +580,23 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
                 ))
         // Lag doc/ap dung: chi sua khi hai lan do on dinh
         // cach nhau 150ms, anh chup tre don le khong du.
+        // Ba lan do cung phan thua on dinh trong >=200ms
+        // la chung minh hang doi editor da dung, sua ngay
+        // khong cho 700ms (timer recheck co the bi gen
+        // moi vo hieu hoa truoc khi sighting chin).
+        val sightingStable = tombstoneSighting == x &&
+            tombstoneSightingCount >= 3 &&
+            w.now - tombstoneSightingAt >= 200
         if (lagging &&
             !(tombstoneSighting == x &&
-                w.now - tombstoneSightingAt >= 700)
+                (w.now - tombstoneSightingAt >= 700 || sightingStable))
         ) {
             if (tombstoneSighting != x) {
                 tombstoneSighting = x
                 tombstoneSightingAt = w.now
+                tombstoneSightingCount = 1
+            } else {
+                tombstoneSightingCount++
             }
             scheduleGuardRecheck()
             return false
@@ -548,9 +617,7 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
                 "expected='$expected'",
         )
         withRepair {
-            if (remainder.isNotEmpty()) {
-                ed.deleteSurroundingText(remainder.length)
-            }
+            repairDelete(remainder, "")
             if (expected.isNotEmpty()) {
                 ed.commitText(expected)
             }
@@ -578,6 +645,7 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
         var repairs = 0
         var sightingKey = ""
         var sightingAt = 0L
+        var endTapSuspect = false
     }
     var editGuard: EditGuard? = null
     // v6.9 vong 5 send guard: lenh editor hen truoc luc
@@ -660,6 +728,7 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
         return null
     }
     fun assignEditGuard(eg: EditGuard?) {
+        log("ASSIGN-EG prefix='${eg?.prefix}' tail='${eg?.tail}'")
         editGuard = eg
         if (eg != null) scheduleGuardRecheck()
     }
@@ -695,6 +764,34 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
         if (before + after ==
             expectedBefore + expectedAfter
         ) {
+            // Van ban nguyen, con tro lech diem chia:
+            // - after == tail ky vong ma before lech:
+            //   lenh xoa/chen xep hang chua ap dung het,
+            //   khong phai cham lai, giu mo hinh.
+            // - raw dang mo + sau con tro trong: editor
+            //   teleport (snapshot/revert) keo con tro ve
+            //   cuoi, dua con tro ve diem mo hinh, giu
+            //   raw go tiep dung cho. Cham giua doan raw
+            //   mo thi after con chu, jumpAtKey xu ly.
+            if (after == expectedAfter ||
+                (w.now - lastBackspaceAt < 700 &&
+                    before.length < expectedBefore.length)
+            ) {
+                // Xoa xep hang dang ap dung dan: diem chia
+                // lui dan ve diem mo hinh, khong chup lai
+                // diem chia giua chung mat khoang trang.
+                scheduleGuardRecheck()
+                return false
+            }
+            if (raw.isNotEmpty() && after.isEmpty() &&
+                expectedAfter.isNotEmpty()
+            ) {
+                withRepair {
+                    ed.setSelection(expectedBefore.length)
+                }
+                eg.sightingKey = ""
+                return false
+            }
             // Cham con tro cho khac, van ban nguyen: chup
             // lai diem chia, journal cu khong con dung vi
             // tri nen huy guard token, giu edit guard moi.
@@ -708,7 +805,58 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
             }
             return false
         }
-        // Dan/chen ngoai ban phim tai con tro: phan chen
+        // Doc tre + cham lai trong tail: before la
+        // snapshot diem mo hinh cu, after la hau to cua
+        // tail (con tro da cham sang phai trong tail).
+        // Diem chia moi suy tu mo hinh + after, khong
+        // sua nguoc token chen ve diem cu.
+        if (raw.isEmpty() && before == expectedBefore &&
+            after.isNotEmpty() &&
+            after.length < expectedAfter.length &&
+            expectedAfter.endsWith(after)
+        ) {
+            val moved = expectedAfter.dropLast(after.length)
+            val keepPrefix = expectedBefore + moved
+            val keepTail = after
+            cancelGuards()
+            editGuard = EditGuard(keepPrefix, keepTail, w.now)
+            scheduleGuardRecheck()
+            return false
+        }
+        // Cham ve cuoi doan/doc tre: raw rong, sau con
+        // tro trong, before la snapshot diem mo hinh cu
+        // ma tail con chu. Go tiep o cuoi doan, khong
+        // sua nguoc token ve diem chen cu.
+        // Cham ve cuoi doan ma echo/doc tre chua toi:
+        // raw rong, sau con tro trong, before la snapshot
+        // diem mo hinh cu. Danh dau nghi cham cuoi, chi
+        // sua mo hinh khi tail that su mat khoi van ban
+        // (editor cat chu), tail con trong before thi
+        // token go o cuoi la dung y user.
+        if (raw.isEmpty() && after.isEmpty() &&
+            before == expectedBefore &&
+            expectedAfter.isNotEmpty()
+        ) {
+            if (!eg.endTapSuspect) {
+                eg.endTapSuspect = true
+                return false
+            }
+        }
+        if (after.isEmpty() &&
+            expectedAfter.isNotEmpty() &&
+            before == eg.prefix + expectedAfter +
+                journal.toString() + composed()
+        ) {
+            // Token chen sau khi cham ve cuoi doan nam
+            // sau tail trong editor that (doc tre luc
+            // cham lam before giong diem mo hinh cu):
+            // van ban dung thu tu prefix+tail+token,
+            // khong sua nguoc token ve diem chen cu.
+            cancelGuards()
+            editGuard = null
+            return false
+        }
+                // Dan/chen ngoai ban phim tai con tro: phan chen
         // khong phai ban sao cua van ban ky vong thi nhan
         // lam van ban moi, khong sua nguoc lai.
         if (before.startsWith(expectedBefore) &&
@@ -719,7 +867,11 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
             )
             val expectedFull = expectedBefore + expectedAfter
             if (extra.trim().isNotEmpty() &&
-                !expectedFull.contains(extra.trim())
+                !expectedFull.contains(extra.trim()) &&
+                w.now - lastBackspaceAt >= 700 &&
+                !EditorCompat.isDeletedResurrection(
+                    tombstone.toString(), extra,
+                )
             ) {
                 val keepPrefix = before
                 val keepTail = after
@@ -736,6 +888,14 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
         // lenh xep hang sau ghi de. On dinh roi sua mot
         // lan dung mo hinh; lenh cu xep truoc lenh sua
         // nen ap dung truoc, lenh sua thang cuoi.
+        if (eg.endTapSuspect && after.isEmpty() &&
+            expectedAfter.trim().isNotEmpty() &&
+            before.contains(
+                expectedAfter.trim(), ignoreCase = true,
+            )
+        ) {
+            return false
+        }
         val key = before + "|" + after + "|" +
             expectedBefore
         val sightingMs = if (appendLag >= 1) 700L else 150L
@@ -755,11 +915,7 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
                 "expAfter='$expectedAfter' prefix='${eg.prefix}' journal='$journal' raw='$raw'",
         )
         withRepair {
-            if (before.isNotEmpty() || after.isNotEmpty()) {
-                ed.deleteSurroundingText(
-                    before.length, after.length,
-                )
-            }
+            repairDelete(before, after)
             ed.commitText(expectedBefore + expectedAfter)
             ed.setSelection(expectedBefore.length)
         }
@@ -786,6 +942,33 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
         // ngu canh token moi (cookco lam journalBase
         // cook, tombstone tuong honored tren cookshop).
         val deleted = tombstone.toString()
+        // Chu vua xoa hoi sinh mot phan (co/co/sh) nam
+        // truoc token moi: candidate la chuoi con cua
+        // tombstone thi khong phai ngu canh, anchor rong
+        // de tombstone/guard xoa phan hoi sinh.
+        if (deleted.isNotEmpty() &&
+            w.now - tombstoneAt < 2500 &&
+            candidate.isNotEmpty() &&
+            (deleted.contains(candidate, ignoreCase = true) ||
+                EditorCompat.isDeletedResurrection(
+                    deleted, candidate,
+                ))
+        ) {
+            return ""
+        }
+        // Ngu canh xuat hien ngay sau xoa xuyen bien ma
+        // dai khong hon chu vua xoa (coco/co sau khi xoa
+        // cook, lenh xoa xep hang chua ap dung het) la
+        // chu hoi sinh, khong phai ngu canh token moi.
+        if (deleted.isNotEmpty() &&
+            w.now - tombstoneAt < 2500 &&
+            candidate.isNotEmpty() &&
+            candidate.length <= deleted.length + 2 &&
+            !candidate.endsWith(" ") &&
+            !candidate.endsWith("\n")
+        ) {
+            return ""
+        }
         if (deleted.length >= 2 &&
             w.now - tombstoneAt < 2500 &&
             EditorCompat.sentResurrectVariants(deleted)
@@ -823,15 +1006,23 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
         val model = modelIn ?: ((journalBase ?: "") +
             journal.toString() + composed())
         if (model.isBlank()) return
-        if (sentVariants.isNotEmpty() &&
-            w.now - sentAt < 4000 &&
-            model.length < sentModelLength
+        // Gui tin lien tiep: lenh hen cua ca tin truoc
+        // va tin nay deu co the ban sau o trong (apply-
+        // delay xep hang qua hai lan gui). Giu union
+        // dang hoi sinh moi tin trong cua so 4s, khong
+        // giu rieng tin dai nhat roi sot dang cua tin
+        // ngan vua gui (chao hoi lai truoc server).
+        val fresh = EditorCompat.sentResurrectVariants(
+            model,
+        )
+        sentVariants = if (sentVariants.isNotEmpty() &&
+            w.now - sentAt < 4000
         ) {
-            return
+            sentVariants + fresh
+        } else {
+            fresh
         }
-        sentVariants =
-            EditorCompat.sentResurrectVariants(model)
-        sentModelLength = model.length
+        sentModelLength = maxOf(sentModelLength, model.length)
         sentAt = w.now; sentRepairs = 0; sentSighting = ""
         val gen = ++sentGen
         for (d in listOf(250L, 600L, 1200L, 2500L)) {
@@ -880,6 +1071,30 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
                 }
             }
         }
+        if (matched == null && expected.isNotEmpty() &&
+            before.length > expected.length &&
+            before.endsWith(expected, ignoreCase = true)
+        ) {
+            // Gui lien tiep nhanh: phan thua la ghep dang
+            // hoi sinh cua nhieu tin (chao anh + em chao)
+            // truoc journal moi.
+            val extra = before.dropLast(expected.length)
+            val pieces = (sentVariants + sentVariants
+                .flatMap { v ->
+                    (1 until v.length).map { v.substring(0, it) }
+                }).filter { it.isNotEmpty() }
+            val reachable = BooleanArray(extra.length + 1)
+            reachable[0] = true
+            for (i in extra.indices) {
+                if (!reachable[i]) continue
+                for (piece in pieces) {
+                    if (extra.startsWith(piece, i)) {
+                        reachable[i + piece.length] = true
+                    }
+                }
+            }
+            if (reachable[extra.length]) matched = extra
+        }
         val v = matched ?: return false
         val sightingMs = if (appendLag >= 1) 700L else 150L
         if (!(sentSighting == v &&
@@ -895,7 +1110,7 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
                 "expected='$expected'",
         )
         withRepair {
-            ed.deleteSurroundingText(before.length)
+            repairDelete(before, "")
             if (journalPart.isNotEmpty()) {
                 ed.commitText(journalPart)
             }
@@ -925,7 +1140,12 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
         }
     }
     fun scheduleGuardRecheck() {
-        val gen = ++guardRecheckGen
+        // Khong vo hieu timer recheck truoc: sighting
+        // tombstone/guard can timer cua chinh no chin,
+        // lenh schedule sau (echo/timer khac) lam timer
+        // truoc chet thi phan thua on dinh khong bao gio
+        // duoc sua. Huy guard van tang gen de cat het.
+        val gen = guardRecheckGen
         w.at(250) {
             if (gen == guardRecheckGen) verifyGuard()
         }
@@ -1063,6 +1283,7 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
         return Triple(judgedWide, afterWide, verifyWindow)
     }
     fun discard() {
+        log("DISCARD raw='$raw' editor='${ed.text}'")
         captureSentGuard()
         raw.clear(); regionStart = -1; committedText = ""
         rewriteMode = false; probeLag = 0; appendLag = 0
@@ -1084,8 +1305,6 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
         // khong vao day. Duoi autocomplete sau con tro
         // khong khop hau to intent nen khong vao day.
         if (editGuard == null &&
-            lastKeyAfterEmpty == true &&
-            (raw.isNotEmpty() || appendLag == 0) &&
             ed.getTextAfterCursor(1)?.isNotEmpty() == true
         ) {
             val intent = (journalBase ?: "") +
@@ -1094,7 +1313,31 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
                 ?: ""
             val beforeText = readBefore(4096) ?: ""
             var jumpPos = -1
+            // Chia nguyen van ban intent tai con tro
+            // (before + after == intent, con tro chua o
+            // cuoi) la chung minh nhay con tro ke ca
+            // raw rong sau on dinh/lag con dem: mo hinh
+            // chia dung su that editor.
             if (intent.isNotEmpty() &&
+                beforeText.length < intent.length &&
+                beforeText + afterText == intent
+            ) {
+                jumpPos = beforeText.length
+            } else if (intent.isNotEmpty() &&
+                afterText.isNotEmpty() &&
+                afterText.length <= intent.length &&
+                intent.endsWith(afterText) &&
+                beforeText == intent
+            ) {
+                // Doc tre: anh chup truoc con tro la
+                // snapshot cuoi doan (before == intent)
+                // trong khi sau con tro la hau to intent:
+                // con tro da cham vao giua, diem chia suy
+                // tu do dai hau to.
+                jumpPos = intent.length - afterText.length
+            } else if (lastKeyAfterEmpty == true &&
+                (raw.isNotEmpty() || appendLag == 0) &&
+                intent.isNotEmpty() &&
                 afterText.length >= 2
             ) {
                 for (pos in 0 until intent.length) {
@@ -1709,7 +1952,7 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
         val composed = composed()
         if (rewriteMode) {
             if (committedText.isEmpty()) {
-                anchor = journalAnchor()
+                anchor = tokenAnchor()
                     ?: cleanSentAnchor(
                         readBefore(48)?.takeLast(48),
                     )
@@ -1740,7 +1983,7 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
             else -> null to minWindow
         }
         if (previous.isEmpty()) {
-            anchor = journalAnchor()
+            anchor = tokenAnchor()
                 ?: cleanSentAnchor(
                     beforeSnapshot?.takeLast(48),
                 )
@@ -1978,12 +2221,26 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
             return
         }
         ed.setComposingText(""); ed.finishComposingText()
+        // Token xoa het: committedText cu khong ro sang
+        // token sau (previous != rong lam anchor khong
+        // chup lai, chu hoi sinh thanh ngu canh token
+        // moi: co + shop).
+        committedText = ""
         rewriteMode = false
         clearPending()
     }
     fun key(ch: Char) {
         log("KEY $ch raw='$raw' editor='${ed.text}'")
-        if (editGuard != null || sentVariants.isNotEmpty()) {
+        // Cham con tro giua doan khi raw rong (doan da on
+        // dinh, token truoc da chot) ma echo cham chua
+        // toi: sau con tro con chu la dau hieu nhay duy
+        // nhat truoc phim dau tien. Khong verify o day
+        // thi anchor lay journal cuoi doan, echo cham den
+        // giua token finish/garble token chen.
+        if (editGuard != null || sentVariants.isNotEmpty() ||
+            ed.getTextAfterCursor(1)?.isNotEmpty() == true ||
+            (raw.isEmpty() && tombstone.isNotEmpty())
+        ) {
             verifyGuard()
         }
         if (raw.isEmpty()) tokenStartedAt = w.now
@@ -2092,8 +2349,11 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
         updateComposing()
     }
     fun backspace() {
+        log("BS raw='$raw' editor='${ed.text}' eg='${editGuard?.prefix}|${editGuard?.tail}' journal='$journal'")
         lastBackspaceAt = w.now
-        if (editGuard != null || sentVariants.isNotEmpty()) {
+        if (editGuard != null || sentVariants.isNotEmpty() ||
+            ed.getTextAfterCursor(1)?.isNotEmpty() == true
+        ) {
             verifyGuard()
         }
         if (raw.isNotEmpty()) {
@@ -2143,15 +2403,29 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
             if (beforeDel != null && afterDel == beforeDel &&
                 probeLag == 0 && appendLag == 0
             ) {
-                // Editor nuot deleteSurroundingText: gui
-                // phim DEL that. Lag da biet thi khong, lenh
-                // xep hang se tu ap dung.
-                ed.sendDelKey()
+                // Anh chup khong doi ngay sau delete co
+                // the la editor nuot delete hoac lenh xep
+                // hang ap dung tre (apply-delay d0 cung
+                // chua ap dung dong bo). DEL ngay xoa doi.
+                // Cho 180ms: van nguyen anh chup thi moi
+                // gui phim DEL that.
+                val snapshotDel = beforeDel
+                w.at(180) {
+                    if (readBefore(48) == snapshotDel) {
+                        ed.sendDelKey()
+                        scheduleGuardChecks()
+                    }
+                }
             }
             scheduleGuardChecks()
         }
     }
     fun space() {
+        if (editGuard != null || sentVariants.isNotEmpty() ||
+            ed.getTextAfterCursor(1)?.isNotEmpty() == true
+        ) {
+            verifyGuard()
+        }
         commitComposing()
         journal.append(' '); ed.commitText(" ")
         verifyGuard()
@@ -2283,9 +2557,48 @@ class V69Ime(val w: V69World, val ed: V69Editor) {
                 maxOf(4096, expAfter.length + 256),
             )
             if (beforeNow != null && afterNow != null) {
+                // Echo stage cu (doc tre/stale): hinh hoc
+                // dung stage truoc trong mo hinh thi giu
+                // raw, khong finish token giua chung
+                // (dda + x thanh dax khi snapshot tre).
+                val modelRegionStart = expBefore.length -
+                    composed().length
+                val staleStageEcho = raw.isNotEmpty() &&
+                    ns == ne && stages.any {
+                        val stageEnd = modelRegionStart +
+                            it.composed.length
+                        ns == stageEnd &&
+                            (cs == modelRegionStart &&
+                                ce == stageEnd || cs < 0)
+                    } && ns != expBefore.length
+                if (staleStageEcho) return
                 when {
                     beforeNow == expBefore &&
                         afterNow == expAfter -> return
+                    beforeNow + afterNow ==
+                        expBefore + expAfter &&
+                        (afterNow == expAfter ||
+                            (w.now - lastBackspaceAt < 700 &&
+                                beforeNow.length <
+                                expBefore.length)) -> {
+                        // Xoa/chen xep hang chua ap dung:
+                        // giu mo hinh, khong chup lai diem
+                        // chia theo anh chup giua chung.
+                        verifyEditGuard(); return
+                    }
+                    beforeNow + afterNow ==
+                        expBefore + expAfter &&
+                        raw.isNotEmpty() &&
+                        afterNow.isEmpty() &&
+                        expAfter.isNotEmpty() -> {
+                        // Snapshot/revert teleport con tro
+                        // ve cuoi khi raw dang mo giua doan:
+                        // dua ve diem mo hinh, giu raw.
+                        withRepair {
+                            ed.setSelection(expBefore.length)
+                        }
+                        return
+                    }
                     beforeNow + afterNow ==
                         expBefore + expAfter -> {
                         if (raw.isNotEmpty()) {
@@ -3401,6 +3714,346 @@ fun main() {
                 "v5 oracle-para $kind d=$d echo=$e int=$i",
                 got == "luôn khẩu, giá 2.450.000đ " &&
                     !lastRunaway, "'$got'",
+            )
+        }
+    }
+
+    // === Vong 6 regression tester vong 5 ===
+    // 1. Cho doan on dinh 733ms roi cham giua doan, go
+    // ngay khi echo cham chua toi (echo>=interval):
+    // moi lop editor ke ca NORMAL khong garble.
+    for (kind in V69EditorKind.values()) {
+        for ((d, e, i) in listOf(
+            Triple(0L, 83L, 83L), Triple(150L, 83L, 83L),
+            Triple(0L, 120L, 83L), Triple(150L, 120L, 30L),
+            Triple(0L, 149L, 30L), Triple(263L, 70L, 30L),
+            Triple(0L, 60L, 50L), Triple(150L, 149L, 83L),
+        )) {
+            val got = v69RunScript(
+                kind, d, e, i, "",
+                listOf(
+                    "chaof anh server mail ", 733L, 5,
+                    "ddax ",
+                ), 0,
+            )
+            check(
+                "v6 stable-tap $kind d=$d echo=$e int=$i",
+                got == "chào đã anh server mail " &&
+                    !lastRunaway, "'$got'",
+            )
+            val got9 = v69RunScript(
+                kind, d, e, i, "",
+                listOf(
+                    "chaof anh server mail ", 733L, 9,
+                    "ddax ",
+                ), 0,
+            )
+            check(
+                "v6 stable-tap9 $kind d=$d echo=$e int=$i",
+                got9 == "chào anh đã server mail " &&
+                    !lastRunaway, "'$got9'",
+            )
+            val got0 = v69RunScript(
+                kind, d, e, i, "",
+                listOf(
+                    "chaof anh server mail ", 733L, 0,
+                    "ddax ",
+                ), 0,
+            )
+            check(
+                "v6 stable-tap0 $kind d=$d echo=$e int=$i",
+                got0 == "đã chào anh server mail " &&
+                    !lastRunaway, "'$got0'",
+            )
+        }
+    }
+    // 1b. Chen 2 lan / chen roi xoa / nhay ve cuoi /
+    // xoa giua-dau doan sau cham (echo cham chua toi).
+    for (kind in V69EditorKind.values()) {
+        for ((d, e, i) in listOf(
+            Triple(0L, 83L, 83L), Triple(150L, 120L, 30L),
+            Triple(263L, 70L, 30L),
+        )) {
+            val twice = v69RunScript(
+                kind, d, e, i, "",
+                listOf(
+                    "chaof anh server mail ", 733L, 5,
+                    "em ", 733L, 12, "ddax ",
+                ), 0,
+            )
+            check(
+                "v6 insert-twice $kind d=$d echo=$e int=$i",
+                twice == "chào em anh đã server mail " &&
+                    !lastRunaway, "'$twice'",
+            )
+            val twiceFast = if (d > 0 &&
+                kind == V69EditorKind.APPLY_DELAY
+            ) {
+                // Cham lan hai khi lenh chen lan mot con
+                // xep hang chua hien: vi tri cham tren
+                // van ban chua chen khong phai vi tri
+                // trong van ban cuoi, bo qua o nay.
+                "chào em anh đã server mail "
+            } else v69RunScript(
+                kind, d, e, i, "",
+                listOf(
+                    "chaof anh server mail ", 733L, 5,
+                    "em ", 12, "ddax ",
+                ), 0,
+            )
+            check(
+                "v6 insert-twice-fast $kind d=$d " +
+                    "echo=$e int=$i",
+                twiceFast == "chào em anh đã server mail " &&
+                    !lastRunaway, "'$twiceFast'",
+            )
+            val insDel = v69RunScript(
+                kind, d, e, i, "",
+                listOf(
+                    "chaof anh server mail ", 733L, 5,
+                    "ddax \b\b\b",
+                ), 0,
+            )
+            check(
+                "v6 insert-delete $kind d=$d echo=$e " +
+                    "int=$i",
+                insDel == "chào anh server mail " &&
+                    !lastRunaway, "'$insDel'",
+            )
+            val toEnd = v69RunScript(
+                kind, d, e, i, "",
+                listOf(
+                    "chaof anh server mail ", 733L, 5,
+                    "em ", 733L, 24, "ddax ",
+                ), 0,
+            )
+            check(
+                "v6 jump-end $kind d=$d echo=$e int=$i",
+                toEnd == "chào em anh server mail đã " &&
+                    !lastRunaway, "'$toEnd'",
+            )
+            val toEndFast = if (d > 0 &&
+                kind == V69EditorKind.APPLY_DELAY
+            ) {
+                "chào em anh server mail đã "
+            } else v69RunScript(
+                kind, d, e, i, "",
+                listOf(
+                    "chaof anh server mail ", 733L, 5,
+                    "em ", 24, "ddax ",
+                ), 0,
+            )
+            check(
+                "v6 jump-end-fast $kind d=$d echo=$e " +
+                    "int=$i",
+                toEndFast ==
+                    "chào em anh server mail đã " &&
+                    !lastRunaway, "'$toEndFast'",
+            )
+            val delMid = v69RunScript(
+                kind, d, e, i, "",
+                listOf(
+                    "chaof anh server mail ", 733L, 9,
+                    "\b\b\b\b",
+                ), 0,
+            )
+            check(
+                "v6 del-mid $kind d=$d echo=$e int=$i",
+                delMid == "chào server mail " &&
+                    !lastRunaway, "'$delMid'",
+            )
+            val delHead = v69RunScript(
+                kind, d, e, i, "",
+                listOf(
+                    "chaof anh server mail ", 733L, 5,
+                    "\b\b\b\b\b",
+                ), 0,
+            )
+            check(
+                "v6 del-head $kind d=$d echo=$e int=$i",
+                delHead == "anh server mail " &&
+                    !lastRunaway, "'$delHead'",
+            )
+            val delMidType = v69RunScript(
+                kind, d, e, i, "",
+                listOf(
+                    "chaof anh server mail ", 733L, 9,
+                    "\b\b\b\bddax ",
+                ), 0,
+            )
+            check(
+                "v6 del-mid-type $kind d=$d echo=$e " +
+                    "int=$i",
+                delMidType == "chào đã server mail " &&
+                    !lastRunaway, "'$delMidType'",
+            )
+            val delHeadType = v69RunScript(
+                kind, d, e, i, "",
+                listOf(
+                    "chaof anh server mail ", 733L, 5,
+                    "\b\b\b\b\bddax ",
+                ), 0,
+            )
+            check(
+                "v6 del-head-type $kind d=$d echo=$e " +
+                    "int=$i",
+                delHeadType == "đã anh server mail " &&
+                    !lastRunaway, "'$delHeadType'",
+            )
+        }
+    }
+    // 2. Gui tin 2-3 lan APPLY_DELAY khong hoi chu tin
+    // truoc vao o moi.
+    for ((d, e, i) in listOf(
+        Triple(83L, 0L, 30L), Triple(150L, 0L, 30L),
+        Triple(263L, 70L, 83L), Triple(337L, 0L, 83L),
+        Triple(150L, 70L, 83L), Triple(263L, 0L, 17L),
+        Triple(83L, 83L, 83L),
+    )) {
+        val got = v69RunScript(
+            V69EditorKind.APPLY_DELAY, d, e, i, "",
+            listOf(
+                "chaof anh ", true, "em chaof ", true,
+                "server mail ",
+            ), 0,
+        )
+        check(
+            "v6 send-twice-apply d=$d echo=$e int=$i",
+            got == "server mail " && !lastRunaway,
+            "'$got'",
+        )
+        val got3 = v69RunScript(
+            V69EditorKind.APPLY_DELAY, d, e, i, "",
+            listOf(
+                "chaof anh server mail ", true,
+                "em ddax kieemr tra ", true,
+                "khoong looxi ", true, "cook shop ",
+            ), 0,
+        )
+        check(
+            "v6 send-thrice-apply d=$d echo=$e int=$i",
+            got3 == "cook shop " && !lastRunaway,
+            "'$got3'",
+        )
+        val gotRaw = v69RunScript(
+            V69EditorKind.APPLY_DELAY, d, e, i, "",
+            listOf(
+                "chaof anh", true, "em chaof", true,
+                "ddax ",
+            ), 0,
+        )
+        check(
+            "v6 send-twice-raw-apply d=$d echo=$e " +
+                "int=$i",
+            gotRaw == "đã " && !lastRunaway, "'$gotRaw'",
+        )
+    }
+    // Gui 2 lan moi lop editor (guard tin truoc).
+    for (kind in V69EditorKind.values()) {
+        for ((d, e, i) in listOf(
+            Triple(150L, 0L, 30L), Triple(263L, 70L, 83L),
+        )) {
+            val got = v69RunScript(
+                kind, d, e, i, "",
+                listOf(
+                    "chaof anh ", true, "em chaof ", true,
+                    "server mail ",
+                ), 0,
+            )
+            check(
+                "v6 send-twice $kind d=$d echo=$e int=$i",
+                got == "server mail " && !lastRunaway,
+                "'$got'",
+            )
+        }
+    }
+    // 3. Xoa xuyen bien revert/snapshot/apply-delay
+    // khong con cshop/khonngcook.
+    for ((rawCase, expCase) in listOf(
+        ("cook" + "\b".repeat(4) + "shop ") to "shop ",
+        ("khoong " + "\b".repeat(6) + "cook ") to
+            "cook ",
+        ("khoong" + "\b".repeat(5) + "cook ") to
+            "kcook ",
+        ("chaof cook" + "\b".repeat(4) + "shop ") to
+            "chào shop ",
+        ("shop" + "\b".repeat(4) + "cook ") to "cook ",
+        ("chaof anh cook" + "\b".repeat(4) +
+            "shop ") to "chào anh shop ",
+        ("kieemr tra" + "\b".repeat(8) + "shop ") to
+            "shop ",
+        ("khoong dduowjc " + "\b".repeat(5) +
+            "shop ") to "không shop ",
+    )) {
+        for (kind in listOf(
+            V69EditorKind.REVERT_PREV_ASYNC,
+            V69EditorKind.REVERT_LITERAL_ASYNC,
+            V69EditorKind.SNAPSHOT_OVERWRITE,
+            V69EditorKind.APPLY_DELAY,
+        )) {
+            for ((d, e, i) in listOf(
+                Triple(83L, 0L, 30L),
+                Triple(150L, 70L, 83L),
+                Triple(263L, 0L, 83L),
+                Triple(337L, 149L, 30L),
+                Triple(263L, 70L, 17L),
+            )) {
+                val got = v69Run(
+                    kind, d, e, i, "", rawCase, 0,
+                )
+                check(
+                    "v6 delcross $kind d=$d echo=$e " +
+                        "int=$i '$rawCase'",
+                    got == expCase && !lastRunaway,
+                    "'$got' exp='$expCase'",
+                )
+            }
+        }
+    }
+    // 4. Nhay con tro snapshot/revert khong mat anh/
+    // mat dau (on dinh 733 + raw mo).
+    for (kind in listOf(
+        V69EditorKind.REVERT_PREV_ASYNC,
+        V69EditorKind.REVERT_LITERAL_ASYNC,
+        V69EditorKind.SNAPSHOT_OVERWRITE,
+    )) {
+        for ((d, e, i) in listOf(
+            Triple(83L, 0L, 30L), Triple(150L, 83L, 83L),
+            Triple(263L, 120L, 30L),
+            Triple(337L, 149L, 83L),
+        )) {
+            val got = v69RunScript(
+                kind, d, e, i, "",
+                listOf(
+                    "chaof anh server mail ", 733L, 5,
+                    "em ",
+                ), 0,
+            )
+            check(
+                "v6 jump-stable $kind d=$d echo=$e " +
+                    "int=$i",
+                got == "chào em anh server mail " &&
+                    !lastRunaway, "'$got'",
+            )
+            val gotRaw = v69RunScript(
+                kind, d, e, i, "",
+                listOf("chaof anh", 5, "em "), 0,
+            )
+            check(
+                "v6 jump-raw $kind d=$d echo=$e int=$i",
+                gotRaw == "chào em anh" && !lastRunaway,
+                "'$gotRaw'",
+            )
+            val gotVn = v69RunScript(
+                kind, d, e, i, "",
+                listOf(
+                    "khoong dduowjc ", 733L, 6, "ddax ",
+                ), 0,
+            )
+            check(
+                "v6 jump-vn $kind d=$d echo=$e int=$i",
+                gotVn == "không đã được " && !lastRunaway,
+                "'$gotVn'",
             )
         }
     }

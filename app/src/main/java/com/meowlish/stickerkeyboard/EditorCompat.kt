@@ -761,12 +761,25 @@ object EditorCompat {
      *  day du kem hau to ngan. Dung cho tombstone sau xoa
      *  xuyen bien: editor async chen lai chu da xoa truoc
      *  token moi. */
+    private fun commonPrefixLength(
+        a: String,
+        b: String,
+    ): Int {
+        var i = 0
+        while (i < minOf(a.length, b.length) &&
+            a[i].equals(b[i], ignoreCase = true)
+        ) {
+            i++
+        }
+        return i
+    }
+
     fun isDeletedResurrection(
         deleted: String,
         x: String,
     ): Boolean {
         if (deleted.isEmpty() || x.isEmpty()) return false
-        if (x.length > deleted.length + 4) return false
+        if (x.length > deleted.length + 8) return false
         val forms = listOf(
             deleted,
             literalTelex(deleted),
@@ -793,6 +806,28 @@ object EditorCompat {
             return sb.toString()
         }
         val xDedup = dedup(x)
+        // Dang hoi sinh mot phan cua token da xoa
+        // (co tu cook, tombstone ghi tung ky tu xoa
+        // thanh coook/coôk): dang tron chu cai cua x
+        // la doan con cua dang tron chu cai da xoa.
+        val plainX = plainLetters(x)
+        val plainDeleted = plainLetters(deleted)
+        if (plainX.length >= 2 &&
+            (plainDeleted.contains(
+                plainX, ignoreCase = true,
+            ) || plainX.startsWith(
+                plainDeleted, ignoreCase = true,
+            ) || dedup(plainX).startsWith(
+                dedup(plainDeleted), ignoreCase = true,
+            ) || commonPrefixLength(
+                dedup(plainX), dedup(plainDeleted),
+            ) >= 2)
+        ) {
+            // Soup stage editor hoan nhieu lop (coookop/
+            // dduwowwowp): tien to tron chu cai gom trung
+            // lap khop chu da xoa.
+            return true
+        }
         return forms.any { form ->
             form.startsWith(x, ignoreCase = true) ||
                 x.startsWith(form, ignoreCase = true) ||
