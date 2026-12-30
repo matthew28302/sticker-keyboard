@@ -49,7 +49,14 @@ package com.meowlish.stickerkeyboard
  * lai) nhung editor chi echo mot chuyen doi gop cho ca batch
  * (2,2 -> 4,4), hoac echo tung buoc ma buoc dau la trung gian
  * gop (commit tra false: xoa surrounding ve 0 roi go ky tu dau
- * echo 2 -> 1 = composite 2->0->1). Ky vong phim cung khong
+ * echo 2 -> 1 = composite 2->0->1). Moi sua doi mang batch-id,
+ * buoc expand cung batch: echo gop tieu thu tron batch thi buoc
+ * trung gian khong day sang stale thanh residue nuot echo
+ * clear/tap sau khi settled, composite stale ton trong bien
+ * batch khong an mot phan de orphan. Gui tin ghi ky vong echo
+ * clear oldSel -> (0,0) vao stale dung FIFO sau echo go, echo
+ * clear tre den sau phim dau tin moi bi bo qua khong reset
+ * token moi. Ky vong phim cung khong
  * tach duoc thanh buoc le thi echo trung gian lien mach oldSel
  * nhu hang doi song. Service seed vi tri ban dau tu
  * EditorInfo.initialSelStart/End luc mo o khi co, stale offset
@@ -165,6 +172,13 @@ class DeterministicEditor {
      * (mo o, gui tin, doi con tro): hoc duoc base cua goc nao
      * chi doi cac ky vong cung goc do thanh tuyet doi, khong
      * doi nham offset cua phien chua biet sau.
+     * [batchId] gan moi sua doi gui di mot batch: buoc trung
+     * gian expand cua cung batch mang cung id, echo gop tieu
+     * thu tron batch thi cac buoc trung gian da nam trong
+     * echo do, khong day sang stale thanh residue nuot echo
+     * clear/tap sau khi settled. [clearToZero] la ky vong
+     * echo xoa sach sau gui tin: dich tuyet doi (0,0) ke ca
+     * khi dau vao con dang offset chua biet base.
      */
     private data class EchoExpectation(
         var fromStart: Int,
@@ -177,6 +191,8 @@ class DeterministicEditor {
         // phim): editor co the echo tung buoc trung gian thay
         // vi mot chuyen doi duy nhat.
         var keyEventSequence: Boolean = false,
+        var batchId: Int = 0,
+        var clearToZero: Boolean = false,
     )
 
     private val expectedEchoes = ArrayDeque<EchoExpectation>()
@@ -192,6 +208,20 @@ class DeterministicEditor {
     /** Goc chua biet hien tai va bo dem cap goc moi. */
     private var unknownBaseIdCounter: Int = 0
     private var currentUnknownBaseId: Int = 0
+
+    /** Bo dem cap batch-id cho moi sua doi gui di. */
+    private var batchIdCounter: Int = 0
+
+    /**
+     * Buoc con lai cua batch vua bi tieu thu tron theo bien
+     * batch trong khi mot composite ngan hon cung khop cung
+     * chuyen doi (echo buoc dau trung gian co newSel trung
+     * dich cuoi batch): neu editor that ra echo tung buoc,
+     * cac buoc tiep theo den dung thu tu nay va bi bo qua;
+     * chuyen doi khac mach thi huy chuoi ngay.
+     */
+    private val consumedBatchStepChain =
+        ArrayDeque<EchoExpectation>()
 
     /**
      * Chuoi echo trung gian phim cung dang do dang trong
@@ -223,8 +253,10 @@ class DeterministicEditor {
                 if (e.unknownBase && e.unknownBaseId == baseId) {
                     e.fromStart += base
                     if (e.fromEnd >= 0) e.fromEnd += base
-                    e.toStart += base
-                    e.toEnd += base
+                    if (!e.clearToZero) {
+                        e.toStart += base
+                        e.toEnd += base
+                    }
                     e.unknownBase = false
                     e.unknownBaseId = -1
                 }
@@ -348,6 +380,7 @@ class DeterministicEditor {
                     unknownBase = last.unknownBase,
                     unknownBaseId = last.unknownBaseId,
                     keyEventSequence = true,
+                    batchId = last.batchId,
                 ),
             )
             fromStart = toStart
@@ -434,9 +467,13 @@ class DeterministicEditor {
         unknownToStart: Int = unknownCursorOffset,
         unknownToEnd: Int = unknownCursorOffset,
     ) {
+        val batchId = ++batchIdCounter
         if (toStart >= 0) {
             pushEcho(
-                EchoExpectation(fromStart, fromEnd, toStart, toEnd),
+                EchoExpectation(
+                    fromStart, fromEnd, toStart, toEnd,
+                    batchId = batchId,
+                ),
             )
         } else {
             pushEcho(
@@ -445,6 +482,7 @@ class DeterministicEditor {
                     unknownToStart, unknownToEnd,
                     unknownBase = true,
                     unknownBaseId = currentUnknownBaseId,
+                    batchId = batchId,
                 ),
             )
             unknownCursorOffset = unknownToStart
@@ -765,14 +803,44 @@ class DeterministicEditor {
         )
     }
 
-    /** Enter gui/tim/xuong dong bang phim: vi tri sau do chua biet. */
+    /**
+     * Enter gui/tim bang phim/action: app thuong xoa sach o
+     * sau do. Ghi ky vong echo clear oldSel -> (0,0) vao
+     * stale, xep sau echo go truoc do dung FIFO: go nhanh
+     * tin moi thi echo clear den sau phim dau tin moi van
+     * nhan dien la echo cua minh va bi bo qua, khong reset
+     * token moi (cook gui -> aa thanh aa thay vi a^). Chua
+     * biet vi tri tuyet doi thi dau vao dang offset, dich
+     * van tuyet doi (0,0). Vi tri sau do chua biet.
+     */
     fun noteEnterKey() {
+        val (fromStart, fromEnd) = predictedFrom()
+        val unknownFrom = unknownCursorOffset
+        val unknownBaseId = currentUnknownBaseId
         sentDisplay = ""
         autocompleteTail = false
         expectedCursor = -1
         selectionStart = -1
         selectionEnd = -1
         moveQueueToStale()
+        staleEchoes.addLast(
+            if (fromStart >= 0) {
+                EchoExpectation(
+                    fromStart, fromEnd, 0, 0,
+                    batchId = ++batchIdCounter,
+                    clearToZero = true,
+                )
+            } else {
+                EchoExpectation(
+                    unknownFrom, unknownFrom, 0, 0,
+                    unknownBase = true,
+                    unknownBaseId = unknownBaseId,
+                    batchId = ++batchIdCounter,
+                    clearToZero = true,
+                )
+            },
+        )
+        trimStale()
         newUnknownBase()
         setTail("")
     }
@@ -799,6 +867,7 @@ class DeterministicEditor {
         selectionEnd = -1
         expectedEchoes.clear()
         staleEchoes.clear()
+        consumedBatchStepChain.clear()
         staleChainExpectation = null
         staleChainStart = -1
         staleChainEnd = -1
@@ -843,32 +912,44 @@ class DeterministicEditor {
      * Echo gop: editor gop nhieu sua doi thanh mot thong bao
      * old = dau ky vong dau hang doi, new = cuoi mot ky vong
      * sau. Cham con tro/gui tin co old khac dau hang doi nen
-     * khong khop du new trung mot echo cu.
+     * khong khop du new trung mot echo cu. Uu tien diem cuoi
+     * batch (tieu thu tron batch): new trung ca buoc trung
+     * gian lan dich cuoi batch thi an mot phan se de orphan
+     * cac buoc con lai thanh residue. Khong co diem cuoi
+     * batch nao khop thi moi lay buoc trung gian dau tien
+     * khop (editor gop mot phan batch, buoc sau echo tiep).
+     * Tra cap (chi so tieu thu, chi so buoc trung gian cung
+     * khop truoc do hoac -1) de caller ghi chuoi buoc con
+     * lai phong khi editor echo tung buoc.
      */
-    private fun coalescedEchoIndex(
+    private fun coalescedEchoMatch(
         oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int,
-    ): Int {
-        if (oldStart < 0 || expectedEchoes.size < 2) return -1
+    ): Pair<Int, Int> {
+        if (oldStart < 0 || expectedEchoes.size < 2) {
+            return -1 to -1
+        }
         val head = expectedEchoes.first()
         val base: Int
         if (head.unknownBase) {
             base = oldStart - head.fromStart
-            if (base < 0) return -1
+            if (base < 0) return -1 to -1
             if (head.fromEnd >= 0 &&
                 oldEnd != base + head.fromEnd
             ) {
-                return -1
+                return -1 to -1
             }
         } else {
             base = 0
             if (oldStart != head.fromStart ||
                 (head.fromEnd >= 0 && oldEnd != head.fromEnd)
             ) {
-                return -1
+                return -1 to -1
             }
         }
-        for (index in 1 until expectedEchoes.size) {
-            val e = expectedEchoes[index]
+        val queue = expectedEchoes.toList()
+        var partialIndex = -1
+        for (index in 1 until queue.size) {
+            val e = queue[index]
             if (e.unknownBase != head.unknownBase ||
                 (e.unknownBase &&
                     e.unknownBaseId != head.unknownBaseId)
@@ -885,11 +966,13 @@ class DeterministicEditor {
             } else {
                 e.toEnd
             }
-            if (newStart == toStart && newEnd == toEnd) {
-                return index
-            }
+            if (newStart != toStart || newEnd != toEnd) continue
+            val batchEnd = index == queue.lastIndex ||
+                queue[index + 1].batchId != e.batchId
+            if (batchEnd) return index to partialIndex
+            if (partialIndex < 0) partialIndex = index
         }
-        return -1
+        return partialIndex to -1
     }
 
     /** Mot buoc phim cung: DEL/go phim/truot vung chon. */
@@ -914,6 +997,31 @@ class DeterministicEditor {
                 newStart < oldStart
     }
 
+    /**
+     * Ghi cac buoc [steps] con lai cua batch vua tieu thu
+     * tron theo bien batch (dang offset thi cong [base] de
+     * thanh tuyet doi, dich clear giu (0,0)): echo tung buoc
+     * den tiep dung thu tu se bi bo qua thay vi reset token.
+     */
+    private fun noteConsumedBatchSteps(
+        steps: List<EchoExpectation>, base: Int,
+    ) {
+        consumedBatchStepChain.clear()
+        for (e in steps) {
+            val shift = if (e.unknownBase) base else 0
+            consumedBatchStepChain.addLast(
+                EchoExpectation(
+                    e.fromStart + shift,
+                    if (e.fromEnd >= 0) e.fromEnd + shift else -1,
+                    if (e.clearToZero) 0 else e.toStart + shift,
+                    if (e.clearToZero) 0 else e.toEnd + shift,
+                    batchId = e.batchId,
+                    clearToZero = e.clearToZero,
+                ),
+            )
+        }
+    }
+
     private fun clearStaleChain() {
         staleChainExpectation = null
         staleChainStart = -1
@@ -935,7 +1043,15 @@ class DeterministicEditor {
      *    dang nay; chi exact tung buoc thi lech va reset oan
      *    token moi (aa thay vi a^). Dang offset thi base suy
      *    tu oldSel - from buoc dau, khop xong hoc base do
-     *    cho cac stale cung goc con lai.
+     *    cho cac stale cung goc con lai. Composite ton trong
+     *    bien batch: chi bat dau o buoc dau con lai cua mot
+     *    batch va uu tien ket thuc o cuoi batch (tieu thu
+     *    tron batch, ke ca nhieu batch lien tiep va ky vong
+     *    clear sau gui tin), khong an mot phan batch de
+     *    orphan cac buoc con lai thanh residue nuot echo
+     *    clear/tap sau nay; khong co diem cuoi batch nao
+     *    khop thi moi an mot phan (echo tung buoc/gop mot
+     *    phan, cac buoc sau echo tiep theo FIFO).
      * 2. Chuoi trung gian phim cung dang do dang: oldSel
      *    lien mach buoc trung gian truoc, newSel la buoc
      *    phim cung tiep theo trong pham vi sua doi, hoac
@@ -953,9 +1069,50 @@ class DeterministicEditor {
     private fun consumeStaleEcho(
         oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int,
     ): Boolean {
-        if (oldStart < 0 || staleEchoes.isEmpty()) return false
+        if (oldStart < 0) return false
+        // Buoc con lai cua batch vua tieu thu tron theo bien
+        // batch: echo tung buoc den dung thu tu thi bo qua,
+        // dut mach thi huy chuoi va xet echo nay binh thuong.
+        val stepChainHead = consumedBatchStepChain.firstOrNull()
+        if (stepChainHead != null) {
+            if (oldStart == stepChainHead.fromStart &&
+                (stepChainHead.fromEnd < 0 ||
+                    oldEnd == stepChainHead.fromEnd) &&
+                newStart == stepChainHead.toStart &&
+                newEnd == stepChainHead.toEnd
+            ) {
+                consumedBatchStepChain.removeFirst()
+                return true
+            }
+            consumedBatchStepChain.clear()
+        }
+        if (staleEchoes.isEmpty()) return false
         val stale = staleEchoes.toList()
+        // Ung vien composite theo hang: tron batch (ket thuc
+        // o bien batch) truoc, exact mot buoc, roi composite
+        // mot phan batch. Echo clear giao ngay sau gui tin
+        // khop tron ky vong clear don le, khong duoc composite
+        // an ngang tu batch go toi clear nuot ky vong go chua
+        // giao echo; trong cung hang tron batch lay span ngan
+        // nhat de ky vong clear thang span go+clear.
+        data class Candidate(
+            val start: Int,
+            val end: Int,
+            val base: Int,
+            val partialEnd: Int,
+        )
+        var whole: Candidate? = null
+        var exactStep: Candidate? = null
+        var partial: Candidate? = null
         for (i in stale.indices) {
+            // Chi bat dau composite o buoc dau con lai cua
+            // mot batch: buoc giua batch chi den sau khi cac
+            // buoc truoc cung batch da duoc tieu thu.
+            if (i > 0 &&
+                stale[i - 1].batchId == stale[i].batchId
+            ) {
+                continue
+            }
             val first = stale[i]
             val base: Int
             if (first.unknownBase) {
@@ -975,6 +1132,7 @@ class DeterministicEditor {
                     continue
                 }
             }
+            var partialMatch = -1
             for (j in i until stale.size) {
                 val e = stale[j]
                 if (e.unknownBase != first.unknownBase ||
@@ -992,36 +1150,81 @@ class DeterministicEditor {
                         break
                     }
                 }
-                val toStart = if (e.unknownBase) {
-                    base + e.toStart
-                } else {
-                    e.toStart
+                val toStart = when {
+                    e.clearToZero -> 0
+                    e.unknownBase -> base + e.toStart
+                    else -> e.toStart
                 }
-                val toEnd = if (e.unknownBase) {
-                    base + e.toEnd
-                } else {
-                    e.toEnd
+                val toEnd = when {
+                    e.clearToZero -> 0
+                    e.unknownBase -> base + e.toEnd
+                    else -> e.toEnd
                 }
-                if (newStart == toStart && newEnd == toEnd) {
-                    val remaining = stale.filterIndexed {
-                        index, _ -> index !in i..j
-                    }
-                    staleEchoes.clear()
-                    staleEchoes.addAll(remaining)
-                    val chain = staleChainExpectation
-                    if (chain != null &&
-                        remaining.none { it === chain }
-                    ) {
-                        clearStaleChain()
-                    }
-                    if (first.unknownBase) {
-                        learnUnknownBase(
-                            base, first.unknownBaseId,
+                if (newStart != toStart || newEnd != toEnd) {
+                    continue
+                }
+                val batchEnd = j == stale.lastIndex ||
+                    stale[j + 1].batchId != e.batchId
+                when {
+                    batchEnd -> {
+                        val candidate = Candidate(
+                            i, j, base, partialMatch,
                         )
+                        val current = whole
+                        if (current == null ||
+                            candidate.end - candidate.start <
+                            current.end - current.start
+                        ) {
+                            whole = candidate
+                        }
+                        break
                     }
-                    return true
+                    j == i -> {
+                        if (exactStep == null) {
+                            exactStep = Candidate(i, j, base, -1)
+                        }
+                        if (partialMatch < 0) partialMatch = j
+                    }
+                    else -> {
+                        if (partialMatch < 0) partialMatch = j
+                    }
                 }
             }
+            if (partialMatch > i && partial == null) {
+                partial = Candidate(i, partialMatch, base, -1)
+            }
+        }
+        val chosen = whole ?: exactStep ?: partial
+        if (chosen != null) {
+            if (whole != null && chosen.partialEnd >= 0) {
+                // Cung chuyen doi vua khop mot phan batch vua
+                // khop tron batch: tieu thu tron, ghi buoc
+                // con lai phong editor echo tung buoc.
+                noteConsumedBatchSteps(
+                    stale.subList(
+                        chosen.partialEnd + 1, chosen.end + 1,
+                    ),
+                    chosen.base,
+                )
+            }
+            val remaining = stale.filterIndexed {
+                index, _ -> index !in chosen.start..chosen.end
+            }
+            staleEchoes.clear()
+            staleEchoes.addAll(remaining)
+            val chain = staleChainExpectation
+            if (chain != null &&
+                remaining.none { it === chain }
+            ) {
+                clearStaleChain()
+            }
+            val first = stale[chosen.start]
+            if (first.unknownBase) {
+                learnUnknownBase(
+                    chosen.base, first.unknownBaseId,
+                )
+            }
+            return true
         }
         val chain = staleChainExpectation
         if (chain != null &&
@@ -1048,8 +1251,13 @@ class DeterministicEditor {
                 return true
             }
         }
-        for (e in stale) {
+        for ((index, e) in stale.withIndex()) {
             if (!e.keyEventSequence) continue
+            if (index > 0 &&
+                stale[index - 1].batchId == e.batchId
+            ) {
+                continue
+            }
             val base: Int
             if (e.unknownBase) {
                 base = oldStart - e.fromStart
@@ -1089,11 +1297,15 @@ class DeterministicEditor {
     }
 
     /**
-     * Khop echo o [index] trong hang doi: bo cac ky vong truoc
-     * no sang stale (echo cua chung den sau se bi bo qua), hoc
-     * diem bat dau tuyet doi neu ky vong dang o dang offset.
-     * Con ky vong sau thi trang thai du doan sau sua doi moi
-     * nhat giu nguyen, khong lui ve vi tri echo tre.
+     * Khop echo o [index] trong hang doi: ky vong truoc no
+     * thuoc batch khac sang stale (echo cua chung den sau se
+     * bi bo qua), buoc trung gian cung batch voi ky vong
+     * khop thi bo han vi echo gop/echo cuoi batch da tieu
+     * thu tron batch do, day sang stale se thanh residue
+     * nuot echo clear/tap sau khi settled. Hoc diem bat dau
+     * tuyet doi neu ky vong dang o dang offset. Con ky vong
+     * sau thi trang thai du doan sau sua doi moi nhat giu
+     * nguyen, khong lui ve vi tri echo tre.
      */
     private fun consumeEcho(
         index: Int, learnedBase: Int?, learnedBaseId: Int,
@@ -1104,9 +1316,14 @@ class DeterministicEditor {
         // echo gop: old - from cua dau hang doi), null khi ky
         // vong da tuyet doi. Ky vong bi bo qua truoc ky vong
         // khop sang stale ke ca dang offset, echo tre cua chung
-        // den sau van nhan dien duoc.
+        // den sau van nhan dien duoc, tru buoc trung gian cung
+        // batch da nam trong echo khop nay.
+        val matchedBatchId = expectedEchoes[index].batchId
         repeat(index) {
-            staleEchoes.addLast(expectedEchoes.removeFirst())
+            val skipped = expectedEchoes.removeFirst()
+            if (skipped.batchId != matchedBatchId) {
+                staleEchoes.addLast(skipped)
+            }
         }
         expectedEchoes.removeFirst()
         trimStale()
@@ -1193,10 +1410,22 @@ class DeterministicEditor {
             lastReportedEnd = newEnd
             return SelectionVerdict.OWN_ECHO
         }
-        val coalesced =
-            coalescedEchoIndex(oldStart, oldEnd, newStart, newEnd)
+        val (coalesced, coalescedPartial) =
+            coalescedEchoMatch(oldStart, oldEnd, newStart, newEnd)
         if (coalesced >= 0) {
             val head = expectedEchoes.first()
+            if (coalescedPartial >= 0) {
+                noteConsumedBatchSteps(
+                    expectedEchoes.toList().subList(
+                        coalescedPartial + 1, coalesced + 1,
+                    ),
+                    if (head.unknownBase) {
+                        oldStart - head.fromStart
+                    } else {
+                        0
+                    },
+                )
+            }
             consumeEcho(
                 coalesced,
                 if (head.unknownBase && oldStart >= 0) {

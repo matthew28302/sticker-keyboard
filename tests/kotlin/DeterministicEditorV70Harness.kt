@@ -516,6 +516,31 @@ private class Driver(
     }
 
     /**
+     * Gui tin xoa sach, echo clear xep FIFO sau echo go truoc
+     * do va giao tre nhu echo thuong: go nhanh tin moi thi
+     * echo clear den sau phim dau tin moi.
+     */
+    fun sendAndClearQueued() {
+        if (raw.isNotEmpty()) {
+            applyOps(
+                det.finalizeTo(
+                    TelexEngine.composeForCommit(raw.toString()),
+                ),
+            )
+            raw.clear()
+            display = ""
+        }
+        val oldStart = editor.selStart
+        val oldEnd = editor.selEnd
+        editor.clear()
+        det.noteEnterKey()
+        echoDue.add(
+            Echo(step + echoDelay, oldStart, oldEnd, 0, 0),
+        )
+        step++
+    }
+
+    /**
      * App tu xoa sach o (khong qua Enter cua minh): echo
      * oldSel -> (0,0) giao ngay, echo cua minh con tre trong
      * hang doi se den sau.
@@ -1402,6 +1427,140 @@ private fun unknownBaseSendCases() {
 }
 
 /**
+ * Ho vong 4-1 (tester FAIL): pheej/tieengs gui tin roi token
+ * bien doi ngay, quet delay x moi mode fallback/TYPE_NULL x
+ * echo tung buoc. Echo tre cua token cu (ke ca buoc trung
+ * gian expand cua batch fallback) khong duoc reset token moi:
+ * ee -> e^, aa + s -> a^' sac.
+ */
+private fun sendTransformCases() {
+    for (base in ALL_MODES) {
+        for (keySteps in listOf(false, true)) {
+            val mode = base.copy(
+                name = base.name +
+                    if (keySteps) "+key-step-echoes" else "",
+                echoKeySteps = keySteps,
+            )
+            for (delay in 0..5) {
+                val d = Driver(echoDelay = delay, mode = mode)
+                d.typeWord("pheej")
+                d.sendAndClear()
+                d.typeWord("ee")
+                d.deliverAllEchoes()
+                checkEq(
+                    "send transform pheej->ee mode=${mode.name} " +
+                        "delay=$delay",
+                    d.editor.toString(), "ê",
+                )
+                val d2 = Driver(echoDelay = delay, mode = mode)
+                d2.typeWord("tieengs")
+                d2.sendAndClear()
+                d2.typeWord("aa")
+                d2.deliverAllEchoes()
+                d2.type('s')
+                checkEq(
+                    "send transform tieengs->aas " +
+                        "mode=${mode.name} delay=$delay",
+                    d2.editor.toString(), "ấ",
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Ho vong 4-2 (tester FAIL 36/72): pheej da settled (echo
+ * giao het, hang doi song rong) roi app xoa sach/cham 0/1/2.
+ * Buoc trung gian expand cua batch da bi echo gop tieu thu
+ * khong duoc con residue trong stale nuot echo clear/tap:
+ * token cu phai reset, ee go sau bien doi thanh e^ tai dung
+ * vi tri cham.
+ */
+private fun settledClearTapCases() {
+    val triggers: List<Pair<String, (Driver) -> String>> =
+        listOf(
+            "external-clear" to { d: Driver ->
+                d.externalClear(); "ê"
+            },
+            "tap0" to { d: Driver -> d.tap(0); "êphệ" },
+            "tap1" to { d: Driver -> d.tap(1); "pêhệ" },
+            "tap2" to { d: Driver -> d.tap(2); "phêệ" },
+        )
+    for (base in ALL_MODES) {
+        for (keySteps in listOf(false, true)) {
+            val mode = base.copy(
+                name = base.name +
+                    if (keySteps) "+key-step-echoes" else "",
+                echoKeySteps = keySteps,
+            )
+            for (delay in 0..2) {
+                for ((triggerName, trigger) in triggers) {
+                    val d = Driver(echoDelay = delay, mode = mode)
+                    d.typeWord("pheej")
+                    d.deliverAllEchoes()
+                    checkEq(
+                        "settled pheej mode=${mode.name} " +
+                            "delay=$delay trigger=$triggerName",
+                        d.editor.toString(), "phệ",
+                    )
+                    val expected = trigger(d)
+                    d.typeWord("ee")
+                    d.deliverAllEchoes()
+                    checkEq(
+                        "settled clear/tap mode=${mode.name} " +
+                            "delay=$delay trigger=$triggerName",
+                        d.editor.toString(), expected,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Ho vong 4-3 (tester FAIL 54): echo xoa sach sau gui tin
+ * xep FIFO sau echo go, den sau phim dau tin moi khi go
+ * nhanh. noteEnterKey phai ghi ky vong clear vao stale de
+ * echo clear tre bi bo qua, khong reset token moi:
+ * cook gui -> aa + s ra a^' sac, pheej gui -> ee ra e^,
+ * moi mode delay 0-2 (quet rong hon 0-5).
+ */
+private fun queuedClearEchoCases() {
+    for (base in ALL_MODES) {
+        for (keySteps in listOf(false, true)) {
+            val mode = base.copy(
+                name = base.name +
+                    if (keySteps) "+key-step-echoes" else "",
+                echoKeySteps = keySteps,
+            )
+            for (delay in 0..5) {
+                val d = Driver(echoDelay = delay, mode = mode)
+                d.typeWord("cook")
+                d.sendAndClearQueued()
+                d.typeWord("aa")
+                d.deliverAllEchoes()
+                d.type('s')
+                checkEq(
+                    "queued clear cook->aas mode=${mode.name} " +
+                        "delay=$delay",
+                    d.editor.toString(), "ấ",
+                )
+                val d2 = Driver(echoDelay = delay, mode = mode)
+                d2.typeWord("pheej")
+                d2.sendAndClearQueued()
+                d2.typeWord("ee")
+                d2.deliverAllEchoes()
+                checkEq(
+                    "queued clear pheej->ee mode=${mode.name} " +
+                        "delay=$delay",
+                    d2.editor.toString(), "ê",
+                )
+            }
+        }
+    }
+}
+
+/**
  * Stale intermediate chained: ky vong phim cung khong tach
  * duoc thanh buoc le (expand khong toi dich) thi echo tung
  * buoc DEL/go phim lien mach oldSel sau reset van la echo
@@ -1636,6 +1795,9 @@ fun main() {
     typeNullCases()
     staleCompositeCases()
     unknownBaseSendCases()
+    sendTransformCases()
+    settledClearTapCases()
+    queuedClearEchoCases()
     staleIntermediateCases()
     strategyComparison()
     println(
