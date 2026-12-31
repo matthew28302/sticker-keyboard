@@ -558,6 +558,119 @@ fun main() {
         )
     }
 
+    // ---- Tester vong 2 (a): cleanup trung noi dung ----
+    // A/B dung chung file F (cung sha, 2 vi tri). A nang cap
+    // GIF xep F vao hang doi xoa; B tai loi/fallback giu muc
+    // cu tro F trong manifest cuoi -> F phai song. Xoa ngay
+    // giua luot (ban cu) lam manifest tro file da xoa.
+    val sharedF = TelegramStickerLogic.fileName(
+        setHash, 1, "aaaa0001", "webp",
+    )
+    val upgradedA = TelegramStickerLogic.fileName(
+        setHash, 1, "aaaa0001", "gif",
+    )
+    check(
+        "hoan xoa: B con tro F thi giu F",
+        TelegramStickerLogic.deferredDeletes(
+            listOf(sharedF, sharedF),
+            listOf(upgradedA, sharedF),
+        ).isEmpty(),
+    )
+    check(
+        "hoan xoa: khong ai tro F thi xoa dung mot lan",
+        TelegramStickerLogic.deferredDeletes(
+            listOf(sharedF, sharedF, "imp_1_0_x.webp"),
+            listOf(upgradedA),
+        ) == listOf(sharedF, "imp_1_0_x.webp"),
+    )
+    check(
+        "hoan xoa: hang doi rong khong xoa gi",
+        TelegramStickerLogic.deferredDeletes(
+            emptyList(), listOf(sharedF),
+        ).isEmpty(),
+    )
+
+    // ---- Tester vong 2 (b): animated-original tran panel ----
+    check(
+        "animated goc trong tran 800k/256 giu nguyen",
+        TelegramStickerLogic.animatedOriginalWithinCap(
+            800_000, 256, 256,
+        ) && TelegramStickerLogic.animatedOriginalWithinCap(
+            120_000, 200, 256,
+        ),
+    )
+    check(
+        "animated goc vuot byte phai chuan hoa",
+        !TelegramStickerLogic.animatedOriginalWithinCap(
+            800_001, 256, 256,
+        ),
+    )
+    check(
+        "animated goc vuot canh 256 phai chuan hoa",
+        !TelegramStickerLogic.animatedOriginalWithinCap(
+            120_000, 512, 512,
+        ) && !TelegramStickerLogic.animatedOriginalWithinCap(
+            120_000, 257, 100,
+        ),
+    )
+    // GIF goc lon/nhieu: duong resize ep duoi tran nhu convert.
+    val bigGif = AnimatedGifResizer.encodeFrames(
+        noisyFrames(24, 512, 67), 512, 512,
+        targetMaxPx = 512, maxOutputBytes = 16_000_000,
+        removeBackground = false,
+    )
+    check(
+        "gif goc mo phong vuot tran panel",
+        bigGif != null && (bigGif.bytes.size > 800_000 ||
+            bigGif.width > 256),
+        "size=${bigGif?.bytes?.size} wh=${bigGif?.width}",
+    )
+    if (bigGif != null) {
+        val shrunk = AnimatedGifResizer.resize(
+            bigGif.bytes,
+            TelegramStickerLogic.ANIMATED_MAX_PX,
+            TelegramStickerLogic.ANIMATED_MAX_BYTES,
+        )
+        check(
+            "gif vuot tran resize duoi 800k/256 con dong",
+            shrunk != null &&
+                shrunk.bytes.size <= 800_000 &&
+                maxOf(shrunk.width, shrunk.height) <= 256 &&
+                shrunk.frameCount >= 2,
+            "size=${shrunk?.bytes?.size} " +
+                "wh=${shrunk?.width}x${shrunk?.height} " +
+                "frames=${shrunk?.frameCount}",
+        )
+        if (shrunk != null) {
+            println(
+                "INFO animated-original gif: " +
+                    "${bigGif.bytes.size} -> " +
+                    "${shrunk.bytes.size} bytes, " +
+                    "${shrunk.width}x${shrunk.height}, " +
+                    "${shrunk.frameCount} frame",
+            )
+        }
+    }
+
+    // ---- Tester vong 2 (c): legacy moi dang thanh cong ----
+    check(
+        "legacy don moi dang thanh cong",
+        listOf(
+            "animated-gif", "animated-original",
+            "static-original", "static-normalized",
+            "static-fallback",
+        ).all {
+            TelegramStickerLogic.legacyCleanupOnSuccess(it)
+        },
+    )
+    check(
+        "legacy khong don khi kind la/that bai",
+        !TelegramStickerLogic.legacyCleanupOnSuccess("") &&
+            !TelegramStickerLogic.legacyCleanupOnSuccess(
+                "unknown",
+            ),
+    )
+
     println("telegram import v7.7 harness: $passed pass, $failed fail")
     if (failed > 0) kotlin.system.exitProcess(1)
 }

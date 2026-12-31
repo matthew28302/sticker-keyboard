@@ -31,6 +31,55 @@ object TelegramStickerLogic {
     /** Cạnh dài GIF động nhập vào (đường gửi thu tiếp 240). */
     const val ANIMATED_MAX_PX = 256
 
+    /**
+     * Trần byte sticker động lưu vào panel, khớp
+     * AnimatedGifResizer.MAX_OUTPUT_BYTES của đường convert
+     * .tgs/.webm. GIF/WebP động gốc vượt trần này (hoặc cạnh
+     * dài vượt [ANIMATED_MAX_PX]) không được giữ byte gốc
+     * âm thầm: phải chuẩn hoá qua đường convert, không được
+     * thì fallback tĩnh đếm riêng (tester v7.7 vòng 2).
+     */
+    const val ANIMATED_MAX_BYTES = 800_000
+
+    /** GIF/WebP động gốc có trong trần panel không. */
+    fun animatedOriginalWithinCap(
+        byteSize: Int,
+        width: Int,
+        height: Int,
+    ): Boolean =
+        byteSize in 1..ANIMATED_MAX_BYTES &&
+            width > 0 && height > 0 &&
+            max(width, height) <= ANIMATED_MAX_PX
+
+    /**
+     * Mọi dạng kết quả nhập thành công đều dọn legacy imp_*
+     * khớp thumbnail/nội dung, không riêng GIF convert:
+     * animated-original và tĩnh trước đây previewHash=null
+     * nên imp_* cũ còn sót mãi (tester v7.7 vòng 2).
+     */
+    fun legacyCleanupOnSuccess(kind: String): Boolean =
+        kind in setOf(
+            "animated-gif", "animated-original",
+            "static-original", "static-normalized",
+            "static-fallback",
+        )
+
+    /**
+     * Xóa file cũ hoãn tới cuối lượt nhập: chỉ xóa tên còn
+     * trong hàng đợi mà manifest cuối không còn mục nào trỏ
+     * tới. Trùng nội dung A/B dùng chung file F, A nâng cấp
+     * GIF xếp F vào hàng đợi, B tải lỗi/fallback giữ mục cũ
+     * trỏ F thì F phải sống; xóa ngay giữa lượt làm manifest
+     * trỏ file đã xóa (tester v7.7 vòng 2).
+     */
+    fun deferredDeletes(
+        pending: Collection<String>,
+        referenced: Collection<String>,
+    ): List<String> {
+        val keep = referenced.toSet()
+        return pending.distinct().filter { it !in keep }
+    }
+
     /** Loại file gốc nhận diện theo magic bytes. */
     enum class SourceKind {
         STATIC_WEBP, STATIC_PNG, STATIC_JPG, ANIMATED_GIF,

@@ -5,7 +5,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
+import android.graphics.RectF
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -46,10 +49,15 @@ import java.util.concurrent.Executors
  * - Tĩnh WebP/PNG/JPG: cạnh dài 384..512 giữ byte gốc +
  *   alpha + tỉ lệ; nhỏ hơn (emoji/thumbnail dự phòng) phóng
  *   lên 384, lớn hơn thu về 512, encode PNG giữ alpha,
- *   không cắt/méo. Động GIF/WebP giữ gốc; .tgs -> GIF
- *   ([TgsToGif]); .webm -> GIF ([WebmToGif]). Đổi lỗi mới
- *   dùng thumbnail, chuẩn hoá 384 và đếm riêng là dự phòng
- *   tĩnh, không bịa là động.
+ *   không cắt/méo. Động GIF/WebP trong trần panel (cạnh
+ *   dài <=256, <=800k như đường convert) giữ gốc; vượt
+ *   trần thì chuẩn hoá GIF qua [AnimatedGifResizer]
+ *   (WebP động tách frame composite), không được mới
+ *   fallback tĩnh đếm riêng, không lưu panel file động
+ *   vượt trần âm thầm. .tgs -> GIF ([TgsToGif]); .webm
+ *   -> GIF ([WebmToGif]). Đổi lỗi mới dùng thumbnail,
+ *   chuẩn hoá 384 và đếm riêng là dự phòng tĩnh, không
+ *   bịa là động.
  * - Tên file xác định theo bộ + vị trí + sticker + manifest
  *   `_telegram_<hash>.json` trong thư mục nhóm: panel sắp
  *   theo manifest nên bộ đổi thứ tự nhập lại vẫn đúng thứ
@@ -65,9 +73,19 @@ import java.util.concurrent.Executors
  *   nội dung không vào manifest, không bị dọn ở lần nhập
  *   sau; importer ghi bản tg_ riêng của mình.
  * - Legacy imp_* (bản nhập cũ): mỗi lần nhập, hễ còn imp_*
- *   trùng hash thumbnail của sticker video/động và bản mới
- *   là GIF động thì xóa bản tĩnh cũ — kể cả khi lần đầu
- *   manifest đã có mà đổi GIF thất bại/fallback tĩnh.
+ *   trùng hash thumbnail hoặc trùng nội dung bản mới và
+ *   sticker nhập thành công ở mọi dạng (GIF convert,
+ *   animated-original, tĩnh, fallback) thì dọn bản cũ —
+ *   kể cả khi lần đầu manifest đã có mà đổi GIF thất
+ *   bại/fallback tĩnh.
+ * - Mọi xóa file cũ (bản kém cùng sticker, legacy imp_*,
+ *   sticker bị gỡ khỏi bộ) hoãn tới cuối lượt và chỉ xóa
+ *   khi manifest cuối không còn mục nào trỏ tới: trùng
+ *   nội dung A/B dùng chung một file, A nâng cấp trước
+ *   không được xóa file B còn cần khi B tải lỗi/fallback.
+ *   Ghi đè file đang được mục khác dùng chung cũng giữ
+ *   bản sao nội dung cũ để cuối lượt trả về tên riêng
+ *   của mục còn trỏ nội dung đó.
  *
  * Máy chủ thứ ba chậm (~2,3 giây/file đo thật; bộ 120 tải
  * tuần tự mất ~5 phút) nên tải + đổi song song giới hạn
@@ -308,10 +326,11 @@ object TelegramStickerImporter {
                 // Không băm được file cũ thì bỏ qua file đó.
             }
         }
-        // Còn imp_* trong nhóm là còn khả năng legacy tĩnh cũ,
+        // Còn imp_* trong nhóm là còn khả năng legacy cũ,
         // bất kể manifest đã có hay chưa (lần đầu fallback thì
         // manifest có mà imp_* vẫn còn): mỗi lần nhập đều tải
-        // thumbnail kèm để dọn khi GIF đổi thành công.
+        // thumbnail kèm để dọn khi sticker thành công ở mọi
+        // dạng (GIF convert/animated-original/tĩnh/fallback).
         val hasLegacyImp = dirFiles.any {
             it.isFile && it.name.startsWith("imp_")
         }
@@ -332,6 +351,14 @@ object TelegramStickerImporter {
         val seenByHash = HashMap<String, Pair<String, String>>()
         val newManifest = ArrayList<ManifestEntry>()
         val presentUids = HashSet<String>()
+        // Xóa file cũ hoãn tới cuối lượt (xem doc đầu file):
+        // trong lượt chỉ xếp hàng đợi, cuối lượt đối chiếu
+        // manifest cuối mới xóa thật + đếm replaced.
+        val pendingDeletes = LinkedHashSet<String>()
+        // Nội dung cũ của file dùng chung bị ghi đè trong
+        // lượt, khóa theo hash: cuối lượt mục nào còn trỏ
+        // nội dung đó được trả file dưới tên riêng của nó.
+        val rescuedBySha = HashMap<String, ByteArray>()
 
         // Tải + đổi song song 3 luồng theo lô 12 (bộ nhớ có
         // trần), lưu tuần tự trong lô đúng thứ tự bộ để
@@ -413,8 +440,62 @@ object TelegramStickerImporter {
                 )
                 seenByHash[sha] = name to kind
             }
-            val referencedNames = {
-                newManifest.map { it.fileName }.toSet()
+            // Trước khi ghi đè target: nếu file đang chứa nội
+            // dung khác mà mục manifest cũ/mới còn trỏ tới
+            // (trùng nội dung dùng chung file, sticker kia
+            // chưa xử lý hoặc đã ghi mục), giữ bản sao để cuối
+            // lượt trả về tên riêng của mục đó; ghi đè thẳng
+            // làm mục kia trỏ nhầm nội dung mới.
+            fun captureRescue() {
+                if (!target.isFile ||
+                    target.length() !in
+                    1..StickerImporter.MAX_FILE_BYTES
+                ) {
+                    return
+                }
+                val currentBytes = try {
+                    target.readBytes()
+                } catch (e: Exception) {
+                    return
+                }
+                val currentSha = sha256Hex(currentBytes)
+                if (currentSha == hash) return
+                val referencing = (oldManifest + newManifest)
+                    .filter { it.fileName == fileName }
+                // Mục cũ của chính sticker này sẽ bị mục mới
+                // thay, không cần cứu (tránh giữ bản sao mọi
+                // file nâng cấp trong bộ nhớ). Chỉ cứu khi
+                // mục khác còn trỏ file này: mục đã ghi trong
+                // lượt này, hoặc mục cũ của sticker khác chưa
+                // xử lý (tải lỗi/fallback sẽ giữ mục đó).
+                val needed = referencing.any { entry ->
+                    newManifest.any { it === entry } ||
+                        entry.uniqueId != sticker.uniqueId
+                }
+                if (!needed) return
+                rescuedBySha[currentSha] = currentBytes
+                for (entry in referencing) {
+                    if (entry.sha256 != hash) {
+                        rescuedBySha[entry.sha256] =
+                            currentBytes
+                    }
+                }
+            }
+            fun writeTarget(): Boolean {
+                captureRescue()
+                val wrote =
+                    writeAtomically(target, prepared.bytes)
+                if (wrote) {
+                    // File vừa đổi nội dung: bỏ ánh xạ hash
+                    // cũ trỏ tên này để sticker trùng nội
+                    // dung cũ xử lý sau không khớp nhầm file
+                    // mới, mà tự ghi bản riêng của nó.
+                    existingByHash.entries.removeIf {
+                        it.value.name == fileName &&
+                            it.key != hash
+                    }
+                }
+                return wrote
             }
 
             when {
@@ -470,13 +551,10 @@ object TelegramStickerImporter {
                         .startsWith("imp_")) -> {
                     val existing = existingByHash.getValue(hash)
                     if (existing.name.startsWith("imp_")) {
-                        if (writeAtomically(
-                                target, prepared.bytes,
-                            )
-                        ) {
-                            existing.delete()
+                        if (writeTarget()) {
+                            // Hoãn xóa imp_* tới cuối lượt.
+                            pendingDeletes.add(existing.name)
                             existingByHash[hash] = target
-                            replaced++
                             imported++
                             recordManifest(
                                 fileName, prepared.kind, hash,
@@ -503,7 +581,7 @@ object TelegramStickerImporter {
                         )
                     }
                 }
-                writeAtomically(target, prepared.bytes) -> {
+                writeTarget() -> {
                     imported++
                     existingByHash[hash] = target
                     recordManifest(fileName, prepared.kind, hash)
@@ -517,17 +595,18 @@ object TelegramStickerImporter {
                         staticFallback++
                     }
                     // Bản cũ cùng sticker khác tên/định dạng
-                    // (thumbnail tĩnh -> GIF): dọn bản kém, chỉ
-                    // file tg_ đúng bộ này và không còn mục
-                    // manifest nào khác trỏ tới (trùng nội dung
-                    // vị trí khác dùng chung file).
+                    // (thumbnail tĩnh -> GIF): xếp hàng đợi dọn
+                    // bản kém, chỉ file tg_ đúng bộ này. KHÔNG
+                    // xóa ngay: sticker trùng nội dung dùng
+                    // chung file này có thể chưa xử lý, tải lỗi
+                    // thì manifest cuối vẫn trỏ file này.
                     if (old != null && oldFile != null &&
                         oldFile.name != fileName && oldFile.isFile &&
                         TelegramStickerLogic.isManagedFileName(
                             oldFile.name, setHash,
-                        ) && oldFile.name !in referencedNames()
+                        )
                     ) {
-                        if (oldFile.delete()) replaced++
+                        pendingDeletes.add(oldFile.name)
                     }
                 }
                 else -> {
@@ -538,30 +617,33 @@ object TelegramStickerImporter {
             if (recorded && prepared.videoTruncated) {
                 videoTruncated++
             }
-            // Legacy imp_* dọn MỖI lần nhập còn khớp: bản GIF
-            // động đã ghi manifest thành công thì file imp_*
-            // trùng hash thumbnail là bản tĩnh cũ của chính
-            // sticker này, xóa bất kể manifest đã có từ lần
-            // fallback trước hay chưa. Chỉ imp_* và không còn
-            // mục manifest nào trỏ tới mới xóa.
+            // Legacy imp_* dọn MỖI lần nhập còn khớp, mọi
+            // dạng thành công (GIF convert, animated-
+            // original, tĩnh, fallback): file imp_* trùng
+            // hash thumbnail hoặc trùng nội dung bản mới là
+            // bản cũ của chính sticker này, bất kể manifest
+            // đã có từ lần fallback trước hay chưa. Xếp hàng
+            // đợi hoãn xóa cuối lượt như mọi file cũ; chỉ
+            // imp_* mới vào hàng đợi.
             if (recorded &&
-                prepared.kind == "animated-gif" &&
-                prepared.previewHash != null
+                TelegramStickerLogic.legacyCleanupOnSuccess(
+                    prepared.kind,
+                )
             ) {
-                val legacy =
-                    legacyByHash[prepared.previewHash]
-                if (legacy != null &&
-                    legacy.name.startsWith("imp_") &&
-                    legacy.name !in referencedNames()
-                ) {
-                    if (legacy.delete()) replaced++
-                    legacyByHash.remove(prepared.previewHash)
-                    if (existingByHash[prepared.previewHash]
-                        ?.name == legacy.name
+                val legacyHashes = listOfNotNull(
+                    prepared.previewHash, hash,
+                ).distinct()
+                for (legacyHash in legacyHashes) {
+                    val legacy = legacyByHash[legacyHash]
+                        ?: continue
+                    if (!legacy.name.startsWith("imp_")) {
+                        continue
+                    }
+                    pendingDeletes.add(legacy.name)
+                    if (existingByHash[legacyHash]?.name ==
+                        legacy.name
                     ) {
-                        existingByHash.remove(
-                            prepared.previewHash,
-                        )
+                        existingByHash.remove(legacyHash)
                     }
                 }
             }
@@ -572,20 +654,79 @@ object TelegramStickerImporter {
             executor.shutdown()
         }
 
-        // Sticker đã bị gỡ khỏi bộ Telegram: chỉ dọn file
-        // tg_ đúng bộ này, không còn mục manifest mới nào
-        // trỏ tới (trùng nội dung vị trí còn lại dùng chung
-        // file), không đụng file user/bộ khác.
-        val referenced = newManifest.map { it.fileName }.toSet()
+        // Sticker đã bị gỡ khỏi bộ Telegram: xếp hàng đợi
+        // dọn file tg_ đúng bộ này, không đụng file
+        // user/bộ khác; còn mục manifest cuối trỏ tới
+        // (trùng nội dung vị trí còn lại dùng chung file)
+        // thì bước xóa hoãn dưới đây tự giữ lại.
         for (old in oldManifest) {
             if (old.uniqueId !in presentUids &&
-                old.fileName !in referenced &&
                 TelegramStickerLogic.isManagedFileName(
                     old.fileName, setHash,
                 )
             ) {
-                val file = File(dir, old.fileName)
-                if (file.isFile && file.delete()) replaced++
+                pendingDeletes.add(old.fileName)
+            }
+        }
+        // Trả nội dung dùng chung bị ghi đè trong lượt về
+        // tên riêng của mục còn trỏ nội dung đó (vd A/B
+        // chung file F, A ghi đè bản mới, B tải lỗi giữ
+        // mục cũ): ghi bản sao đã cứu dưới tên chuẩn của
+        // B và sửa mục manifest của B, không để B hiện
+        // nhầm nội dung của A.
+        if (rescuedBySha.isNotEmpty()) {
+            for (i in newManifest.indices) {
+                val entry = newManifest[i]
+                val rescued = rescuedBySha[entry.sha256]
+                    ?: continue
+                val current = File(dir, entry.fileName)
+                val currentSha = if (current.isFile) {
+                    try {
+                        sha256Hex(current.readBytes())
+                    } catch (e: Exception) {
+                        null
+                    }
+                } else {
+                    null
+                }
+                if (currentSha == entry.sha256) continue
+                val canonical = TelegramStickerLogic.fileName(
+                    setHash, entry.index,
+                    sha256Hex(entry.uniqueId).take(8),
+                    entry.fileName.substringAfterLast('.'),
+                )
+                if (canonical == entry.fileName) continue
+                val conflict = newManifest.any {
+                    it.fileName == canonical &&
+                        it.sha256 != entry.sha256
+                }
+                if (!conflict && writeAtomically(
+                        File(dir, canonical), rescued,
+                    )
+                ) {
+                    newManifest[i] =
+                        entry.copy(fileName = canonical)
+                    pendingDeletes.remove(canonical)
+                }
+            }
+        }
+        // Xóa hoãn cuối lượt: chỉ xóa file cũ mà manifest
+        // cuối không còn mục nào trỏ tới, và chỉ file
+        // importer quản lý (tg_ đúng bộ này hoặc imp_*).
+        // Chạy trước rename để tên đích mồ côi được giải
+        // phóng; file còn được trỏ tới thì rename theo
+        // vị trí mới ở bước sau như thường.
+        val referencedFinal =
+            newManifest.map { it.fileName }.toSet()
+        for (name in TelegramStickerLogic.deferredDeletes(
+            pendingDeletes, referencedFinal,
+        )) {
+            val managed =
+                TelegramStickerLogic.isManagedFileName(
+                    name, setHash,
+                ) || name.startsWith("imp_")
+            if (managed && File(dir, name).delete()) {
+                replaced++
             }
         }
         // Đổi tên file theo vị trí mới (bộ đổi thứ tự): kế
@@ -707,13 +848,32 @@ object TelegramStickerImporter {
             }
             return previewBytes
         }
+        // Mọi dạng thành công đều mang hash thumbnail khi
+        // nhóm còn legacy imp_* để dọn bản cũ khớp
+        // thumbnail, không riêng GIF convert (trước đây
+        // animated-original/tĩnh previewHash=null nên
+        // imp_* sót mãi). Không còn imp_* thì không tải
+        // thumbnail thừa.
+        fun withPreview(prepared: Prepared?): Prepared? {
+            if (prepared == null || !hasLegacyImp ||
+                prepared.previewHash != null
+            ) {
+                return prepared
+            }
+            val thumb = preview() ?: return prepared
+            return prepared.copy(
+                previewHash = sha256Hex(thumb),
+            )
+        }
         fun fallback(): Prepared? {
             val bytes = preview() ?: return null
-            return normalizeStatic(bytes, fallback = true)
+            return withPreview(
+                normalizeStatic(bytes, fallback = true),
+            )
         }
         val bytes = downloadWithRetry(sticker.download)
         if (bytes != null) {
-            when (TelegramStickerLogic.classify(bytes)) {
+            when (val kind = TelegramStickerLogic.classify(bytes)) {
                 TelegramStickerLogic.SourceKind.TGS -> {
                     val gif = TgsToGif.convert(bytes)
                     if (gif != null && isAnimatedGif(gif)) {
@@ -766,18 +926,60 @@ object TelegramStickerImporter {
                 TelegramStickerLogic.SourceKind.ANIMATED_GIF,
                 TelegramStickerLogic.SourceKind.ANIMATED_WEBP -> {
                     val ext = StickerImporter.validateImage(bytes)
-                    if (ext != null) {
-                        return Prepared(
-                            bytes, ext, "animated-original",
-                        )
+                    val dims = AnimatedImage.dimensions(bytes)
+                    if (ext != null && dims != null) {
+                        if (TelegramStickerLogic
+                                .animatedOriginalWithinCap(
+                                    bytes.size,
+                                    dims.first, dims.second,
+                                )
+                        ) {
+                            return withPreview(
+                                Prepared(
+                                    bytes, ext,
+                                    "animated-original",
+                                ),
+                            )
+                        }
+                        // Vượt trần panel 256px/800k: chuẩn
+                        // hoá qua đường convert như .tgs/
+                        // .webm, không giữ byte gốc âm thầm.
+                        val gif = if (
+                            kind == TelegramStickerLogic
+                                .SourceKind.ANIMATED_GIF
+                        ) {
+                            AnimatedGifResizer.resize(
+                                bytes,
+                                TelegramStickerLogic
+                                    .ANIMATED_MAX_PX,
+                                TelegramStickerLogic
+                                    .ANIMATED_MAX_BYTES,
+                            )?.bytes
+                        } else {
+                            animatedWebPToGif(bytes)
+                        }
+                        if (gif != null &&
+                            gif.size <= TelegramStickerLogic
+                                .ANIMATED_MAX_BYTES &&
+                            isAnimatedGif(gif)
+                        ) {
+                            return withPreview(
+                                Prepared(
+                                    gif, "gif",
+                                    "animated-original",
+                                ),
+                            )
+                        }
                     }
+                    // Chuẩn hoá không được: fallback tĩnh
+                    // đếm riêng, không lưu bản vượt trần.
                     return fallback()
                 }
                 TelegramStickerLogic.SourceKind.STATIC_WEBP,
                 TelegramStickerLogic.SourceKind.STATIC_PNG,
                 TelegramStickerLogic.SourceKind.STATIC_JPG -> {
                     normalizeStatic(bytes, fallback = false)
-                        ?.let { return it }
+                        ?.let { return withPreview(it) }
                     return fallback()
                 }
                 TelegramStickerLogic.SourceKind.UNKNOWN ->
@@ -787,6 +989,142 @@ object TelegramStickerImporter {
         // Tải gốc thất bại: thumbnail vẫn hơn thiếu hẳn,
         // đếm là dự phòng tĩnh và nhập lại sẽ thay bản tốt.
         return fallback()
+    }
+
+    /**
+     * WebP động vượt trần panel -> GIF <=256px/800k: tách
+     * frame bằng [AnimatedToGif], composite đúng offset/
+     * disposal/blend lên canvas đã thu về trần (như đường
+     * gửi WebP động -> GIF compact của Service, nhưng đích
+     * 256 của panel thay vì 240), lấy mẫu đều tối đa 64
+     * frame giữ tổng delay, encode bằng
+     * [AnimatedGifResizer.encodeFrames] ép trần byte.
+     * null khi parse/decode/encode lỗi hoặc vẫn vượt trần
+     * để nơi gọi fallback tĩnh đếm riêng.
+     */
+    private fun animatedWebPToGif(bytes: ByteArray): ByteArray? {
+        val animation = AnimatedToGif.extract(bytes, "image/webp")
+            ?: return null
+        val maxPx = TelegramStickerLogic.ANIMATED_MAX_PX
+        val scale = minOf(
+            1.0,
+            maxPx.toDouble() /
+                maxOf(animation.width, animation.height),
+        )
+        val outW = maxOf(
+            1, Math.round(animation.width * scale).toInt(),
+        )
+        val outH = maxOf(
+            1, Math.round(animation.height * scale).toInt(),
+        )
+        fun scaledRect(
+            x: Int, y: Int, w: Int, h: Int,
+        ): RectF = RectF(
+            (x * scale).toFloat(), (y * scale).toFloat(),
+            ((x + w) * scale).toFloat(),
+            ((y + h) * scale).toFloat(),
+        )
+        val stride = maxOf(1, (animation.frames.size + 63) / 64)
+        var canvas: Bitmap? = null
+        var snapshot: Bitmap? = null
+        return try {
+            val canvasBitmap = Bitmap.createBitmap(
+                outW, outH, Bitmap.Config.ARGB_8888,
+            )
+            canvas = canvasBitmap
+            val canvas2d = Canvas(canvasBitmap)
+            val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+            val clearPaint = Paint().apply {
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+            }
+            val frames =
+                ArrayList<AnimatedGifResizer.FrameInput>()
+            var previous: AnimatedToGif.Frame? = null
+            for ((index, frame) in animation.frames.withIndex()) {
+                val prev = previous
+                if (prev != null) {
+                    when (prev.disposeOp) {
+                        1 -> canvas2d.drawRect(
+                            scaledRect(
+                                prev.x, prev.y,
+                                prev.width, prev.height,
+                            ),
+                            clearPaint,
+                        )
+                        2 -> snapshot?.let { snap ->
+                            canvas2d.drawBitmap(
+                                snap, 0f, 0f,
+                                Paint().apply {
+                                    xfermode = PorterDuffXfermode(
+                                        PorterDuff.Mode.SRC,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+                if (frame.disposeOp == 2) {
+                    snapshot?.recycle()
+                    snapshot = canvasBitmap.copy(
+                        Bitmap.Config.ARGB_8888, false,
+                    )
+                }
+                val bitmap = BitmapFactory.decodeByteArray(
+                    frame.imageBytes, 0, frame.imageBytes.size,
+                ) ?: return null
+                try {
+                    if (frame.blendOp == 0) {
+                        canvas2d.drawRect(
+                            scaledRect(
+                                frame.x, frame.y,
+                                frame.width, frame.height,
+                            ),
+                            clearPaint,
+                        )
+                    }
+                    canvas2d.drawBitmap(
+                        bitmap, null,
+                        scaledRect(
+                            frame.x, frame.y,
+                            frame.width, frame.height,
+                        ),
+                        paint,
+                    )
+                } finally {
+                    bitmap.recycle()
+                }
+                if (index % stride == 0) {
+                    val pixels = IntArray(outW * outH)
+                    canvasBitmap.getPixels(
+                        pixels, 0, outW, 0, 0, outW, outH,
+                    )
+                    var delay = 0
+                    for (j in index until minOf(
+                        animation.frames.size, index + stride,
+                    )) {
+                        delay += animation.frames[j].delayMs
+                    }
+                    frames.add(
+                        AnimatedGifResizer.FrameInput(
+                            pixels, delay,
+                        ),
+                    )
+                }
+                previous = frame
+            }
+            if (frames.size < 2) return null
+            AnimatedGifResizer.encodeFrames(
+                frames, outW, outH,
+                targetMaxPx = maxPx,
+                maxOutputBytes = TelegramStickerLogic
+                    .ANIMATED_MAX_BYTES,
+            )?.bytes
+        } catch (e: Throwable) {
+            null
+        } finally {
+            canvas?.recycle()
+            snapshot?.recycle()
+        }
     }
 
     /**

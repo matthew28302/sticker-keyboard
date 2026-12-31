@@ -126,12 +126,12 @@ check("render: Ghim dau, Gan day sau, khong Xoa het o panel sau",
       and "meowlish-keyboard-v65-panel.png" in render)
 
 # --- Version, khong dung update.json ---
-check("versionCode 54 / versionName 6.8",
-      "versionCode = 54" in GRADLE
-      and 'versionName = "6.8"' in GRADLE)
-check("update.json chua doi sang 6.8 (OTA parent lam sau Release)",
-      UPDATE.get("versionName") != "6.8"
-      and 0 < UPDATE["versionCode"] <= 53)
+check("versionCode 63 / versionName 7.7",
+      "versionCode = 63" in GRADLE
+      and 'versionName = "7.7"' in GRADLE)
+check("update.json chua doi sang 7.7 (OTA parent lam sau Release)",
+      UPDATE.get("versionName") != "7.7"
+      and 0 < UPDATE["versionCode"] <= 62)
 
 print(f"panel_v65: {passed} passed, {failed} failed")
 raise SystemExit(1 if failed else 0)

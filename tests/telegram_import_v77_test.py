@@ -142,6 +142,36 @@ check("trung noi dung manifest tro cung file du vi tri",
 check("file thuong giu sap mtime cu",
       "sortedByDescending" in store)
 
+# Tester vong 2 (a): xoa file cu hoan toi cuoi luot, doi
+# chieu manifest cuoi; trung noi dung A/B chung file, A
+# nang cap khong xoa file B con can khi B loi/fallback.
+check("xoa hoan cuoi luot theo manifest cuoi",
+      "pendingDeletes" in tg
+      and "deferredDeletes" in tg
+      and "deferredDeletes" in logic
+      and "referencedFinal" in tg)
+check("khong xoa file cu giua luot",
+      "oldFile.delete()" not in tg
+      and "legacy.delete()" not in tg
+      and "existing.delete()" not in tg)
+check("ghi de file dung chung co cuu noi dung cu",
+      "rescuedBySha" in tg and "captureRescue" in tg)
+# Tester vong 2 (b): animated-original ep tran 800k/256.
+check("animated-original trong tran moi giu goc",
+      "animatedOriginalWithinCap" in tg
+      and "ANIMATED_MAX_BYTES = 800_000" in logic)
+check("gif vuot tran resize, webp dong convert gif",
+      "AnimatedGifResizer.resize" in tg
+      and "animatedWebPToGif" in tg
+      and "AnimatedToGif.extract" in tg)
+# Tester vong 2 (c): legacy don moi dang thanh cong,
+# previewHash gan ca animated-original/tinh/fallback.
+check("legacy don moi dang thanh cong",
+      "legacyCleanupOnSuccess" in tg
+      and "legacyCleanupOnSuccess" in logic
+      and "withPreview" in tg
+      and "legacyHashes" in tg)
+
 # Song song gioi han + thu lai + chi host API + khong token
 check("song song 3 luong lo 12",
       "newFixedThreadPool(3)" in tg and "step 12" in tg)

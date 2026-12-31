@@ -68,18 +68,23 @@ def skip(name, why):
 
 
 # ---------- Dữ liệu đóng gói thật: 807, không còn hai bộ ----------
+# Chi asset pack30_ dong goi hien hanh; thu muc con chua
+# asset cu pack28_/meo_/pack_ khong vao APK (allowlist
+# build.gradle + isBundledName), khong dem vao tong dong goi.
 assets = sorted(
     p.name for p in
-    (ROOT / "app/src/main/assets/stickers-b64").iterdir())
+    (ROOT / "app/src/main/assets/stickers-b64").iterdir()
+    if p.name.startswith("pack30_")
+    and p.name.endswith(".webp.b64"))
 asset_names = [n.removesuffix(".b64") for n in assets]
 manifest = json.loads(
     (ROOT / "sticker-pack-v30/manifest.json").read_text())
 manifest_files = sorted(e["file"] for e in manifest)
-check("asset dong goi 1010 (807+203 AI v4.4)",
-      len(assets) == 1010, f"assets={len(assets)}")
-check("manifest nguon 1010 khop asset",
+check("asset dong goi 1231 (1010 v4.4 + meme-meo/doge bo sung)",
+      len(assets) == 1231, f"assets={len(assets)}")
+check("manifest nguon 1010 la tap con asset dong goi",
       len(manifest) == 1010
-      and manifest_files == sorted(asset_names))
+      and set(manifest_files) <= set(asset_names))
 check("0 file basicdogmeme/boysclub trong asset+manifest",
       not any("basicdogmeme" in n or "boysclub" in n
               for n in asset_names + manifest_files))
@@ -137,8 +142,8 @@ counts = Counter(pack_of(n) for n in asset_names)
 expected = {
     "meowlish-ai": 108, "ai-capybara-chill": 25,
     "ai-shiba-corgi": 25, "ai-meo-van-phong": 25,
-    "ai-dong-vat": 64, "ai-dai-duong": 64, "meme-pepe": 68, "meme-meo": 40,
-    "meme-apu": 18, "meme-wojak": 7, "meme-doge": 7,
+    "ai-dong-vat": 64, "ai-dai-duong": 64, "meme-pepe": 68, "meme-meo": 153,
+    "meme-apu": 18, "meme-wojak": 7, "meme-doge": 115,
     "meme-khac": 3, "lolanimals": 54, "raccoonreactions": 51,
     "brokencats": 48, "lovekittens": 47, "gatinhuus": 46,
     "miaww": 46, "capybaraandco": 44, "sillygoofyhamster": 36,
@@ -150,16 +155,17 @@ expected = {
 check("30 bo dong goi, dem tung bo (25 cu + 5 AI v4.4)",
       dict(counts) == expected,
       f"counts={dict(sorted(counts.items()))}")
-check("tong theo bo = 1010, 0 sticker lac bo khac",
-      sum(counts.values()) == 1010 and counts.get("khac", 0) == 0
+check("tong theo bo = 1231, 0 sticker lac bo khac",
+      sum(counts.values()) == 1231 and counts.get("khac", 0) == 0
       and counts.get("", 0) == 0)
 
 # ---------- Source: ghim bộ ----------
-check("version 54/6.8",
-      "versionCode = 54" in GRADLE
-      and 'versionName = "6.8"' in GRADLE)
-check("update.json giu v4.4 da dien SHA, khong SHA rong v4.5",
-      0 < UPDATE["versionCode"] <= 50
+check("version 63/7.7",
+      "versionCode = 63" in GRADLE
+      and 'versionName = "7.7"' in GRADLE)
+check("update.json giu ban truoc da dien SHA (7.7 chua release)",
+      0 < UPDATE["versionCode"] <= 62
+      and UPDATE["versionName"] != "7.7"
       and UPDATE["versionName"] in UPDATE["apkUrl"]
       and len(UPDATE["sha256"] or "") == 64
       and (UPDATE["sizeBytes"] or 0) > 0)
@@ -288,6 +294,8 @@ def run_harness():
     sources = [
         BASE / "stickers/PinnedStickerGroups.kt",
         BASE / "stickers/StickerStore.kt",
+        BASE / "stickers/TelegramStickerLogic.kt",
+        BASE / "stickers/AnimatedImage.kt",
         ROOT / "tests/kotlin/import-stubs/Context.kt",
         ROOT / "tests/kotlin/import-stubs/AndroidNet.kt",
         ROOT / "tests/kotlin/import-stubs/FileProvider.kt",

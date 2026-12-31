@@ -4,6 +4,10 @@
     <files-path name="stickers" path="stickers/" />
     <files-path name="clipboard_images" path="clipboard-images/" />
     <cache-path name="klipy" path="klipy/" />
+    <!-- Cache TenorClient (cache/tenor): thiếu khai báo thì
+         FileProvider ném IllegalArgumentException khi gửi
+         file tenor, cùng họ lỗi gif-compact v3.5 -->
+    <cache-path name="tenor" path="tenor/" />
     <cache-path name="webp" path="webp/" />
     <cache-path name="square" path="square/" />
     <cache-path name="png" path="png/" />

@@ -151,7 +151,7 @@ check("commitSendPlan mất ic/info vẫn toast",
       .count("sticker_send_failed") >= 2)
 check("prepare sticker bắt Throwable (OOM không kẹt cờ)",
       "prepare sticker failed" in SVC
-      and SVC.split("fun onStickerFileClicked")[1]
+      and SVC.split("fun onStickerFileClickedNow")[1]
       .split("fun onKlipyClicked")[0].count("catch (e: Throwable)") >= 1)
 check("lệch generation báo rõ, không nuốt lần bấm",
       "Đổi ô nhập lúc đang chuẩn bị" in SVC)
@@ -195,14 +195,14 @@ check("fallback clipboard giữ file động + toast",
       and "copyStickerToClipboard(plan.file, plan.mimeType)" in SVC)
 
 # ===== Version / OTA =====
-check("version 29/4.3", "versionCode = 29" in GRADLE
-      and 'versionName = "4.3"' in GRADLE)
-check("update.json giữ v4.2 đã điền sha/size (v4.3 chưa release)",
-      UPDATE_JSON["versionCode"] == 28
-      and UPDATE_JSON["versionName"] == "4.2"
-      and UPDATE_JSON["sha256"] == "7a2731bc0289b4a3c347f3c9c1d20af6373c813630c7c703f7d1c2cc51054060"
-      and UPDATE_JSON["sizeBytes"] == 84223164
-      and "/v4.2/meowlish-keyboard-v4.2.apk" in UPDATE_JSON["apkUrl"])
+check("version 63/7.7", "versionCode = 63" in GRADLE
+      and 'versionName = "7.7"' in GRADLE)
+check("update.json giữ bản trước đã điền sha/size (7.7 chưa release)",
+      0 < UPDATE_JSON["versionCode"] <= 62
+      and UPDATE_JSON["versionName"] != "7.7"
+      and len(UPDATE_JSON["sha256"]) == 64
+      and UPDATE_JSON["sizeBytes"] > 0
+      and UPDATE_JSON["versionName"] in UPDATE_JSON["apkUrl"])
 
 print(f"gif_send_v35_test: {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

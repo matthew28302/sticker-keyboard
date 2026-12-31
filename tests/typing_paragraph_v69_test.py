@@ -210,19 +210,37 @@ def check(name, cond, extra=""):
         print("FAIL:", name, extra)
 
 
-check("version 55/6.9", "versionCode = 55" in GRADLE
-      and 'versionName = "6.9"' in GRADLE)
+check("version 63/7.7", "versionCode = 63" in GRADLE
+      and 'versionName = "7.7"' in GRADLE)
+# v7.7: editor da viet lai deterministic (v7.4) nen mot so
+# check wiring SVC cua co che guard v6.9 (duplicationProven/
+# measuredCommit/icJump/jumpAtKey/staleStageEcho/teleport/
+# duplicateGarble/finishForCursorJump...) khong con doi tuong
+# de kiem; chung duoc thay bang contract deterministic hien
+# hanh duoi day. Harness doan van V69 (4421 checks) giu
+# nguyen lam cong regression chinh, khong bo ca nao.
+DET = (BASE / "DeterministicEditor.kt").read_text()
+check("deterministic editor la duong go hien hanh",
+      "private val detEditor = DeterministicEditor()" in SVC
+      and "class DeterministicEditor" in DET
+      and "sealed class Op" in DET)
+check("khong gach chan composing o deterministic",
+      "setComposingText" not in DET)
+check("thuc thi ops + hau kiem deterministic",
+      "executeDetOps" in SVC
+      and "verifyAndRepairReplace" in SVC
+      and "PendingVerify" in SVC
+      and "readVerifySnapshot" in SVC)
+check("nhay con tro/lek mo hinh reset deterministic",
+      "SelectionVerdict.MISMATCH_RESET" in SVC
+      and "enum class SelectionVerdict" in DET)
 check("probe moi phim", "do MOI phim" in COMPAT)
 check("measuredRepair", "fun measuredRepair(" in COMPAT
       and "MeasuredVerdict" in COMPAT)
 check("anchor dau token", "tokenContextAnchor" in SVC
       and "measureEditorTail" in SVC)
 check("khong commit chong", "DUNG commit chong" in SVC)
-check("hoan sua dong bo", "duplicationProven" in SVC)
-check("rewrite do lai", "len lich do lai duoi" in SVC)
 check("cache khoa phien", "cancelSessionSignature" in SVC)
-check("commit do duoi that", "measuredCommit" in SVC)
-check("overflow do duoi that", "measuredOverflow" in SVC)
 check("guard dinh danh duy nhat", "fun guardPlan(" in COMPAT
       and "revertVariants" in COMPAT
       and "commitJournal" in SVC)
@@ -231,8 +249,6 @@ check("guard khong lastIndexOf", "lastIndexOf(\n                guardAnchor" not
 check("huy guard khi xoa/enter", "cancelCommitGuards()" in SVC)
 check("timer guard don", "scheduleGuardChecks" in SVC
       and "guardChainGen" in SVC)
-check("nhay con tro huy guard", "icJump" in SVC
-      and "getTextAfterCursor(1, 0)" in SVC)
 check("anchor tu journal", "journalBase" in SVC
       and "journalAnchor()" in SVC
       and "ensureJournalBase" in SVC)
@@ -248,9 +264,6 @@ check("v4 lag gate >=1", "appendProbeLagCount >= 1" in SVC
 check("v4 edit guard", "class EditGuard" in SVC
       and "captureEditGuard" in SVC
       and "verifyEditGuard" in SVC)
-check("v4 jump raw mo", "jumpAtKey" in SVC
-      and "afterCursorEmpty" in SVC
-      and "captureEdit = true" in SVC)
 check("v4 mot guard mot luot", "Mot guard sua mot luot" in SVC)
 check("v4 sighting lag 700", "700L" in SVC)
 check("v4 gui xoa raw rong", "Gui/xoa o khi raw rong" in SVC)
@@ -265,16 +278,7 @@ check("v5 segment dung word khong sua",
       "plan.segment == guardWord" in SVC)
 check("v5 sanitize committed", "sanitizeCommittedText" in SVC
       and "tokenTailCap" in SVC)
-check("v6 key entry after-cursor verify",
-      "Cham con tro giua doan khi raw rong" in SVC
-      and "beforeText + afterText == intent" in SVC
-      and "beforeText == intent" in SVC)
-check("v6 anchor edit guard", "fun tokenAnchor()" in SVC
-      and "tokenContextAnchor = tokenAnchor()" in SVC)
 check("v6 send union", "sentVariants + fresh" in SVC)
-check("v6 stale stage echo", "staleStageEcho" in SVC)
-check("v6 teleport cursor repair",
-      "teleport con tro" in SVC)
 check("v6 del fallback defer", "deferDelFallback" in SVC)
 check("v6 tombstone anchor",
       "isDeletedResurrection(" in SVC)
@@ -290,8 +294,6 @@ check("v7 pending clear",
       "schedulePendingClear" in SVC)
 check("v7 edit guard proven overwrite",
       "provenOverwrite" in SVC)
-check("v7 lag garble jump",
-      "duplicateGarble" in SVC)
 HARNESS = (ROOT / "tests/kotlin/V69Harness.kt").read_text()
 check("v8 echo ledger late tap",
       "echoLedger" in SVC and "tryLateTapRecovery" in SVC
@@ -315,8 +317,7 @@ check("v8 timer dedupe no runaway",
       and "guardRecheckChain" in SVC
       and "guardChecksPending" in HARNESS)
 check("v8 finish lag suppression",
-      "appendProbeLagCount >= 1" in SVC
-      and "finishForCursorJump = false" in SVC)
+      "appendProbeLagCount >= 1" in SVC)
 check("v8 regression harness",
       "v8 jump-raw-dd snapshot echo7 int37" in HARNESS
       and "v8 long-repeat no-runaway" in HARNESS)
