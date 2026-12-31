@@ -230,13 +230,33 @@ class StickerKeyboardService : InputMethodService() {
         DONE,
         READBACK_NULL,
         ABANDONED,
+
+        /**
+         * Vong 5: lenh false/throw + anh chup chung minh
+         * repair nhung readback+extracted co the cung stale
+         * (false-after-do): hoan repair sang op sau doc lai
+         * qua pendingVerifies, khong repair ngay nhan doi.
+         * Lenh true + extracted tuoi xac nhan thi repair
+         * ngay, khong vao day.
+         */
+        DEFERRED,
     }
 
+    /** So lan repair toi da moi vong hau kiem (vong 5). */
+    private val maxRepairAttempts = 3
+
     /**
-     * Hau kiem hoan vi readback null + lenh false/throw:
-     * chay lai truoc op tiep theo voi con tro ky vong +
-     * batch cua op cu, van null thi bo token truoc khi op
-     * moi xoa nham tren display gia dinh sai.
+     * Hau kiem hoan: readback null, hoac lenh false/throw
+     * ma anh chup chung minh repair (co the stale ca hai
+     * duong doc), hoac lenh true ma extracted khong xac
+     * nhan duoc. Chay lai truoc op tiep theo voi con tro
+     * ky vong + batch cua op cu, van null thi bo token
+     * truoc khi op moi xoa nham tren display gia dinh sai.
+     * Diverged (Enter ACTION/KEY_ENTER truoc action,
+     * mismatch-reset/range/clear that, doi o, nhay con tro)
+     * huy pending: repair sau clear hoi chu sang tin moi
+     * (ca thay vi a). Chua diverged thi repair o op sau
+     * la hop le va duoc giu.
      */
     private data class PendingVerify(
         val op: DeterministicEditor.Op,
@@ -294,6 +314,88 @@ class StickerKeyboardService : InputMethodService() {
 
     private fun cancelPendingKeyActions() {
         keyActionQueue.clear()
+    }
+
+    /** Huy pending hau kiem khi diverged (vong 5). */
+    private fun cancelPendingVerifies() {
+        pendingVerifies.clear()
+    }
+
+    /**
+     * Throw an toan vong 5: editor/IPC co the throw o
+     * getTextBeforeCursor/batch/performEditorAction/
+     * sendDownUpKeyEvents/sendKeyEvent. Throw-sau-khi-da-lam
+     * khong gui lai (nhan doi/gui trung), throw-not-do thi
+     * hau kiem/pending/op sau quyet dinh; tuyet doi khong
+     * de exception pha FIFO/token/batch dang mo.
+     */
+    private fun safeSendDownUpKeyEvents(keyCode: Int) {
+        try {
+            sendDownUpKeyEvents(keyCode)
+        } catch (e: Exception) {
+            Log.w(
+                "MeowlishKeyboard",
+                "sendDownUpKeyEvents threw, no retry", e,
+            )
+        }
+    }
+
+    private fun safeSendKeyEvent(
+        ic: android.view.inputmethod.InputConnection,
+        event: android.view.KeyEvent,
+    ) {
+        try {
+            ic.sendKeyEvent(event)
+        } catch (e: Exception) {
+            Log.w(
+                "MeowlishKeyboard",
+                "sendKeyEvent threw, no retry", e,
+            )
+        }
+    }
+
+    private fun safeTextBeforeCursor(
+        ic: android.view.inputmethod.InputConnection,
+        count: Int,
+    ): String? = try {
+        ic.getTextBeforeCursor(count, 0)?.toString()
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun safeSelectedText(
+        ic: android.view.inputmethod.InputConnection,
+    ): String? = try {
+        ic.getSelectedText(0)?.toString()
+    } catch (e: Exception) {
+        null
+    }
+
+    /** beginBatchEdit throw: chay khong batch, khong mat op. */
+    private fun safeBeginBatchEdit(
+        ic: android.view.inputmethod.InputConnection,
+    ): Boolean = try {
+        ic.beginBatchEdit()
+    } catch (e: Exception) {
+        Log.w(
+            "MeowlishKeyboard",
+            "beginBatchEdit threw, continuing unbatched", e,
+        )
+        false
+    }
+
+    /** endBatchEdit throw: khong chan hau kiem sau batch. */
+    private fun safeEndBatchEdit(
+        ic: android.view.inputmethod.InputConnection,
+    ) {
+        try {
+            ic.endBatchEdit()
+        } catch (e: Exception) {
+            Log.w(
+                "MeowlishKeyboard",
+                "endBatchEdit threw, continuing", e,
+            )
+        }
     }
     // Đuôi token dài literal (vòng sửa 4): buffer chạm trần
     // MAX_COMPOSING_RAW thì phần đầu chốt thành chữ thường, phần
@@ -839,12 +941,12 @@ class StickerKeyboardService : InputMethodService() {
             )?.toString() == snapAfter
         ) {
             repeat(beforeText.length) {
-                sendDownUpKeyEvents(
+                safeSendDownUpKeyEvents(
                     android.view.KeyEvent.KEYCODE_DEL,
                 )
             }
             repeat(afterText.length) {
-                sendDownUpKeyEvents(
+                safeSendDownUpKeyEvents(
                     android.view.KeyEvent.KEYCODE_FORWARD_DEL,
                 )
             }
@@ -2258,7 +2360,7 @@ class StickerKeyboardService : InputMethodService() {
                         remainder.length
                     },
                 ) {
-                    sendDownUpKeyEvents(
+                    safeSendDownUpKeyEvents(
                         android.view.KeyEvent.KEYCODE_DEL,
                     )
                 }
@@ -2818,7 +2920,7 @@ class StickerKeyboardService : InputMethodService() {
                 ) == EditorCompat.AppliedVerdict.SWALLOWED
             ) {
                 repeat(if (appendProbeLagCount >= 1 || probeReadLagCount >= 1) 0 else tail.length) {
-                    sendDownUpKeyEvents(
+                    safeSendDownUpKeyEvents(
                         android.view.KeyEvent.KEYCODE_DEL,
                     )
                 }
@@ -4588,13 +4690,17 @@ class StickerKeyboardService : InputMethodService() {
             composingLiteralTailFromBackspace, composingCancel,
         )
         when {
+            detEditor.awaitingSendClear ||
+                detEditor.possibleExternalClear -> {
+                // App co the da gui/xoa: huy pending de repair
+                // khong hoi chu khi mo lai ban phim.
+                cancelPendingVerifies()
+                detEditor.abandonToken()
+            }
             // Dang cuoi da dung display trong editor: khong ghi
             // gi them, ke ca khi app da gui/xoa ma echo clear
             // chua toi (ghi lai la hoi chu cuoi).
             word == detEditor.sentDisplay -> Unit
-            detEditor.awaitingSendClear ||
-                detEditor.possibleExternalClear ->
-                detEditor.abandonToken()
             selMatches && !detEditor.hasManualSelection -> {
                 // Chi rewrite dang cuoi khi display con chung
                 // minh duoc trong editor (hoac khong doc duoc);
@@ -4607,12 +4713,18 @@ class StickerKeyboardService : InputMethodService() {
                     )
                 }
                 if (stillThere == false) {
+                    cancelPendingVerifies()
                     detEditor.abandonToken()
                 } else {
                     executeDetOps(detEditor.finalizeTo(word))
                 }
             }
-            else -> detEditor.abandonToken()
+            else -> {
+                // Con tro lech ky vong la diverged: huy
+                // pending repair op cu tai vi tri la.
+                cancelPendingVerifies()
+                detEditor.abandonToken()
+            }
         }
         resetTokenModel()
     }
@@ -4735,14 +4847,14 @@ class StickerKeyboardService : InputMethodService() {
                     typedLengths.add(1)
                     val stroke = step.stroke
                     val now = android.os.SystemClock.uptimeMillis()
-                    ic.sendKeyEvent(
+                    safeSendKeyEvent(ic, 
                         android.view.KeyEvent(
                             now, now,
                             android.view.KeyEvent.ACTION_DOWN,
                             stroke.keyCode, 0, stroke.metaState,
                         ),
                     )
-                    ic.sendKeyEvent(
+                    safeSendKeyEvent(ic, 
                         android.view.KeyEvent(
                             now, now,
                             android.view.KeyEvent.ACTION_UP,
@@ -4756,7 +4868,7 @@ class StickerKeyboardService : InputMethodService() {
                         android.view.KeyCharacterMap.VIRTUAL_KEYBOARD,
                     ).getEvents(step.text.toCharArray())
                     if (!events.isNullOrEmpty()) {
-                        events.forEach { ic.sendKeyEvent(it) }
+                        events.forEach { safeSendKeyEvent(ic, it) }
                     } else {
                         val now =
                             android.os.SystemClock.uptimeMillis()
@@ -4764,7 +4876,7 @@ class StickerKeyboardService : InputMethodService() {
                         // KeyEvent(downTime, characters,
                         // deviceId, flags) tao ACTION_MULTIPLE
                         // KEYCODE_UNKNOWN chua nguyen chuoi.
-                        ic.sendKeyEvent(
+                        safeSendKeyEvent(ic, 
                             android.view.KeyEvent(
                                 now, step.text, 0, 0,
                             ),
@@ -4791,7 +4903,7 @@ class StickerKeyboardService : InputMethodService() {
         count: Int,
     ): String? {
         if (count <= 0) return ""
-        ic.getTextBeforeCursor(count, 0)?.toString()?.let { return it }
+        safeTextBeforeCursor(ic, count)?.let { return it }
         val request = android.view.inputmethod.ExtractedTextRequest()
         request.hintMaxChars = count
         // v6.8: khong gioi han 1 dong — extracted chi chua
@@ -4874,11 +4986,23 @@ class StickerKeyboardService : InputMethodService() {
         // cung theo hop dong API, TYPE_NULL gui phim cung ngay.
         if (text.isEmpty()) return true
         val selLen = detEditor.knownSelectionLength
+        val tailBefore = if (selLen > 0) {
+            ""
+        } else {
+            detEditor.committedTail ?: ""
+        }
         detEditor.noteExternalCommit(
             text, trackTail = !isPasswordField(),
         )
         return executeDetOps(
-            listOf(DeterministicEditor.Op.Append(text, selLen)),
+            listOf(
+                DeterministicEditor.Op.Append(
+                    text, selLen,
+                    oldDisplay = tailBefore,
+                    newDisplay = tailBefore + text,
+                    verifyAlways = true,
+                ),
+            ),
         )
     }
 
@@ -4948,6 +5072,21 @@ class StickerKeyboardService : InputMethodService() {
         val verdict = detEditor.onSelection(
             oldSelStart, oldSelEnd, newSelStart, newSelEnd,
         )
+        if (verdict ==
+            DeterministicEditor.SelectionVerdict.MISMATCH_RESET ||
+            verdict ==
+            DeterministicEditor.SelectionVerdict.RANGE_KNOWN ||
+            detEditor.selectionClearDiverged
+        ) {
+            // Vong 5 diverged: app gui bang nut gui roi xoa
+            // sach / cham con tro / boi den tay / clear that.
+            // Huy pending hau kiem truoc phim sau: repair op
+            // cu sau clear hoi chu sang tin moi (ca thay vi
+            // a). Clear tre sau khi da go tin moi khong bat
+            // selectionClearDiverged nen pending token moi
+            // (repair hop le) duoc giu.
+            cancelPendingVerifies()
+        }
         if (verdict ==
             DeterministicEditor.SelectionVerdict.MISMATCH_RESET
         ) {
@@ -5773,34 +5912,47 @@ class StickerKeyboardService : InputMethodService() {
      * - False/throw KHONG fallback mu: ca hai deu di hau
      *   kiem doc lai nhu nhau. Anh chup display moi (OK,
      *   gom false/throw-sau-khi-da-lam) khong gui lai nhan
-     *   doi; display cu (NOT_DONE) fallback dung 1 lan;
-     *   partial insert/delete/truncated chung minh duoc
-     *   repair theo plan dung 1 lan; khong chung minh duoc
-     *   thi khong sua mu.
+     *   doi; anh chup chung minh repair (NOT_DONE/partial/
+     *   delete/commit swallowed) thi HOAN repair sang op
+     *   sau doc lai (vong 5: readback+extracted cung stale
+     *   sau false-after-do, repair ngay nhan doi cooook/cc),
+     *   tru extracted chung minh OK thi xong ngay. Op sau
+     *   doc lai con loi moi repair, retry toi da 3 lan moi
+     *   lan chung minh bang anh chup tuoi.
+     * - Lenh tra true ma true-not-do (vong 5): Append
+     *   boundary/verifyAlways + DeleteBefore moi count
+     *   (gom count1) + Replace deu hau kiem; ung vien
+     *   NOT_DONE/partial phai duoc extracted tuoi xac nhan
+     *   moi repair ngay, extracted OK la readback stale,
+     *   extracted null/UNKNOWN thi hoan pending sang op
+     *   sau. Readback null + lenh true thi tin lenh (editor
+     *   khong cho doc vinh vien khong bi pending chan phim).
      * - Hau kiem khong gioi han do dai van ban: cua so hau
-     *   to + con tro tuyet doi tu extracted text, mo ho va
-     *   lenh false/throw thi mo rong cua so toi con tro ky
-     *   vong khong tran. Readback null + lenh false/throw
-     *   hoan hau kiem sang op sau (pending), van null thi
-     *   bo token truoc khi op sau xoa nham cong don loi.
-     * - Append hau kiem khi false/throw, ky tu phan ra chua
-     *   hoc dang tung ky tu (editorFormKnown thanh phan
-     *   chua du), text nhieu ky tu hoac thay vung chon.
-     *   DeleteBefore hau kiem khi false/throw, xoa nhieu
-     *   don vi hoac chu xoa dang chua hoc.
+     *   to + con tro tuyet doi tu extracted text, mo ho thi
+     *   mo rong cua so toi con tro ky vong khong tran.
+     *   Readback null + lenh false/throw hoan hau kiem sang
+     *   op sau (pending), van null thi bo token truoc khi
+     *   op sau xoa nham cong don loi. Pending huy khi
+     *   diverged/Enter/clear (xem PendingVerify).
+     * - Append chu trong token hau kiem khi false/throw, ky
+     *   tu phan ra chua hoc dang, text nhieu ky tu, thay
+     *   vung chon hoac verifyAlways (boundary/commit truc
+     *   tiep). O mat khau khong hau kiem lenh true (readback
+     *   che/null khong chung minh duoc, repair se nhan doi).
      */
     private fun executeDetOps(
         ops: List<DeterministicEditor.Op>,
     ): Boolean {
         if (ops.isEmpty()) return true
         val ic = currentInputConnection ?: run {
-            pendingVerifies.clear()
+            cancelPendingVerifies()
             detEditor.noteCursorMoved()
             resetTokenModel()
             return false
         }
-        // Hau kiem hoan tu op truoc (readback null + lenh
-        // false/throw): sua op cu truoc khi op moi chay,
+        // Hau kiem hoan tu op truoc (readback null, repair
+        // false/throw hoan, true-not-do extracted chua xac
+        // nhan): doc lai + sua op cu truoc khi op moi chay,
         // editor van o trang thai op cu. Van null/abandon
         // thi khong chay op moi tren display gia dinh sai.
         if (!retryingPendingVerify &&
@@ -5816,23 +5968,27 @@ class StickerKeyboardService : InputMethodService() {
                             verifyAndRepairReplace(
                                 ic, op, item.commandFailed,
                                 item.expectedCursor, item.batchId,
+                                isPendingRetry = true,
                             )
                         is DeterministicEditor.Op.Append ->
                             verifyAndRepairAppend(
                                 ic, op, item.commandFailed,
                                 item.expectedCursor, item.batchId,
+                                isPendingRetry = true,
                             )
                         is DeterministicEditor.Op.DeleteBefore ->
                             verifyAndRepairDelete(
                                 ic, op, item.commandFailed,
                                 item.batchId,
+                                isPendingRetry = true,
                             )
                         is DeterministicEditor.Op.DeleteSelection ->
                             verifyDeleteSelection(ic, op)
                     }
                     if (outcome != VerifyOutcome.DONE) {
                         if (outcome ==
-                            VerifyOutcome.READBACK_NULL
+                            VerifyOutcome.READBACK_NULL ||
+                            outcome == VerifyOutcome.DEFERRED
                         ) {
                             detEditor.abandonToken()
                             resetTokenModel()
@@ -5845,13 +6001,16 @@ class StickerKeyboardService : InputMethodService() {
             }
         }
         val keyEventsOnly = isKeyEventsOnlyField()
+        // O mat khau readback che/null: khong hau kiem lenh
+        // true, repair theo anh chup che se nhan doi/xoa thua.
+        val verifyTrueOps = !isPasswordField()
         var allOk = true
         var deletePresses = 0
         var surroundingDeleteCount = 0
         val typedLengths = mutableListOf<Int>()
         fun delKey() {
             deletePresses++
-            sendDownUpKeyEvents(
+            safeSendDownUpKeyEvents(
                 android.view.KeyEvent.KEYCODE_DEL,
             )
         }
@@ -5885,7 +6044,7 @@ class StickerKeyboardService : InputMethodService() {
         var deleteSelectionFailed = false
         var deleteSelectionOp:
             DeterministicEditor.Op.DeleteSelection? = null
-        ic.beginBatchEdit()
+        safeBeginBatchEdit(ic)
         try {
             for (op in ops) {
                 when (op) {
@@ -5909,18 +6068,21 @@ class StickerKeyboardService : InputMethodService() {
                             if (!committed) {
                                 allOk = false
                                 appendOpsToVerify.add(op to true)
-                            } else if (
+                            } else if (verifyTrueOps && (
+                                op.verifyAlways ||
                                 (!detEditor.formKnownFor(op.text) &&
                                     detEditor.hasDecomposable(
                                         op.text,
                                     )) ||
                                 op.text.length > 1 ||
                                 op.selectionLength > 0
-                            ) {
+                            )) {
                                 // Hoc dang tung ky tu ngay sau
-                                // append co dau chua hoc, va
-                                // hau kiem partial text nhieu
-                                // ky tu/thay vung chon.
+                                // append co dau chua hoc, hau
+                                // kiem partial text nhieu ky
+                                // tu/thay vung chon, va vong 5
+                                // append boundary/verifyAlways
+                                // true-not-do (mat space/chu bien).
                                 appendOpsToVerify.add(op to false)
                             }
                         }
@@ -6086,15 +6248,13 @@ class StickerKeyboardService : InputMethodService() {
                                 deleteOpsToVerify.add(op to true)
                             } else {
                                 surroundingDeleteCount = op.count
-                                if (op.count > 1 ||
-                                    (op.deletedText.isNotEmpty() &&
-                                        !detEditor.formKnownFor(
-                                            op.deletedText,
-                                        ) &&
-                                        detEditor.hasDecomposable(
-                                            op.deletedText,
-                                        ))
-                                ) {
+                                // Vong 5: hau kiem moi count gom
+                                // count1 true-not-do (xoa bi nuot
+                                // ma tra true, chu con lai gay
+                                // lech token sau). Extracted tuoi
+                                // phan biet stale readback trong
+                                // verifyAndRepairDelete.
+                                if (verifyTrueOps) {
                                     deleteOpsToVerify.add(
                                         op to false,
                                     )
@@ -6121,7 +6281,7 @@ class StickerKeyboardService : InputMethodService() {
                 }
             }
         } finally {
-            ic.endBatchEdit()
+            safeEndBatchEdit(ic)
         }
         if (keyEventsOnly) {
             detEditor.expandLastEchoKeyEventSequence(
@@ -6132,8 +6292,9 @@ class StickerKeyboardService : InputMethodService() {
         for ((op, commandFailed) in replaceOpsToVerify) {
             val outcome =
                 verifyAndRepairReplace(ic, op, commandFailed)
-            if (outcome == VerifyOutcome.READBACK_NULL &&
-                commandFailed
+            if (outcome == VerifyOutcome.DEFERRED ||
+                (outcome == VerifyOutcome.READBACK_NULL &&
+                    commandFailed)
             ) {
                 pendingVerifies.add(
                     PendingVerify(
@@ -6147,8 +6308,9 @@ class StickerKeyboardService : InputMethodService() {
         for ((op, commandFailed) in appendOpsToVerify) {
             val outcome =
                 verifyAndRepairAppend(ic, op, commandFailed)
-            if (outcome == VerifyOutcome.READBACK_NULL &&
-                commandFailed
+            if (outcome == VerifyOutcome.DEFERRED ||
+                (outcome == VerifyOutcome.READBACK_NULL &&
+                    commandFailed)
             ) {
                 pendingVerifies.add(
                     PendingVerify(
@@ -6162,8 +6324,9 @@ class StickerKeyboardService : InputMethodService() {
         for ((op, commandFailed) in deleteOpsToVerify) {
             val outcome =
                 verifyAndRepairDelete(ic, op, commandFailed)
-            if (outcome == VerifyOutcome.READBACK_NULL &&
-                commandFailed
+            if (outcome == VerifyOutcome.DEFERRED ||
+                (outcome == VerifyOutcome.READBACK_NULL &&
+                    commandFailed)
             ) {
                 pendingVerifies.add(
                     PendingVerify(
@@ -6280,13 +6443,24 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     /**
-     * Hau kiem 1 lan sau Replace. Chi sua khi anh chup
-     * chung minh duong loi: NOT_DONE fallback delete+
-     * commit, DELETE/COMMIT_SWALLOWED va PARTIAL repair
-     * dung 1 lan, OK/UNKNOWN khong gui lai. Sua xong doc
-     * lai, van loi thi abandon token de phim sau khong
-     * xoa nham cong don. Readback null tra READBACK_NULL
-     * de caller hoan hau kiem khi lenh false/throw.
+     * Hau kiem sau Replace (vong 5):
+     * - Anh chup OK: xong, gom false/throw-sau-khi-da-lam.
+     * - Ung vien repair (NOT_DONE/PARTIAL/DELETE_SWALLOWED/
+     *   COMMIT_SWALLOWED, gom true-not-do qua notDonePossible):
+     *   extracted doc lap xac nhan OK thi readback stale,
+     *   xong khong repair nhan doi. Lenh false/throw ma
+     *   extracted cung chung minh repair van HOAN sang op
+     *   sau (DEFERRED/pending): ca hai duong doc co the cung
+     *   stale sau false-after-do, repair ngay nhan doi
+     *   cooook. Lenh true chi repair ngay khi extracted tuoi
+     *   xac nhan repair; extracted null/UNKNOWN thi hoan.
+     * - Pending retry o op sau doc lai con loi moi repair,
+     *   retry toi da [maxRepairAttempts] lan, moi lan anh
+     *   chup tuoi chung minh con loi (+ extracted OK chan
+     *   retry nhan doi khi anh chup sau repair stale).
+     * - Het luot con loi: abandon token, phim sau khong xoa
+     *   nham cong don. Readback null tra READBACK_NULL de
+     *   caller hoan hau kiem khi lenh false/throw.
      */
     private fun verifyAndRepairReplace(
         ic: android.view.inputmethod.InputConnection,
@@ -6294,6 +6468,7 @@ class StickerKeyboardService : InputMethodService() {
         commandFailed: Boolean = false,
         expectedCursorOverride: Int? = null,
         batchId: Int? = null,
+        isPendingRetry: Boolean = false,
     ): VerifyOutcome {
         val expectedCursorPos = expectedCursorOverride
             ?: detEditor.expectedCursor
@@ -6321,19 +6496,22 @@ class StickerKeyboardService : InputMethodService() {
                 actualCursor = snapshot.actualCursor,
                 expectedCursorPos = currentExpected(),
                 commandFailed = failed,
+                // Ung vien true-not-do; extracted gate ben
+                // duoi moi quyet dinh repair ngay/hoan.
+                notDonePossible = true,
             )
         var snapshot = readVerifySnapshot(ic, window)
             ?: return VerifyOutcome.READBACK_NULL
         var verdict = classify(snapshot)
         if (verdict ==
             DeterministicEditor.ReadbackVerdict.UNKNOWN &&
-            commandFailed && snapshot.actualCursor < 0 &&
+            snapshot.actualCursor < 0 &&
             expectedCursorPos >= 0 &&
             snapshot.text.length >= window
         ) {
-            // Mo ho + lenh false/throw + van ban dai hon cua
-            // so hau to: mo rong cua so toi con tro ky vong
-            // khong tran de lay con tro thuc te.
+            // Mo ho + van ban dai hon cua so hau to: mo rong
+            // cua so toi con tro ky vong khong tran de lay
+            // con tro thuc te.
             val expandedWindow = expectedCursorPos + window
             readVerifySnapshot(ic, expandedWindow)?.let {
                 snapshot = it
@@ -6348,43 +6526,59 @@ class StickerKeyboardService : InputMethodService() {
             DeterministicEditor.ReadbackVerdict
                 .COMMIT_SWALLOWED,
         )
-        if (commandFailed && verdict in repairVerdicts) {
+        if (verdict == DeterministicEditor.ReadbackVerdict
+                .UNKNOWN || verdict in repairVerdicts
+        ) {
+            var extractedConfirmed = false
             val extracted = readExtractedSnapshot(ic, window)
             if (extracted != null) {
                 val extractedVerdict = classify(extracted)
                 if (extractedVerdict ==
                     DeterministicEditor.ReadbackVerdict.OK
                 ) {
-                    // Readback dau stale, lenh da lam that.
+                    // Readback stale, lenh da lam that.
                     return VerifyOutcome.DONE
                 }
-                if (extractedVerdict != verdict &&
-                    extractedVerdict !=
-                    DeterministicEditor.ReadbackVerdict.UNKNOWN
-                ) {
-                    // Extracted doc sau tuoi hon: dung anh
-                    // chup/verdict do de repair dung dang
-                    // thuc te (partial thay vi NOT_DONE cu).
+                if (extractedVerdict in repairVerdicts) {
+                    // Extracted tuoi hon: repair theo dang
+                    // thuc te extracted chung minh.
                     snapshot = extracted
                     verdict = extractedVerdict
+                    extractedConfirmed = true
                 }
             }
+            if (verdict ==
+                DeterministicEditor.ReadbackVerdict.UNKNOWN
+            ) {
+                return VerifyOutcome.DONE
+            }
+            if (!isPendingRetry &&
+                verdict == DeterministicEditor.ReadbackVerdict
+                    .NOT_DONE &&
+                (commandFailed || !extractedConfirmed)
+            ) {
+                // Chi NOT_DONE moi hoan: anh chup cu trung
+                // stale false-after-do. PARTIAL/DELETE/
+                // COMMIT_SWALLOWED la dang hong dac trung,
+                // repair ngay nhu vong 4 (hoan partial sang
+                // op sau pha thu tu echo batch ke tiep).
+                return VerifyOutcome.DEFERRED
+            }
         }
-        fun correctedDeleteCount(): Int =
-            detEditor.actualDeletedSuffixLength(
-                snapshot.text, op,
-            )
+        if (verdict !in repairVerdicts) {
+            return VerifyOutcome.DONE
+        }
         fun repairDeleteCommit(
             deleteCount: Int,
             text: String,
         ) {
-            ic.beginBatchEdit()
+            safeBeginBatchEdit(ic)
             try {
                 if (deleteCount > 0) {
                     try {
                         ic.deleteSurroundingText(deleteCount, 0)
                     } catch (e: Exception) {
-                        // Doc lai ben duoi quyet dinh.
+                        // Doc lai ben duoi quyet dinh retry.
                     }
                 }
                 if (text.isNotEmpty() ||
@@ -6393,110 +6587,149 @@ class StickerKeyboardService : InputMethodService() {
                     try {
                         ic.commitText(text, 1)
                     } catch (e: Exception) {
-                        // Doc lai ben duoi quyet dinh.
+                        // Doc lai ben duoi quyet dinh retry.
                     }
                 }
             } finally {
-                ic.endBatchEdit()
+                safeEndBatchEdit(ic)
             }
         }
-        fun afterRepairVerdict():
-            DeterministicEditor.ReadbackVerdict? {
-            val after = readVerifySnapshot(ic, window)
-                ?: return null
-            return classify(after, failed = true)
-        }
-        return when (verdict) {
-            DeterministicEditor.ReadbackVerdict.OK,
-            DeterministicEditor.ReadbackVerdict.UNKNOWN ->
-                VerifyOutcome.DONE
-            DeterministicEditor.ReadbackVerdict.NOT_DONE -> {
-                repairDeleteCommit(
-                    correctedDeleteCount(), op.text,
-                )
-                val after = afterRepairVerdict()
-                    ?: return VerifyOutcome.READBACK_NULL
-                if (after !=
-                    DeterministicEditor.ReadbackVerdict.OK &&
-                    after !=
-                    DeterministicEditor.ReadbackVerdict.UNKNOWN
+        var attempts = 0
+        var deleteSwallowedNoted = false
+        var partialNoted = false
+        while (verdict in repairVerdicts) {
+            if (attempts >= maxRepairAttempts) {
+                // Extracted OK o luot cuoi chan abandon oan
+                // khi anh chup sau repair stale.
+                val extracted =
+                    readExtractedSnapshot(ic, window)
+                if (extracted != null &&
+                    classify(extracted) ==
+                    DeterministicEditor.ReadbackVerdict.OK
                 ) {
-                    detEditor.abandonToken()
-                    resetTokenModel()
-                    VerifyOutcome.ABANDONED
-                } else {
-                    VerifyOutcome.DONE
+                    return VerifyOutcome.DONE
                 }
-            }
-            DeterministicEditor.ReadbackVerdict
-                .DELETE_SWALLOWED -> {
-                val plan = detEditor.deleteSwallowedRepairPlan(
-                    snapshot.text, op, currentExpected(),
-                )
-                val tailLength =
-                    plan.actualCursor - plan.oldCursor
-                val deleteCount = plan.deleteCount - tailLength
-                repairDeleteCommit(plan.deleteCount, op.text)
-                if (plan.oldCursor >= 0) {
-                    detEditor.noteDeleteSwallowedRepair(
-                        plan.oldCursor, tailLength, deleteCount,
-                        batchId, currentExpected(),
-                    )
-                }
-                val after = afterRepairVerdict()
-                    ?: return VerifyOutcome.READBACK_NULL
-                if (after in repairVerdicts) {
-                    detEditor.abandonToken()
-                    resetTokenModel()
-                    VerifyOutcome.ABANDONED
-                } else {
-                    VerifyOutcome.DONE
-                }
-            }
-            DeterministicEditor.ReadbackVerdict
-                .COMMIT_SWALLOWED -> {
-                repairDeleteCommit(0, op.text)
-                val after = afterRepairVerdict()
-                    ?: return VerifyOutcome.READBACK_NULL
-                if (after ==
+                if (verdict ==
                     DeterministicEditor.ReadbackVerdict
-                        .COMMIT_SWALLOWED &&
-                    batchId == null
+                        .COMMIT_SWALLOWED
                 ) {
-                    detEditor.noteVerifiedDisplay(
-                        op.newDisplay.dropLast(op.text.length),
-                    )
+                    if (batchId == null) {
+                        detEditor.noteVerifiedDisplay(
+                            op.newDisplay
+                                .dropLast(op.text.length),
+                        )
+                    }
+                    return VerifyOutcome.DONE
                 }
-                VerifyOutcome.DONE
+                abandonToken()
+                return VerifyOutcome.ABANDONED
             }
-            DeterministicEditor.ReadbackVerdict.PARTIAL -> {
-                val plan = detEditor.partialReplaceRepair(
-                    snapshot.text, op, snapshot.actualCursor,
-                    currentExpected(), commandFailed,
-                ) ?: return VerifyOutcome.DONE
-                repairDeleteCommit(plan.deleteCount, plan.text)
-                if (plan.oldCursor >= 0) {
-                    detEditor.noteRepairEcho(plan, batchId)
+            when (verdict) {
+                DeterministicEditor.ReadbackVerdict
+                    .NOT_DONE -> repairDeleteCommit(
+                    detEditor.actualDeletedSuffixLength(
+                        snapshot.text, op,
+                    ),
+                    op.text,
+                )
+                DeterministicEditor.ReadbackVerdict
+                    .DELETE_SWALLOWED -> {
+                    val plan =
+                        detEditor.deleteSwallowedRepairPlan(
+                            snapshot.text, op,
+                            currentExpected(),
+                        )
+                    val tailLength =
+                        plan.actualCursor - plan.oldCursor
+                    val deleteCount =
+                        plan.deleteCount - tailLength
+                    repairDeleteCommit(
+                        plan.deleteCount, op.text,
+                    )
+                    if (plan.oldCursor >= 0 &&
+                        !deleteSwallowedNoted
+                    ) {
+                        deleteSwallowedNoted = true
+                        detEditor.noteDeleteSwallowedRepair(
+                            plan.oldCursor, tailLength,
+                            deleteCount, batchId,
+                            currentExpected(),
+                        )
+                    }
                 }
-                val after = afterRepairVerdict()
-                    ?: return VerifyOutcome.READBACK_NULL
-                if (after in repairVerdicts) {
-                    detEditor.abandonToken()
-                    resetTokenModel()
-                    VerifyOutcome.ABANDONED
-                } else {
-                    VerifyOutcome.DONE
+                DeterministicEditor.ReadbackVerdict
+                    .COMMIT_SWALLOWED ->
+                    repairDeleteCommit(0, op.text)
+                DeterministicEditor.ReadbackVerdict
+                    .PARTIAL -> {
+                    val plan = detEditor.partialReplaceRepair(
+                        snapshot.text, op,
+                        snapshot.actualCursor,
+                        currentExpected(), true,
+                    ) ?: return VerifyOutcome.DONE
+                    repairDeleteCommit(
+                        plan.deleteCount, plan.text,
+                    )
+                    if (plan.oldCursor >= 0 &&
+                        !partialNoted
+                    ) {
+                        partialNoted = true
+                        detEditor.noteRepairEcho(plan, batchId)
+                    }
+                }
+                else -> return VerifyOutcome.DONE
+            }
+            attempts++
+            val after = readVerifySnapshot(ic, window)
+                ?: return VerifyOutcome.READBACK_NULL
+            snapshot = after
+            verdict = classify(after, failed = true)
+            if (verdict in repairVerdicts &&
+                attempts < maxRepairAttempts
+            ) {
+                // Retry transient chi khi extracted tuoi
+                // xac nhan con loi (lenh true repair ngay)
+                // hoac da hoan mot vong pending (doc lai o
+                // op sau la bang chung thu hai). Extracted
+                // OK = anh chup sau repair stale, khong
+                // repair tiep nhan doi.
+                var confirmed = false
+                val extracted =
+                    readExtractedSnapshot(ic, window)
+                if (extracted != null) {
+                    val extractedVerdict =
+                        classify(extracted, failed = true)
+                    if (extractedVerdict ==
+                        DeterministicEditor.ReadbackVerdict.OK
+                    ) {
+                        return VerifyOutcome.DONE
+                    }
+                    if (extractedVerdict in repairVerdicts) {
+                        snapshot = extracted
+                        verdict = extractedVerdict
+                        confirmed = true
+                    }
+                }
+                if (!isPendingRetry && !confirmed &&
+                    verdict == DeterministicEditor
+                        .ReadbackVerdict.NOT_DONE
+                ) {
+                    return VerifyOutcome.DEFERRED
                 }
             }
         }
+        return VerifyOutcome.DONE
     }
 
     /**
-     * Hau kiem Append moi do dai van ban: chi commit lai/
-     * repair partial 1 lan khi anh chup chung minh chua
-     * vao/chen mot phan, false/throw-sau-khi-da-lam la OK
-     * khong gui lai nhan doi, khong chung minh duoc thi
-     * khong sua mu.
+     * Hau kiem Append moi do dai van ban (vong 5): boundary/
+     * verifyAlways + text dai + thay vung chon + dau chua hoc
+     * deu vao day ca khi lenh tra true. True-not-do chi
+     * repair khi extracted tuoi xac nhan; false/throw repair
+     * verdict hoan sang op sau (stale ca hai duong doc nhan
+     * doi cc); pending retry doc lai con loi moi repair,
+     * retry toi da [maxRepairAttempts] lan chung minh bang
+     * anh chup tuoi.
      */
     private fun verifyAndRepairAppend(
         ic: android.view.inputmethod.InputConnection,
@@ -6504,6 +6737,7 @@ class StickerKeyboardService : InputMethodService() {
         commandFailed: Boolean = false,
         expectedCursorOverride: Int? = null,
         batchId: Int? = null,
+        isPendingRetry: Boolean = false,
     ): VerifyOutcome {
         if (op.text.isEmpty()) return VerifyOutcome.DONE
         val expectedCursorPos = expectedCursorOverride
@@ -6530,13 +6764,14 @@ class StickerKeyboardService : InputMethodService() {
                 actualCursor = snapshot.actualCursor,
                 expectedCursorPos = currentExpected(),
                 commandFailed = failed,
+                notDonePossible = true,
             )
         var snapshot = readVerifySnapshot(ic, window)
             ?: return VerifyOutcome.READBACK_NULL
         var verdict = classify(snapshot)
         if (verdict ==
             DeterministicEditor.AppendReadbackVerdict.UNKNOWN &&
-            commandFailed && snapshot.actualCursor < 0 &&
+            snapshot.actualCursor < 0 &&
             expectedCursorPos >= 0 &&
             snapshot.text.length >= window
         ) {
@@ -6546,14 +6781,15 @@ class StickerKeyboardService : InputMethodService() {
                 verdict = classify(snapshot)
             }
         }
-        if (commandFailed &&
-            (verdict ==
-                DeterministicEditor.AppendReadbackVerdict
-                    .NOT_DONE ||
-                verdict ==
-                DeterministicEditor.AppendReadbackVerdict
-                    .PARTIAL)
+        val repairVerdicts = setOf(
+            DeterministicEditor.AppendReadbackVerdict.NOT_DONE,
+            DeterministicEditor.AppendReadbackVerdict.PARTIAL,
+        )
+        if (verdict == DeterministicEditor
+                .AppendReadbackVerdict.UNKNOWN ||
+            verdict in repairVerdicts
         ) {
+            var extractedConfirmed = false
             val extracted = readExtractedSnapshot(ic, window)
             if (extracted != null) {
                 val extractedVerdict = classify(extracted)
@@ -6562,112 +6798,182 @@ class StickerKeyboardService : InputMethodService() {
                 ) {
                     return VerifyOutcome.DONE
                 }
-                if (extractedVerdict != verdict &&
-                    extractedVerdict !=
-                    DeterministicEditor.AppendReadbackVerdict
-                        .UNKNOWN
-                ) {
+                if (extractedVerdict in repairVerdicts) {
                     snapshot = extracted
                     verdict = extractedVerdict
+                    extractedConfirmed = true
                 }
+            }
+            if (verdict ==
+                DeterministicEditor.AppendReadbackVerdict.UNKNOWN
+            ) {
+                return VerifyOutcome.DONE
+            }
+            if (!isPendingRetry &&
+                verdict == DeterministicEditor
+                    .AppendReadbackVerdict.NOT_DONE &&
+                (commandFailed || !extractedConfirmed)
+            ) {
+                // Chi NOT_DONE moi hoan: anh chup cu trung
+                // stale false-after-do. PARTIAL/DELETE/
+                // COMMIT_SWALLOWED la dang hong dac trung,
+                // repair ngay nhu vong 4 (hoan partial sang
+                // op sau pha thu tu echo batch ke tiep).
+                return VerifyOutcome.DEFERRED
             }
         }
-        return when (verdict) {
-            DeterministicEditor.AppendReadbackVerdict.OK,
-            DeterministicEditor.AppendReadbackVerdict.UNKNOWN ->
-                VerifyOutcome.DONE
-            DeterministicEditor.AppendReadbackVerdict
-                .NOT_DONE -> {
-                try {
-                    ic.commitText(op.text, 1)
-                } catch (e: Exception) {
-                    // Doc lai ben duoi quyet dinh.
-                }
-                val after = readVerifySnapshot(ic, window)
-                    ?: return VerifyOutcome.READBACK_NULL
-                if (classify(after, failed = true) ==
-                    DeterministicEditor.AppendReadbackVerdict
-                        .NOT_DONE &&
-                    batchId == null &&
-                    op.newDisplay.isNotEmpty() &&
-                    detEditor.sentDisplay == op.newDisplay
+        if (verdict !in repairVerdicts) {
+            return VerifyOutcome.DONE
+        }
+        var attempts = 0
+        var partialNoted = false
+        while (verdict in repairVerdicts) {
+            if (attempts >= maxRepairAttempts) {
+                val extracted =
+                    readExtractedSnapshot(ic, window)
+                if (extracted != null &&
+                    classify(extracted, failed = true) ==
+                    DeterministicEditor
+                        .AppendReadbackVerdict.OK
                 ) {
-                    detEditor.noteVerifiedDisplay(op.oldDisplay)
+                    return VerifyOutcome.DONE
                 }
-                VerifyOutcome.DONE
-            }
-            DeterministicEditor.AppendReadbackVerdict
-                .PARTIAL -> {
-                val plan = detEditor.partialAppendRepair(
-                    snapshot.text, op, snapshot.actualCursor,
-                    currentExpected(), commandFailed,
-                ) ?: return VerifyOutcome.DONE
-                ic.beginBatchEdit()
-                try {
-                    if (plan.deleteCount > 0) {
-                        try {
-                            ic.deleteSurroundingText(
-                                plan.deleteCount, 0,
+                return when (verdict) {
+                    DeterministicEditor.AppendReadbackVerdict
+                        .NOT_DONE -> {
+                        if (batchId == null &&
+                            op.newDisplay.isNotEmpty() &&
+                            detEditor.sentDisplay ==
+                            op.newDisplay
+                        ) {
+                            detEditor.noteVerifiedDisplay(
+                                op.oldDisplay,
                             )
-                        } catch (e: Exception) {
-                            // Doc lai ben duoi quyet dinh.
                         }
-                    }
-                    if (plan.text.isNotEmpty()) {
-                        try {
-                            ic.commitText(plan.text, 1)
-                        } catch (e: Exception) {
-                            // Doc lai ben duoi quyet dinh.
-                        }
-                    }
-                } finally {
-                    ic.endBatchEdit()
-                }
-                if (plan.oldCursor >= 0) {
-                    detEditor.noteRepairEcho(plan, batchId)
-                }
-                val after = readVerifySnapshot(ic, window)
-                    ?: return VerifyOutcome.READBACK_NULL
-                val afterVerdict = classify(after, failed = true)
-                if (afterVerdict ==
-                    DeterministicEditor.AppendReadbackVerdict
-                        .PARTIAL ||
-                    afterVerdict ==
-                    DeterministicEditor.AppendReadbackVerdict
-                        .NOT_DONE
-                ) {
-                    if (batchId == null &&
-                        detEditor.sentDisplay
-                            .startsWith(plan.actualDisplay)
-                    ) {
-                        detEditor.noteVerifiedDisplay(
-                            plan.actualDisplay,
-                        )
                         VerifyOutcome.DONE
-                    } else {
-                        detEditor.abandonToken()
-                        resetTokenModel()
-                        VerifyOutcome.ABANDONED
                     }
-                } else {
-                    VerifyOutcome.DONE
+                    else -> {
+                        val plan =
+                            detEditor.partialAppendRepair(
+                                snapshot.text, op,
+                                snapshot.actualCursor,
+                                currentExpected(), true,
+                            )
+                        if (plan != null &&
+                            batchId == null &&
+                            detEditor.sentDisplay
+                                .startsWith(plan.actualDisplay)
+                        ) {
+                            detEditor.noteVerifiedDisplay(
+                                plan.actualDisplay,
+                            )
+                            VerifyOutcome.DONE
+                        } else {
+                            abandonToken()
+                            VerifyOutcome.ABANDONED
+                        }
+                    }
+                }
+            }
+            when (verdict) {
+                DeterministicEditor.AppendReadbackVerdict
+                    .NOT_DONE -> {
+                    try {
+                        ic.commitText(op.text, 1)
+                    } catch (e: Exception) {
+                        // Doc lai ben duoi quyet dinh retry.
+                    }
+                }
+                DeterministicEditor.AppendReadbackVerdict
+                    .PARTIAL -> {
+                    val plan = detEditor.partialAppendRepair(
+                        snapshot.text, op,
+                        snapshot.actualCursor,
+                        currentExpected(), true,
+                    ) ?: return VerifyOutcome.DONE
+                    safeBeginBatchEdit(ic)
+                    try {
+                        if (plan.deleteCount > 0) {
+                            try {
+                                ic.deleteSurroundingText(
+                                    plan.deleteCount, 0,
+                                )
+                            } catch (e: Exception) {
+                                // Doc lai quyet dinh retry.
+                            }
+                        }
+                        if (plan.text.isNotEmpty()) {
+                            try {
+                                ic.commitText(plan.text, 1)
+                            } catch (e: Exception) {
+                                // Doc lai quyet dinh retry.
+                            }
+                        }
+                    } finally {
+                        safeEndBatchEdit(ic)
+                    }
+                    if (plan.oldCursor >= 0 &&
+                        !partialNoted
+                    ) {
+                        partialNoted = true
+                        detEditor.noteRepairEcho(plan, batchId)
+                    }
+                }
+                else -> return VerifyOutcome.DONE
+            }
+            attempts++
+            val after = readVerifySnapshot(ic, window)
+                ?: return VerifyOutcome.READBACK_NULL
+            snapshot = after
+            verdict = classify(after, failed = true)
+            if (verdict in repairVerdicts &&
+                attempts < maxRepairAttempts
+            ) {
+                var confirmed = false
+                val extracted =
+                    readExtractedSnapshot(ic, window)
+                if (extracted != null) {
+                    val extractedVerdict =
+                        classify(extracted, failed = true)
+                    if (extractedVerdict ==
+                        DeterministicEditor
+                            .AppendReadbackVerdict.OK
+                    ) {
+                        return VerifyOutcome.DONE
+                    }
+                    if (extractedVerdict in repairVerdicts) {
+                        snapshot = extracted
+                        verdict = extractedVerdict
+                        confirmed = true
+                    }
+                }
+                if (!isPendingRetry && !confirmed &&
+                    verdict == DeterministicEditor
+                        .AppendReadbackVerdict.NOT_DONE
+                ) {
+                    return VerifyOutcome.DEFERRED
                 }
             }
         }
+        return VerifyOutcome.DONE
     }
 
     /**
-     * Hau kiem DeleteBefore false/throw/partial: chi xoa
-     * tiep dung so don vi con lai khi anh chup chung minh
-     * chua xoa/xoa mot phan, false-sau-khi-da-xoa la OK
-     * khong xoa thua, khong chung minh duoc thi khong DEL
-     * mu. Repair van loi thi quen con tro/token.
+     * Hau kiem DeleteBefore moi count gom count1 (vong 5):
+     * true-not-do chi xoa tiep khi extracted tuoi xac nhan
+     * chua xoa/xoa mot phan; false/throw repair verdict hoan
+     * sang op sau (stale ca hai duong doc xoa thua); pending
+     * retry doc lai con loi moi xoa tiep dung so don vi con
+     * lai, retry toi da [maxRepairAttempts] lan chung minh
+     * bang anh chup tuoi. Khong chung minh duoc thi khong
+     * DEL mu.
      */
     private fun verifyAndRepairDelete(
         ic: android.view.inputmethod.InputConnection,
         op: DeterministicEditor.Op.DeleteBefore,
         commandFailed: Boolean = false,
         batchId: Int? = null,
+        isPendingRetry: Boolean = false,
     ): VerifyOutcome {
         val window = detEditor.nfdLength(op.tailBefore) +
             detEditor.nfdLength(op.deletedText) + op.count + 2
@@ -6679,13 +6985,14 @@ class StickerKeyboardService : InputMethodService() {
                 snapshot.text, op,
                 actualCursor = snapshot.actualCursor,
                 commandFailed = failed,
+                notDonePossible = true,
             )
         var snapshot = readVerifySnapshot(ic, window)
             ?: return VerifyOutcome.READBACK_NULL
         var verdict = classify(snapshot)
         if (verdict ==
             DeterministicEditor.DeleteReadbackVerdict.UNKNOWN &&
-            commandFailed && snapshot.actualCursor < 0 &&
+            snapshot.actualCursor < 0 &&
             op.cursorBefore >= 0 &&
             snapshot.text.length >= window
         ) {
@@ -6696,14 +7003,15 @@ class StickerKeyboardService : InputMethodService() {
                 verdict = classify(snapshot)
             }
         }
-        if (commandFailed &&
-            (verdict ==
-                DeterministicEditor.DeleteReadbackVerdict
-                    .NOT_DONE ||
-                verdict ==
-                DeterministicEditor.DeleteReadbackVerdict
-                    .PARTIAL)
+        val repairVerdicts = setOf(
+            DeterministicEditor.DeleteReadbackVerdict.NOT_DONE,
+            DeterministicEditor.DeleteReadbackVerdict.PARTIAL,
+        )
+        if (verdict == DeterministicEditor
+                .DeleteReadbackVerdict.UNKNOWN ||
+            verdict in repairVerdicts
         ) {
+            var extractedConfirmed = false
             val extracted = readExtractedSnapshot(ic, window)
             if (extracted != null) {
                 val extractedVerdict = classify(extracted)
@@ -6712,72 +7020,118 @@ class StickerKeyboardService : InputMethodService() {
                 ) {
                     return VerifyOutcome.DONE
                 }
-                if (extractedVerdict != verdict &&
-                    extractedVerdict !=
-                    DeterministicEditor.DeleteReadbackVerdict
-                        .UNKNOWN
-                ) {
+                if (extractedVerdict in repairVerdicts) {
                     snapshot = extracted
                     verdict = extractedVerdict
+                    extractedConfirmed = true
                 }
             }
+            if (verdict ==
+                DeterministicEditor.DeleteReadbackVerdict.UNKNOWN
+            ) {
+                return VerifyOutcome.DONE
+            }
+            if (!isPendingRetry &&
+                verdict == DeterministicEditor
+                    .DeleteReadbackVerdict.NOT_DONE &&
+                (commandFailed || !extractedConfirmed)
+            ) {
+                // Chi NOT_DONE moi hoan: anh chup cu trung
+                // stale false-after-do. PARTIAL/DELETE/
+                // COMMIT_SWALLOWED la dang hong dac trung,
+                // repair ngay nhu vong 4 (hoan partial sang
+                // op sau pha thu tu echo batch ke tiep).
+                return VerifyOutcome.DEFERRED
+            }
         }
-        return when (verdict) {
-            DeterministicEditor.DeleteReadbackVerdict.OK,
-            DeterministicEditor.DeleteReadbackVerdict.UNKNOWN ->
-                VerifyOutcome.DONE
-            DeterministicEditor.DeleteReadbackVerdict
-                .NOT_DONE,
-            DeterministicEditor.DeleteReadbackVerdict
-                .PARTIAL -> {
-                val repairCount = detEditor.deleteRepairCount(
-                    op, verdict, snapshot.actualCursor,
-                )
-                if (repairCount <= 0) {
+        if (verdict !in repairVerdicts) {
+            return VerifyOutcome.DONE
+        }
+        var attempts = 0
+        var partialNoted = false
+        while (verdict in repairVerdicts) {
+            if (attempts >= maxRepairAttempts) {
+                val extracted =
+                    readExtractedSnapshot(ic, window)
+                if (extracted != null &&
+                    classify(extracted, failed = true) ==
+                    DeterministicEditor
+                        .DeleteReadbackVerdict.OK
+                ) {
                     return VerifyOutcome.DONE
                 }
-                try {
-                    ic.deleteSurroundingText(repairCount, 0)
-                } catch (e: Exception) {
-                    // Doc lai ben duoi quyet dinh.
+                cancelPendingVerifies()
+                detEditor.noteCursorMoved()
+                resetTokenModel()
+                return VerifyOutcome.ABANDONED
+            }
+            val repairCount = detEditor.deleteRepairCount(
+                op, verdict, snapshot.actualCursor,
+            )
+            if (repairCount <= 0) {
+                return VerifyOutcome.DONE
+            }
+            try {
+                ic.deleteSurroundingText(repairCount, 0)
+            } catch (e: Exception) {
+                // Doc lai ben duoi quyet dinh retry.
+            }
+            if (verdict ==
+                DeterministicEditor.DeleteReadbackVerdict
+                    .PARTIAL &&
+                op.cursorBefore >= 0 &&
+                op.cursorAfter >= 0 &&
+                !partialNoted
+            ) {
+                partialNoted = true
+                detEditor.noteRepairEcho(
+                    DeterministicEditor.RepairPlan(
+                        deleteCount = repairCount,
+                        text = "",
+                        actualDisplay = op.deletedText,
+                        oldCursor = op.cursorBefore,
+                        actualCursor =
+                            op.cursorAfter + repairCount,
+                        expectedCursor = op.cursorAfter,
+                    ),
+                    batchId,
+                )
+            }
+            attempts++
+            val after = readVerifySnapshot(ic, window)
+                ?: return VerifyOutcome.READBACK_NULL
+            snapshot = after
+            verdict = classify(after, failed = true)
+            if (verdict in repairVerdicts &&
+                attempts < maxRepairAttempts
+            ) {
+                var confirmed = false
+                val extracted =
+                    readExtractedSnapshot(ic, window)
+                if (extracted != null) {
+                    val extractedVerdict =
+                        classify(extracted, failed = true)
+                    if (extractedVerdict ==
+                        DeterministicEditor
+                            .DeleteReadbackVerdict.OK
+                    ) {
+                        return VerifyOutcome.DONE
+                    }
+                    if (extractedVerdict in repairVerdicts) {
+                        snapshot = extracted
+                        verdict = extractedVerdict
+                        confirmed = true
+                    }
                 }
-                if (verdict ==
-                    DeterministicEditor.DeleteReadbackVerdict
-                        .PARTIAL &&
-                    op.cursorBefore >= 0 &&
-                    op.cursorAfter >= 0
+                if (!isPendingRetry && !confirmed &&
+                    verdict == DeterministicEditor
+                        .DeleteReadbackVerdict.NOT_DONE
                 ) {
-                    detEditor.noteRepairEcho(
-                        DeterministicEditor.RepairPlan(
-                            deleteCount = repairCount,
-                            text = "",
-                            actualDisplay = op.deletedText,
-                            oldCursor = op.cursorBefore,
-                            actualCursor =
-                                op.cursorAfter + repairCount,
-                            expectedCursor = op.cursorAfter,
-                        ),
-                        batchId,
-                    )
-                }
-                val after = readVerifySnapshot(ic, window)
-                    ?: return VerifyOutcome.READBACK_NULL
-                val afterVerdict = classify(after, failed = true)
-                if (afterVerdict ==
-                    DeterministicEditor.DeleteReadbackVerdict
-                        .NOT_DONE ||
-                    afterVerdict ==
-                    DeterministicEditor.DeleteReadbackVerdict
-                        .PARTIAL
-                ) {
-                    detEditor.noteCursorMoved()
-                    resetTokenModel()
-                    VerifyOutcome.ABANDONED
-                } else {
-                    VerifyOutcome.DONE
+                    return VerifyOutcome.DEFERRED
                 }
             }
         }
+        return VerifyOutcome.DONE
     }
 
     /**
@@ -6785,20 +7139,17 @@ class StickerKeyboardService : InputMethodService() {
      * DEL phim cung khi doc lai chung minh vung chon con
      * nguyen (selected text hoac extracted range), da thu
      * gon thi khong DEL xoa thua, khong doc duoc thi hoan
-     * hau kiem sang op sau thay vi DEL mu.
+     * hau kiem sang op sau thay vi DEL mu. sendDownUp throw
+     * an toan qua safeSendDownUpKeyEvents, khong gui lai.
      */
     private fun verifyDeleteSelection(
         ic: android.view.inputmethod.InputConnection,
         op: DeterministicEditor.Op.DeleteSelection,
     ): VerifyOutcome {
-        val selected = try {
-            ic.getSelectedText(0)?.toString()
-        } catch (e: Exception) {
-            null
-        }
+        val selected = safeSelectedText(ic)
         if (selected != null) {
             if (selected.isNotEmpty()) {
-                sendDownUpKeyEvents(
+                safeSendDownUpKeyEvents(
                     android.view.KeyEvent.KEYCODE_DEL,
                 )
             }
@@ -6807,7 +7158,7 @@ class StickerKeyboardService : InputMethodService() {
         val range = readSelectionRange(ic)
             ?: return VerifyOutcome.READBACK_NULL
         if (range.second > range.first) {
-            sendDownUpKeyEvents(
+            safeSendDownUpKeyEvents(
                 android.view.KeyEvent.KEYCODE_DEL,
             )
         }
@@ -6826,7 +7177,7 @@ class StickerKeyboardService : InputMethodService() {
 
     /** Bo token ca mo hinh lan display da gui, khong sua editor. */
     private fun abandonToken() {
-        pendingVerifies.clear()
+        cancelPendingVerifies()
         detEditor.abandonToken()
         resetTokenModel()
     }
@@ -6922,7 +7273,7 @@ class StickerKeyboardService : InputMethodService() {
             return false
         }
         val ic = currentInputConnection ?: return false
-        if (ic.getSelectedText(0)?.toString() == composedText()) {
+        if (safeSelectedText(ic) == composedText()) {
             return false
         }
         selectedTextLength(ic) ?: return false
@@ -7153,7 +7504,7 @@ class StickerKeyboardService : InputMethodService() {
         ic: android.view.inputmethod.InputConnection,
         ch: String,
     ): Boolean {
-        val selectedRaw = ic.getSelectedText(0)?.toString()
+        val selectedRaw = safeSelectedText(ic)
             ?: return false
         // Vung chon dang phan ra: chuan hoa NFC truoc khi
         // tach chu, commit thay tron vung chon that nen do
@@ -7162,8 +7513,8 @@ class StickerKeyboardService : InputMethodService() {
         val core = ComposingEchoGuard.modifierSelectionWord(
             selected,
         ) ?: return false
-        val beforeAnchor = ic.getTextBeforeCursor(24, 0)
-            ?.toString() ?: return false
+        val beforeAnchor = safeTextBeforeCursor(ic, 24)
+            ?: return false
         val prev = detEditor.nfc(beforeAnchor).lastOrNull()
         if (prev != null && prev.isLetterOrDigit() &&
             (selected.first() == ' ' || isStructuredField())
@@ -7219,7 +7570,7 @@ class StickerKeyboardService : InputMethodService() {
         // syncDisplayToEditor o caller. Xoa tra false thi huy,
         // phim di duong thuong, khong doan trang thai editor.
         if (!isTelexModifierKey(ch)) return false
-        val beforeRaw = ic.getTextBeforeCursor(24, 0)?.toString()
+        val beforeRaw = safeTextBeforeCursor(ic, 24)
             ?: return false
         // Chu truoc con tro dang phan ra (co + dau ket hop):
         // tach chu tren dang NFC, xoa theo do dai that cua
@@ -7249,7 +7600,12 @@ class StickerKeyboardService : InputMethodService() {
         val actualWordLength =
             detEditor.suffixActualLength(beforeRaw, word)
                 ?: word.length
-        if (!ic.deleteSurroundingText(actualWordLength, 0)) {
+        val readoptDeleted = try {
+            ic.deleteSurroundingText(actualWordLength, 0)
+        } catch (e: Exception) {
+            false
+        }
+        if (!readoptDeleted) {
             return false
         }
         detEditor.noteReadopted(actualWordLength, word.length, word)
@@ -8488,7 +8844,7 @@ class StickerKeyboardService : InputMethodService() {
                     ) == EditorCompat.AppliedVerdict.SWALLOWED
                 ) {
                     repeat(if (appendProbeLagCount >= 1 || probeReadLagCount >= 1) 0 else stale.length) {
-                        sendDownUpKeyEvents(
+                        safeSendDownUpKeyEvents(
                             android.view.KeyEvent.KEYCODE_DEL,
                         )
                     }
@@ -8670,15 +9026,14 @@ class StickerKeyboardService : InputMethodService() {
         ) {
             return true
         }
-        val selected = ic.getSelectedText(0)
+        val selected = safeSelectedText(ic)
         if (selected != null && selected.isEmpty()) return false
         if (selected == null &&
             !(editorSelStart >= 0 && editorSelEnd > editorSelStart)
         ) {
             return false
         }
-        val before = ic.getTextBeforeCursor(composed.length, 0)
-            ?.toString()
+        val before = safeTextBeforeCursor(ic, composed.length)
         if (before != composed) return false
         if (composingRegionStart < 0 &&
             editorSelStart >= composed.length
@@ -8864,7 +9219,7 @@ class StickerKeyboardService : InputMethodService() {
             // hoi token cu. Doc 64 ky tu chi de tinh grapheme
             // (emoji/ZWJ/co), khong quyet dinh sua chu.
             val before =
-                ic.getTextBeforeCursor(64, 0)?.toString()
+                safeTextBeforeCursor(ic, 64)
             count = when {
                 before == null -> 1
                 before.isEmpty() -> 0
@@ -9106,7 +9461,7 @@ class StickerKeyboardService : InputMethodService() {
             return
         }
         val before = currentInputConnection
-            ?.getTextBeforeCursor(64, 0)?.toString()
+            ?.let { safeTextBeforeCursor(it, 64) }
         if (before == null) {
             delUnitCharsAtDown = 0
             delInitialWasWholeWord = true
@@ -9220,20 +9575,20 @@ class StickerKeyboardService : InputMethodService() {
             refreshSuggestions()
             return count
         }
-        val before = ic.getTextBeforeCursor(64, 0)?.toString()
+        val before = safeTextBeforeCursor(ic, 64)
         if (before == null) {
             // Editor khong cho doc (chi nhan phim cung):
             // Ctrl+DEL xoa tu nhu ban phim cung.
             val now = android.os.SystemClock.uptimeMillis()
             val meta = android.view.KeyEvent.META_CTRL_ON or
                 android.view.KeyEvent.META_CTRL_LEFT_ON
-            ic.sendKeyEvent(
+            safeSendKeyEvent(ic, 
                 android.view.KeyEvent(
                     now, now, android.view.KeyEvent.ACTION_DOWN,
                     android.view.KeyEvent.KEYCODE_DEL, 0, meta,
                 ),
             )
-            ic.sendKeyEvent(
+            safeSendKeyEvent(ic, 
                 android.view.KeyEvent(
                     now, now, android.view.KeyEvent.ACTION_UP,
                     android.view.KeyEvent.KEYCODE_DEL, 0, meta,
@@ -9365,12 +9720,31 @@ class StickerKeyboardService : InputMethodService() {
                 // Quen token + ghi ky vong clear TRUOC action:
                 // app gui+xoa sach, echo/onChange tre sau clear
                 // khong con token de hoi chu. performEditorAction
-                // tra false KHONG fallback phim Enter mu (false-
-                // sau-khi-da-gui se gui trung/hoi chu).
+                // tra false/throw KHONG fallback phim Enter mu
+                // (false/throw-sau-khi-da-gui se gui trung/hoi
+                // chu). Vong 5: huy pending hau kiem TRUOC
+                // action (commitComposing o tren da retry
+                // pending neu finalize co op that = repair hop
+                // le; finalize no-op thi pending con lai ma
+                // giu qua clear se commit lai chu cu o phim
+                // sau: ca thay vi a).
+                cancelPendingVerifies()
                 detEditor.noteEnterKey()
-                ic.performEditorAction(decision.actionId)
+                try {
+                    ic.performEditorAction(decision.actionId)
+                } catch (e: Exception) {
+                    Log.w(
+                        "MeowlishKeyboard",
+                        "performEditorAction threw, no fallback",
+                        e,
+                    )
+                }
             }
             EnterAction.Kind.NEWLINE -> {
+                // executeDetOps retry pending truoc boundary
+                // (repair hop le khi chua diverged); app dung
+                // newline lam gui+xoa thi echo clear that bat
+                // selectionClearDiverged huy pending con lai.
                 executeDetOps(detEditor.commitBoundary("\n"))
                 // App co the dung newline lam gui+xoa sach:
                 // token da chot/quet, danh dau possible clear de
@@ -9379,8 +9753,11 @@ class StickerKeyboardService : InputMethodService() {
                 detEditor.notePossibleExternalClear()
             }
             EnterAction.Kind.KEY_ENTER -> {
+                // Nhu ACTION: huy pending truoc phim Enter,
+                // app gui+xoa sach khong hoi chu o phim sau.
+                cancelPendingVerifies()
                 detEditor.noteEnterKey()
-                sendDownUpKeyEvents(
+                safeSendDownUpKeyEvents(
                     android.view.KeyEvent.KEYCODE_ENTER,
                 )
             }
@@ -9432,7 +9809,7 @@ class StickerKeyboardService : InputMethodService() {
         // Shift user tự bấm (ONCE không phải auto-cap) thì không đụng.
         if (shiftState == ShiftState.ONCE && !autoCapShift) return
         val ic = currentInputConnection ?: return
-        val before = ic.getTextBeforeCursor(8, 0)?.toString() ?: ""
+        val before = safeTextBeforeCursor(ic, 8) ?: ""
         val trimmed = before.trimEnd()
         val sentenceStart = capSentences &&
             (before.isEmpty() || before.endsWith("\n") ||
@@ -9468,11 +9845,14 @@ class StickerKeyboardService : InputMethodService() {
         clearAutoSpace()
         if (imeMode != ImeMode.TEXT) return
         commitComposing()
+        // Nhay con tro la diverged: pending repair op cu tai
+        // vi tri moi se sua nham cho, huy truoc khi di chuyen.
+        cancelPendingVerifies()
         val keyCode = if (direction < 0)
             android.view.KeyEvent.KEYCODE_DPAD_LEFT
         else
             android.view.KeyEvent.KEYCODE_DPAD_RIGHT
-        sendDownUpKeyEvents(keyCode)
+        safeSendDownUpKeyEvents(keyCode)
         detEditor.noteCursorMoved()
     }
 
@@ -13356,7 +13736,7 @@ class StickerKeyboardService : InputMethodService() {
         // khi chung minh emoji that su nam truoc con tro.
         commitTextOrKeyEvents(ic, emoji)
         val committed =
-            ic.getTextBeforeCursor(emoji.length, 0)?.toString() ==
+            safeTextBeforeCursor(ic, emoji.length) ==
                 emoji
         if (committed) {
             // App báo vị trí thật qua ExtractedText và chữ ngay
@@ -13376,8 +13756,7 @@ class StickerKeyboardService : InputMethodService() {
             if (extracted != null &&
                 extractedCursor >= emoji.length &&
                 extracted.selectionStart == extracted.selectionEnd &&
-                ic.getTextBeforeCursor(emoji.length, 0)
-                    ?.toString() == emoji
+                safeTextBeforeCursor(ic, emoji.length) == emoji
             ) {
                 cursorAfter = extractedCursor
             }
@@ -13426,12 +13805,12 @@ class StickerKeyboardService : InputMethodService() {
         val ic = currentInputConnection ?: return
         if (composing.isNotEmpty()) return
         val start = trigger.cursorAfter - len
-        ic.beginBatchEdit()
+        safeBeginBatchEdit(ic)
         try {
             // Ca thường (ảnh user): con trỏ ngay sau emoji.
             if (editorSelStart == trigger.cursorAfter &&
                 editorSelEnd == trigger.cursorAfter &&
-                ic.getTextBeforeCursor(len, 0)?.toString() ==
+                safeTextBeforeCursor(ic, len) ==
                 trigger.emoji &&
                 ic.deleteSurroundingText(len, 0)
             ) {
@@ -13473,7 +13852,7 @@ class StickerKeyboardService : InputMethodService() {
             if (!ic.setSelection(start, trigger.cursorAfter)) {
                 return
             }
-            if (ic.getSelectedText(0)?.toString() !=
+            if (safeSelectedText(ic) !=
                 trigger.emoji
             ) {
                 // Khoảng đã ghi không còn là emoji kích hoạt:
@@ -13506,7 +13885,7 @@ class StickerKeyboardService : InputMethodService() {
                 pendingEmojiTrigger = null
             }
         } finally {
-            ic.endBatchEdit()
+            safeEndBatchEdit(ic)
         }
     }
 
@@ -13516,7 +13895,7 @@ class StickerKeyboardService : InputMethodService() {
             commitComposing()
             return
         }
-        val before = ic.getTextBeforeCursor(16, 0)?.toString()
+        val before = safeTextBeforeCursor(ic, 16)
             ?: return
         if (before.isEmpty()) return
         val count = graphemeLengthBefore(before)

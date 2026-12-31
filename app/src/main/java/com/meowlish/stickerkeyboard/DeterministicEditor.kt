@@ -59,6 +59,21 @@ import java.text.Normalizer
  * delete+commit dung 1 lan); lenh tra true ma anh chup cu
  * van UNKNOWN (editor bat dong bo, khong sua mu).
  *
+ * v7.1 vong 5 (tester FAIL pending/stale/true-not-do):
+ * pending hau kiem huy khi Enter ACTION/KEY_ENTER truoc
+ * action, mismatch-reset/range/clear that (app gui+xoa)
+ * de khong hoi chu sang tin moi; repair hop le o op sau
+ * khi chua diverged van giu. Append boundary + DeleteBefore
+ * count1 hau kiem ca khi lenh tra true (true-not-do mat
+ * chu), extracted tuoi phan biet stale readback. Lenh
+ * false/throw ma anh chup chung minh NOT_DONE thi hoan
+ * repair sang op sau doc lai (readback+extracted cung
+ * stale sau false-after-do repair ngay nhan doi cooook/
+ * cc; partial/delete/commit-swallowed dac trung repair
+ * ngay); lenh true + extracted xac nhan moi repair ngay.
+ * Repair that bai transient retry toi da 3 lan, moi lan
+ * doc lai chung minh con loi moi sua tiep.
+ *
  * v7.1 vong 4 (tester FAIL ngoai cong chinh): hau kiem
  * append/replace khong gioi han do dai van ban (suffix +
  * con tro extracted, cua so mo rong khong tran khi mo ho),
@@ -92,6 +107,14 @@ class DeterministicEditor {
             // false-not-doing bang vi tri con tro doc lai.
             val oldDisplay: String = "",
             val newDisplay: String = "",
+            // Append bien (space/newline/dau cau/so) + commit
+            // truc tiep ngoai token: hau kiem ca khi commitText
+            // tra true, editor true-not-do nuot space/chu bien
+            // lam dinh tu/mat chu ma khong co op sau sua duoc.
+            // Append chu trong token khong bat de giu hot path
+            // cook moi nhip (chi hau kiem false/throw/dau chua
+            // hoc/text dai/thay vung chon nhu vong 4).
+            val verifyAlways: Boolean = false,
         ) : Op()
 
         /**
@@ -529,6 +552,18 @@ class DeterministicEditor {
     var awaitingSendClear: Boolean = false
         private set
     var possibleExternalClear: Boolean = false
+        private set
+
+    /**
+     * Lan onSelection gan nhat la clear THAT/diverged (app
+     * gui+xoa sach khi chua go tin moi, mismatch-reset):
+     * Service huy pending hau kiem de repair khong hoi chu
+     * sang tin moi. Clear tre sau khi da go tin moi
+     * (handleStaleClearEcho giu token moi) + replay clear
+     * KHONG bat co nay: pending cua token moi la repair
+     * hop le phai giu.
+     */
+    var selectionClearDiverged: Boolean = false
         private set
     private var sendClearBeforeNewTyping: Boolean = false
 
@@ -1572,6 +1607,7 @@ class DeterministicEditor {
         } else {
             extraBefore + unaccountedPartsOf(text)
         }
+        val committedTailBeforeBoundary = committedTail ?: ""
         if (!lastOpWasBoundary && sentDisplay.isEmpty() &&
             text.any { it.isLetterOrDigit() }
         ) {
@@ -1630,10 +1666,22 @@ class DeterministicEditor {
             extraToStart = extraAfterBoundary,
             extraToEnd = extraAfterBoundary,
         )
+        // Hau kiem boundary phan biet space da chen that
+        // voi chua chen bang duoi truoc boundary: snapshot
+        // ket thuc tail+text la OK ke ca expected lech extra
+        // phan ra, ket thuc tail la NOT_DONE. Vung chon tay/
+        // duoi khong theo doi thi old/new chi la text.
+        val tailBefore = if (replacingRange) {
+            ""
+        } else {
+            committedTailBeforeBoundary
+        }
         return listOf(
             Op.Append(
                 text, selLen,
-                oldDisplay = "", newDisplay = text,
+                oldDisplay = tailBefore,
+                newDisplay = tailBefore + text,
+                verifyAlways = true,
             ),
         )
     }
@@ -2437,8 +2485,9 @@ class DeterministicEditor {
      *   sau khi da lam, khong gui lai nhan doi).
      * - display cu o con tro cu + lenh false/throw:
      *   NOT_DONE, fallback delete+commit dung 1 lan.
-     *   Lenh true ma anh chup cu la UNKNOWN (anh chup bat
-     *   dong bo, sua mu se nhan doi).
+     *   Lenh true ma anh chup cu la UNKNOWN tru khi Service
+     *   bat notDonePossible + extracted tuoi xac nhan
+     *   true-not-do (vong 5), sua mu se nhan doi.
      * - display cu + duoi moi: DELETE_SWALLOWED.
      * - chi tien to chung: COMMIT_SWALLOWED.
      * - ung vien partial chung minh duoc: PARTIAL, repair
@@ -2452,6 +2501,11 @@ class DeterministicEditor {
         actualCursor: Int = -1,
         expectedCursorPos: Int = -1,
         commandFailed: Boolean = false,
+        // Ung vien NOT_DONE khi lenh tra true nhung co the
+        // true-not-do: Service chi bat khi extracted tuoi
+        // xac nhan duoc, mac dinh = commandFailed giu nguyen
+        // ngu nghia cu (true + anh chup cu = UNKNOWN).
+        notDonePossible: Boolean = commandFailed,
     ): ReadbackVerdict {
         if (beforeCursor == null) return ReadbackVerdict.UNKNOWN
         val wasCurrentExpected =
@@ -2476,7 +2530,7 @@ class DeterministicEditor {
             // Con tro cu + lenh false/throw la chung minh
             // chua lam ke ca hau to trung display moi
             // (chu lap lai), xet truoc OK.
-            commandFailed && hasCursor &&
+            notDonePossible && hasCursor &&
                 cursorNear(
                     actualCursor, oldCursorPredicted,
                     op.oldDisplay,
@@ -2496,7 +2550,7 @@ class DeterministicEditor {
                 ReadbackVerdict.DELETE_SWALLOWED
             op.newDisplay.isNotEmpty() &&
                 snapshot.endsWith(op.newDisplay) &&
-                !(commandFailed &&
+                !(notDonePossible &&
                     snapshot.endsWith(op.oldDisplay) &&
                     !snapshot.endsWith(corrupted) &&
                     hasCursor && cursorNear(
@@ -2519,7 +2573,7 @@ class DeterministicEditor {
                     prefix,
                 )) ->
                 ReadbackVerdict.COMMIT_SWALLOWED
-            commandFailed &&
+            notDonePossible &&
                 snapshot.endsWith(op.oldDisplay) &&
                 !snapshot.endsWith(op.newDisplay) &&
                 (!hasCursor || cursorNear(
@@ -2531,7 +2585,7 @@ class DeterministicEditor {
                 !snapshot.endsWith(op.oldDisplay) &&
                 partialReplaceRepair(
                     beforeCursor, op, actualCursor,
-                    expectedCursorPos, commandFailed,
+                    expectedCursorPos, notDonePossible,
                 ) == null &&
                 (!hasCursor || cursorNear(
                     actualCursor, expectedCursorPos,
@@ -2540,7 +2594,7 @@ class DeterministicEditor {
                 ReadbackVerdict.OK
             partialReplaceRepair(
                 beforeCursor, op, actualCursor,
-                expectedCursorPos, commandFailed,
+                expectedCursorPos, notDonePossible,
             ) != null ->
                 ReadbackVerdict.PARTIAL
             else -> ReadbackVerdict.UNKNOWN
@@ -2572,7 +2626,7 @@ class DeterministicEditor {
             ReadbackVerdict.PARTIAL -> {
                 val plan = partialReplaceRepair(
                     beforeCursor, op, actualCursor,
-                    expectedCursorPos, commandFailed,
+                    expectedCursorPos, notDonePossible,
                 )
                 if (plan != null) {
                     learnFormFromSuffix(
@@ -2731,6 +2785,7 @@ class DeterministicEditor {
         actualCursor: Int = -1,
         expectedCursorPos: Int = -1,
         commandFailed: Boolean = false,
+        notDonePossible: Boolean = commandFailed,
     ): AppendReadbackVerdict {
         if (beforeCursor == null || op.text.isEmpty()) {
             return AppendReadbackVerdict.UNKNOWN
@@ -2749,7 +2804,7 @@ class DeterministicEditor {
         val hasCursor = actualCursor >= 0 &&
             expectedCursorPos >= 0
         val verdict: AppendReadbackVerdict = when {
-            commandFailed && hasCursor &&
+            notDonePossible && hasCursor &&
                 cursorNear(
                     actualCursor, oldCursorPredicted,
                     op.oldDisplay,
@@ -2766,7 +2821,7 @@ class DeterministicEditor {
                     effectiveNew,
                 )) ->
                 AppendReadbackVerdict.OK
-            commandFailed &&
+            notDonePossible &&
                 !snapshot.endsWith(effectiveNew) &&
                 (op.oldDisplay.isEmpty() ||
                     snapshot.endsWith(op.oldDisplay)) &&
@@ -2777,7 +2832,7 @@ class DeterministicEditor {
                 AppendReadbackVerdict.NOT_DONE
             partialAppendRepair(
                 beforeCursor, op, actualCursor,
-                expectedCursorPos, commandFailed,
+                expectedCursorPos, notDonePossible,
             ) != null ->
                 AppendReadbackVerdict.PARTIAL
             else -> AppendReadbackVerdict.UNKNOWN
@@ -2799,7 +2854,7 @@ class DeterministicEditor {
             AppendReadbackVerdict.PARTIAL -> {
                 val plan = partialAppendRepair(
                     beforeCursor, op, actualCursor,
-                    expectedCursorPos, commandFailed,
+                    expectedCursorPos, notDonePossible,
                 )
                 if (plan != null) {
                     learnFormFromSuffix(
@@ -2825,6 +2880,7 @@ class DeterministicEditor {
         op: Op.DeleteBefore,
         actualCursor: Int = -1,
         commandFailed: Boolean = false,
+        notDonePossible: Boolean = commandFailed,
     ): DeleteReadbackVerdict {
         if (beforeCursor == null) {
             return DeleteReadbackVerdict.UNKNOWN
@@ -2905,12 +2961,12 @@ class DeterministicEditor {
                             editorTextLength(partialRemaining),
                         partialRemaining,
                     )) &&
-                (commandFailed || hasCursor) ->
+                (notDonePossible || hasCursor) ->
                 DeleteReadbackVerdict.PARTIAL
-            commandFailed && tailBefore.isNotEmpty() &&
+            notDonePossible && tailBefore.isNotEmpty() &&
                 snapshot.endsWith(tailBefore) ->
                 DeleteReadbackVerdict.NOT_DONE
-            commandFailed && deleted.isNotEmpty() &&
+            notDonePossible && deleted.isNotEmpty() &&
                 snapshot.endsWith(deleted) &&
                 tailBefore.isEmpty() ->
                 DeleteReadbackVerdict.NOT_DONE
@@ -4456,28 +4512,39 @@ class DeterministicEditor {
                 val stepMatches = oldStart == e.fromStart &&
                     (e.fromEnd < 0 || oldEnd == e.fromEnd) &&
                     newStart == e.toStart &&
-                    newEnd == e.toEnd &&
-                    (!e.extraFromStart.isZero ||
-                        !e.extraToStart.isZero)
+                    newEnd == e.toEnd
                 val batchMatches =
                     oldStart == e.batchFromStart &&
                         (e.batchFromEnd < 0 ||
                             oldEnd == e.batchFromEnd) &&
                         newStart == e.batchToStart &&
-                        newEnd == e.batchToEnd &&
-                        (!e.batchExtraFromStart.isZero ||
-                            !e.batchExtraToStart.isZero)
+                        newEnd == e.batchToEnd
                 if (stepMatches || batchMatches) {
+                    // FIFO: echo thuoc match dau tien. Match
+                    // dau extra=0 (repair co^ commit 1->2) ma
+                    // trung transition batch sau co extra tone
+                    // (co sac 1->2 chua lam, pending hoan) thi
+                    // khong hoc tone gop tu batch sau.
                     val parts = if (stepMatches) {
                         e.extraFromStart + e.extraToStart
                     } else {
                         e.batchExtraFromStart +
                             e.batchExtraToStart
                     }
-                    learnComponentEvidence(
-                        if (parts.modifier > 0) false else null,
-                        if (parts.tone > 0) false else null,
-                    )
+                    if (!parts.isZero) {
+                        learnComponentEvidence(
+                            if (parts.modifier > 0) {
+                                false
+                            } else {
+                                null
+                            },
+                            if (parts.tone > 0) {
+                                false
+                            } else {
+                                null
+                            },
+                        )
+                    }
                     return
                 }
             }
@@ -4515,6 +4582,7 @@ class DeterministicEditor {
         oldStart: Int, oldEnd: Int,
         newStart: Int, newEnd: Int,
     ): SelectionVerdict {
+        selectionClearDiverged = false
         if (newStart < 0 || newEnd < newStart) {
             // Editor bao vi tri am (chua co vung chon): khong
             // ket luan, giu nguyen trang thai.
@@ -4539,10 +4607,28 @@ class DeterministicEditor {
         // nhanh mismatch ben duoi. Clear (0,0) sau gui tin khi
         // chua go tin moi la clear that: con tro ve 0, huy moi
         // ky vong pending sang stale, khong hoi token.
+        // Vong 5: buoc delete cua pending repair ve 0 (dd
+        // repair sau boundary op da tao) trung step batch
+        // dang cho thi la echo cua minh, khong phai clear
+        // that/stale-clear: nhan nham clear se shift hang doi
+        // -1 va echo space ke tiep mismatch-reset.
+        val pendingStepToZero = newStart == 0 &&
+            newEnd == 0 && oldStart > 0 &&
+            (exactEchoIndex(
+                oldStart, oldEnd, newStart, newEnd,
+            ) >= 0 ||
+                coalescedEchoMatch(
+                    oldStart, oldEnd, newStart, newEnd,
+                ).first >= 0 ||
+                isPendingBatchIntermediate(
+                    oldStart, oldEnd, newStart, newEnd,
+                ))
         if (newStart == 0 && newEnd == 0 &&
+            !pendingStepToZero &&
             sentDisplay.isEmpty() &&
             (sendClearBeforeNewTyping || possibleExternalClear)
         ) {
+            selectionClearDiverged = true
             awaitingSendClear = false
             possibleExternalClear = false
             sendClearBeforeNewTyping = false
@@ -4568,6 +4654,7 @@ class DeterministicEditor {
         // B3: clear tre sau khi da go tin moi (moi duong
         // gui) giu token moi + shift ve goc 0.
         if (newStart == 0 && newEnd == 0 &&
+            !pendingStepToZero &&
             handleStaleClearEcho(oldStart, oldEnd)
         ) {
             return SelectionVerdict.OWN_ECHO
@@ -4844,6 +4931,7 @@ class DeterministicEditor {
                     // Lech ro va khong khop op cho nao: tap/app
                     // gui+xoa sach/doi o. Huy moi ky vong pending
                     // sang stale, quen token, khong sua text o day.
+                    selectionClearDiverged = true
                     moveQueueToStale()
                     awaitingSendClear = false
                     possibleExternalClear = false
@@ -4940,6 +5028,7 @@ class DeterministicEditor {
                 SelectionVerdict.RANGE_KNOWN
             }
             else -> {
+                selectionClearDiverged = true
                 moveQueueToStale()
                 clearClearCandidate()
                 segmentStartCursor = -1

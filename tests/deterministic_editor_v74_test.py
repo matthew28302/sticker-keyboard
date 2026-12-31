@@ -129,7 +129,7 @@ check("readback null pending hau kiem",
       and "VerifyOutcome.READBACK_NULL" in service)
 check("stale readback xac nhan extracted",
       "readExtractedSnapshot" in service
-      and "Readback dau stale" in service)
+      and "Readback stale, lenh da lam that" in service)
 check("DeleteBefore hau kiem",
       "fun classifyDeleteReadback" in det
       and "verifyAndRepairDelete" in service
