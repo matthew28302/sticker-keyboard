@@ -230,32 +230,52 @@ class StickerKeyboardService : InputMethodService() {
     // Buffer phim khi DeterministicEditor ambiguous residue:
     // transition trung residue composite chua phan biet duoc
     // echo per-key-step tre voi tap/clear settled. Phim den
-    // trong luc cho chuoi step thi giu lai toi da
-    // AMBIGUOUS_RESIDUE_TIMEOUT_MS tu step cuoi; chuoi hoan
-    // tat toi diem cuoi batch thi flush nhu bien doi tiep,
-    // het timeout/chuoi dut thi reset tap/clear roi flush tai
-    // vi tri tap. Danh doi: chi phim dau sau tap dung vi tri
-    // trung residue (hoac go chen luc echo giao do dang) moi
-    // tre toi da timeout, go thuong khong qua buffer.
+    // trong luc cho chuoi step thi giu lai, chuoi hoan tat
+    // toi diem cuoi batch thi flush nhu bien doi tiep, het
+    // timeout/chuoi dut thi reset tap/clear roi flush tai vi
+    // tri tap. Tran buffer TUYET DOI
+    // AMBIGUOUS_RESIDUE_TIMEOUT_MS tu luc episode ambiguous
+    // bat dau (step dau tien hoac phim buffer dau tien):
+    // phim burst go lien tuc va step chuoi den tiep KHONG gia
+    // han deadline, neu khong man hinh dong bang vo han khi
+    // go nhanh sau tap. Danh doi: chuoi echo giao cham hon
+    // tran thi bi coi tap/clear nhu timeout cu.
     private val ambiguousKeyBuffer = ArrayDeque<() -> Unit>()
     private var flushingAmbiguousKeys = false
+    private var ambiguousBufferDeadlineMs: Long = 0L
     private val ambiguousTimeoutRunnable = Runnable {
         resolveAmbiguousTimeout()
     }
 
     private fun scheduleAmbiguousTimeout() {
-        mainHandler.removeCallbacks(ambiguousTimeoutRunnable)
+        if (ambiguousBufferDeadlineMs != 0L) return
+        ambiguousBufferDeadlineMs =
+            SystemClock.elapsedRealtime() +
+                DeterministicEditor.AMBIGUOUS_RESIDUE_TIMEOUT_MS
         mainHandler.postDelayed(
             ambiguousTimeoutRunnable,
             DeterministicEditor.AMBIGUOUS_RESIDUE_TIMEOUT_MS,
         )
     }
 
+    private fun clearAmbiguousDeadline() {
+        ambiguousBufferDeadlineMs = 0L
+        mainHandler.removeCallbacks(ambiguousTimeoutRunnable)
+    }
+
     /** Giu [action] lai khi ambiguous, nguoc lai chay ngay. */
     private fun runOrBufferAmbiguous(action: () -> Unit): Boolean {
-        if (flushingAmbiguousKeys ||
-            (!detEditor.ambiguousResidueActive &&
-                ambiguousKeyBuffer.isEmpty())
+        if (flushingAmbiguousKeys) return false
+        if (ambiguousBufferDeadlineMs != 0L &&
+            SystemClock.elapsedRealtime() >=
+            ambiguousBufferDeadlineMs
+        ) {
+            // Handler bi tre qua tran tuyet doi: chot tap/clear
+            // va flush truoc, phim nay khong bi buffer them.
+            flushAmbiguousKeysAsTap()
+        }
+        if (!detEditor.ambiguousResidueActive &&
+            ambiguousKeyBuffer.isEmpty()
         ) {
             return false
         }
@@ -280,15 +300,20 @@ class StickerKeyboardService : InputMethodService() {
             ambiguousKeyBuffer.isNotEmpty()
         ) {
             scheduleAmbiguousTimeout()
+        } else if (ambiguousKeyBuffer.isEmpty() &&
+            !detEditor.ambiguousResidueActive
+        ) {
+            clearAmbiguousDeadline()
         }
     }
 
     /**
-     * Het cua buffer ma chuoi step chua hoan tat: coi
+     * Het tran buffer ma chuoi step chua hoan tat: coi
      * tap/clear, reset raw token roi flush phim da buffer tai
      * vi tri tap.
      */
     private fun resolveAmbiguousTimeout() {
+        ambiguousBufferDeadlineMs = 0L
         if (detEditor.expireAmbiguousResidue()) {
             resetTokenModel()
             clearAutoSpace()
@@ -298,17 +323,18 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     /**
-     * Entry ngoai duong phim (goi y/clipboard/sticker/ky tu
-     * phu/doi con tro): chot ambiguous nhu tap/clear va flush
-     * phim buffer truoc de giu dung thu tu hanh dong.
+     * Entry ngoai duong phim (goi y/clipboard/sticker/emoji/
+     * ky tu phu/doi con tro): chot ambiguous nhu tap/clear va
+     * flush phim buffer truoc de giu dung thu tu hanh dong.
      */
     private fun flushAmbiguousKeysAsTap() {
         if (!detEditor.ambiguousResidueActive &&
             ambiguousKeyBuffer.isEmpty()
         ) {
+            clearAmbiguousDeadline()
             return
         }
-        mainHandler.removeCallbacks(ambiguousTimeoutRunnable)
+        clearAmbiguousDeadline()
         resolveAmbiguousTimeout()
     }
     // Đuôi token dài literal (vòng sửa 4): buffer chạm trần
@@ -4918,17 +4944,16 @@ class StickerKeyboardService : InputMethodService() {
         if (composing.isEmpty() && imeMode == ImeMode.TEXT) {
             maybeAutoCapitalize()
         }
-        // Ambiguous: step chuoi den thi gia han cua buffer tu
-        // step cuoi; chuoi hoan tat/dut thi flush phim buffer
-        // ngay (bien doi tiep hoac tai vi tri tap da reset).
+        // Ambiguous: step dau tien mo tran buffer tuyet doi,
+        // step tiep theo khong gia han; chuoi hoan tat/dut thi
+        // flush phim buffer ngay (bien doi tiep hoac tai vi
+        // tri tap da reset).
         if (detEditor.ambiguousResidueActive) {
             scheduleAmbiguousTimeout()
         } else if (wasAmbiguous ||
             ambiguousKeyBuffer.isNotEmpty()
         ) {
-            mainHandler.removeCallbacks(
-                ambiguousTimeoutRunnable,
-            )
+            clearAmbiguousDeadline()
             flushAmbiguousKeys()
         }
     }
@@ -12306,6 +12331,11 @@ class StickerKeyboardService : InputMethodService() {
 
     /** Ấn biểu cảm: chèn thật vào ô nhập, lưu gần đây, gợi ý sticker/GIF. */
     private fun onEmojiClicked(emoji: String) {
+        // Emoji la entry ngoai duong phim: chot ambiguous nhu
+        // tap/clear va flush phim buffer truoc, giu dung thu
+        // tu phim -> emoji, khong de phim buffer chay sau emoji
+        // tai vi tri sai.
+        flushAmbiguousKeysAsTap()
         val ic = currentInputConnection ?: return
         val generation = inputGeneration
         // Vị trí con trỏ ngay sau emoji sắp chèn, tính trước khi

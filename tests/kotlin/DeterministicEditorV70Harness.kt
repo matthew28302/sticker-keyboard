@@ -256,6 +256,11 @@ private class Driver(
     private var flushingBuffered = false
     val bufferedKeyCount: Int get() = bufferedActions.size
 
+    // Tran buffer tuyet doi mirror Service: deadline dat khi
+    // phim buffer dau tien den (200ms = 2 step mo phong),
+    // phim burst tiep theo khong gia han.
+    private var bufferedDeadlineStep: Int = -1
+
     private data class Echo(
         val dueStep: Int,
         val oldStart: Int, val oldEnd: Int,
@@ -302,13 +307,46 @@ private class Driver(
 
     private fun runOrBuffer(action: () -> Unit) {
         if (!flushingBuffered &&
+            bufferedDeadlineStep >= 0 &&
+            step >= bufferedDeadlineStep
+        ) {
+            flushBufferedAsTap()
+        }
+        if (!flushingBuffered &&
             (det.ambiguousResidueActive ||
                 bufferedActions.isNotEmpty())
         ) {
+            if (bufferedDeadlineStep < 0) {
+                bufferedDeadlineStep = step + 2
+            }
             bufferedActions.addLast(action)
         } else {
             action()
         }
+    }
+
+    /** Chot ambiguous nhu tap/clear roi flush, mirror Service. */
+    fun flushBufferedAsTap() {
+        bufferedDeadlineStep = -1
+        if (det.expireAmbiguousResidue()) {
+            handleVerdict(
+                DeterministicEditor.SelectionVerdict
+                    .MISMATCH_RESET,
+            )
+        }
+        flushBuffered()
+    }
+
+    /** Emoji entry ngoai duong phim: flush buffer truoc. */
+    fun emoji(text: String) {
+        flushBufferedAsTap()
+        applyOps(det.commitBoundary(text))
+        afterKey()
+    }
+
+    /** Tien dong ho mo phong khong giao echo (burst go nhanh). */
+    fun advanceSteps(count: Int) {
+        step += count
     }
 
     private fun flushBuffered() {
@@ -323,6 +361,11 @@ private class Driver(
         } finally {
             flushingBuffered = false
         }
+        if (bufferedActions.isEmpty() &&
+            !det.ambiguousResidueActive
+        ) {
+            bufferedDeadlineStep = -1
+        }
     }
 
     /**
@@ -331,6 +374,7 @@ private class Driver(
      * flush phim da buffer tai vi tri tap.
      */
     fun waitAmbiguousTimeout() {
+        bufferedDeadlineStep = -1
         step += 3
         if (det.expireAmbiguousResidue()) {
             handleVerdict(
@@ -2582,6 +2626,279 @@ private fun strategyComparison() {
     )
 }
 
+
+/**
+ * Vong 8 (tester gate fail corruption co tu cha e7a8711):
+ * - commit-false per-key-step delay5: cook -> deleteWord ->
+ *   cook -> space -> gaf -> space ra "cook gaf" thay "cook gà"
+ *   (mismatch-reset giua gaf).
+ * - fuzz-settled fallback coalesce delay0-6 diverge
+ *   (coffee->cofê, nguoi->ngườii, duong->đườngf).
+ * - fuzz-continuous commit-false per-key-step delay5/10
+ *   (server->sêvê, afuck, office->ôfice).
+ * Quet moi fallback mode x echo gop/per-key-step x drop-noop
+ * x delay 0-10: doan lien tuc (echo tre xuyen tu), settled
+ * sau moi tu, settled sau moi phim, delete-retype; fuzz
+ * paragraph ngau nhien seed co dinh co oracle raw/display,
+ * gom backspace/deleteWord/go lai chen giua doan.
+ */
+private val ROUND8_WORDS = listOf(
+    "cook" to "cook", "gaf" to "gà", "server" to "server",
+    "office" to "office", "coffee" to "coffee",
+    "afuck" to "afuck", "nguowif" to "người",
+    "dduowngf" to "đường", "tieengs" to "tiếng",
+    "pheej" to "phệ", "vieetj" to "việt", "hello" to "hello",
+    "welcome" to "welcome", "database" to "database",
+    "dessign" to "design", "musse" to "muse",
+    "happy" to "happy", "shop" to "shop", "drama" to "drama",
+    "keue" to "kêu", "dajaaaaa" to "dạaaaaa",
+    "aas" to "ấ", "ee" to "ê", "oo" to "ô",
+)
+
+private fun round8Modes(): List<EditorMode> {
+    val modes = mutableListOf<EditorMode>()
+    for (base in listOf(DEL_FAIL, COMMIT_FAIL, BOTH_FAIL, KEY_ONLY)) {
+        for (keySteps in listOf(false, true)) {
+            for (dropNoOp in listOf(false, true)) {
+                modes.add(
+                    base.copy(
+                        name = base.name +
+                            (if (keySteps) "+per-op" else "+gop") +
+                            if (dropNoOp) "+drop-noop" else "",
+                        echoKeySteps = keySteps,
+                        dropNoOpEchoes = dropNoOp,
+                    ),
+                )
+            }
+        }
+    }
+    return modes
+}
+
+private fun round8CorruptionCases() {
+    val modes = round8Modes()
+    // 1. Delete-retype dung kich ban tester + bien the.
+    for (mode in modes) {
+        for (delay in 0..10) {
+            val d = Driver(echoDelay = delay, mode = mode)
+            d.typeWord("cook")
+            d.deleteWord()
+            d.typeWord("cook")
+            d.space()
+            d.typeWord("gaf")
+            d.space()
+            d.deliverAllEchoesSettledNoWait()
+            checkEq(
+                "r8 delete-retype mode=${mode.name} delay=$delay",
+                d.editor.toString(), "cook gà ",
+            )
+        }
+    }
+    // 2. Doan lien tuc: echo tre xuyen bien tu, chi settled
+    // cuoi doan. Thu tu tu xoay de cap tu ke nhau khac nhau.
+    for (mode in modes) {
+        for (delay in 0..10) {
+            for (shift in listOf(0, 5, 11)) {
+                val words = (0 until 8).map {
+                    ROUND8_WORDS[(shift + it * 3) %
+                        ROUND8_WORDS.size]
+                }
+                val d = Driver(echoDelay = delay, mode = mode)
+                for ((keys, _) in words) {
+                    d.typeWord(keys)
+                    d.space()
+                }
+                d.deliverAllEchoesSettledNoWait()
+                checkEq(
+                    "r8 continuous mode=${mode.name} " +
+                        "delay=$delay shift=$shift",
+                    d.editor.toString(),
+                    words.joinToString("") { it.second + " " },
+                )
+            }
+        }
+    }
+    // 3. Settled sau moi tu+space, va settled sau moi phim.
+    for (mode in modes) {
+        for (delay in 0..10) {
+            val d = Driver(echoDelay = delay, mode = mode)
+            val expected = StringBuilder()
+            for ((keys, word) in ROUND8_WORDS) {
+                d.typeWord(keys)
+                d.space()
+                d.deliverAllEchoesSettledNoWait()
+                expected.append(word).append(' ')
+                checkEq(
+                    "r8 settled-word mode=${mode.name} " +
+                        "delay=$delay $keys",
+                    d.editor.toString(), expected.toString(),
+                )
+            }
+            val d2 = Driver(echoDelay = delay, mode = mode)
+            val expected2 = StringBuilder()
+            for ((keys, word) in ROUND8_WORDS) {
+                for (ch in keys) {
+                    d2.type(ch)
+                    d2.deliverAllEchoesSettledNoWait()
+                }
+                d2.space()
+                d2.deliverAllEchoesSettledNoWait()
+                expected2.append(word).append(' ')
+                checkEq(
+                    "r8 settled-key mode=${mode.name} " +
+                        "delay=$delay $keys",
+                    d2.editor.toString(), expected2.toString(),
+                )
+            }
+        }
+    }
+    // 4. Burst buffer tran tuyet doi + emoji flush: tap dung
+    // vi tri residue, go burst lien tuc khong gia han deadline
+    // 200ms, het tran flush nhu tap roi phim sau chay ngay;
+    // emoji chot ambiguous va flush phim buffer truoc emoji.
+    run {
+        val mode = COMMIT_FAIL.copy(
+            name = "commit-false+gop+drop-noop",
+            echoKeySteps = false, dropNoOpEchoes = true,
+        )
+        val d = Driver(echoDelay = 2, mode = mode)
+        d.typeWord("pheej")
+        d.deliverAllEchoesSettledNoWait()
+        d.tap(1)
+        check(
+            "r8 burst ambiguous active",
+            d.det.ambiguousResidueActive,
+        )
+        d.type('e')
+        d.advanceSteps(1)
+        d.type('e')
+        check(
+            "r8 burst buffered before cap",
+            d.bufferedKeyCount == 2,
+            "buffered=${d.bufferedKeyCount}",
+        )
+        d.advanceSteps(1)
+        // Het tran tuyet doi du phim vua den 1 step truoc:
+        // phim nay kich flush tap truoc, khong buffer tiep.
+        d.type('a')
+        check(
+            "r8 burst cap flushes, no freeze",
+            d.bufferedKeyCount == 0 &&
+                !d.det.ambiguousResidueActive,
+            "buffered=${d.bufferedKeyCount} " +
+                "amb=${d.det.ambiguousResidueActive}",
+        )
+        d.deliverAllEchoesSettledNoWait()
+        checkEq(
+            "r8 burst cap editor", d.editor.toString(), "peeahệ",
+        )
+        val d2 = Driver(echoDelay = 2, mode = mode)
+        d2.typeWord("pheej")
+        d2.deliverAllEchoesSettledNoWait()
+        d2.tap(1)
+        d2.typeWord("ee")
+        check(
+            "r8 emoji buffered before",
+            d2.bufferedKeyCount == 2,
+            "buffered=${d2.bufferedKeyCount}",
+        )
+        d2.emoji("😀")
+        check(
+            "r8 emoji flushes buffer first",
+            d2.bufferedKeyCount == 0 &&
+                !d2.det.ambiguousResidueActive,
+        )
+        d2.deliverAllEchoesSettledNoWait()
+        checkEq(
+            "r8 emoji order editor",
+            d2.editor.toString(), "pê😀hệ",
+        )
+    }
+    // 5. Fuzz paragraph seed co dinh, oracle mirror raw token:
+    // go tu, space, backspace, deleteWord, go lai. Settled
+    // style ngau nhien: lien tuc / sau moi hanh dong.
+    val random = kotlin.random.Random(20261231)
+    repeat(600) { caseIndex ->
+        val mode = modes[random.nextInt(modes.size)]
+        val delay = random.nextInt(0, 11)
+        val settleEach = random.nextBoolean()
+        val d = Driver(echoDelay = delay, mode = mode)
+        var committed = ""
+        var raw = ""
+        // Display sau backspace la tien to literal khoa, khong
+        // phai compose(raw): track rieng nhu Driver.
+        var oracleDisplay = ""
+        fun expected(): String = committed + oracleDisplay
+        val actions = random.nextInt(6, 18)
+        repeat(actions) {
+            val act = random.nextInt(0, 6)
+            when (act) {
+                0, 1, 2 -> {
+                    val (keys, _) =
+                        ROUND8_WORDS[random.nextInt(
+                            ROUND8_WORDS.size,
+                        )]
+                    for (ch in keys) {
+                        d.type(ch)
+                        raw += ch
+                        oracleDisplay = TelexEngine.compose(raw)
+                        if (settleEach) {
+                            d.deliverAllEchoesSettledNoWait()
+                        }
+                    }
+                }
+                3 -> {
+                    d.space()
+                    committed += if (raw.isEmpty()) {
+                        " "
+                    } else {
+                        TelexEngine.composeForCommit(raw) + " "
+                    }
+                    raw = ""
+                    oracleDisplay = ""
+                }
+                4 -> {
+                    d.backspace()
+                    if (raw.isNotEmpty()) {
+                        raw = oracleDisplay.dropLast(1)
+                        oracleDisplay = raw
+                    } else {
+                        committed = committed.dropLast(1)
+                        oracleDisplay = ""
+                    }
+                }
+                else -> {
+                    d.deleteWord()
+                    if (raw.isNotEmpty()) {
+                        raw = ""
+                        oracleDisplay = ""
+                    } else {
+                        var end = committed.length
+                        while (end > 0 &&
+                            committed[end - 1] == ' '
+                        ) {
+                            end--
+                        }
+                        while (end > 0 &&
+                            committed[end - 1] != ' '
+                        ) {
+                            end--
+                        }
+                        committed = committed.substring(0, end)
+                    }
+                }
+            }
+            if (settleEach) d.deliverAllEchoesSettledNoWait()
+        }
+        d.deliverAllEchoesSettledNoWait()
+        checkEq(
+            "r8 fuzz#$caseIndex mode=${mode.name} delay=$delay " +
+                "settleEach=$settleEach",
+            d.editor.toString(), expected(),
+        )
+    }
+}
+
 fun main() {
     settledCases()
     paragraphCases()
@@ -2601,6 +2918,7 @@ fun main() {
     ambiguousResidueCases()
     fuzzTapSelectSendCases()
     staleIntermediateCases()
+    round8CorruptionCases()
     strategyComparison()
     println(
         "DeterministicEditorV70Harness: $passed pass, $failed fail",
