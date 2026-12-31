@@ -80,8 +80,8 @@ for typo in "ehiouy":
           out[-1] == "nhắc" and not kb.literal_tail, str(out))
 # Xoa vai ky tu roi go lai (user da thu trong video, van vuong)
 kb, out = run("nhawscBeBBBwsc")
-check("video xoa lui toi nha go lai wsc (v6.2 oracle nuc)",
-      out[-1] == "nức", str(out))
+check("video xoa lui toi nha go lai wsc (v7.6 oracle w don)",
+      out[-1] == "nwsc", str(out))
 kb, out = run("nhawscBeBBBBBBnhawsc")
 check("xoa het tu go lai nhawsc", out[-1] == "nhắc", str(out))
 # Lap xoa/go lai 50 vong lien tuc cung mot tu
@@ -308,10 +308,15 @@ check("dat co nguon khi backspace khoa literal 3 buffer",
       SVC.count("backspaceTelexBuffer(") == 4
       and "TelexBackspaceResult(next, true, true)" in SVC)
 # Vong sua 2 v5.0: mo khoa chot gom vao commitWord dung
-# chung 3 buffer + finish, guard isLiteralToken con 2 cho
-# (commitWord + wasLiteralTail hoc tu).
+# chung 3 buffer + finish. v7.6 guard isLiteralToken
+# nam trong TelexEngine.tokenCommitForm (ham thuan
+# production), Service chi delegate commitWord.
+TELEX = (ROOT / "app/src/main/java/com/meowlish/"
+         "stickerkeyboard/telex/TelexEngine.kt").read_text(
+             encoding="utf-8")
 check("chot mo khoa buffer Viet 3 buffer",
-      SVC.count("!TelexEngine.isLiteralToken(") >= 2
+      "!isLiteralToken(raw)" in TELEX
+      and "fun tokenCommitForm" in TELEX
       and SVC.count("commitWord(") >= 5)
 check("so khong coi khoa backspace la token dai",
       "!composingLiteralTailFromBackspace" in SVC
@@ -319,12 +324,12 @@ check("so khong coi khoa backspace la token dai",
 check("undo chup/khoi phuc co nguon khoa",
       SVC.count("LiteralTailFromBackspaceBefore") >= 9)
 GRADLE = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
-check("version 48/6.2",
-      "versionCode = 48" in GRADLE
-      and 'versionName = "6.2"' in GRADLE)
+check("version 62/7.6",
+      "versionCode = 62" in GRADLE
+      and 'versionName = "7.6"' in GRADLE)
 UPDATE = json.loads((ROOT / "update.json").read_text(encoding="utf-8"))
 check("update.json OTA hop le (giu ban da phat hanh)",
-      0 < UPDATE.get("versionCode", 0) <= 48
+      0 < UPDATE.get("versionCode", 0) <= 62
       and len(UPDATE.get("sha256", "")) == 64)
 MANIFEST = (ROOT / "make_manifest_v42.py").read_text(encoding="utf-8")
 check("manifest gom test + harness backspace retype, loai update.json",

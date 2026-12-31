@@ -1547,6 +1547,164 @@ object TelexEngine {
         return applyCase(raw, literalChunk(out.toString(), forCommit))
     }
 
+    /**
+     * Trang thai token dang go o tang Service, truyen vao
+     * dang ham thuan de MOI bien commit (space/Enter/dau
+     * cau/so/ky tu/goi y/panel/an ban phim/tim/dich/tran
+     * tran) dung chung mot dang chot duy nhat
+     * [tokenCommitForm], va dang hien thi trung gian dung
+     * [tokenDisplayForm]. Truoc v7.6 logic nay nam rieng
+     * trong Service (commitWord/literalDisplay) nen
+     * harness chi test duoc engine tran + mirror tu che,
+     * mo phong PASS ma may that van lech o bien commit.
+     * Nay harness bien dich va chay dung ham production
+     * nay cho tung phim + tung bien + tung trang thai.
+     */
+    data class TokenState(
+        val literalTail: Boolean = false,
+        val literalTailFromBackspace: Boolean = false,
+        val literalBoundary: Int = -1,
+        val literalPrefixCommit: String = "",
+        val sessionEntries: List<ToneCancelSiteState> =
+            emptyList(),
+    )
+
+    private fun isDisplayVowelChar(c: Char): Boolean =
+        c in "aeiouy" ||
+            c in "ăâêôơưáàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệ" +
+            "íìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ"
+
+    private fun escapeBoundaryIndex(
+        raw: String,
+        entries: List<ToneCancelSiteState>,
+    ): Int? {
+        if (entries.size != 1) return null
+        val buf = raw.lowercase()
+        for (entry in entries) {
+            val index = entry.index
+            if (index < 1 || index >= buf.length ||
+                buf[index] != entry.key
+            ) {
+                continue
+            }
+            val before = buf[index - 1]
+            val escape = entry.key in "aeowd" ||
+                before !in "aeiouy" || before in "ăâêôơư" ||
+                (index >= 2 && isDisplayVowelChar(buf[index - 2]))
+            if (!escape) continue
+            if (entries.any { it.index >= index + 1 }) {
+                return null
+            }
+            return index + 1
+        }
+        return null
+    }
+
+    /**
+     * Dang cua buffer literal sau xoa: segment thoat/
+     * canonical trong buffer compose theo segment; duoi
+     * go lai sau bien segment thoat compose doc lap khi
+     * da co cap site; con lai literal nguyen van. Chot
+     * ([forCommit]) giu dang chot cua tien to literal
+     * (chu doi da chung minh) + duoi chot doc lap.
+     */
+    fun literalTokenForm(
+        raw: String,
+        state: TokenState,
+        forCommit: Boolean,
+    ): String {
+        if (state.literalBoundary >= 0) {
+            val boundary = minOf(
+                state.literalBoundary, raw.length,
+            )
+            val prefix = raw.substring(0, boundary)
+            val suffix = raw.substring(boundary)
+            if (!forCommit) {
+                return composeAfterEscapeBoundary(
+                    raw, boundary, false,
+                ) ?: raw
+            }
+            val prefixCommit =
+                state.literalPrefixCommit.ifEmpty { prefix }
+            if (suffix.isEmpty()) return prefixCommit
+            return composeAfterEscapeBoundary(
+                prefixCommit + suffix,
+                prefixCommit.length, true,
+            ) ?: (prefixCommit + suffix)
+        }
+        if (hasEscapeCanonicalSegment(raw)) {
+            return if (forCommit) {
+                composeForCommit(raw)
+            } else {
+                compose(raw)
+            }
+        }
+        val boundary =
+            escapeBoundaryIndex(raw, state.sessionEntries)
+        if (boundary != null) {
+            composeAfterEscapeBoundary(
+                raw, boundary, forCommit,
+            )?.let { return it }
+        }
+        return raw
+    }
+
+    /**
+     * Dang hien thi trung gian tung phim cua token:
+     * duoi tran tran collapse cap huy trong manh, duoi
+     * sau xoa giu tien to literal, con lai compose.
+     * w/o don khong tu thanh u moc/o mu (chi uw/ow/aw
+     * va oo/ee/aa moi bien doi), escape ss/ff hien chu
+     * don, chu doi Anh that hien don cho toi khi chot.
+     */
+    fun tokenDisplayForm(
+        raw: String,
+        state: TokenState = TokenState(),
+    ): String = when {
+        raw.isEmpty() -> raw
+        state.literalTail &&
+            !state.literalTailFromBackspace ->
+            collapseLiteralTail(raw)
+        state.literalTail ->
+            literalTokenForm(raw, state, false)
+        else -> compose(raw)
+    }
+
+    /**
+     * Dang chot cua token o MOI bien commit: phien huy
+     * dau con song thi khong mo khoa literal sau xoa,
+     * chot giu chu don da thoat (casse->case, caffe->
+     * cafe, musse->muse, dessign->design) khong lat dau
+     * Viet; khong phien ma buffer da ve am tiet Viet thi
+     * mo khoa chot co dau; duoi tran tran collapse cap
+     * huy trong manh duoi; con lai composeForCommit
+     * khoi phuc chu doi Anh that (office/coffee/
+     * messenger/different) va giu nguyen w/o don
+     * (whatsapp/phuo), chi uw/ow/aw/oo moi bien doi.
+     */
+    fun tokenCommitForm(
+        raw: String,
+        state: TokenState = TokenState(),
+    ): String {
+        if (raw.isEmpty()) return raw
+        if (state.literalTail &&
+            state.literalTailFromBackspace &&
+            state.sessionEntries.isEmpty() &&
+            !isLiteralToken(raw)
+        ) {
+            return composeForCommit(raw)
+        }
+        if (state.literalTail &&
+            !state.literalTailFromBackspace
+        ) {
+            return collapseLiteralTail(raw, forCommit = true)
+        }
+        if (state.literalTail) {
+            return literalTokenForm(raw, state, true)
+        }
+        return composeForCommit(raw)
+    }
+
     fun backspace(raw: String): String = raw.dropLast(1)
 
     fun removeTone(raw: String): String? {

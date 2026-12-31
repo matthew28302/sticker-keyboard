@@ -7801,32 +7801,6 @@ class StickerKeyboardService : InputMethodService() {
             c in "ăâêôơưáàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệ" +
             "íìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ"
 
-    private fun escapeBoundary(
-        buffer: StringBuilder,
-        session: ToneCancelSession,
-    ): Int? {
-        if (session.entries.size != 1) return null
-        val buf = buffer.toString().lowercase()
-        for (entry in session.entries) {
-            val index = entry.index
-            if (index < 1 || index >= buf.length ||
-                buf[index] != entry.key
-            ) {
-                continue
-            }
-            val before = buf[index - 1]
-            val escape = entry.key in "aeowd" ||
-                before !in "aeiouy" || before in "ăâêôơư" ||
-                (index >= 2 && isDisplayVowel(buf[index - 2]))
-            if (!escape) continue
-            if (session.entries.any { it.index >= index + 1 }) {
-                return null
-            }
-            return index + 1
-        }
-        return null
-    }
-
     /** Phiên cuối là site thoát không canonical đã khớp
      *  segment: phím dấu segment canonical sau là site
      *  mới độc lập, không nuốt như hủy dấu cùng segment
@@ -7850,6 +7824,27 @@ class StickerKeyboardService : InputMethodService() {
             (index >= 2 && isDisplayVowel(buf[index - 2]))
     }
 
+    /** Trang thai token hien tai dang ham thuan cua
+     *  engine: moi bien commit/hien thi dung chung
+     *  [TelexEngine.tokenCommitForm]/
+     *  [TelexEngine.tokenDisplayForm] (v7.6, harness
+     *  chay dung ham production thay mirror Service). */
+    private fun tokenState(
+        literalTail: Boolean,
+        literalTailFromBackspace: Boolean,
+        session: ToneCancelSession,
+    ): TelexEngine.TokenState = TelexEngine.TokenState(
+        literalTail = literalTail,
+        literalTailFromBackspace = literalTailFromBackspace,
+        literalBoundary = session.literalBoundary,
+        literalPrefixCommit = session.literalPrefixCommit,
+        sessionEntries = session.entries.map {
+            TelexEngine.ToneCancelSiteState(
+                it.key, it.index, it.proven, it.commitDouble,
+            )
+        },
+    )
+
     /** Hiển thị/chốt buffer literal sau xóa: segment
      *  thoát/canonical trong buffer (officecanss gõ lại
      *  sau xóa) compose theo segment; đuôi gõ lại sau
@@ -7860,75 +7855,40 @@ class StickerKeyboardService : InputMethodService() {
         buffer: StringBuilder,
         session: ToneCancelSession,
         forCommit: Boolean,
-    ): String {
-        val raw = buffer.toString()
-        if (session.literalBoundary >= 0) {
-            val boundary = minOf(
-                session.literalBoundary, raw.length,
-            )
-            val prefix = raw.substring(0, boundary)
-            val suffix = raw.substring(boundary)
-            if (!forCommit) {
-                return TelexEngine.composeAfterEscapeBoundary(
-                    raw, boundary, false,
-                ) ?: raw
-            }
-            val prefixCommit =
-                session.literalPrefixCommit.ifEmpty { prefix }
-            if (suffix.isEmpty()) return prefixCommit
-            return TelexEngine.composeAfterEscapeBoundary(
-                prefixCommit + suffix,
-                prefixCommit.length, true,
-            ) ?: (prefixCommit + suffix)
-        }
-        if (TelexEngine.hasEscapeCanonicalSegment(raw)) {
-            return if (forCommit) {
-                TelexEngine.composeForCommit(raw)
-            } else {
-                TelexEngine.compose(raw)
-            }
-        }
-        val boundary = escapeBoundary(buffer, session)
-        if (boundary != null) {
-            TelexEngine.composeAfterEscapeBoundary(
-                raw, boundary, forCommit,
-            )?.let { return it }
-        }
-        return raw
-    }
+    ): String = TelexEngine.literalTokenForm(
+        buffer.toString(),
+        tokenState(
+            literalTail = true,
+            literalTailFromBackspace = true,
+            session = session,
+        ),
+        forCommit,
+    )
 
     /**
      * Dạng chốt của buffer Telex ở mọi đường chốt
-     * (space/Enter/dấu câu/số/finish/tìm/dịch): phiên hủy
-     * dấu còn sống (bất kỳ site nào) thì không mở khóa
-     * literal sau xóa, chốt giữ chữ đơn đã thoát
-     * (af/afu/of/mis/cof/pus, cary/lufy/aset) không lật
-     * dấu Việt; không phiên mà buffer đã về âm tiết Việt
-     * thì mở khóa chốt có dấu (nhaws -> nhắ); đuôi tràn
-     * trần collapse cặp hủy trong mảnh đuôi.
+     * (space/Enter/dấu câu/số/ký tự/gợi ý/panel/finish/
+     * tìm/dịch): phiên hủy dấu còn sống (bất kỳ site
+     * nào) thì không mở khóa literal sau xóa, chốt giữ
+     * chữ đơn đã thoát (casse->case, caffe->cafe,
+     * af/afu/of/mis/cof/pus) không lật dấu Việt; không
+     * phiên mà buffer đã về âm tiết Việt thì mở khóa
+     * chốt có dấu (nhaws -> nhắ); đuôi tràn trần
+     * collapse cặp hủy trong mảnh đuôi; chữ đôi Anh
+     * thật khôi phục đủ đôi (office/coffee/messenger/
+     * different), w/o đơn giữ nguyên (whatsapp/phuo).
      */
     private fun commitWord(
         buffer: StringBuilder,
         literalTail: Boolean,
         literalTailFromBackspace: Boolean,
         session: ToneCancelSession,
-    ): String {
-        if (literalTail && literalTailFromBackspace &&
-            session.isEmpty &&
-            !TelexEngine.isLiteralToken(buffer.toString())
-        ) {
-            return TelexEngine.composeForCommit(buffer.toString())
-        }
-        if (literalTail && !literalTailFromBackspace) {
-            return TelexEngine.collapseLiteralTail(
-                buffer.toString(), forCommit = true,
-            )
-        }
-        if (literalTail) {
-            return literalDisplay(buffer, session, true)
-        }
-        return TelexEngine.composeForCommit(buffer.toString())
-    }
+    ): String = TelexEngine.tokenCommitForm(
+        buffer.toString(),
+        tokenState(
+            literalTail, literalTailFromBackspace, session,
+        ),
+    )
 
     /**
      * Gõ lại sau xóa: phiên hủy dấu còn sống thì giữ khóa
@@ -8063,7 +8023,7 @@ class StickerKeyboardService : InputMethodService() {
         }
         session.prune(target.length)
         if (session.isEmpty && target.isNotEmpty() &&
-            TelexEngine.composeForCommit(target) != target
+            TelexEngine.tokenCommitForm(target) != target
         ) {
             session.add(
                 target[target.length - 1].lowercaseChar(),
@@ -8411,16 +8371,14 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     /** Chuỗi ô tìm đang compose, đuôi token dài giữ nguyên văn. */
-    private fun searchComposedText(): String = when {
-        searchLiteralTail && !searchLiteralTailFromBackspace ->
-            TelexEngine.collapseLiteralTail(
-                searchComposing.toString(),
-            )
-        searchLiteralTail -> literalDisplay(
-            searchComposing, searchCancel, false,
+    private fun searchComposedText(): String =
+        TelexEngine.tokenDisplayForm(
+            searchComposing.toString(),
+            tokenState(
+                searchLiteralTail,
+                searchLiteralTailFromBackspace, searchCancel,
+            ),
         )
-        else -> TelexEngine.compose(searchComposing.toString())
-    }
 
     /** Chốt buffer Telex ô tìm KLIPY vào query đã commit. */
     private fun commitSearchComposing() {
@@ -8451,7 +8409,7 @@ class StickerKeyboardService : InputMethodService() {
             commitSearchComposing()
             return
         }
-        searchQuery.append(TelexEngine.composeForCommit(prefix))
+        searchQuery.append(TelexEngine.tokenCommitForm(prefix))
         searchComposing.clear()
         searchCancel.clear()
         searchLiteralTail = false
@@ -8737,15 +8695,14 @@ class StickerKeyboardService : InputMethodService() {
         // Lưới an toàn IME: compose lỗi bất ngờ không
         // crash bàn phím, hiển thị nguyên văn buffer thô.
         val composed = try {
-            when {
-                composingLiteralTail &&
-                    !composingLiteralTailFromBackspace ->
-                    TelexEngine.collapseLiteralTail(raw)
-                composingLiteralTail -> literalDisplay(
-                    composing, composingCancel, false,
-                )
-                else -> TelexEngine.compose(raw)
-            }
+            TelexEngine.tokenDisplayForm(
+                raw,
+                tokenState(
+                    composingLiteralTail,
+                    composingLiteralTailFromBackspace,
+                    composingCancel,
+                ),
+            )
         } catch (e: RuntimeException) {
             raw
         }
@@ -9036,7 +8993,7 @@ class StickerKeyboardService : InputMethodService() {
      * Chốt tiền tố tràn trần buffer: [prefix] ngắn hơn buffer
      * là split tại biên segment Việt ([TelexEngine.overflowSplit],
      * không phiên hủy dấu/đuôi literal nên dạng chốt là
-     * composeForCommit thuần), commitText thay vùng composing
+     * tokenCommitForm thuần), commitText thay vùng composing
      * cũ bằng dạng chốt của tiền tố rồi appendTelexKey đặt
      * buffer thành đuôi segment sau compose tiếp. [prefix]
      * bằng cả buffer là đường cũ chốt toàn bộ + đuôi literal.
@@ -9057,7 +9014,7 @@ class StickerKeyboardService : InputMethodService() {
         }
         executeDetOps(
             detEditor.finalizeTo(
-                TelexEngine.composeForCommit(prefix),
+                TelexEngine.tokenCommitForm(prefix),
             ),
         )
         composing.clear()
@@ -10362,8 +10319,20 @@ class StickerKeyboardService : InputMethodService() {
         // Ô ẩn danh (NO_PERSONALIZED_LEARNING): không gợi ý cá
         // nhân — chỉ từ điển chung.
         val personalized = !isNoPersonalizedLearning()
+        // Seed goi y bang dang CHOT cua token (office),
+        // khong phai display trung gian (ofice): hoan
+        // thien tien to khop tu da hoc/dang cuoi, cham
+        // goi y khong mat chu doi o bien commit.
         val suggestions = SuggestionEngine.suggest(
-            composedText(),
+            if (composing.isEmpty()) {
+                composedText()
+            } else {
+                commitWord(
+                    composing, composingLiteralTail,
+                    composingLiteralTailFromBackspace,
+                    composingCancel,
+                )
+            },
             if (personalized) learnedWords() else emptyMap(),
         )
         keyboardContainer.setStripMode(
@@ -10402,11 +10371,28 @@ class StickerKeyboardService : InputMethodService() {
             refreshSuggestions()
             return
         }
+        // Cham goi y trung display trung gian = chap
+        // nhan token hien tai: chot dang cuoi commitWord
+        // (ofice -> office, case giu case), khong commit
+        // nguyen display o bien goi y.
+        val effectiveWord = if (composing.isNotEmpty() &&
+            word == composedText()
+        ) {
+            commitWord(
+                composing, composingLiteralTail,
+                composingLiteralTailFromBackspace,
+                composingCancel,
+            )
+        } else {
+            word
+        }
         val cased = when (shiftState) {
-            ShiftState.LOCKED -> word.uppercase()
+            ShiftState.LOCKED -> effectiveWord.uppercase()
             ShiftState.ONCE ->
-                word.replaceFirstChar { it.uppercaseChar() }
-            ShiftState.OFF -> word
+                effectiveWord.replaceFirstChar {
+                    it.uppercaseChar()
+                }
+            ShiftState.OFF -> effectiveWord
         }
         consumeShiftOnce()
         // Xoa display token da gui roi commit goi y + space.
@@ -10418,7 +10404,7 @@ class StickerKeyboardService : InputMethodService() {
             resetTokenModel()
         }
         executeDetOps(detEditor.commitBoundary(cased + " "))
-        learnWord(word)
+        learnWord(effectiveWord)
         maybeAutoCapitalize()
         refreshSuggestions()
     }
@@ -17384,19 +17370,15 @@ class StickerKeyboardService : InputMethodService() {
         if (imeMode == ImeMode.TRANSLATE) refreshTranslateChips()
     }
 
-    private fun translateComposedText(): String = when {
-        translateLiteralTail &&
-            !translateLiteralTailFromBackspace ->
-            TelexEngine.collapseLiteralTail(
-                translateComposing.toString(),
-            )
-        translateLiteralTail -> literalDisplay(
-            translateComposing, translateCancel, false,
-        )
-        else -> TelexEngine.compose(
+    private fun translateComposedText(): String =
+        TelexEngine.tokenDisplayForm(
             translateComposing.toString(),
+            tokenState(
+                translateLiteralTail,
+                translateLiteralTailFromBackspace,
+                translateCancel,
+            ),
         )
-    }
 
     private fun translateInputText(): String =
         translateQuery.toString() +
@@ -17430,7 +17412,7 @@ class StickerKeyboardService : InputMethodService() {
             return
         }
         translateQuery.append(
-            TelexEngine.composeForCommit(prefix),
+            TelexEngine.tokenCommitForm(prefix),
         )
         translateComposing.clear()
         translateCancel.clear()

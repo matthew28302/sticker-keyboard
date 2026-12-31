@@ -11,7 +11,7 @@ sua ho loi editor partial whatsapp->wwh.
    trong muc Nhap sticker, SAF OpenDocumentTree +
    takePersistableUriPermission, khong quyen nguy hiem moi,
    khong token/key tho trong code import, TGS->GIF qua
-   Lottie, ZIP import cu giu nguyen, versionCode 61/7.5,
+   Lottie, ZIP import cu giu nguyen, versionCode 62/7.6,
    update.json khong doi version (OTA rieng).
 Chay: python3 tests/telegram_whatsapp_editor_v75_test.py
 """
@@ -52,8 +52,8 @@ gradle = (ROOT / "app/build.gradle.kts").read_text()
 manifest = (ROOT / "app/src/main/AndroidManifest.xml").read_text()
 
 # Version + dependency TGS
-check("versionCode 61", "versionCode = 61" in gradle)
-check("versionName 7.5", 'versionName = "7.5"' in gradle)
+check("versionCode 62", "versionCode = 62" in gradle)
+check("versionName 7.6", 'versionName = "7.6"' in gradle)
 check("lottie dependency", "com.airbnb.android:lottie:" in gradle)
 
 # UI import Telegram/WhatsApp trong muc Nhap sticker

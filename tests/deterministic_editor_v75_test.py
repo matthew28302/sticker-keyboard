@@ -197,12 +197,12 @@ check("khong sendDownUp truc tiep ngoai helper",
       service.count("sendDownUpKeyEvents(") == 1
       and service.count("safeSendDownUpKeyEvents(") >= 10)
 
-check("version giu 61/7.5 chua phat hanh",
-      "versionCode = 61" in gradle
-      and 'versionName = "7.5"' in gradle)
-check("update.json van v7.4/60",
-      '"versionCode": 60' in update
-      and '"versionName": "7.4"' in update)
+check("version 62/7.6 chua phat hanh",
+      "versionCode = 62" in gradle
+      and 'versionName = "7.6"' in gradle)
+check("update.json van v7.5/61",
+      '"versionCode": 61' in update
+      and '"versionName": "7.5"' in update)
 
 if harness.exists() and java and embeddable and stdlib:
     with tempfile.TemporaryDirectory() as tmp:
