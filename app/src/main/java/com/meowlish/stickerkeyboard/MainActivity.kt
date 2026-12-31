@@ -33,6 +33,8 @@ import com.meowlish.stickerkeyboard.stickers.StickerMakerActivity
 import com.meowlish.stickerkeyboard.stickers.StickerPackCatalog
 import com.meowlish.stickerkeyboard.stickers.StickerPackDownloader
 import com.meowlish.stickerkeyboard.stickers.StickerStore
+import com.meowlish.stickerkeyboard.stickers.TelegramStickerImporter
+import com.meowlish.stickerkeyboard.stickers.WhatsAppStickerScanner
 import com.meowlish.stickerkeyboard.update.UpdateManager
 
 /**
@@ -60,6 +62,9 @@ class MainActivity : AppCompatActivity() {
 
     // Tên nhóm sticker nhập gần nhất (v3.9, nhớ để khỏi đặt lại).
     private val PREF_IMPORT_GROUP = "import_last_group_name"
+    // Thu muc WhatsApp Stickers da chon qua SAF (v7.5),
+    // quyen doc ben giu bang takePersistableUriPermission.
+    private val PREF_WHATSAPP_TREE = "whatsapp_stickers_tree_uri"
 
     private lateinit var statusEnabled: TextView
     private lateinit var statusSelected: TextView
@@ -112,6 +117,21 @@ class MainActivity : AppCompatActivity() {
     ) { uris ->
         if (uris.isNotEmpty()) {
             runImportZips(uris)
+        }
+    }
+    // v7.5: chon thu muc WhatsApp Stickers qua SAF, giu
+    // quyen doc ben de lan sau chi bam Quet WhatsApp.
+    private val whatsAppTreeLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts
+            .OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) {
+            WhatsAppStickerScanner
+                .takePersistablePermission(this, uri)
+            prefs.edit()
+                .putString(PREF_WHATSAPP_TREE, uri.toString())
+                .apply()
+            runWhatsAppScan(uri)
         }
     }
     private var appearancePickers: LinearLayout? = null
@@ -659,6 +679,17 @@ class MainActivity : AppCompatActivity() {
                     ),
                 )
             }
+        // v7.5: dan link Telegram nhap ca bo mot cham +
+        // quet sticker WhatsApp tren may qua SAF.
+        findViewById<Button>(R.id.btn_import_telegram)
+            .setOnClickListener {
+                val input = findViewById<EditText>(
+                    R.id.telegram_link_input,
+                ).text.toString()
+                runTelegramImport(input)
+            }
+        findViewById<Button>(R.id.btn_scan_whatsapp)
+            .setOnClickListener { onScanWhatsAppClicked() }
         refreshImportGroups()
         // Deep link open_import do onCreate/onNewIntent xử lý
         // một lần sau khi hiện mục Sticker; không tự đọc intent
@@ -847,6 +878,336 @@ class MainActivity : AppCompatActivity() {
                             android.R.string.ok, null,
                         )
                         .show()
+                }
+            }
+        }.start()
+    }
+
+    /**
+     * Nhập cả bộ Telegram từ link dán vào (v7.5): tải tuần tự
+     * kèm tiến độ từng sticker, tĩnh WebP giữ nguyên, động
+     * .tgs đổi GIF, khử trùng SHA vào một nhóm tên bộ ở tab
+     * Của tôi. Lỗi mạng/máy chủ tải đưa đường thay thế mở
+     * trang tải bộ + nhập ZIP sẵn có, không bắt user nhập
+     * bot token.
+     */
+    private fun runTelegramImport(input: String) {
+        if (TelegramStickerImporter.parseSetName(input) == null) {
+            AlertDialog.Builder(this)
+                .setMessage(R.string.import_telegram_fail_invalid)
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+            return
+        }
+        val progressDialog = AlertDialog.Builder(this)
+            .setTitle(R.string.import_telegram_progress_title)
+            .setMessage(
+                getString(
+                    R.string.import_telegram_progress, 0, 0, "",
+                ),
+            )
+            .setCancelable(false)
+            .create()
+        progressDialog.show()
+        Thread {
+            val result = TelegramStickerImporter.importSet(
+                this, input,
+            ) { done, total, title ->
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        progressDialog.setMessage(
+                            getString(
+                                R.string
+                                    .import_telegram_progress,
+                                done, total, title,
+                            ),
+                        )
+                    }
+                }
+            }
+            runOnUiThread {
+                try {
+                    progressDialog.dismiss()
+                } catch (e: Exception) {
+                    // Dialog đã mất theo activity, bỏ qua.
+                }
+                refreshImportGroups()
+                if (isFinishing || isDestroyed) {
+                    return@runOnUiThread
+                }
+                when (result.failure) {
+                    null -> {
+                        rememberImportGroup(result.title)
+                        val lines = ArrayList<String>()
+                        lines.add(
+                            getString(
+                                R.string.import_telegram_done,
+                                result.imported, result.total,
+                                result.title,
+                            ),
+                        )
+                        if (result.duplicates > 0) {
+                            lines.add(
+                                getString(
+                                    R.string
+                                        .import_telegram_extra_duplicates,
+                                    result.duplicates,
+                                ),
+                            )
+                        }
+                        if (result.animatedConverted > 0) {
+                            lines.add(
+                                getString(
+                                    R.string
+                                        .import_telegram_extra_animated,
+                                    result.animatedConverted,
+                                ),
+                            )
+                        }
+                        if (result.staticFallback > 0) {
+                            lines.add(
+                                getString(
+                                    R.string
+                                        .import_telegram_extra_static,
+                                    result.staticFallback,
+                                ),
+                            )
+                        }
+                        if (result.downloadFailed > 0) {
+                            lines.add(
+                                getString(
+                                    R.string
+                                        .import_telegram_extra_failed,
+                                    result.downloadFailed,
+                                ),
+                            )
+                        }
+                        AlertDialog.Builder(this)
+                            .setMessage(lines.joinToString("\n"))
+                            .setPositiveButton(
+                                android.R.string.ok, null,
+                            )
+                            .show()
+                    }
+                    TelegramStickerImporter.Failure
+                        .INVALID_LINK ->
+                        AlertDialog.Builder(this)
+                            .setMessage(
+                                R.string
+                                    .import_telegram_fail_invalid,
+                            )
+                            .setPositiveButton(
+                                android.R.string.ok, null,
+                            )
+                            .show()
+                    TelegramStickerImporter.Failure.NOT_FOUND ->
+                        AlertDialog.Builder(this)
+                            .setMessage(
+                                getString(
+                                    R.string
+                                        .import_telegram_fail_not_found,
+                                    result.setName,
+                                ),
+                            )
+                            .setPositiveButton(
+                                android.R.string.ok, null,
+                            )
+                            .show()
+                    else -> {
+                        // Đường thay thế dễ nhất khi máy chủ tải
+                        // chặn/chậm: mở trang tải đúng bộ này
+                        // lấy ZIP, hoặc nhập ZIP ngay trong app.
+                        val message = if (
+                            result.failure ==
+                            TelegramStickerImporter.Failure.EMPTY
+                        ) {
+                            R.string.import_telegram_fail_empty
+                        } else {
+                            R.string.import_telegram_fail_network
+                        }
+                        AlertDialog.Builder(this)
+                            .setMessage(message)
+                            .setPositiveButton(
+                                R.string
+                                    .import_telegram_open_download,
+                            ) { _, _ ->
+                                try {
+                                    startActivity(
+                                        Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse(
+                                                "https://stickerapi.sbs" +
+                                                    "/tools/telegram-" +
+                                                    "sticker-downloader",
+                                            ),
+                                        ),
+                                    )
+                                } catch (e: Exception) {
+                                    // Không có trình duyệt: bỏ qua,
+                                    // user vẫn nhập ZIP được.
+                                }
+                            }
+                            .setNeutralButton(
+                                R.string
+                                    .import_telegram_import_zip,
+                            ) { _, _ ->
+                                importZipLauncher.launch(
+                                    arrayOf(
+                                        "application/zip",
+                                        "application/x-zip-" +
+                                            "compressed",
+                                        "*/*",
+                                    ),
+                                )
+                            }
+                            .setNegativeButton(
+                                R.string.settings_cancel, null,
+                            )
+                            .show()
+                    }
+                }
+            }
+        }.start()
+    }
+
+    /**
+     * Quét WhatsApp (v7.5): đã có thư mục + quyền đọc bền thì
+     * quét ngay; chưa có/mất quyền thì hướng dẫn chọn đúng
+     * thư mục WhatsApp Stickers qua SAF.
+     */
+    private fun onScanWhatsAppClicked() {
+        val saved = prefs.getString(PREF_WHATSAPP_TREE, null)
+        val uri = saved?.let {
+            try {
+                Uri.parse(it)
+            } catch (e: Exception) {
+                null
+            }
+        }
+        if (uri != null &&
+            WhatsAppStickerScanner
+                .hasPersistedPermission(this, uri)
+        ) {
+            runWhatsAppScan(uri)
+        } else {
+            pickWhatsAppFolder()
+        }
+    }
+
+    private fun pickWhatsAppFolder() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.import_whatsapp_pick_title)
+            .setMessage(R.string.import_whatsapp_pick_message)
+            .setNegativeButton(R.string.settings_cancel, null)
+            .setPositiveButton(
+                R.string.import_whatsapp_pick_button,
+            ) { _, _ ->
+                try {
+                    whatsAppTreeLauncher.launch(
+                        WhatsAppStickerScanner
+                            .suggestedTreeUri(),
+                    )
+                } catch (e: Exception) {
+                    whatsAppTreeLauncher.launch(null)
+                }
+            }
+            .show()
+    }
+
+    private fun runWhatsAppScan(treeUri: Uri) {
+        val progressDialog = AlertDialog.Builder(this)
+            .setTitle(R.string.import_whatsapp_progress_title)
+            .setMessage(
+                getString(
+                    R.string.import_whatsapp_progress, 0, 0,
+                ),
+            )
+            .setCancelable(false)
+            .create()
+        progressDialog.show()
+        Thread {
+            val result = WhatsAppStickerScanner.scanAndImport(
+                this, treeUri,
+            ) { done, total ->
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        progressDialog.setMessage(
+                            getString(
+                                R.string
+                                    .import_whatsapp_progress,
+                                done, total,
+                            ),
+                        )
+                    }
+                }
+            }
+            runOnUiThread {
+                try {
+                    progressDialog.dismiss()
+                } catch (e: Exception) {
+                    // Dialog đã mất theo activity, bỏ qua.
+                }
+                refreshImportGroups()
+                if (isFinishing || isDestroyed) {
+                    return@runOnUiThread
+                }
+                when (result.failure) {
+                    null -> {
+                        rememberImportGroup(
+                            WhatsAppStickerScanner.GROUP_NAME,
+                        )
+                        val lines = ArrayList<String>()
+                        lines.add(
+                            getString(
+                                R.string.import_whatsapp_done,
+                                result.found, result.imported,
+                                result.duplicates,
+                            ),
+                        )
+                        if (result.skipped > 0) {
+                            lines.add(
+                                getString(
+                                    R.string
+                                        .import_whatsapp_done_skipped,
+                                    result.skipped,
+                                ),
+                            )
+                        }
+                        AlertDialog.Builder(this)
+                            .setMessage(lines.joinToString("\n"))
+                            .setPositiveButton(
+                                android.R.string.ok, null,
+                            )
+                            .show()
+                    }
+                    else -> {
+                        // Mất quyền/thư mục sai/không đọc được:
+                        // bỏ URI đã lưu, cho chọn lại ngay.
+                        prefs.edit()
+                            .remove(PREF_WHATSAPP_TREE).apply()
+                        val message = when (result.failure) {
+                            WhatsAppStickerScanner.Failure
+                                .NO_PERMISSION ->
+                                R.string
+                                    .import_whatsapp_fail_permission
+                            WhatsAppStickerScanner.Failure
+                                .WRONG_FOLDER ->
+                                R.string
+                                    .import_whatsapp_fail_folder
+                            else ->
+                                R.string
+                                    .import_whatsapp_fail_unreadable
+                        }
+                        AlertDialog.Builder(this)
+                            .setMessage(message)
+                            .setPositiveButton(
+                                R.string.import_whatsapp_repick,
+                            ) { _, _ -> pickWhatsAppFolder() }
+                            .setNegativeButton(
+                                R.string.settings_cancel, null,
+                            )
+                            .show()
+                    }
                 }
             }
         }.start()

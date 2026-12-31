@@ -6503,8 +6503,14 @@ class StickerKeyboardService : InputMethodService() {
         var snapshot = readVerifySnapshot(ic, window)
             ?: return VerifyOutcome.READBACK_NULL
         var verdict = classify(snapshot)
-        if (verdict ==
-            DeterministicEditor.ReadbackVerdict.UNKNOWN &&
+        // v7.5: mo rong cua so lay con tro that cho MOI
+        // verdict chua OK khi chua biet con tro, khong chi
+        // UNKNOWN: verdict repair dua hau to ngan (tien to
+        // chung rong cua rewrite modifier dau token) tung
+        // sua nham partial "w" thanh "wwh" o van ban dai
+        // hon cua so hau kiem.
+        if (verdict !=
+            DeterministicEditor.ReadbackVerdict.OK &&
             snapshot.actualCursor < 0 &&
             expectedCursorPos >= 0 &&
             snapshot.text.length >= window
@@ -6769,8 +6775,8 @@ class StickerKeyboardService : InputMethodService() {
         var snapshot = readVerifySnapshot(ic, window)
             ?: return VerifyOutcome.READBACK_NULL
         var verdict = classify(snapshot)
-        if (verdict ==
-            DeterministicEditor.AppendReadbackVerdict.UNKNOWN &&
+        if (verdict !=
+            DeterministicEditor.AppendReadbackVerdict.OK &&
             snapshot.actualCursor < 0 &&
             expectedCursorPos >= 0 &&
             snapshot.text.length >= window
@@ -6990,8 +6996,8 @@ class StickerKeyboardService : InputMethodService() {
         var snapshot = readVerifySnapshot(ic, window)
             ?: return VerifyOutcome.READBACK_NULL
         var verdict = classify(snapshot)
-        if (verdict ==
-            DeterministicEditor.DeleteReadbackVerdict.UNKNOWN &&
+        if (verdict !=
+            DeterministicEditor.DeleteReadbackVerdict.OK &&
             snapshot.actualCursor < 0 &&
             op.cursorBefore >= 0 &&
             snapshot.text.length >= window

@@ -2526,6 +2526,24 @@ class DeterministicEditor {
             editorTextLength(op.text)
         val hasCursor = actualCursor >= 0 &&
             expectedCursorPos >= 0
+        // v7.5 (video may that whatsapp -> wwh): ung vien
+        // partial la hau to DAI HON va dac trung hon tien to
+        // chung/display cu, phai xet truoc COMMIT_SWALLOWED/
+        // NOT_DONE chi dua hau to ngan. Rewrite modifier o
+        // dau token (u+horn -> wh, a+breve -> awh, d- -> ddh,
+        // o^ sac -> oosh...) co tien to chung RONG: anh chup
+        // partial "w" (commit bi cat) truoc day khop
+        // endsWith("") cua COMMIT_SWALLOWED khi khong doc
+        // duoc con tro tuyet doi (van ban dai hon cua so hau
+        // kiem + extracted khong cho selection), repair chen
+        // lai tron "wh" thanh "wwh". Cook khong dinh vi tien
+        // to chung "c" khong khop hau to "coo". Nguyen tac
+        // chung moi phim modifier/dau: hau to khop dai nhat
+        // thang, khong va rieng whatsapp.
+        val partialPlan = partialReplaceRepair(
+            beforeCursor, op, actualCursor,
+            expectedCursorPos, notDonePossible,
+        )
         val verdict: ReadbackVerdict = when {
             // Con tro cu + lenh false/throw la chung minh
             // chua lam ke ca hau to trung display moi
@@ -2548,6 +2566,21 @@ class DeterministicEditor {
                     corrupted,
                 )) ->
                 ReadbackVerdict.DELETE_SWALLOWED
+            // Partial con thua ky tu truoc display moi
+            // (xoa 1 don vi NFD cua u+horn con "u" roi chen
+            // "wh" thanh "uwh"): hau to trung display moi
+            // nhung con tro thuc te vuot dich dung phan thua,
+            // xet PARTIAL truoc OK keo de lai chu thua. Chi
+            // khi co con tro chung minh phan thua; khong con
+            // tro thi khong phan biet duoc voi chu truoc token.
+            partialPlan != null && hasCursor &&
+                actualCursor > expectedCursorPos &&
+                partialPlan.actualDisplay.length >
+                op.newDisplay.length &&
+                partialPlan.actualDisplay
+                    .endsWith(op.newDisplay) &&
+                snapshot.endsWith(partialPlan.actualDisplay) ->
+                ReadbackVerdict.PARTIAL
             op.newDisplay.isNotEmpty() &&
                 snapshot.endsWith(op.newDisplay) &&
                 !(notDonePossible &&
@@ -2565,6 +2598,25 @@ class DeterministicEditor {
                     op.newDisplay,
                 )) ->
                 ReadbackVerdict.OK
+            // Partial truoc COMMIT_SWALLOWED/NOT_DONE hau to
+            // ngan (v7.5, xem partialPlan o tren): commit bi
+            // cat/chen phan cuoi phai sua dung phan thieu,
+            // khong chen lai tron duoi moi nhan doi ky tu dau.
+            // Commit bi nuot that (chi con tien to chung)
+            // khong co ung vien partial (ung vien loai tien
+            // to chung/rong) nen van roi xuong nhanh duoi.
+            // Chi thang khi ung vien DAI HON hau to canh tranh:
+            // anh chup con display cu "co" (NOT_DONE, hau to
+            // dai 2) khong duoc thua ung vien partial ngan
+            // "o" (phan ra cua "o+" trong duoi moi) keo repair
+            // xoa o chen lai "co+" thanh "cco+".
+            partialPlan != null &&
+                !(notDonePossible &&
+                    snapshot.endsWith(op.oldDisplay) &&
+                    partialPlan.actualDisplay.length <=
+                    op.oldDisplay.length) &&
+                partialPlan.actualDisplay.length > prefix.length ->
+                ReadbackVerdict.PARTIAL
             op.text.isNotEmpty() &&
                 snapshot.endsWith(prefix) &&
                 !snapshot.endsWith(op.oldDisplay) &&
@@ -2581,22 +2633,19 @@ class DeterministicEditor {
                     op.oldDisplay,
                 )) ->
                 ReadbackVerdict.NOT_DONE
+            // Ung vien partial ngan hon hau to canh tranh
+            // nhung khong nhanh nao khac khop: van PARTIAL
+            // nhu truoc v7.5 thay vi UNKNOWN bo sua.
+            partialPlan != null ->
+                ReadbackVerdict.PARTIAL
             op.newDisplay.isEmpty() &&
                 !snapshot.endsWith(op.oldDisplay) &&
-                partialReplaceRepair(
-                    beforeCursor, op, actualCursor,
-                    expectedCursorPos, notDonePossible,
-                ) == null &&
+                partialPlan == null &&
                 (!hasCursor || cursorNear(
                     actualCursor, expectedCursorPos,
                     op.oldDisplay,
                 )) ->
                 ReadbackVerdict.OK
-            partialReplaceRepair(
-                beforeCursor, op, actualCursor,
-                expectedCursorPos, notDonePossible,
-            ) != null ->
-                ReadbackVerdict.PARTIAL
             else -> ReadbackVerdict.UNKNOWN
         }
         when (verdict) {
@@ -2821,6 +2870,17 @@ class DeterministicEditor {
                     effectiveNew,
                 )) ->
                 AppendReadbackVerdict.OK
+            // v7.5 cung ho loi whatsapp/wwh: partial append
+            // (chen "w" cua "wh", display cu rong) la hau to
+            // dai/dac trung hon display cu rong, xet truoc
+            // NOT_DONE hau to ngan keo repair chen lai tron
+            // text nhan doi ky tu dau. Append bi nuot that
+            // khong co ung vien partial nen van NOT_DONE.
+            partialAppendRepair(
+                beforeCursor, op, actualCursor,
+                expectedCursorPos, notDonePossible,
+            ) != null ->
+                AppendReadbackVerdict.PARTIAL
             notDonePossible &&
                 !snapshot.endsWith(effectiveNew) &&
                 (op.oldDisplay.isEmpty() ||
@@ -2830,11 +2890,6 @@ class DeterministicEditor {
                     op.oldDisplay,
                 )) ->
                 AppendReadbackVerdict.NOT_DONE
-            partialAppendRepair(
-                beforeCursor, op, actualCursor,
-                expectedCursorPos, notDonePossible,
-            ) != null ->
-                AppendReadbackVerdict.PARTIAL
             else -> AppendReadbackVerdict.UNKNOWN
         }
         when (verdict) {
