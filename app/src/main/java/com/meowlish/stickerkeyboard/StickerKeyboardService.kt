@@ -221,121 +221,44 @@ class StickerKeyboardService : InputMethodService() {
     // van la raw token; detEditor giu display da gui + con tro
     // ky vong + hang doi echo. Xem DeterministicEditor.kt.
     private val detEditor = DeterministicEditor().apply {
-        // Dong ho that cho residue cu khi echo con pending;
-        // transition trung residue vao ambiguous cho chuoi
-        // step phan biet echo tre voi tap/clear settled, tuoi
-        // khong con quyet dinh reset.
+        // Dong ho that ghi moc gui batch (chan doan echo).
         nowMsProvider = { System.currentTimeMillis() }
     }
-    // Buffer phim khi DeterministicEditor ambiguous residue:
-    // transition trung residue composite chua phan biet duoc
-    // echo per-key-step tre voi tap/clear settled. Phim den
-    // trong luc cho chuoi step thi giu lai, chuoi hoan tat
-    // toi diem cuoi batch thi flush nhu bien doi tiep, het
-    // timeout/chuoi dut thi reset tap/clear roi flush tai vi
-    // tri tap. Tran buffer TUYET DOI
-    // AMBIGUOUS_RESIDUE_TIMEOUT_MS tu luc episode ambiguous
-    // bat dau (step dau tien hoac phim buffer dau tien):
-    // phim burst go lien tuc va step chuoi den tiep KHONG gia
-    // han deadline, neu khong man hinh dong bang vo han khi
-    // go nhanh sau tap. Danh doi: chuoi echo giao cham hon
-    // tran thi bi coi tap/clear nhu timeout cu.
-    private val ambiguousKeyBuffer = ArrayDeque<() -> Unit>()
-    private var flushingAmbiguousKeys = false
-    private var ambiguousBufferDeadlineMs: Long = 0L
-    private val ambiguousTimeoutRunnable = Runnable {
-        resolveAmbiguousTimeout()
+    // v7.1: MOT hang doi phim FIFO duy nhat. Phim xu ly ngay
+    // theo thu tu xuong, drain dong bo tren main thread; chi
+    // khi callback tai nhap (echo/long-press goi nguoc vao
+    // giua luc dang xu ly mot phim) phim ke moi nam cho trong
+    // hang doi roi chay dung thu tu. Khong ambiguous buffer,
+    // khong timeout phat lai, khong giu phim user cho echo.
+    // App gui+xoa sach (clear mismatch) huy moi phim con cho
+    // trong hang doi de khong type vao tin moi.
+    private val keyActionQueue = ArrayDeque<() -> Unit>()
+    private var drainingKeyQueue = false
+
+    private fun <T> runKeyAction(
+        default: T,
+        action: () -> T,
+    ): T {
+        var result = default
+        keyActionQueue.addLast { result = action() }
+        drainKeyQueue()
+        return result
     }
 
-    private fun scheduleAmbiguousTimeout() {
-        if (ambiguousBufferDeadlineMs != 0L) return
-        ambiguousBufferDeadlineMs =
-            SystemClock.elapsedRealtime() +
-                DeterministicEditor.AMBIGUOUS_RESIDUE_TIMEOUT_MS
-        mainHandler.postDelayed(
-            ambiguousTimeoutRunnable,
-            DeterministicEditor.AMBIGUOUS_RESIDUE_TIMEOUT_MS,
-        )
-    }
-
-    private fun clearAmbiguousDeadline() {
-        ambiguousBufferDeadlineMs = 0L
-        mainHandler.removeCallbacks(ambiguousTimeoutRunnable)
-    }
-
-    /** Giu [action] lai khi ambiguous, nguoc lai chay ngay. */
-    private fun runOrBufferAmbiguous(action: () -> Unit): Boolean {
-        if (flushingAmbiguousKeys) return false
-        if (ambiguousBufferDeadlineMs != 0L &&
-            SystemClock.elapsedRealtime() >=
-            ambiguousBufferDeadlineMs
-        ) {
-            // Handler bi tre qua tran tuyet doi: chot tap/clear
-            // va flush truoc, phim nay khong bi buffer them.
-            flushAmbiguousKeysAsTap()
-        }
-        if (!detEditor.ambiguousResidueActive &&
-            ambiguousKeyBuffer.isEmpty()
-        ) {
-            return false
-        }
-        ambiguousKeyBuffer.addLast(action)
-        scheduleAmbiguousTimeout()
-        return true
-    }
-
-    private fun flushAmbiguousKeys() {
-        if (flushingAmbiguousKeys) return
-        flushingAmbiguousKeys = true
+    private fun drainKeyQueue() {
+        if (drainingKeyQueue) return
+        drainingKeyQueue = true
         try {
-            while (ambiguousKeyBuffer.isNotEmpty() &&
-                !detEditor.ambiguousResidueActive
-            ) {
-                ambiguousKeyBuffer.removeFirst()()
+            while (keyActionQueue.isNotEmpty()) {
+                keyActionQueue.removeFirst()()
             }
         } finally {
-            flushingAmbiguousKeys = false
-        }
-        if (detEditor.ambiguousResidueActive &&
-            ambiguousKeyBuffer.isNotEmpty()
-        ) {
-            scheduleAmbiguousTimeout()
-        } else if (ambiguousKeyBuffer.isEmpty() &&
-            !detEditor.ambiguousResidueActive
-        ) {
-            clearAmbiguousDeadline()
+            drainingKeyQueue = false
         }
     }
 
-    /**
-     * Het tran buffer ma chuoi step chua hoan tat: coi
-     * tap/clear, reset raw token roi flush phim da buffer tai
-     * vi tri tap.
-     */
-    private fun resolveAmbiguousTimeout() {
-        ambiguousBufferDeadlineMs = 0L
-        if (detEditor.expireAmbiguousResidue()) {
-            resetTokenModel()
-            clearAutoSpace()
-            refreshSuggestions()
-        }
-        flushAmbiguousKeys()
-    }
-
-    /**
-     * Entry ngoai duong phim (goi y/clipboard/sticker/emoji/
-     * ky tu phu/doi con tro): chot ambiguous nhu tap/clear va
-     * flush phim buffer truoc de giu dung thu tu hanh dong.
-     */
-    private fun flushAmbiguousKeysAsTap() {
-        if (!detEditor.ambiguousResidueActive &&
-            ambiguousKeyBuffer.isEmpty()
-        ) {
-            clearAmbiguousDeadline()
-            return
-        }
-        clearAmbiguousDeadline()
-        resolveAmbiguousTimeout()
+    private fun cancelPendingKeyActions() {
+        keyActionQueue.clear()
     }
     // Đuôi token dài literal (vòng sửa 4): buffer chạm trần
     // MAX_COMPOSING_RAW thì phần đầu chốt thành chữ thường, phần
@@ -4280,12 +4203,9 @@ class StickerKeyboardService : InputMethodService() {
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
         super.onStartInput(info, restarting)
         if (!restarting) {
-            // Phien o moi: phim buffer ambiguous cua o cu (neu
-            // onFinishInputView chua flush) khong mang sang.
-            mainHandler.removeCallbacks(
-                ambiguousTimeoutRunnable,
-            )
-            ambiguousKeyBuffer.clear()
+            // Phien o moi: phim con cho trong FIFO cua o cu
+            // khong mang sang o moi.
+            cancelPendingKeyActions()
         }
         // v7.0: token chi song trong mot phien o nhap. Khong
         // restarting la phien moi (doi o/mo lai): bo token cu,
@@ -4470,6 +4390,21 @@ class StickerKeyboardService : InputMethodService() {
             seedInitialSelection(info)
             return false
         }
+        // Restart sau gui/xoa sach ma echo clear chua toi:
+        // awaiting/possible clear, hoac initialSel ve (0,0)
+        // trong khi con tro ky vong > 0 (Telegram clear +
+        // restartInput). Bo token, tuyet doi khong ghi lai
+        // display cu vao o trong.
+        if (composing.isNotEmpty() &&
+            (detEditor.awaitingSendClear ||
+                detEditor.possibleExternalClear ||
+                (info != null && info.initialSelStart == 0 &&
+                    info.initialSelEnd == 0 &&
+                    detEditor.expectedCursor > 0))
+        ) {
+            abandonToken()
+            return false
+        }
         // Restart cung o: giu token tru khi vi tri biet gan nhat
         // da lech ky vong (con tro da doi cho/app da xoa).
         if (composing.isNotEmpty() &&
@@ -4598,14 +4533,36 @@ class StickerKeyboardService : InputMethodService() {
                     detEditor.expectedCursor &&
                     detEditor.selectionEnd ==
                     detEditor.selectionStart))
-        if (selMatches && !detEditor.hasManualSelection) {
-            val word = commitWord(
-                composing, composingLiteralTail,
-                composingLiteralTailFromBackspace, composingCancel,
-            )
-            executeDetOps(detEditor.finalizeTo(word))
-        } else {
-            detEditor.abandonToken()
+        val word = commitWord(
+            composing, composingLiteralTail,
+            composingLiteralTailFromBackspace, composingCancel,
+        )
+        when {
+            // Dang cuoi da dung display trong editor: khong ghi
+            // gi them, ke ca khi app da gui/xoa ma echo clear
+            // chua toi (ghi lai la hoi chu cuoi).
+            word == detEditor.sentDisplay -> Unit
+            detEditor.awaitingSendClear ||
+                detEditor.possibleExternalClear ->
+                detEditor.abandonToken()
+            selMatches && !detEditor.hasManualSelection -> {
+                // Chi rewrite dang cuoi khi display con chung
+                // minh duoc trong editor (hoac khong doc duoc);
+                // doc duoc ma display da mat = app da gui/xoa,
+                // bo token khong hoi chu.
+                val ic = currentInputConnection
+                val stillThere = ic?.let {
+                    displayedStillInEditor(
+                        it, detEditor.sentDisplay,
+                    )
+                }
+                if (stillThere == false) {
+                    detEditor.abandonToken()
+                } else {
+                    executeDetOps(detEditor.finalizeTo(word))
+                }
+            }
+            else -> detEditor.abandonToken()
         }
         resetTokenModel()
     }
@@ -4930,31 +4887,23 @@ class StickerKeyboardService : InputMethodService() {
         // timer, khong guard sua chu.
         editorSelStart = newSelStart
         editorSelEnd = newSelEnd
-        val wasAmbiguous = detEditor.ambiguousResidueActive
         val verdict = detEditor.onSelection(
             oldSelStart, oldSelEnd, newSelStart, newSelEnd,
         )
         if (verdict ==
             DeterministicEditor.SelectionVerdict.MISMATCH_RESET
         ) {
+            // App gui bang nut gui roi xoa sach: huy moi phim
+            // con cho trong FIFO, token da quen trong detEditor.
+            if (newSelStart == 0 && newSelEnd == 0) {
+                cancelPendingKeyActions()
+            }
             resetTokenModel()
             clearAutoSpace()
             refreshSuggestions()
         }
         if (composing.isEmpty() && imeMode == ImeMode.TEXT) {
             maybeAutoCapitalize()
-        }
-        // Ambiguous: step dau tien mo tran buffer tuyet doi,
-        // step tiep theo khong gia han; chuoi hoan tat/dut thi
-        // flush phim buffer ngay (bien doi tiep hoac tai vi
-        // tri tap da reset).
-        if (detEditor.ambiguousResidueActive) {
-            scheduleAmbiguousTimeout()
-        } else if (wasAmbiguous ||
-            ambiguousKeyBuffer.isNotEmpty()
-        ) {
-            clearAmbiguousDeadline()
-            flushAmbiguousKeys()
         }
     }
 
@@ -4972,9 +4921,9 @@ class StickerKeyboardService : InputMethodService() {
         if (::keyboardContainer.isInitialized) {
             keyboardContainer.clearPressed()
         }
-        // Phim dang buffer ambiguous khong duoc mat hay mang
-        // sang o sau: chot nhu tap/clear va flush truoc khi an.
-        flushAmbiguousKeysAsTap()
+        // Phim con cho trong FIFO xu ly het truoc khi an, khong
+        // mang sang o sau.
+        drainKeyQueue()
         // An ban phim: chot dang cuoi neu con tro con dung ky
         // vong, nguoc lai bo token khong sua editor.
         finishComposingKeepText()
@@ -5735,30 +5684,22 @@ class StickerKeyboardService : InputMethodService() {
     // ================= Tang editor xac dinh v7.0 =================
 
     /**
-     * Thuc thi ops cua [DeterministicEditor] qua InputConnection
-     * trong mot batch. Append = commitText(text, 1) thay vung
-     * chon neu co; Replace = deleteSurroundingText + commitText;
-     * DeleteBefore = deleteSurroundingText; DeleteSelection =
-     * commitText("", 1). TYPE_NULL gui phim cung. Lenh tra false
-     * thi gui phim cung tuong ung theo hop dong API (false =
-     * chua thuc hien), khong doc lai van ban de doan trang thai
-     * editor, khong timer sua chu.
-     *
-     * Vung chon (duoi autocomplete/boi den) la diem khac nhau
-     * giua hai duong: deleteSurroundingText xoa truoc vung chon
-     * roi commit thay vung chon, con phim DEL dau tien xoa tron
-     * vung chon. Fallback DEL vi vay phai DEL them 1 lan ngoai
-     * so ky tu truoc vung chon de xoa dung luong da tinh
-     * (selectionLength + count), ke ca khi text commit rong
-     * (xoa token con duoi autocomplete thi duoi cung phai mat).
-     * Vung chon thuc te chi doc o duong fallback/commit rong de
-     * biet DEL dau co an vung chon khong khi echo duoi chua toi;
-     * doc khong duoc thi tin selectionLength da tinh trong op.
-     *
-     * Khong co InputConnection thi ops khong thuc thi duoc ma
-     * trang thai DeterministicEditor da tien: reset token +
-     * trang thai editor ve chua biet thay vi de phim sau xoa/
-     * commit theo vi tri khong co that. Tra false khi do.
+     * Thuc thi ops cua [DeterministicEditor] qua InputConnection.
+     * v7.1:
+     * - TYPE_NULL/key-only phan loai tu dau: phim cung cho moi
+     *   op, echo expand tung phim.
+     * - Editor thuong: Append=commitText, DeleteBefore=
+     *   deleteSurroundingText, DeleteSelection=commitText(""),
+     *   Replace=replaceText API34 khi biet range tuyet doi,
+     *   khong thi delete+commit duoi khac nhau trong batch.
+     *   Lenh tra false KHONG kich hoat fallback phim cung:
+     *   false-sau-khi-da-lam (editor controlled) ma gui lai la
+     *   nhan doi chu (coook). False-not-doing la residual, echo
+     *   lech se reset token thay vi cong don loi.
+     * - Duong delete+commit hau kiem doc lai 1 lan: delete bi
+     *   nuot (display cu+duoi moi) hoac commit bi nuot (chi
+     *   tien to chung) thi sua dung 1 lan roi doc lai; anh
+     *   chup cu/khong doc duoc thi khong sua mu.
      */
     private fun executeDetOps(
         ops: List<DeterministicEditor.Op>,
@@ -5770,96 +5711,110 @@ class StickerKeyboardService : InputMethodService() {
             return false
         }
         val keyEventsOnly = isKeyEventsOnlyField()
-        var usedKeyEvents = false
+        var allOk = true
         var deletePresses = 0
         var surroundingDeleteCount = 0
         val typedLengths = mutableListOf<Int>()
-        fun selectionPresent(knownLength: Int): Boolean =
-            try {
-                ic.getSelectedText(0)?.let { it.isNotEmpty() }
-                    ?: (knownLength > 0)
-            } catch (e: Exception) {
-                knownLength > 0
-            }
         fun delKey() {
-            usedKeyEvents = true
             deletePresses++
             sendDownUpKeyEvents(
                 android.view.KeyEvent.KEYCODE_DEL,
             )
         }
-        fun commitPart(text: String, knownSelectionLength: Int) {
-            if (text.isEmpty()) {
-                // Commit rong chi co nghia khi con vung chon
-                // phai xoa (duoi autocomplete sau khi xoa token).
-                if (selectionPresent(knownSelectionLength)) {
-                    if (keyEventsOnly) {
-                        delKey()
-                    } else if (!ic.commitText("", 1)) {
-                        delKey()
-                    }
-                }
-                return
-            }
-            if (keyEventsOnly) {
-                usedKeyEvents = true
-                typedLengths.addAll(sendTextAsKeyEvents(text))
-            } else if (!ic.commitText(text, 1)) {
-                usedKeyEvents = true
-                typedLengths.addAll(sendTextAsKeyEvents(text))
-            } else if (deletePresses > 0 ||
-                surroundingDeleteCount > 0
-            ) {
-                // Commit thuong sau fallback DEL/xoa surrounding:
-                // mot buoc echo chot tu vi tri sau khi xoa.
-                typedLengths.add(text.length)
+        fun keyDelete(count: Int, selectionLength: Int) {
+            // Phim DEL dau an tron vung chon neu co, sau do moi
+            // xoa count ky tu truoc vung chon.
+            repeat(count + if (selectionLength > 0) 1 else 0) {
+                delKey()
             }
         }
-        // Tra true khi fallback DEL da an tron vung chon, commit
-        // tiep theo khong con vung chon de thay/xoa nua.
-        fun deletePart(
-            count: Int, knownSelectionLength: Int,
-        ): Boolean {
-            if (count <= 0) return false
-            if (keyEventsOnly ||
-                !ic.deleteSurroundingText(count, 0)
-            ) {
-                val hasSelection =
-                    selectionPresent(knownSelectionLength)
-                repeat(count + if (hasSelection) 1 else 0) {
-                    delKey()
-                }
-                return hasSelection
+        fun keyCommit(text: String) {
+            if (text.isNotEmpty()) {
+                typedLengths.addAll(sendTextAsKeyEvents(text))
             }
-            surroundingDeleteCount = count
-            return false
         }
+        val replaceOpsToVerify =
+            mutableListOf<DeterministicEditor.Op.Replace>()
         ic.beginBatchEdit()
         try {
             for (op in ops) {
                 when (op) {
-                    is DeterministicEditor.Op.Append ->
-                        commitPart(op.text, op.selectionLength)
-                    is DeterministicEditor.Op.Replace -> {
-                        val selectionConsumed = deletePart(
-                            op.deleteCount, op.selectionLength,
-                        )
-                        commitPart(
-                            op.text,
-                            if (selectionConsumed) {
-                                0
+                    is DeterministicEditor.Op.Append -> {
+                        if (keyEventsOnly) {
+                            if (op.text.isEmpty() &&
+                                op.selectionLength > 0
+                            ) {
+                                delKey()
                             } else {
-                                op.selectionLength
-                            },
-                        )
+                                keyCommit(op.text)
+                            }
+                        } else if (op.text.isNotEmpty() ||
+                            op.selectionLength > 0
+                        ) {
+                            if (!ic.commitText(op.text, 1)) {
+                                allOk = false
+                            }
+                        }
                     }
-                    is DeterministicEditor.Op.DeleteBefore ->
-                        deletePart(op.count, op.selectionLength)
+                    is DeterministicEditor.Op.Replace -> {
+                        if (keyEventsOnly) {
+                            keyDelete(
+                                op.deleteCount,
+                                op.selectionLength,
+                            )
+                            keyCommit(op.text)
+                        } else if (
+                            android.os.Build.VERSION.SDK_INT >= 34 &&
+                            op.replaceStart >= 0 &&
+                            op.replaceEnd >= op.replaceStart
+                        ) {
+                            // Mot lenh thay dung vung duoi khac
+                            // nhau (+ duoi autocomplete neu co),
+                            // khong trang thai trung gian delete.
+                            if (!ic.replaceText(
+                                    op.replaceStart, op.replaceEnd,
+                                    op.text, 1, null,
+                                )
+                            ) {
+                                allOk = false
+                            }
+                        } else {
+                            if (!ic.deleteSurroundingText(
+                                    op.deleteCount, 0,
+                                )
+                            ) {
+                                allOk = false
+                            } else {
+                                surroundingDeleteCount =
+                                    op.deleteCount
+                            }
+                            if (op.text.isNotEmpty() ||
+                                op.selectionLength > 0
+                            ) {
+                                if (!ic.commitText(op.text, 1)) {
+                                    allOk = false
+                                }
+                            }
+                            replaceOpsToVerify.add(op)
+                        }
+                    }
+                    is DeterministicEditor.Op.DeleteBefore -> {
+                        if (keyEventsOnly) {
+                            keyDelete(op.count, op.selectionLength)
+                        } else if (!ic.deleteSurroundingText(
+                                op.count, 0,
+                            )
+                        ) {
+                            allOk = false
+                        } else {
+                            surroundingDeleteCount = op.count
+                        }
+                    }
                     is DeterministicEditor.Op.DeleteSelection -> {
                         if (keyEventsOnly) {
                             delKey()
                         } else if (!ic.commitText("", 1)) {
-                            delKey()
+                            allOk = false
                         }
                     }
                 }
@@ -5867,16 +5822,114 @@ class StickerKeyboardService : InputMethodService() {
         } finally {
             ic.endBatchEdit()
         }
-        if (usedKeyEvents) {
-            // Editor co the echo tung buoc DEL/go phim trung
-            // gian thay vi mot chuyen doi duy nhat: mo rong ky
-            // vong echo thanh tung buoc da thuc thi.
+        if (keyEventsOnly) {
             detEditor.expandLastEchoKeyEventSequence(
                 deletePresses, typedLengths,
                 surroundingDeleteCount,
             )
         }
-        return true
+        for (op in replaceOpsToVerify) {
+            verifyAndRepairReplace(ic, op)
+        }
+        return allOk
+    }
+
+    /**
+     * Hau kiem 1 lan sau Replace delete+commit (xem
+     * [DeterministicEditor.classifyReplaceReadback]). Chi sua
+     * khi anh chup chung minh duong loi; sua xong doc lai,
+     * van loi thi dong bo/abandon token de phim sau khong xoa
+     * nham ky tu khac cong don loi.
+     */
+    private fun verifyAndRepairReplace(
+        ic: android.view.inputmethod.InputConnection,
+        op: DeterministicEditor.Op.Replace,
+    ) {
+        // Cua so doc vuot dau van ban (khi con tro ky vong vua
+        // phai) de do dai anh chup = vi tri con tro that, bang
+        // chung vi tri phan biet dang hong trung duoi dang dung.
+        val expectedCursorPos = detEditor.expectedCursor
+        val window = maxOf(
+            op.newDisplay.length,
+            op.oldDisplay.length + op.text.length,
+        ) + 2 + if (expectedCursorPos in 0..512) {
+            expectedCursorPos
+        } else {
+            0
+        }
+        fun classify(before: String?) =
+            detEditor.classifyReplaceReadback(
+                before, op,
+                actualCursor = if (before != null &&
+                    expectedCursorPos in 0..512 &&
+                    before.length < window
+                ) {
+                    before.length
+                } else {
+                    -1
+                },
+                expectedCursorPos = expectedCursorPos,
+            )
+        val before = readTextBeforeCursor(ic, window) ?: return
+        when (classify(before)) {
+            DeterministicEditor.ReadbackVerdict.OK,
+            DeterministicEditor.ReadbackVerdict.UNKNOWN -> Unit
+            DeterministicEditor.ReadbackVerdict
+                .DELETE_SWALLOWED -> {
+                val expectedCursor = detEditor.expectedCursor
+                val fromStart = if (expectedCursor >= 0) {
+                    expectedCursor + op.deleteCount -
+                        op.text.length
+                } else {
+                    -1
+                }
+                ic.beginBatchEdit()
+                try {
+                    ic.deleteSurroundingText(
+                        op.text.length + op.deleteCount, 0,
+                    )
+                    if (op.text.isNotEmpty() ||
+                        op.selectionLength > 0
+                    ) {
+                        ic.commitText(op.text, 1)
+                    }
+                } finally {
+                    ic.endBatchEdit()
+                }
+                if (fromStart >= 0) {
+                    detEditor.noteDeleteSwallowedRepair(
+                        fromStart, op.text.length,
+                        op.deleteCount,
+                    )
+                }
+                val after = readTextBeforeCursor(ic, window)
+                val verdict = classify(after)
+                if (verdict == DeterministicEditor
+                        .ReadbackVerdict.DELETE_SWALLOWED ||
+                    verdict == DeterministicEditor
+                        .ReadbackVerdict.COMMIT_SWALLOWED
+                ) {
+                    detEditor.abandonToken()
+                    resetTokenModel()
+                }
+            }
+            DeterministicEditor.ReadbackVerdict
+                .COMMIT_SWALLOWED -> {
+                ic.commitText(op.text, 1)
+                val after = readTextBeforeCursor(ic, window)
+                if (classify(after) ==
+                    DeterministicEditor.ReadbackVerdict
+                        .COMMIT_SWALLOWED
+                ) {
+                    // Display that chi con tien to chung: dong
+                    // bo sentDisplay de phim sau append phan
+                    // thieu thay vi xoa theo display ao.
+                    detEditor.noteVerifiedDisplay(
+                        op.newDisplay.dropLast(op.text.length),
+                    )
+                }
+            }
+        }
     }
 
     /** Xoa mo hinh raw token, khong sua editor. */
@@ -5905,8 +5958,7 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     private fun onKey(key: String) {
-        if (runOrBufferAmbiguous { onKeyNow(key) }) return
-        onKeyNow(key)
+        runKeyAction(Unit) { onKeyNow(key) }
     }
 
     private fun onKeyNow(key: String) {
@@ -7802,10 +7854,8 @@ class StickerKeyboardService : InputMethodService() {
      * không phải vùng chọn tay nên xóa chữ composing phía
      * trước, buffer còn sống (tiếng -> tiến).
      */
-    private fun onBackspace(): Int {
-        if (runOrBufferAmbiguous { onBackspaceNow() }) return 0
-        return onBackspaceNow()
-    }
+    private fun onBackspace(): Int =
+        runKeyAction(0) { onBackspaceNow() }
 
     private fun onBackspaceNow(): Int {
         lastBackspaceAtMs = System.currentTimeMillis()
@@ -8170,8 +8220,7 @@ class StickerKeyboardService : InputMethodService() {
 
     /** Vuốt Delete đủ 60dp: tổng xóa đúng 1 từ. */
     private fun onDeleteSwipe() {
-        if (runOrBufferAmbiguous { onDeleteSwipeNow() }) return
-        onDeleteSwipeNow()
+        runKeyAction(Unit) { onDeleteSwipeNow() }
     }
 
     private fun onDeleteSwipeNow() {
@@ -8298,8 +8347,7 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     private fun onSpace() {
-        if (runOrBufferAmbiguous { onSpaceNow() }) return
-        onSpaceNow()
+        runKeyAction(Unit) { onSpaceNow() }
     }
 
     private fun onSpaceNow() {
@@ -8366,6 +8414,8 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     private fun onEnter() {
+        // Enter nam trong hang doi FIFO (onKey), moi phim truoc
+        // da xu ly xong khi toi luot Enter.
         clearAutoSpace()
         if (imeMode == ImeMode.TRANSLATE) {
             runTranslate(auto = false)
@@ -8377,6 +8427,10 @@ class StickerKeyboardService : InputMethodService() {
             return
         }
         val ic = currentInputConnection ?: return
+        // Chot display chi khi dang cuoi khac display dang hien
+        // (commitComposing -> finalizeTo -> syncTo no-op khi
+        // bang nhau): khong rewrite thua ngay truoc action lam
+        // editor controlled echo/onChange tre hoi chu cuoi.
         if (detEditor.hasManualSelection) {
             abandonToken()
         } else {
@@ -8392,26 +8446,28 @@ class StickerKeyboardService : InputMethodService() {
             )
         when (decision.kind) {
             EnterAction.Kind.ACTION -> {
-                // Hop dong API: false = action chua thuc hien,
-                // gui phim Enter that cho app tu xu ly. Khong
-                // probe anh chup de doan da gui hay chua.
-                if (!ic.performEditorAction(decision.actionId)) {
-                    sendDownUpKeyEvents(
-                        android.view.KeyEvent.KEYCODE_ENTER,
-                    )
-                }
+                // Quen token + ghi ky vong clear TRUOC action:
+                // app gui+xoa sach, echo/onChange tre sau clear
+                // khong con token de hoi chu. performEditorAction
+                // tra false KHONG fallback phim Enter mu (false-
+                // sau-khi-da-gui se gui trung/hoi chu).
+                detEditor.noteEnterKey()
+                ic.performEditorAction(decision.actionId)
             }
-            EnterAction.Kind.NEWLINE ->
+            EnterAction.Kind.NEWLINE -> {
                 executeDetOps(detEditor.commitBoundary("\n"))
-            EnterAction.Kind.KEY_ENTER ->
+                // App co the dung newline lam gui+xoa sach:
+                // token da chot/quet, danh dau possible clear de
+                // finish/restart khong ghi lai va clear ke tiep
+                // duoc coi la gui tin.
+                detEditor.notePossibleExternalClear()
+            }
+            EnterAction.Kind.KEY_ENTER -> {
+                detEditor.noteEnterKey()
                 sendDownUpKeyEvents(
                     android.view.KeyEvent.KEYCODE_ENTER,
                 )
-        }
-        if (decision.kind != EnterAction.Kind.NEWLINE) {
-            // Gui tin/tim kiem: token da chot, vi tri sau do
-            // chua biet, echo tiep theo hoc lai tu dau.
-            detEditor.noteEnterKey()
+            }
         }
         maybeAutoCapitalize()
         refreshSuggestions()
@@ -8486,7 +8542,7 @@ class StickerKeyboardService : InputMethodService() {
 
     /** Di chuyển con trỏ 1 ký tự (vuốt spacebar). */
     private fun moveCursor(direction: Int) {
-        flushAmbiguousKeysAsTap()
+        drainKeyQueue()
         clearAutoSpace()
         if (imeMode != ImeMode.TEXT) return
         commitComposing()
@@ -8698,7 +8754,7 @@ class StickerKeyboardService : InputMethodService() {
 
     private fun pickAlternateText(alt: String, seq: Int, generation: Int) {
         if (generation != inputGeneration) return
-        flushAmbiguousKeysAsTap()
+        drainKeyQueue()
         flushPendingInOrder()
         keyDownSeq++
         if (downUndoState.valid && downUndoState.seq == seq &&
@@ -8937,7 +8993,7 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     private fun acceptSuggestion(word: String) {
-        flushAmbiguousKeysAsTap()
+        drainKeyQueue()
         flushPendingInOrder()
         clearAutoSpace()
         keyDownSeq++
@@ -10333,7 +10389,7 @@ class StickerKeyboardService : InputMethodService() {
 
     /** Chạm đoạn clipboard: dán vào ô đang nhập rồi về bàn phím. */
     private fun pasteClipboardEntry(entry: ClipboardHistory.Entry) {
-        flushAmbiguousKeysAsTap()
+        drainKeyQueue()
         // Panel mở lâu, đoạn chưa ghim có thể vừa quá 1 giờ: không
         // dán đoạn đã hết hạn, vẽ lại panel cho đúng.
         if (!entry.pinned &&
@@ -12331,11 +12387,11 @@ class StickerKeyboardService : InputMethodService() {
 
     /** Ấn biểu cảm: chèn thật vào ô nhập, lưu gần đây, gợi ý sticker/GIF. */
     private fun onEmojiClicked(emoji: String) {
-        // Emoji la entry ngoai duong phim: chot ambiguous nhu
+        // Emoji la entry ngoai duong phim: drain FIFO truoc.
         // tap/clear va flush phim buffer truoc, giu dung thu
         // tu phim -> emoji, khong de phim buffer chay sau emoji
         // tai vi tri sai.
-        flushAmbiguousKeysAsTap()
+        drainKeyQueue()
         val ic = currentInputConnection ?: return
         val generation = inputGeneration
         // Vị trí con trỏ ngay sau emoji sắp chèn, tính trước khi
@@ -13123,7 +13179,7 @@ class StickerKeyboardService : InputMethodService() {
         item: StickerAdapter.Item.FileItem,
         fromEmojiSuggestion: Boolean = false,
     ) {
-        flushAmbiguousKeysAsTap()
+        drainKeyQueue()
         val emojiTrigger = if (fromEmojiSuggestion) {
             pendingEmojiTrigger
         } else {

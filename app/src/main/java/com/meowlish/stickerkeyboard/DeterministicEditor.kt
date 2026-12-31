@@ -1,114 +1,51 @@
 package com.meowlish.stickerkeyboard
 
 /**
- * Tang editor xac dinh v7.0: thay toan bo co che composing span +
- * probe/rewrite/echo-ledger/guard cua v6.x tren duong go chinh.
+ * Tang editor xac dinh v7.1: delete+commit duoi khac nhau,
+ * khong composing span tren duong go chinh.
  *
- * Ly do (bang chung code cu + nghien cuu OSS):
- * - Editor controlled-state (React Native/Shopee) go composing span
- *   moi lan render lai tu state (react-native PR 38649/issue 30503):
- *   setComposingText tiep theo chen chu moi sau chu cu thay vi thay
- *   span, sinh ky tu thua (cook -> coook, comment probe v6.9 trong
- *   StickerKeyboardService ghi dung co che nay). Moi co che do/sua
- *   dua tren doc lai van ban deu co race voi echo bat dong bo.
- * - HeliBoard/OpenBoard/FlorisBoard dung composing + hang doi echo
- *   ky vong, lech thi reset, khong sua text trong onUpdateSelection.
- *   Ha cap delete+commit theo session khi phat hien span bi pha van
- *   phu thuoc echo den kip truoc phim tiep theo/space; go nhanh
- *   echo tre >= 1 phim la chu thua da vao editor truoc khi ha cap.
- * - Duong nay dung delete+commit lam duong chinh duy nhat: khong
- *   co span de mat, moi phim la mot sua doi thuong (append phan
- *   duoi khi display noi tiep, nguoc lai xoa dung display cu da
- *   gui + commit display moi trong mot batch). Editor controlled
- *   xu ly sua doi thuong nhu backspace+go phim. Danh doi: khong
- *   con gach chan composing/goi y autocomplete dua tren span,
- *   undo grouping cua editor co the tach tung bien doi; bu lai
- *   khong race echo, khong probe, khong timer sua chu.
+ * User v7.0: go cham c o o k dung cook, go nhanh co^ -> cook
+ * ra coook; Enter gui thi chu cuoi luu lai o gui. Nguyen nhan
+ * lop chung (audit): batch khong nguyen tu bi editor
+ * controlled tach buoc, echo selection-only khong phan biet
+ * co/co^, ambiguous buffer giu phim roi expire reset token
+ * de phim buffer append vao display cu, fallback phim cung
+ * khi lenh tra false co the nhan doi, finalize ngay truoc
+ * performEditorAction + token song qua clear/restart hoi chu.
  *
- * Trang thai duy nhat: [sentDisplay] (chu token dang hien trong
- * editor do ta gui), [expectedCursor] (vi tri con tro ky vong,
- * -1 = chua biet), hang doi chuyen doi echo ky vong
- * (oldSel -> newSel cho tung sua doi ta gui), vung chon biet gan
- * nhat, va [committedTail] (duoi van ban ta da commit, cho
- * double-space/dau cau; mat hieu luc khi lech echo).
- * onUpdateSelection chi phan loai echo: chuyen doi khop hang doi
- * (dung thu tu, hoac echo gop nhieu sua doi thanh mot thong bao
- * old=dau hang doi -> new=cuoi mot sua doi sau) thi giu, duoi
- * autocomplete (vung chon bat dau dung expectedCursor) thi giu
- * token, con lai la lech (cham con tro/gui tin/xoa sach/doi o)
- * thi reset token, tuyet doi khong sua text tai do. Chi so vi tri
- * newSel la chua du: echo tre xoa-ve-rong (1 -> 0) va app gui tin
- * xoa sach (2 -> 0) cung newSel=0 nhung oldSel khac nhau; cham
- * vao vi tri trung mot echo cu cung vay. Chuyen doi da bi bo qua
- * khi reset duoc ghi vao danh sach echo cu (stale) de echo tre
- * cua chinh minh den sau reset khong de len vi tri/token moi.
- * Stale giu ca dang offset khi chua hoc vi tri tuyet doi (echo
- * stale dau tien hoc duoc diem bat dau, cac stale cung goc con
- * lai thanh tuyet doi) va khop ca composite cac buoc stale lien
- * tiep: sua doi phim cung bi tach thanh buoc le (DEL x2 + go
- * lai) nhung editor chi echo mot chuyen doi gop cho ca batch
- * (2,2 -> 4,4), hoac echo tung buoc ma buoc dau la trung gian
- * gop (commit tra false: xoa surrounding ve 0 roi go ky tu dau
- * echo 2 -> 1 = composite 2->0->1). Moi sua doi mang batch-id,
- * buoc expand cung batch: echo gop tieu thu tron batch thi buoc
- * trung gian khong day sang stale thanh residue nuot echo
- * clear/tap sau khi settled, composite stale ton trong bien
- * batch khong an mot phan de orphan. Batch bien doi cung do
- * dai co net no-op (phệ 3 -> 3): editor gop echo co the bo
- * han echo no-op, buoc expand con ton thanh residue sau khi
- * settled va composite mot phan cua no trung dung tap/clear
- * (3 -> 1 trung DEL 3 -> 2 -> 1). Transition dau tien trung
- * residue khong phan biet duoc echo per-key-step den tre
- * (tuoi bat ky) voi tap/clear settled bang selection+thoi
- * gian, nen quyet dinh reset bi tri hoan: vao trang thai
- * ambiguous cho chuoi step, chuoi hoan tat toi diem cuoi
- * batch thi la echo cua minh, giu token; phim ke den khi
- * chuoi chua hoan tat thi Service buffer phim ngan
- * ([AMBIGUOUS_RESIDUE_TIMEOUT_MS] tu step cuoi), chuoi hoan
- * tat trong cua buffer thi xu ly phim nhu bien doi tiep,
- * het timeout/chuoi dut thi coi tap/clear, reset token roi
- * xu ly phim da buffer tai vi tri tap. Danh doi: tap dung
- * vi tri trung residue roi go ngay thi phim dau tre toi da
- * timeout; echo giao do dang roi dung qua timeout thi bi
- * coi tap (khong phan biet duoc nua). Echo con pending
- * trong hang doi (ky vong khac residue, batch sau dang cho
- * echo) thi uu tien echo cua minh, chi residue cu kem bang
- * chung cau truc moi vao ambiguous thay vi reset ngay.
- * Vong 8 (corruption con lai o fallback echo tre): khop echo
- * phai ton trong FIFO va chuoi lien mach. Exact chi nhay qua
- * batch net no-op/cung batch/duoi residue/batch dau da toi
- * diem cuoi, composite chi an chuoi lien mach tu dau hang
- * doi va buoc trung gian batch dau thang dich batch sau,
- * echo gop tron batch dau thang exact step trung gian (an
- * exact de lai suffix orphan), tran hang doi tinh theo
- * batch nguyen ven thay vi step (trim cat giua batch lam
- * echo khop nham hai hang), chain thay the per-key-step chi
- * thua echo gop tron batch dau khi da co bang chung manh
- * editor echo gop ma chua co bang chung echo tung buoc.
- * Gui tin ghi ky vong echo
- * clear oldSel -> (0,0) vao stale dung FIFO sau echo go, echo
- * clear tre den sau phim dau tin moi bi bo qua khong reset
- * token moi. Ky vong phim cung khong
- * tach duoc thanh buoc le thi echo trung gian lien mach oldSel
- * nhu hang doi song. Service seed vi tri ban dau tu
- * EditorInfo.initialSelStart/End luc mo o khi co, stale offset
- * la duong du phong khi editor khong bao vi tri ban dau.
+ * v7.1:
+ * - Mot hang doi phim FIFO duy nhat o Service, khong ambiguous
+ *   buffer, khong phat lai theo timeout, khong giu phim user.
+ * - Chi viet lai duoi khac nhau sau tien to chung (co -> co^:
+ *   delete1+commit o^; co^ -> cook: delete1+commit ook).
+ *   Biet chac con tro thi Op.Replace mang range tuyet doi cho
+ *   replaceText API 34 (mot lenh thay vung); khong biet/API
+ *   cu thi delete+commit trong batch + hau kiem doc lai chi
+ *   o duong nay de sua delete/commit bi nuot dung 1 lan.
+ * - Moi batch ghi san ky vong echo tung buoc thuc thi
+ *   (delete roi commit) cung batch-id: echo tach buoc, echo
+ *   gop composite, echo bo no-op, echo tre/gop tung ky tu deu
+ *   la echo cua minh khi con op cho. onUpdateSelection chi
+ *   phan loai, tuyet doi khong sua text; chi lech ro khong
+ *   khop buoc/composite/stale nao moi reset token + huy
+ *   pending sang stale. Danh doi con lai: tap dung vi tri
+ *   trung buoc echo dang cho khong phan biet duoc voi echo
+ *   tre bang selection-only, uu tien khong pha go nhanh.
+ * - Fallback phim cung chi o TYPE_NULL/key-only phan loai tu
+ *   dau. Editor thuong tra false khong kich hoat phim cung
+ *   (false-sau-khi-da-lam se nhan doi chu).
+ * - Enter/action: chot display chi khi dang cuoi khac display,
+ *   quen token + ghi ky vong clear TRUOC action, khong fallback
+ *   Enter mu khi performEditorAction tra false. Clear (0,0)
+ *   sau gui la clear that; app-button send clear huy pending;
+ *   Enter NEWLINE app-gui cung danh dau possible clear.
+ *   Restart/finish khong ghi lai token khi clear chua echo
+ *   (Service kiem tra display con trong editor/initialSel).
  *
- * Logic thuan, khong import Android, harness JVM kiem duoc.
- * Service thuc thi [Op] qua InputConnection: Append =
- * commitText(text, 1) (thay vung chon neu co), Replace =
- * deleteSurroundingText(deleteCount, 0) + commitText(text, 1)
- * trong beginBatchEdit/endBatchEdit, DeleteBefore =
- * deleteSurroundingText(count, 0), DeleteSelection =
- * commitText("", 1). Moi op mang [Op.selectionLength] la do dai
- * vung chon biet luc tao op (duoi autocomplete/boi den tay):
- * deleteSurroundingText xoa truoc vung chon va commit thay vung
- * chon, nhung fallback phim DEL xoa ca vung chon ngay lan dau
- * nen phai DEL them 1 lan de xoa dung luong da tinh
- * (selectionLength + deleteCount ky tu), ke ca khi text commit
- * rong. TYPE_NULL cung DEL nhu vay. Lenh tra false thi gui phim
- * cung tuong ung (hop dong API: false = chua thuc hien), khong
- * doc lai van ban de doan.
+ * Trang thai: [sentDisplay], [expectedCursor], hang doi echo
+ * ky vong + stale (echo tre sau reset/gui khong de token moi),
+ * vung chon biet, [committedTail]. Logic thuan, harness JVM
+ * kiem duoc. Service thuc thi [Op] qua InputConnection.
  */
 class DeterministicEditor {
 
@@ -131,6 +68,18 @@ class DeterministicEditor {
             val deleteCount: Int,
             val text: String,
             override val selectionLength: Int = 0,
+            // Vung tuyet doi [replaceStart, replaceEnd) cho
+            // InputConnection.replaceText API 34 khi biet chac
+            // con tro/vung chon luc tao op; -1 = khong biet,
+            // Service dung delete+commit duoi khac nhau.
+            val replaceStart: Int = -1,
+            val replaceEnd: Int = -1,
+            // Display cu/moi de hau kiem doc lai sau delete+commit
+            // (chi duong fallback, khong doc moi phim append):
+            // phan biet delete bi nuot (cu+duoi moi) voi commit
+            // bi nuot (chi con tien to chung) de sua dung 1 lan.
+            val oldDisplay: String = "",
+            val newDisplay: String = "",
         ) : Op()
 
         /** Xoa [count] ky tu truoc vung chon/con tro. */
@@ -317,41 +266,24 @@ class DeterministicEditor {
         ArrayDeque<EchoExpectation>()
 
     /**
-     * Ung vien chuoi step cua mot batch residue no-op:
-     * [sequence] vi tri con tro tu diem cuoi batch xuong diem
-     * sau nhat cua buoc xoa roi len lai diem cuoi (moi mode
-     * fallback echo mot cach: DEL tung buoc, deleteSurrounding
-     * nhay thang xuong day, go phim tung ky tu hoac commit
-     * nhay thang len diem cuoi, composite gop nhieu buoc),
-     * [progress] chi so vi tri hien tai trong chuoi.
+     * v7.1: da gui bang Enter/action va dang cho echo clear
+     * (0,0). Token da quen TRUOC action; clear den khi chua
+     * go tin moi la clear that (con tro ve 0), clear den sau
+     * khi da go tin moi la echo stale, khong reset token moi.
+     * [possibleExternalClear]: Enter NEWLINE co the bi app
+     * dung lam nut gui+xoa sach; token da chot truoc newline
+     * nen khong con gi de hoi, co nay chi chan finish/restart
+     * ghi lai va danh dau clear ke tiep la gui tin.
      */
-    private class AmbiguousCandidate(
-        val batchId: Int,
-        val sequence: List<Int>,
-        var progress: Int,
-    )
+    var awaitingSendClear: Boolean = false
+        private set
+    var possibleExternalClear: Boolean = false
+        private set
+    private var sendClearBeforeNewTyping: Boolean = false
 
-    /**
-     * Trang thai ambiguous: transition trung residue composite
-     * chua reset ngay, chua consume nhu echo. Cho chuoi step
-     * tiep theo: hoan tat toi [endpoint] truoc khi het cua
-     * buffer phim thi la echo, giu token; timeout/chuoi dut
-     * thi la tap/clear tai [currentPos], reset token. Service
-     * buffer phim khi trang thai nay con song, toi da
-     * [AMBIGUOUS_RESIDUE_TIMEOUT_MS] tu step cuoi.
-     */
-    private class AmbiguousResidue(
-        val endpoint: Int,
-        var currentPos: Int,
-        val candidates: MutableList<AmbiguousCandidate>,
-        var lastStepMs: Long,
-    )
-
-    private var ambiguousResidue: AmbiguousResidue? = null
-
-    /** Dang cho phan biet echo residue tre hay tap/clear. */
-    val ambiguousResidueActive: Boolean
-        get() = ambiguousResidue != null
+    /** Con op echo dang cho (chua settled). */
+    val hasPendingEchoes: Boolean
+        get() = expectedEchoes.isNotEmpty()
 
     /**
      * Chuoi echo trung gian phim cung dang do dang trong
@@ -471,13 +403,20 @@ class DeterministicEditor {
         typedLengths: List<Int>,
         surroundingDeleteCount: Int = 0,
     ) {
+        // v7.1: batch cuoi co the da tach san buoc delete/commit
+        // trong recordEcho; expand ca batch (tu batchFrom toi
+        // batchTo) thanh tung phim cung, khong chi ky vong cuoi.
         val last = expectedEchoes.lastOrNull() ?: return
-        last.keyEventSequence = true
-        var selStart = last.fromStart
-        var selEnd = last.fromEnd
+        val batch = expectedEchoes.filter {
+            it.batchId == last.batchId
+        }
+        val first = batch.first()
+        batch.forEach { it.keyEventSequence = true }
+        var selStart = first.batchFromStart
+        var selEnd = first.batchFromEnd
         val steps = mutableListOf<Pair<Int, Int>>()
         if (surroundingDeleteCount > 0) {
-            val shift = if (last.unknownBase) {
+            val shift = if (first.unknownBase) {
                 surroundingDeleteCount
             } else {
                 minOf(surroundingDeleteCount, selStart)
@@ -491,7 +430,7 @@ class DeterministicEditor {
                 selEnd = selStart
             } else {
                 selStart -= 1
-                if (!last.unknownBase) {
+                if (!first.unknownBase) {
                     selStart = maxOf(0, selStart)
                 }
                 selEnd = selStart
@@ -504,26 +443,27 @@ class DeterministicEditor {
             steps.add(selStart to selEnd)
         }
         if (steps.isEmpty() ||
-            steps.last() != (last.toStart to last.toEnd)
+            steps.last() !=
+            (first.batchToStart to first.batchToEnd)
         ) {
             return
         }
-        expectedEchoes.removeLast()
-        var fromStart = last.fromStart
-        var fromEnd = last.fromEnd
+        expectedEchoes.removeAll { it.batchId == last.batchId }
+        var fromStart = first.batchFromStart
+        var fromEnd = first.batchFromEnd
         for ((toStart, toEnd) in steps) {
             expectedEchoes.addLast(
                 EchoExpectation(
                     fromStart, fromEnd, toStart, toEnd,
-                    unknownBase = last.unknownBase,
-                    unknownBaseId = last.unknownBaseId,
+                    unknownBase = first.unknownBase,
+                    unknownBaseId = first.unknownBaseId,
                     keyEventSequence = true,
-                    batchId = last.batchId,
-                    batchFromStart = last.batchFromStart,
-                    batchFromEnd = last.batchFromEnd,
-                    batchToStart = last.batchToStart,
-                    batchToEnd = last.batchToEnd,
-                    batchSentMs = last.batchSentMs,
+                    batchId = first.batchId,
+                    batchFromStart = first.batchFromStart,
+                    batchFromEnd = first.batchFromEnd,
+                    batchToStart = first.batchToStart,
+                    batchToEnd = first.batchToEnd,
+                    batchSentMs = first.batchSentMs,
                 ),
             )
             fromStart = toStart
@@ -642,33 +582,60 @@ class DeterministicEditor {
         unknownFromEnd: Int = unknownCursorOffset,
         unknownToStart: Int = unknownCursorOffset,
         unknownToEnd: Int = unknownCursorOffset,
+        // Vi tri trung gian cua tung buoc thuc thi trong batch
+        // (delete roi commit): editor controlled tach batch
+        // echo tung buoc (2 -> 1 -> 2) thay vi net (2 -> 2),
+        // ky vong phai co san tung buoc ngay tu dau, khong chi
+        // expand khi phim cung. Echo gop van khop composite.
+        intermediateSteps: List<Pair<Int, Int>> = emptyList(),
+        unknownIntermediateSteps: List<Pair<Int, Int>> =
+            emptyList(),
     ) {
-        // Batch moi gui di thay the quyet dinh ambiguous dang
-        // cho (phim khong qua buffer): chuoi step cu den sau
-        // khop hang doi/stale nhu echo thuong.
-        ambiguousResidue = null
+        // Op moi = da go tiep: clear echo cua lan gui truoc den
+        // sau day la stale, khong phai clear cua tin hien tai.
+        sendClearBeforeNewTyping = false
+        possibleExternalClear = false
         val batchId = ++batchIdCounter
         val sentMs = nowMsProvider()
         lastBatchSentMs = sentMs
         if (toStart >= 0) {
-            pushEcho(
-                EchoExpectation(
-                    fromStart, fromEnd, toStart, toEnd,
-                    batchId = batchId,
-                    batchSentMs = sentMs,
-                ),
-            )
+            val points = listOf(fromStart to fromEnd) +
+                intermediateSteps + listOf(toStart to toEnd)
+            for (i in 0 until points.lastIndex) {
+                pushEcho(
+                    EchoExpectation(
+                        points[i].first, points[i].second,
+                        points[i + 1].first, points[i + 1].second,
+                        batchId = batchId,
+                        batchFromStart = fromStart,
+                        batchFromEnd = fromEnd,
+                        batchToStart = toStart,
+                        batchToEnd = toEnd,
+                        batchSentMs = sentMs,
+                    ),
+                )
+            }
         } else {
-            pushEcho(
-                EchoExpectation(
-                    unknownFromStart, unknownFromEnd,
-                    unknownToStart, unknownToEnd,
-                    unknownBase = true,
-                    unknownBaseId = currentUnknownBaseId,
-                    batchId = batchId,
-                    batchSentMs = sentMs,
-                ),
-            )
+            val points = listOf(
+                unknownFromStart to unknownFromEnd,
+            ) + unknownIntermediateSteps +
+                listOf(unknownToStart to unknownToEnd)
+            for (i in 0 until points.lastIndex) {
+                pushEcho(
+                    EchoExpectation(
+                        points[i].first, points[i].second,
+                        points[i + 1].first, points[i + 1].second,
+                        unknownBase = true,
+                        unknownBaseId = currentUnknownBaseId,
+                        batchId = batchId,
+                        batchFromStart = unknownFromStart,
+                        batchFromEnd = unknownFromEnd,
+                        batchToStart = unknownToStart,
+                        batchToEnd = unknownToEnd,
+                        batchSentMs = sentMs,
+                    ),
+                )
+            }
             unknownCursorOffset = unknownToStart
         }
     }
@@ -692,14 +659,53 @@ class DeterministicEditor {
         val old = sentDisplay
         val selLen = knownSelectionLength
         val (fromStart, fromEnd) = predictedFrom()
-        val ops: List<Op> = if (newDisplay.startsWith(old)) {
+        // v7.1 chi viet lai duoi khac nhau sau tien to chung:
+        // co -> co^ chi delete1 + commit o^, co^ -> cook chi
+        // delete1 + commit ook. Xoa ca display cu (delete2 +
+        // commit lai) tao trang thai trung gian rong va batch
+        // net no-op de editor controlled echo tach buoc/reset
+        // token giua chung khi go nhanh. Khong cat giua cap
+        // surrogate.
+        var prefix = 0
+        val maxPrefix = minOf(old.length, newDisplay.length)
+        while (prefix < maxPrefix &&
+            old[prefix] == newDisplay[prefix]
+        ) {
+            prefix++
+        }
+        if (prefix > 0 && prefix < old.length &&
+            Character.isHighSurrogate(old[prefix - 1])
+        ) {
+            prefix--
+        }
+        val deleteCount = old.length - prefix
+        val tailText = newDisplay.substring(prefix)
+        // Range tuyet doi cho replaceText API34 chi khi con tro
+        // biet chac dang o cuoi display (thu gon tai
+        // expectedCursor hoac duoi autocomplete bat dau tai do).
+        val rangeKnown = expectedCursor >= 0 &&
+            selectionStart == expectedCursor &&
+            expectedCursor - deleteCount >= 0
+        val ops: List<Op> = if (deleteCount == 0) {
+            listOf(Op.Append(tailText, selLen))
+        } else {
             listOf(
-                Op.Append(
-                    newDisplay.substring(old.length), selLen,
+                Op.Replace(
+                    deleteCount, tailText, selLen,
+                    replaceStart = if (rangeKnown) {
+                        expectedCursor - deleteCount
+                    } else {
+                        -1
+                    },
+                    replaceEnd = if (rangeKnown) {
+                        selectionEnd
+                    } else {
+                        -1
+                    },
+                    oldDisplay = old,
+                    newDisplay = newDisplay,
                 ),
             )
-        } else {
-            listOf(Op.Replace(old.length, newDisplay, selLen))
         }
         val tail = committedTail
         if (tail != null) {
@@ -728,11 +734,35 @@ class DeterministicEditor {
         recordEcho(
             fromStart, fromEnd, expectedCursor, expectedCursor,
             unknownFromStart = unknownFrom,
-            unknownFromEnd = unknownFrom,
+            unknownFromEnd = unknownFrom + selLen,
             unknownToStart =
                 unknownFrom + newDisplay.length - old.length,
             unknownToEnd =
                 unknownFrom + newDisplay.length - old.length,
+            // Hai dang trung gian kha thi: replaceText API34
+            // (setSelection vung thay the roi commit) va
+            // delete+commit (vung chon truot lui roi commit).
+            intermediateSteps = if (deleteCount > 0 &&
+                fromStart >= 0
+            ) {
+                listOf(
+                    (fromStart - deleteCount) to fromEnd,
+                    (fromStart - deleteCount) to
+                        (fromEnd - deleteCount),
+                )
+            } else {
+                emptyList()
+            },
+            unknownIntermediateSteps = if (deleteCount > 0) {
+                listOf(
+                    (unknownFrom - deleteCount) to
+                        (unknownFrom + selLen),
+                    (unknownFrom - deleteCount) to
+                        (unknownFrom - deleteCount + selLen),
+                )
+            } else {
+                emptyList()
+            },
         )
         return ops
     }
@@ -751,7 +781,6 @@ class DeterministicEditor {
     /** Bo token khong sua editor (lech echo/doi o/gui tin).
      *  Echo tre cua token cu thanh stale, khong de trang thai. */
     fun abandonToken() {
-        ambiguousResidue = null
         sentDisplay = ""
         autocompleteTail = false
         moveQueueToStale()
@@ -999,10 +1028,15 @@ class DeterministicEditor {
      * van tuyet doi (0,0). Vi tri sau do chua biet.
      */
     fun noteEnterKey() {
+        // v7.1 Service goi TRUOC performEditorAction/phim
+        // Enter: quen token truoc khi app gui+xoa, echo/onChange
+        // tre sau clear khong con token de hoi chu cuoi.
+        awaitingSendClear = true
+        sendClearBeforeNewTyping = true
+        possibleExternalClear = false
         val (fromStart, fromEnd) = predictedFrom()
         val unknownFrom = unknownCursorOffset
         val unknownBaseId = currentUnknownBaseId
-        ambiguousResidue = null
         sentDisplay = ""
         autocompleteTail = false
         expectedCursor = -1
@@ -1035,10 +1069,130 @@ class DeterministicEditor {
         setTail("")
     }
 
+    /**
+     * Enter NEWLINE: token da chot truoc khi commit newline,
+     * nhung app co the dung newline lam gui+xoa sach. Danh dau
+     * de finish/restart khong ghi lai va clear ke tiep duoc
+     * coi la gui tin; go tiep binh thuong thi co tu tat trong
+     * recordEcho.
+     */
+    fun notePossibleExternalClear() {
+        possibleExternalClear = true
+    }
+
+    enum class ReadbackVerdict {
+        OK,
+        DELETE_SWALLOWED,
+        COMMIT_SWALLOWED,
+        UNKNOWN,
+    }
+
+    /**
+     * Phan loai anh chup truoc con tro sau mot Replace
+     * delete+commit (duong fallback khong replaceText):
+     * - ket thuc dung display moi: OK.
+     * - ket thuc display cu + duoi moi: delete bi nuot nhung
+     *   commit da vao (bang chung duong, sua duoc 1 lan).
+     * - ket thuc tien to chung, khong phai display cu: delete
+     *   da vao, commit bi nuot (commit lai duoi 1 lan).
+     * - con lai (gom anh chup cu con display cu: chua ap dung
+     *   hoac ca hai bi nuot, khong phan biet duoc): UNKNOWN,
+     *   khong sua mu de tranh nhan doi o editor bat dong bo.
+     */
+    fun classifyReplaceReadback(
+        beforeCursor: String?,
+        op: Op.Replace,
+        // Vi tri con tro that doc duoc (do dai van ban truoc
+        // con tro khi cua so doc vuot dau van ban) va vi tri
+        // ky vong: bang chung vi tri thang hinh dang chu khi
+        // dang hong trung duoi dang dung (cac -> cacac van
+        // ket thuc bang cac). -1 = khong biet.
+        actualCursor: Int = -1,
+        expectedCursorPos: Int = -1,
+    ): ReadbackVerdict {
+        if (beforeCursor == null) return ReadbackVerdict.UNKNOWN
+        val prefix = op.newDisplay.dropLast(op.text.length)
+        val corrupted = op.oldDisplay + op.text
+        if (actualCursor >= 0 && expectedCursorPos >= 0) {
+            return when {
+                actualCursor == expectedCursorPos &&
+                    (op.newDisplay.isEmpty() ||
+                        beforeCursor.endsWith(op.newDisplay)) ->
+                    ReadbackVerdict.OK
+                actualCursor ==
+                    expectedCursorPos + op.deleteCount &&
+                    beforeCursor.endsWith(corrupted) ->
+                    ReadbackVerdict.DELETE_SWALLOWED
+                actualCursor ==
+                    expectedCursorPos - op.text.length &&
+                    op.text.isNotEmpty() &&
+                    beforeCursor.endsWith(prefix) ->
+                    ReadbackVerdict.COMMIT_SWALLOWED
+                else -> ReadbackVerdict.UNKNOWN
+            }
+        }
+        return when {
+            beforeCursor.endsWith(op.newDisplay) &&
+                op.newDisplay.isNotEmpty() ->
+                ReadbackVerdict.OK
+            op.text.isNotEmpty() &&
+                beforeCursor.endsWith(corrupted) ->
+                ReadbackVerdict.DELETE_SWALLOWED
+            op.text.isNotEmpty() &&
+                beforeCursor.endsWith(prefix) &&
+                !beforeCursor.endsWith(op.oldDisplay) ->
+                ReadbackVerdict.COMMIT_SWALLOWED
+            op.newDisplay.isEmpty() &&
+                !beforeCursor.endsWith(op.oldDisplay) ->
+                ReadbackVerdict.OK
+            else -> ReadbackVerdict.UNKNOWN
+        }
+    }
+
+    /**
+     * Dong bo lai sentDisplay theo display that da chung minh
+     * bang doc lai sau repair that bai: chi nhan display la
+     * tien to cua display ky vong (commit bi nuot) de phim sau
+     * append phan thieu thay vi xoa nham ky tu khac.
+     */
+    fun noteVerifiedDisplay(actualDisplay: String) {
+        if (sentDisplay.startsWith(actualDisplay)) {
+            sentDisplay = actualDisplay
+        }
+    }
+
+    /**
+     * Repair delete-bi-nuot da chung minh bang doc lai: ky
+     * vong batch goc (delete roi commit) khong con dung voi
+     * echo that (commit vao thang tu [fromStart], repair xoa
+     * duoi+phan thua roi commit lai duoi). Rut batch goc khoi
+     * hang doi va ghi dung chuoi echo repair de echo tre khong
+     * reset token sau khi text da sua dung.
+     */
+    fun noteDeleteSwallowedRepair(
+        fromStart: Int,
+        tailLength: Int,
+        deleteCount: Int,
+    ) {
+        val lastBatchId = expectedEchoes.lastOrNull()?.batchId
+        if (lastBatchId != null) {
+            expectedEchoes.removeAll { it.batchId == lastBatchId }
+        }
+        if (fromStart < 0 || expectedCursor < 0) return
+        recordEcho(
+            fromStart, fromStart, expectedCursor, expectedCursor,
+            intermediateSteps = listOf(
+                (fromStart + tailLength) to
+                    (fromStart + tailLength),
+                (fromStart - deleteCount) to
+                    (fromStart - deleteCount),
+            ),
+        )
+    }
+
     /** Vuot spacebar doi con tro / mat InputConnection: vi tri
      *  moi chua biet, token bo, echo tre thanh stale. */
     fun noteCursorMoved() {
-        ambiguousResidue = null
         sentDisplay = ""
         autocompleteTail = false
         expectedCursor = -1
@@ -1051,7 +1205,6 @@ class DeterministicEditor {
 
     /** Doi o nhap: quen moi trang thai, khong sua editor cu/moi. */
     fun resetForFieldChange() {
-        ambiguousResidue = null
         sentDisplay = ""
         autocompleteTail = false
         expectedCursor = -1
@@ -1071,6 +1224,9 @@ class DeterministicEditor {
         perStepEchoEvidence = false
         strongCoalescedEchoEvidence = false
         coalescedOrDroppedNoOpEvidence = false
+        awaitingSendClear = false
+        possibleExternalClear = false
+        sendClearBeforeNewTyping = false
         setTail("")
     }
 
@@ -1442,171 +1598,6 @@ class DeterministicEditor {
             }
         }
         return matches
-    }
-
-    /**
-     * Nhan dien transition trung residue composite de tri
-     * hoan quyet dinh reset (ambiguous), thay vi het hieu
-     * luc residue/reset ngay theo tuoi nhu truoc: echo
-     * per-key-step den tre hon cua tuoi cu (pheej dung, echo
-     * 3 -> 2 -> 1 -> 0 -> 3 tuoi 101ms tro len) trung het
-     * tap settled o transition dau, chi chuoi step tiep theo
-     * moi phan biet duoc. Dieu kien vao ambiguous:
-     *
-     * - Con tro ky vong la diem cuoi mot batch residue no-op
-     *   (song hoac stale), transition roi khoi diem cuoi toi
-     *   mot vi tri trung gian trong chuoi step kha thi cua
-     *   batch (xuong diem sau nhat cua buoc xoa roi len lai
-     *   diem cuoi; moi mode fallback/composite gop deu nam
-     *   trong chuoi nay duoi dang nhay qua buoc).
-     * - Hang doi song settled that (rong hoac chi con
-     *   residue): vao ambiguous bat ke tuoi batch/token da
-     *   bien doi truoc hay chua. Echo chuoi hoan tat thi giu
-     *   token de bien doi tiep (pheej + s = phế o tuoi
-     *   101/150/300/1000ms nhu nhau); tap/clear thi khong co
-     *   chuoi, phim ke bi buffer toi timeout roi reset xu ly
-     *   tai vi tri tap (residue tap W=0 van dung, chi tre
-     *   phim dau toi da timeout).
-     * - Echo con pending trong hang doi song: uu tien echo
-     *   cua minh nhu cu, chi residue qua tuoi settled lon
-     *   kem bang chung cau truc (echo gop/bo no-op, residue
-     *   nam sau echo pending, nhieu batch residue, residue
-     *   stale) moi vao ambiguous thay vi reset ngay; chuoi
-     *   hoan tat van cuu token khi go chen echo tre.
-     * - Transition trung echo stale/exact cua batch khac
-     *   (khong phai residue) thi la echo cua minh, khong vao
-     *   ambiguous.
-     *
-     * Tra trang thai ambiguous de caller ghi nhan, null khi
-     * transition khong trung residue hoac uu tien echo.
-     */
-    private fun detectAmbiguousResidue(
-        oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int,
-    ): AmbiguousResidue? {
-        if (sentDisplay.isEmpty() || expectedCursor < 0 ||
-            oldStart != expectedCursor || oldEnd != expectedCursor ||
-            newStart != newEnd || newStart == oldStart
-        ) {
-            return null
-        }
-        val isResidue: (EchoExpectation) -> Boolean = {
-            isNoOpBatch(it) && batchEndsAt(it, expectedCursor) &&
-                !it.unknownBase
-        }
-        val liveResidue = expectedEchoes.filter(isResidue)
-        val staleResidue = staleEchoes.filter(isResidue)
-        if (liveResidue.isEmpty() && staleResidue.isEmpty()) {
-            return null
-        }
-        // Echo that cua batch khac trung transition nay thi
-        // van la echo cua minh, khong phai tap/clear.
-        val staleOwnEcho = batchPrefixMatches(
-            staleEchoes, oldStart, oldEnd, newStart, newEnd,
-        ) { !isResidue(it) }.isNotEmpty()
-        if (staleOwnEcho) return null
-        val exact = exactEchoIndex(
-            oldStart, oldEnd, newStart, newEnd,
-        )
-        if (exact >= 0 && !isResidue(expectedEchoes[exact])) {
-            return null
-        }
-        // Ung vien chuoi step theo tung batch residue.
-        val candidates = mutableListOf<AmbiguousCandidate>()
-        val residueBatches = (liveResidue + staleResidue)
-            .groupBy { it.batchId }
-        for ((batchId, steps) in residueBatches) {
-            val deepest = steps.minOf {
-                minOf(it.fromStart, it.toStart)
-            }
-            if (deepest >= expectedCursor ||
-                newStart < deepest
-            ) {
-                continue
-            }
-            val sequence = (expectedCursor downTo deepest) +
-                ((deepest + 1)..expectedCursor)
-            val progress = sequence.indexOf(newStart)
-            if (progress <= 0 ||
-                progress >= sequence.lastIndex
-            ) {
-                continue
-            }
-            candidates.add(
-                AmbiguousCandidate(batchId, sequence, progress),
-            )
-        }
-        if (candidates.isEmpty()) return null
-        val settledQueue = expectedEchoes.isEmpty() ||
-            liveResidue.size == expectedEchoes.size
-        if (!settledQueue) {
-            val nowMs = nowMsProvider()
-            val matchingAgeMs = (liveResidue + staleResidue)
-                .filter { e ->
-                    candidates.any { it.batchId == e.batchId }
-                }
-                .minOf { nowMs - it.batchSentMs }
-            val firstResidueIndex =
-                expectedEchoes.indexOfFirst(isResidue)
-            val strongEvidence =
-                coalescedOrDroppedNoOpEvidence ||
-                    staleResidue.isNotEmpty() ||
-                    firstResidueIndex > 0 ||
-                    residueBatches.size >= 2
-            if (!strongEvidence ||
-                matchingAgeMs <= SETTLED_RESIDUE_MS
-            ) {
-                return null
-            }
-        }
-        return AmbiguousResidue(
-            endpoint = expectedCursor,
-            currentPos = newStart,
-            candidates = candidates,
-            lastStepMs = nowMsProvider(),
-        )
-    }
-
-    /**
-     * Chuoi step ambiguous hoan tat toi diem cuoi batch: la
-     * echo cua minh, rut residue batch do khoi hang doi/stale,
-     * giu token + con tro ky vong de bien doi tiep.
-     */
-    private fun confirmAmbiguousEcho(
-        candidate: AmbiguousCandidate,
-    ) {
-        ambiguousResidue = null
-        expectedEchoes.removeAll { it.batchId == candidate.batchId }
-        staleEchoes.removeAll { it.batchId == candidate.batchId }
-        consumedBatchStepChain.removeAll {
-            it.batchId == candidate.batchId
-        }
-        selectionStart = expectedCursor
-        selectionEnd = expectedCursor
-        autocompleteTail = false
-    }
-
-    /**
-     * Ambiguous ket thuc la tap/clear ngoai (timeout buffer
-     * phim, hoac transition tiep theo dut chuoi): reset token
-     * tai vi tri hien tai cua chuoi, residue/echo dang cho
-     * sang stale de chuoi echo that den sau van bi nuot,
-     * khong de len token moi. Tra true khi co ambiguous.
-     * Service goi khi het [AMBIGUOUS_RESIDUE_TIMEOUT_MS] tu
-     * step cuoi ma chuoi chua hoan tat, roi reset mo hinh raw
-     * token va flush phim da buffer tai vi tri tap.
-     */
-    fun expireAmbiguousResidue(): Boolean {
-        val ambiguous = ambiguousResidue ?: return false
-        ambiguousResidue = null
-        moveQueueToStale()
-        sentDisplay = ""
-        autocompleteTail = false
-        expectedCursor = ambiguous.currentPos
-        selectionStart = ambiguous.currentPos
-        selectionEnd = ambiguous.currentPos
-        newUnknownBase()
-        setTail("")
-        return true
     }
 
     /**
@@ -2000,6 +1991,45 @@ class DeterministicEditor {
     }
 
     /**
+     * Echo trung gian trong batch dang cho: editor tach commit
+     * nhieu ky tu thanh tung ky tu (1 -> 2 -> 3 -> 4) hoac
+     * delete nhieu ky tu thanh tung buoc, oldSel lien mach voi
+     * echo truoc/dau vao batch va newSel di don dieu ve dich
+     * cua buoc dau hang doi. Khong rut hang doi, khong reset
+     * token; echo cuoi khop exact/composite moi rut. Lech ro
+     * ngoai pham vi nay (tap xa, app xoa sach ve 0 khi batch
+     * khong xoa toi 0) van mismatch reset.
+     */
+    private fun isPendingBatchIntermediate(
+        oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int,
+    ): Boolean {
+        val head = expectedEchoes.firstOrNull() ?: return false
+        if (head.unknownBase || oldStart < 0 ||
+            newStart != newEnd
+        ) {
+            return false
+        }
+        val chained =
+            (oldStart == lastReportedStart &&
+                oldEnd == lastReportedEnd) ||
+                (oldStart == head.fromStart &&
+                    (head.fromEnd < 0 || oldEnd == head.fromEnd)) ||
+                (oldStart == head.batchFromStart &&
+                    (head.batchFromEnd < 0 ||
+                        oldEnd == head.batchFromEnd))
+        if (!chained) return false
+        return when {
+            head.toStart > head.fromStart ->
+                oldStart in head.fromStart..head.toStart &&
+                    newStart in oldStart..head.toStart
+            head.toStart < head.fromStart ->
+                oldStart in head.toStart..head.fromStart &&
+                    newStart in head.toStart..oldStart
+            else -> false
+        }
+    }
+
+    /**
      * Phan loai echo onUpdateSelection theo chuyen doi
      * oldSel -> newSel. Khong bao gio sua text o day. Lech ky
      * vong thi reset token + duoi theo doi, con tro moi tro
@@ -2015,84 +2045,32 @@ class DeterministicEditor {
             // ket luan, giu nguyen trang thai.
             return SelectionVerdict.OWN_ECHO
         }
-        // Dang ambiguous: transition tiep theo hoac noi chuoi
-        // step toi diem cuoi batch (echo, giu token), hoac dut
-        // chuoi (tap/clear, reset roi xu ly transition nay
-        // trong trang thai da reset). Transition trung lap
-        // dung vi tri hien tai thi giu ambiguous cho tiep.
-        val ambiguous = ambiguousResidue
-        if (ambiguous != null) {
-            if (oldStart == ambiguous.currentPos &&
-                oldEnd == ambiguous.currentPos &&
-                newStart == newEnd
-            ) {
-                if (newStart == ambiguous.currentPos) {
-                    lastReportedStart = newStart
-                    lastReportedEnd = newEnd
-                    return SelectionVerdict.OWN_ECHO
-                }
-                var advanced = false
-                var confirmed: AmbiguousCandidate? = null
-                for (candidate in ambiguous.candidates) {
-                    val index = candidate.sequence
-                        .withIndex()
-                        .firstOrNull {
-                            it.index > candidate.progress &&
-                                it.value == newStart
-                        }?.index
-                    if (index != null) {
-                        candidate.progress = index
-                        advanced = true
-                        if (index ==
-                            candidate.sequence.lastIndex &&
-                            confirmed == null
-                        ) {
-                            // Nhieu batch residue giong het nhau
-                            // cung hoan tat chuoi: echo FIFO la
-                            // cua batch som nhat, rut batch do,
-                            // batch sau con lai cho echo cua no.
-                            confirmed = candidate
-                        }
-                    }
-                }
-                if (confirmed != null) {
-                    confirmAmbiguousEcho(confirmed)
-                    lastReportedStart = newStart
-                    lastReportedEnd = newEnd
-                    return SelectionVerdict.OWN_ECHO
-                }
-                if (advanced) {
-                    ambiguous.currentPos = newStart
-                    ambiguous.lastStepMs = nowMsProvider()
-                    selectionStart = newStart
-                    selectionEnd = newEnd
-                    lastReportedStart = newStart
-                    lastReportedEnd = newEnd
-                    return SelectionVerdict.OWN_ECHO
-                }
-            }
-            // Dut chuoi: transition ambiguous la tap/clear.
-            // Reset token tai vi tri do, xu ly transition nay
-            // tiep trong trang thai reset, bao MISMATCH de
-            // Service xoa raw token + flush phim buffer.
-            expireAmbiguousResidue()
-            onSelection(oldStart, oldEnd, newStart, newEnd)
-            return SelectionVerdict.MISMATCH_RESET
-        }
-        // Transition trung residue composite: tri hoan quyet
-        // dinh, vao ambiguous cho chuoi step thay vi reset
-        // ngay theo tuoi (echo tre va tap settled trung het
-        // o transition dau). Token giu nguyen, Service buffer
-        // phim ke toi khi chuoi hoan tat/timeout.
-        val detectedAmbiguous = detectAmbiguousResidue(
-            oldStart, oldEnd, newStart, newEnd,
-        )
-        if (detectedAmbiguous != null) {
-            ambiguousResidue = detectedAmbiguous
-            selectionStart = newStart
-            selectionEnd = newEnd
-            lastReportedStart = newStart
-            lastReportedEnd = newEnd
+        // v7.1 khong con ambiguous buffer/timeout: transition
+        // trung buoc cua op dang cho la echo cua minh (giu
+        // token, phim user khong bi giu lai), chi lech ro khong
+        // khop bat ky buoc/composite/stale nao moi reset o
+        // nhanh mismatch ben duoi. Clear (0,0) sau gui tin khi
+        // chua go tin moi la clear that: con tro ve 0, huy moi
+        // ky vong pending sang stale, khong hoi token.
+        if (newStart == 0 && newEnd == 0 &&
+            sentDisplay.isEmpty() &&
+            (sendClearBeforeNewTyping || possibleExternalClear)
+        ) {
+            awaitingSendClear = false
+            possibleExternalClear = false
+            sendClearBeforeNewTyping = false
+            moveQueueToStale()
+            // Rut ky vong clear stale neu con, de tap ve 0 sau
+            // nay khong bi nuot nhu echo clear cu.
+            staleEchoes.removeAll { it.clearToZero }
+            expectedCursor = 0
+            selectionStart = 0
+            selectionEnd = 0
+            autocompleteTail = false
+            newUnknownBase()
+            setTail("")
+            lastReportedStart = 0
+            lastReportedEnd = 0
             return SelectionVerdict.OWN_ECHO
         }
         run {
@@ -2253,6 +2231,14 @@ class DeterministicEditor {
                 lastReportedEnd = newEnd
                 return SelectionVerdict.OWN_ECHO
             }
+            if (isPendingBatchIntermediate(
+                    oldStart, oldEnd, newStart, newEnd,
+                )
+            ) {
+                lastReportedStart = newStart
+                lastReportedEnd = newEnd
+                return SelectionVerdict.OWN_ECHO
+            }
         }
         lastReportedStart = newStart
         lastReportedEnd = newEnd
@@ -2274,6 +2260,20 @@ class DeterministicEditor {
                     autocompleteTail = false
                     SelectionVerdict.OWN_ECHO
                 }
+                // Echo trung gian cua batch dang cho, hoac echo
+                // ha dung con tro ky vong trong khi con op cho
+                // (editor gop/bo buoc trung gian): giu token,
+                // khong reset, khong giu phim user.
+                hasPendingEchoes &&
+                    (newStart == expectedCursor ||
+                        isPendingBatchIntermediate(
+                            oldStart, oldEnd, newStart, newEnd,
+                        )) -> {
+                    selectionStart = newStart
+                    selectionEnd = newEnd
+                    autocompleteTail = false
+                    SelectionVerdict.OWN_ECHO
+                }
                 expectedEchoes.isEmpty() && expectedCursor < 0 &&
                     sentDisplay.isEmpty() -> {
                     expectedCursor = newStart
@@ -2284,7 +2284,13 @@ class DeterministicEditor {
                     SelectionVerdict.LEARNED
                 }
                 else -> {
+                    // Lech ro va khong khop op cho nao: tap/app
+                    // gui+xoa sach/doi o. Huy moi ky vong pending
+                    // sang stale, quen token, khong sua text o day.
                     moveQueueToStale()
+                    awaitingSendClear = false
+                    possibleExternalClear = false
+                    sendClearBeforeNewTyping = false
                     sentDisplay = ""
                     autocompleteTail = false
                     expectedCursor = newStart
@@ -2367,26 +2373,5 @@ class DeterministicEditor {
         private const val TAIL_MAX = 64
         private const val MAX_ECHO_BATCHES = 64
 
-        /**
-         * Cua buffer phim khi ambiguous: Service giu phim ke
-         * toi da khoang nay tu step chuoi cuoi, chuoi hoan tat
-         * trong cua thi phim xu ly nhu bien doi tiep, het cua
-         * thi coi tap/clear reset roi flush phim tai vi tri
-         * tap. Danh doi do tre: chi phim dau sau tap dung vi
-         * tri trung residue (hoac go chen luc echo giao do
-         * dang) moi tre, toi da khoang nay; go thuong khong
-         * qua buffer. Echo step giao cach nhau qua khoang nay
-         * thi bi coi tap, khong phan biet duoc nua.
-         */
-        const val AMBIGUOUS_RESIDUE_TIMEOUT_MS = 200L
-
-        /**
-         * Tuoi residue batch no-op de vao ambiguous khi echo
-         * con pending trong hang doi: qua khoang nay kem bang
-         * chung cau truc thi transition trung residue khong
-         * con uu tien echo thang, ma tri hoan cho chuoi step.
-         * Hang doi settled thi vao ambiguous bat ke tuoi.
-         */
-        private const val SETTLED_RESIDUE_MS = 800L
     }
 }

@@ -910,6 +910,20 @@ class KeyboardCanvasView(context: Context) : View(context) {
             MotionEvent.ACTION_POINTER_DOWN -> {
                 val idx = event.actionIndex
                 val id = event.getPointerId(idx)
+                // Mot pointer mot phim: ACTION_DOWN la cu chi
+                // moi, pointer cu con sot (CANCEL bi mat/view
+                // reattach) phai cancel truoc, khong dispatch
+                // lai. POINTER_DOWN trung pointerId dang giu
+                // phim thi bo qua, tranh nhan doi phim (o -> oo)
+                // khi rollover nhanh.
+                if (event.actionMasked ==
+                    MotionEvent.ACTION_DOWN &&
+                    pointers.isNotEmpty()
+                ) {
+                    clearPressed()
+                } else if (pointers.containsKey(id)) {
+                    return true
+                }
                 val x = event.getX(idx)
                 val y = event.getY(idx)
                 val stripIdx = stripIndexAt(x, y)
@@ -939,6 +953,16 @@ class KeyboardCanvasView(context: Context) : View(context) {
                     l.onKeyDown(cell.key, id, x + viewLoc[0])
                     if (l.hasLongPress(cell.key)) {
                         val runnable = Runnable {
+                            // Chi ban khi pointer con giu dung
+                            // phim nay va chua ban lan nao: UP/
+                            // CANCEL/clearPressed da huy runnable,
+                            // day la luoi an toan cho runnable sot
+                            // sau khi pointerId duoc tai dung.
+                            if (pointers[id] !== state ||
+                                state.longPressFired
+                            ) {
+                                return@Runnable
+                            }
                             state.longPressFired =
                                 l.onKeyLongPress(cell.key)
                             if (state.longPressFired) {
