@@ -367,13 +367,31 @@ object StickerStore {
                 // Khóa sắp xếp tính một lần/file: sortedByDescending
                 // gọi lastModified() (stat đĩa) ở mỗi phép so sánh,
                 // vài nghìn stat cho vài trăm sticker nhập (v3.7).
+                // v7.7: sticker Telegram chuẩn hoá (tên tg_<bộ>_
+                // <vị trí>_...) hiện đúng thứ tự gốc của bộ;
+                // sắp mtime giảm dần như cũ đảo ngược cả bộ
+                // (sticker cuối lên đầu). File nhập thường
+                // (ZIP/WhatsApp/ảnh lẻ) giữ nguyên mtime giảm
+                // dần, xếp sau khối Telegram có thứ tự.
                 val stickers = dir.listFiles()
                     ?.filter {
                         it.isFile &&
                             it.extension.lowercase() in IMAGE_EXTS
                     }
-                    ?.map { it to it.lastModified() }
-                    ?.sortedByDescending { it.second }
+                    ?.map {
+                        Triple(
+                            it,
+                            TelegramStickerLogic.orderKey(it.name),
+                            it.lastModified(),
+                        )
+                    }
+                    ?.sortedWith(
+                        compareBy<Triple<File, Pair<String, Int>?, Long>> {
+                            if (it.second == null) 1 else 0
+                        }.thenBy { it.second?.first ?: "" }
+                            .thenBy { it.second?.second ?: 0 }
+                            .thenByDescending { it.third },
+                    )
                     ?.map { it.first }
                     ?.map {
                         Sticker(

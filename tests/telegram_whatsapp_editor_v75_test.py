@@ -11,7 +11,7 @@ sua ho loi editor partial whatsapp->wwh.
    trong muc Nhap sticker, SAF OpenDocumentTree +
    takePersistableUriPermission, khong quyen nguy hiem moi,
    khong token/key tho trong code import, TGS->GIF qua
-   Lottie, ZIP import cu giu nguyen, versionCode 62/7.6,
+   Lottie, ZIP import cu giu nguyen, versionCode 63/7.7,
    update.json khong doi version (OTA rieng).
 Chay: python3 tests/telegram_whatsapp_editor_v75_test.py
 """
@@ -52,8 +52,8 @@ gradle = (ROOT / "app/build.gradle.kts").read_text()
 manifest = (ROOT / "app/src/main/AndroidManifest.xml").read_text()
 
 # Version + dependency TGS
-check("versionCode 62", "versionCode = 62" in gradle)
-check("versionName 7.6", 'versionName = "7.6"' in gradle)
+check("versionCode 63", "versionCode = 63" in gradle)
+check("versionName 7.7", 'versionName = "7.7"' in gradle)
 check("lottie dependency", "com.airbnb.android:lottie:" in gradle)
 
 # UI import Telegram/WhatsApp trong muc Nhap sticker
@@ -81,17 +81,20 @@ check("api stickerapi", "stickerapi.sbs" in tg_kt
 check("khong bot token trong code",
       not re.search(r"bot\d+:[A-Za-z0-9_-]{20,}", tg_kt + main_kt)
       and "api.telegram.org/bot" not in tg_kt)
-check("tai tuan tu thu lai 3 lan",
-      "downloadWithRetry" in tg_kt and "0 until 3" in tg_kt)
+check("tai song song gioi han + thu lai 3 lan (v7.7)",
+      "downloadWithRetry" in tg_kt and "0 until 3" in tg_kt
+      and "newFixedThreadPool(3)" in tg_kt)
 check("chi host api", "resolveApiUrl" in tg_kt
       and "API_HOST" in tg_kt)
 check("tgs doi gif", "TgsToGif.convert" in tg_kt
       and "LottieCompositionFactory" in tgs_kt
       and "encodeFrames" in tgs_kt)
-check("video fallback anh tinh",
-      "isVideo" in tg_kt and "STATIC_FALLBACK" in tg_kt)
-check("import qua StickerImporter khử trung SHA",
-      "StickerImporter.importStreams" in tg_kt)
+check("video doi gif, loi moi fallback tinh (v7.7)",
+      "WebmToGif.convert" in tg_kt
+      and "static-fallback" in tg_kt)
+check("khu trung SHA + validate cau truc (v7.7)",
+      "sha256Hex" in tg_kt
+      and "StickerImporter.validateImage" in tg_kt)
 check("loi telegram phan loai",
       all(x in tg_kt for x in
           ("INVALID_LINK", "NOT_FOUND", "NETWORK", "EMPTY")))

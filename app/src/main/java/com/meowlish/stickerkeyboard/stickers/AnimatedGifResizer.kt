@@ -191,6 +191,11 @@ object AnimatedGifResizer {
         height: Int,
         targetMaxPx: Int = DEFAULT_TARGET_MAX_PX,
         maxOutputBytes: Int = MAX_OUTPUT_BYTES,
+        // v7.7 WebM Telegram: thumbnail gốc đục toàn khung
+        // (video meme full-bleed, không alpha_mode) thì cấm
+        // tách nền, tránh flood xóa nhầm nền đen thật của
+        // sticker đục. Mặc định true giữ nguyên mọi đường cũ.
+        removeBackground: Boolean = true,
     ): Result? {
         if (frames.size < 2 || width <= 0 || height <= 0 ||
             width.toLong() * height > MAX_CANVAS_PIXELS ||
@@ -217,8 +222,9 @@ object AnimatedGifResizer {
                 index += stride
             }
             if (kept.size < 2) return null
-            val decoded = finishDecoded(width, height, kept, 0)
-                ?: return null
+            val decoded = finishDecoded(
+                width, height, kept, 0, removeBackground,
+            ) ?: return null
             encodeDecoded(decoded, targetMaxPx, maxOutputBytes)
         } catch (e: Exception) {
             null
@@ -555,10 +561,15 @@ object AnimatedGifResizer {
         height: Int,
         frames: List<Frame>,
         loopCount: Int?,
+        removeBackground: Boolean = true,
     ): Decoded? {
         if (frames.isEmpty()) return null
         val (bgProcessed, backgroundRemoved, bgColor) =
-            removeBackgroundConsistent(frames, width, height)
+            if (removeBackground) {
+                removeBackgroundConsistent(frames, width, height)
+            } else {
+                Triple(frames, false, null)
+            }
         // Lấp thân sáng bị ăn mọi frame (v3.5): nguồn đã trong
         // suốt sẵn thì lỗ kín sandwich; vừa tách nền đục thì
         // closing bịt khe hở viền mà flood có thể đã lọt qua

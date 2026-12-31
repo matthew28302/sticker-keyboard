@@ -973,6 +973,15 @@ class MainActivity : AppCompatActivity() {
                                 ),
                             )
                         }
+                        if (result.replaced > 0) {
+                            lines.add(
+                                getString(
+                                    R.string
+                                        .import_telegram_extra_replaced,
+                                    result.replaced,
+                                ),
+                            )
+                        }
                         if (result.downloadFailed > 0) {
                             lines.add(
                                 getString(

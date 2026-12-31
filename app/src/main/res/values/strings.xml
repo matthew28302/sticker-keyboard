@@ -271,7 +271,7 @@
     <string name="import_renamed">Đã đổi tên nhóm</string>
     <!-- Nhập Telegram/WhatsApp một chạm (v7.5) -->
     <string name="import_telegram_title">Nhập bộ sticker Telegram</string>
-    <string name="import_telegram_desc">Dán link bộ sticker Telegram (vd https://t.me/addstickers/MemePhuc) rồi bấm nhập: app tự tải cả bộ vào tab Của tôi, sticker tĩnh giữ WebP trong suốt, sticker động đổi thành GIF. Không cần đăng nhập hay bot token.</string>
+    <string name="import_telegram_desc">Dán link bộ sticker Telegram (vd https://t.me/addstickers/MemePhuc) rồi bấm nhập: app tự tải cả bộ vào tab Của tôi, sticker tĩnh giữ trong suốt đúng tỉ lệ, sticker động và video đổi thành GIF giữ chuyển động, đúng thứ tự bộ. Không cần đăng nhập hay bot token.</string>
     <string name="import_telegram_hint">https://t.me/addstickers/…</string>
     <string name="import_telegram_button">Nhập bộ Telegram</string>
     <string name="import_telegram_progress_title">Đang nhập bộ Telegram</string>
@@ -279,7 +279,8 @@
     <string name="import_telegram_done">Đã nhập %1$d/%2$d sticker vào nhóm “%3$s” ở tab Của tôi.</string>
     <string name="import_telegram_extra_duplicates">%1$d sticker đã có sẵn, không nhập trùng.</string>
     <string name="import_telegram_extra_animated">%1$d sticker động đã đổi thành GIF.</string>
-    <string name="import_telegram_extra_static">%1$d sticker video/động không đổi được, đã lấy ảnh tĩnh của sticker đó.</string>
+    <string name="import_telegram_extra_static">%1$d sticker video/động chưa đổi được, đã lấy ảnh tĩnh của sticker đó; nhập lại sau để thử bổ sung bản động.</string>
+    <string name="import_telegram_extra_replaced">%1$d sticker bản cũ sai định dạng đã được thay bằng bản chuẩn.</string>
     <string name="import_telegram_extra_failed">%1$d sticker tải không được, bấm nhập lại để thử bổ sung phần thiếu.</string>
     <string name="import_telegram_fail_invalid">Link chưa đúng dạng bộ sticker Telegram. Dán link kiểu https://t.me/addstickers/TenBo nhé.</string>
     <string name="import_telegram_fail_not_found">Không tìm thấy bộ sticker “%1$s” trên Telegram. Kiểm tra lại link/tên bộ nhé.</string>
