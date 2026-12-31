@@ -299,6 +299,22 @@ private class Sim(val mode: Mode) {
                     det.abandonToken(); raw.clear()
                 }
             }
+            DeterministicEditor.ReadbackVerdict.NOT_DONE -> {
+                // v7.1 vong 3: fallback delete+commit 1 lan.
+                val oldS = selStart; val oldE = selEnd
+                val from = maxOf(0, selStart - op.deleteCount)
+                text.delete(from, selStart)
+                selEnd -= (selStart - from); selStart = from
+                if (op.text.isNotEmpty() ||
+                    op.selectionLength > 0
+                ) {
+                    text.replace(selStart, selEnd, op.text)
+                    selStart += op.text.length; selEnd = selStart
+                }
+                recordEcho(
+                    oldS, oldE, listOf(selStart to selEnd),
+                )
+            }
             DeterministicEditor.ReadbackVerdict
                 .COMMIT_SWALLOWED -> {
                 val oldS = selStart; val oldE = selEnd

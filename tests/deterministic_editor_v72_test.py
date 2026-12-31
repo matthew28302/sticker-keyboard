@@ -117,8 +117,8 @@ check("replaceText catch fallback",
       "catch (e: Exception)" in exec_block
       and "useReplaceText = false" in exec_block)
 check("replaceText hau kiem nhu fallback",
-      exec_block.count("replaceOpsToVerify.add(op)") == 1
-      and "verifyAndRepairReplace(ic, op)" in service)
+      exec_block.count("replaceOpsToVerify.add(") == 1
+      and "verifyAndRepairReplace(ic, op, commandFailed)" in service)
 check("append false hau kiem",
       "appendOpsToVerify" in exec_block
       and "verifyAndRepairAppend" in service)
