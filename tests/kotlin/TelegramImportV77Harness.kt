@@ -240,6 +240,324 @@ fun main() {
         alphaGif != null && alphaGif.transparentFraction > 0.3,
     )
 
+    // ---- Tester v7.7 FAIL 1: video dai, metadata sai/thieu ----
+    // Ke hoach lay mau het video, giam fps/canh khi dai.
+    val plan390 = TelegramStickerLogic.videoPlan(3_900)
+    check(
+        "video 3.90s lay het ~15fps",
+        plan390 != null && plan390.durationMs == 3_900L &&
+            plan390.frameCount in 55..62 && plan390.maxPx == 256 && !plan390.truncated,
+        "$plan390",
+    )
+    val plan504 = TelegramStickerLogic.videoPlan(5_040)
+    check(
+        "video 5.04s 12fps/224",
+        plan504 != null && plan504.frameCount in 58..62 &&
+            plan504.maxPx == 224 && !plan504.truncated,
+        "$plan504",
+    )
+    val plan1303 = TelegramStickerLogic.videoPlan(13_030)
+    check(
+        "video 13.03s 8fps/192 104 frame",
+        plan1303 != null && plan1303.frameCount == 104 &&
+            plan1303.delayMs == 125 && plan1303.maxPx == 192 &&
+            !plan1303.truncated,
+        "$plan1303",
+    )
+    val plan1200 = TelegramStickerLogic.videoPlan(12_000)
+    check(
+        "video 12.00s 96 frame",
+        plan1200 != null && plan1200.frameCount == 96 &&
+            !plan1200.truncated,
+        "$plan1200",
+    )
+    val planLong = TelegramStickerLogic.videoPlan(25_000)
+    check(
+        "video 25s cat tran 20s bao truncated",
+        planLong != null && planLong.truncated &&
+            planLong.durationMs == 20_000L &&
+            planLong.frameCount <= 120,
+        "$planLong",
+    )
+    check(
+        "probe toi tran 20s khong dung o 3s",
+        TelegramStickerLogic.probeTimesMs().last() == 20_000L &&
+            TelegramStickerLogic.probeTimesMs().size >= 25,
+    )
+    // Mo phong hash frame: doi toi het video that, sau do
+    // dung yen o frame cuoi (seek qua cuoi tra frame cuoi).
+    fun syntheticProbes(realMs: Long): List<Pair<Long, Int?>> =
+        TelegramStickerLogic.probeTimesMs().map { time ->
+            time to if (time < realMs) {
+                (time / 97).toInt() + 1
+            } else {
+                999_999
+            }
+        }
+    for (realMs in listOf(3_900L, 5_040L, 13_030L, 12_000L)) {
+        val analysis = TelegramStickerLogic.analyzeProbes(
+            syntheticProbes(realMs),
+        )
+        check(
+            "do duration ${realMs}ms khoang chua diem het",
+            analysis != null &&
+                analysis.searchLoMs < realMs &&
+                analysis.settledMs >= realMs &&
+                !analysis.stillChangingAtCap,
+            "$analysis",
+        )
+    }
+    // Pause giua chung roi doi tiep: khong coi la het video.
+    val pauseProbes = TelegramStickerLogic.probeTimesMs().map {
+        time ->
+        time to when {
+            time < 2_000 -> (time / 97).toInt() + 1
+            time < 6_000 -> 555
+            time < 9_000 -> (time / 89).toInt() + 7
+            else -> 999_999
+        }
+    }
+    val pauseAnalysis =
+        TelegramStickerLogic.analyzeProbes(pauseProbes)
+    check(
+        "pause giua video khong cat som",
+        pauseAnalysis != null &&
+            pauseAnalysis.searchLoMs >= 6_000 &&
+            pauseAnalysis.settledMs >= 9_000,
+        "$pauseAnalysis",
+    )
+    val capAnalysis = TelegramStickerLogic.analyzeProbes(
+        syntheticProbes(30_000),
+    )
+    check(
+        "con doi o tran 20s thi truncated",
+        capAnalysis != null && capAnalysis.stillChangingAtCap,
+        "$capAnalysis",
+    )
+    check(
+        "metadata dung duoi dung yen thi tin",
+        TelegramStickerLogic.metadataTrustworthy(
+            3_000, 42, 42, null,
+        ),
+    )
+    check(
+        "metadata sai nho hon that thi khong tin",
+        !TelegramStickerLogic.metadataTrustworthy(
+            10, 1, 2, 3,
+        ) && !TelegramStickerLogic.metadataTrustworthy(
+            3_000, 42, 43, 44,
+        ),
+    )
+
+    // ---- FAIL 3/4/6: manifest, thu tu moi, so huu, trung ----
+    val setHash = "abc123"
+    val fileA = TelegramStickerLogic.fileName(
+        setHash, 1, "aaaa0001", "webp",
+    )
+    val fileB = TelegramStickerLogic.fileName(
+        setHash, 5, "bbbb0002", "webp",
+    )
+    check(
+        "isManaged dung bo",
+        TelegramStickerLogic.isManagedFileName(fileA, setHash) &&
+            !TelegramStickerLogic.isManagedFileName(
+                fileA, "ffffff",
+            ) &&
+            !TelegramStickerLogic.isManagedFileName(
+                "anh-rieng-cua-user.webp", setHash,
+            ) &&
+            !TelegramStickerLogic.isManagedFileName(
+                "imp_123_0_abcd.webp", setHash,
+            ),
+    )
+    // Bo doi thu tu: A xuong vi tri 5, B len vi tri 1,
+    // ten file con vi tri cu; panel theo manifest moi.
+    val reorderRefs = listOf(
+        TelegramStickerLogic.ManifestRef(setHash, 5, fileA),
+        TelegramStickerLogic.ManifestRef(setHash, 1, fileB),
+    )
+    val reorderSeq = TelegramStickerLogic.panelSequence(
+        listOf(fileA, fileB, "anh-rieng.webp"), reorderRefs,
+    )
+    check(
+        "panel theo manifest moi khong theo ten cu",
+        reorderSeq == listOf(fileB to 0, fileA to 0),
+        "$reorderSeq",
+    )
+    // Trung noi dung 2 vi tri cung file: du vi tri.
+    val dupRefs = listOf(
+        TelegramStickerLogic.ManifestRef(setHash, 1, fileA),
+        TelegramStickerLogic.ManifestRef(setHash, 2, fileB),
+        TelegramStickerLogic.ManifestRef(setHash, 3, fileA),
+    )
+    val dupSeq = TelegramStickerLogic.panelSequence(
+        listOf(fileA, fileB), dupRefs,
+    )
+    check(
+        "trung noi dung du vi tri occurrence tang",
+        dupSeq == listOf(fileA to 0, fileB to 0, fileA to 1),
+        "$dupSeq",
+    )
+    // Manifest nhiem ten file user: bo qua, khong quan ly.
+    val pollutedJson = """
+        {"stickers":[
+          {"index":1,"uid":"u1","file":"anh-rieng.webp",
+           "kind":"static-original","sha256":"x"},
+          {"index":2,"uid":"u2","file":"$fileA",
+           "kind":"static-original","sha256":"y"}
+        ]}
+    """.trimIndent()
+    val parsedRefs = TelegramStickerLogic.parseManifestRefs(
+        setHash, pollutedJson,
+    )
+    check(
+        "manifest loc file user giu file tg dung bo",
+        parsedRefs.size == 1 &&
+            parsedRefs[0].fileName == fileA &&
+            parsedRefs[0].index == 2,
+        "$parsedRefs",
+    )
+    // Rename hoan doi A<->B: ke hoach doi ca hai, hai pha.
+    val swapPlan = TelegramStickerLogic.planRenames(
+        setHash, reorderRefs, setOf(fileA, fileB),
+    )
+    check(
+        "rename hoan doi vi tri khong va cham",
+        swapPlan.renames.size == 2 &&
+            swapPlan.deleteFirst.isEmpty() &&
+            swapPlan.finalNames[fileA] ==
+            TelegramStickerLogic.fileName(
+                setHash, 5, "aaaa0001", "webp",
+            ) &&
+            swapPlan.finalNames[fileB] ==
+            TelegramStickerLogic.fileName(
+                setHash, 1, "bbbb0002", "webp",
+            ),
+        "$swapPlan",
+    )
+    // Dich bi file user chiem: bo rename, khong ghi de.
+    val userBlocker = TelegramStickerLogic.fileName(
+        setHash, 5, "aaaa0001", "webp",
+    )
+    val blockedPlan = TelegramStickerLogic.planRenames(
+        setHash,
+        listOf(
+            TelegramStickerLogic.ManifestRef(setHash, 5, fileA),
+        ),
+        setOf(fileA, userBlocker),
+    )
+    // userBlocker mang mau tg cung bo nhung mo coi: duoc xoa
+    // truoc theo ke hoach; file ten la that su thi khong bao
+    // gio la dich rename vi dich luon mang mau tg.
+    check(
+        "dich bi tg mo coi cung bo chiem thi deleteFirst",
+        blockedPlan.deleteFirst == listOf(userBlocker) &&
+            blockedPlan.renames ==
+            listOf(fileA to userBlocker),
+        "$blockedPlan",
+    )
+    // File trung noi dung nhieu vi tri: ten theo vi tri dau.
+    val dupPlan = TelegramStickerLogic.planRenames(
+        setHash, dupRefs, setOf(fileA, fileB),
+    )
+    check(
+        "rename trung noi dung theo vi tri dau",
+        dupPlan.finalNames[fileA] == fileA,
+        "$dupPlan",
+    )
+
+    // ---- FAIL 2: GIF vuot tran 800k phai thu tiep ----
+    // Frame nhieu block mau doi moi frame: entropy cao,
+    // ban cu tra >800k (tester do 1,17MB o sticker #4).
+    fun noisyFrames(
+        count: Int, size: Int, delay: Int,
+    ): List<AnimatedGifResizer.FrameInput> {
+        var seed = 0x12345678
+        fun nextRand(): Int {
+            seed = seed * 1103515245 + 12345
+            return (seed ushr 16) and 0x7FFF
+        }
+        return (0 until count).map {
+            val pixels = IntArray(size * size)
+            for (by in 0 until size / 4) {
+                for (bx in 0 until size / 4) {
+                    val color = (0xFF shl 24) or
+                        (nextRand() and 0xFF shl 16) or
+                        (nextRand() and 0xFF shl 8) or
+                        (nextRand() and 0xFF)
+                    for (y in by * 4 until by * 4 + 4) {
+                        for (x in bx * 4 until bx * 4 + 4) {
+                            pixels[y * size + x] = color
+                        }
+                    }
+                }
+            }
+            AnimatedGifResizer.FrameInput(pixels, delay)
+        }
+    }
+    val overCap = AnimatedGifResizer.encodeFrames(
+        noisyFrames(45, 256, 67), 256, 256,
+        targetMaxPx = 256, removeBackground = false,
+    )
+    check(
+        "gif nhieu vuot tran duoc thu duoi 800k",
+        overCap != null &&
+            overCap.bytes.size <=
+            AnimatedGifResizer.MAX_OUTPUT_BYTES,
+        "size=${overCap?.bytes?.size} " +
+            "frames=${overCap?.frameCount} " +
+            "wh=${overCap?.width}x${overCap?.height}",
+    )
+    if (overCap != null) {
+        println(
+            "INFO over-cap gif: ${overCap.bytes.size} bytes, " +
+                "${overCap.frameCount} frame, " +
+                "${overCap.width}x${overCap.height}, " +
+                "delay tong ${overCap.delaysMs.sum()}ms",
+        )
+        check(
+            "thu tran giu tong thoi luong",
+            overCap.delaysMs.sum() in 2_700..3_300,
+            "tong=${overCap.delaysMs.sum()}",
+        )
+    }
+    // Video dai 13,03s: 104 frame 192px chu the di chuyen.
+    val longFrames = (0 until 104).map { i ->
+        val pixels = IntArray(192 * 192) { black }
+        val cx = 10 + (i * 3) % 120
+        val cy = 30 + (i * 2) % 100
+        for (y in cy until cy + 60) {
+            for (x in cx until cx + 60) {
+                pixels[y * 192 + x] =
+                    (0xFF shl 24) or
+                    (((i * 37) and 0xFF) shl 16) or
+                    (((i * 91) and 0xFF) shl 8) or 0x40
+            }
+        }
+        AnimatedGifResizer.FrameInput(pixels, 125)
+    }
+    val longGif = AnimatedGifResizer.encodeFrames(
+        longFrames, 192, 192, targetMaxPx = 192,
+    )
+    check(
+        "gif 13s du frame duoi tran byte",
+        longGif != null &&
+            longGif.bytes.size <=
+            AnimatedGifResizer.MAX_OUTPUT_BYTES &&
+            longGif.delaysMs.sum() in 12_000..14_000,
+        "size=${longGif?.bytes?.size} " +
+            "frames=${longGif?.frameCount} " +
+            "delay=${longGif?.delaysMs?.sum()}",
+    )
+    if (longGif != null) {
+        println(
+            "INFO long gif: ${longGif.bytes.size} bytes, " +
+                "${longGif.frameCount} frame, " +
+                "${longGif.width}x${longGif.height}, " +
+                "delay tong ${longGif.delaysMs.sum()}ms",
+        )
+    }
+
     println("telegram import v7.7 harness: $passed pass, $failed fail")
     if (failed > 0) kotlin.system.exitProcess(1)
 }

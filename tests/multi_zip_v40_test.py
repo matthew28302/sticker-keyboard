@@ -102,10 +102,10 @@ def zip_picker_is_multi():
 def source_contract():
     m_code = re.search(r"versionCode\s*=\s*(\d+)", GRADLE)
     m_name = re.search(r'versionName\s*=\s*"([^"]+)"', GRADLE)
-    check("versionCode 54 / versionName 6.8",
+    check("versionCode 63 / versionName 7.7",
           bool(m_code and m_name)
-          and m_code.group(1) == "54"
-          and m_name.group(1) == "6.8",
+          and m_code.group(1) == "63"
+          and m_name.group(1) == "7.7",
           f"hien tai code={m_code.group(1) if m_code else '?'} "
           f"name={m_name.group(1) if m_name else '?'}")
 
@@ -275,9 +275,12 @@ def grouping_contract():
         p.name.removesuffix(".b64") for p in
         (ROOT / "app/src/main/assets/stickers-b64")
         .glob("pack30_*.webp.b64"))
-    check("1010 asset dong goi khop manifest (807+203 AI v4.4)",
-          len(asset_names) == 1010
-          and asset_names == sorted(x["file"] for x in manifest),
+    # Manifest v30 la tap con lich su; asset dong goi da
+    # them bo moi sau v4.4 nen khong khoa cung tong so.
+    check("asset dong goi chua du manifest v30",
+          len(asset_names) >= len(manifest)
+          and set(x["file"] for x in manifest)
+          <= set(asset_names),
           f"assets={len(asset_names)} manifest={len(manifest)}")
     ai_count = sum(1 for x in manifest
                    if "AI-gen" in x.get("source", ""))
@@ -471,6 +474,7 @@ def harness(asset_names, ai_count):
     sources = [
         BASE / "stickers/StickerImporter.kt",
         BASE / "stickers/StickerStore.kt",
+        BASE / "stickers/TelegramStickerLogic.kt",
         BASE / "stickers/AnimatedImage.kt",
         ROOT / "tests/kotlin/import-stubs/Context.kt",
         ROOT / "tests/kotlin/import-stubs/AndroidNet.kt",
@@ -508,8 +512,9 @@ def harness(asset_names, ai_count):
             pid, label, count = line[10:].split("\t")
             pack_counts[pid] = (label, int(count))
     print("INFO phan bo bo dong goi:", pack_counts)
-    check("tong sticker theo bo = 1010, moi bo co sticker",
-          sum(c for _, c in pack_counts.values()) == 1010
+    check("tong sticker theo bo = tong asset, moi bo co sticker",
+          sum(c for _, c in pack_counts.values())
+          == len(asset_names)
           and all(c > 0 for _, c in pack_counts.values()),
           f"packs={pack_counts}")
     # v4.4: 6 bộ AI đóng gói (Meowlish AI 108 + 5 bộ AI mới

@@ -71,7 +71,22 @@ check("khong lay thumbnail thay goc video",
 check("webm doi gif", "WebmToGif.convert" in tg
       and "MediaMetadataRetriever" in webm
       and "encodeFrames" in webm)
-check("webm duration sai thi do frame", "probeMode" in webm)
+check("webm duration sai thi do toi het video",
+      "discoverDurationMs" in webm
+      and "probeTimesMs" in logic
+      and "MAX_VIDEO_DURATION_MS = 20_000" in logic
+      and "probeMode" not in webm)
+check("webm metadata chi tin khi duoi dung yen",
+      "metadataTrustworthy" in webm and "metadataTrustworthy" in logic)
+check("webm dai giam fps/canh theo plan",
+      "videoPlan" in webm and "videoPlan" in logic)
+check("webm tran xu ly + truncated bao ro",
+      "MAX_CONVERT_MS" in webm and "truncated" in webm
+      and "videoTruncated" in tg)
+check("gif ep tran byte thu canh/fps/mau",
+      "MAX_OUTPUT_BYTES" in resizer
+      and "Attempt(0.85, 1, 96)" in resizer
+      and "bytes.size <= maxOutputBytes" in resizer)
 check("webm duc cam tach nen", "removeBackground" in webm
       and "removeBackground: Boolean = true" in resizer)
 check("tgs doi gif giu nguyen", "TgsToGif.convert" in tg
@@ -100,19 +115,32 @@ check("manifest theo bo", "_telegram_$setHash.json" in tg
       and "readManifest" in tg and "writeManifest" in tg)
 check("ban tot thay ban kem", "qualityRank" in tg
       and "oldRank > newRank" in tg)
-check("ban tinh cu imp_ bi xoa khi co GIF",
-      "legacySuspected" in tg and "previewHash" in tg)
+check("legacy imp_ don moi lan con khop preview hash",
+      "hasLegacyImp" in tg and "previewHash" in tg
+      and "legacySuspected" not in tg
+      and "oldManifest.isEmpty()" not in tg)
 check("sticker go khoi bo thi don manifest cu",
       "presentUids" in tg)
 check("khu trung SHA", "sha256Hex" in tg
-      and "seenHashes" in tg and "existingByHash" in tg)
+      and "seenByHash" in tg and "existingByHash" in tg)
 check("thieu trong JSON bao ro", "missingInJson" in tg
       and "declaredTotal" in tg)
 check("ghi file nguyen tu", "writeAtomically" in tg)
-check("panel dung thu tu telegram",
-      "TelegramStickerLogic.orderKey" in store)
+check("panel sap theo manifest vi tri moi",
+      "parseManifestRefs" in store
+      and "panelSequence" in store
+      and "panelSequence" in logic)
+check("rename theo vi tri moi hai pha",
+      "planRenames" in tg and "planRenames" in logic
+      and ".tg-rename-" in tg)
+check("chi quan ly/xoa file tg dung bo",
+      "isManagedFileName" in tg
+      and "isManagedFileName" in logic
+      and "ownershipPriority" in tg)
+check("trung noi dung manifest tro cung file du vi tri",
+      "seenByHash" in tg and "occurrence" in store)
 check("file thuong giu sap mtime cu",
-      "thenByDescending" in store)
+      "sortedByDescending" in store)
 
 # Song song gioi han + thu lai + chi host API + khong token
 check("song song 3 luong lo 12",
@@ -129,6 +157,9 @@ check("ui bao replaced",
       and 'name="import_telegram_extra_replaced"' in strings)
 check("ui bao failed bo sung",
       "import_telegram_extra_failed" in main_kt)
+check("ui bao video cat tran 20s",
+      "import_telegram_extra_truncated" in main_kt
+      and 'name="import_telegram_extra_truncated"' in strings)
 check("mo ta video doi gif",
       "video đổi thành GIF" in strings)
 

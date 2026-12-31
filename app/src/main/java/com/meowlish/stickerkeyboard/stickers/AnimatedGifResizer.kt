@@ -52,7 +52,8 @@ import kotlin.math.min
  * - Scale area-average trên RGBA premultiplied: viền không dính
  *   quầng trắng/đen, alpha ngưỡng 128 thành trong suốt 1-bit của GIF.
  * - Quantize median-cut toàn cục mọi frame (255 màu + 1 trong suốt),
- *   giảm màu tiếp nếu vượt trần byte; encode LZW, frame đầy canvas,
+ *   vượt trần byte thì giảm màu rồi thu cạnh/fps tới dưới trần
+ *   (không được thì null cho fallback rõ); encode LZW, frame đầy canvas,
  *   frame đầy canvas disposal 2 (delta/disposal 1 gây ghost
  *   pixel đục->trong suốt, tester B1). Giữ frame/delay/loop.
  * - Đã nhỏ (<= đích) và không tách được nền (trong suốt thật
@@ -147,6 +148,9 @@ object AnimatedGifResizer {
             if (srcMax <= targetMaxPx && !decoded.backgroundRemoved &&
                 !decoded.alphaRepaired && decoded.loopCount == 0 &&
                 !decoded.rotatedBlankFirst &&
+                // Vượt trần byte thì không giữ nguyên byte gốc:
+                // re-encode thu tiếp tới dưới trần (v7.7 fix).
+                bytes.size <= maxOutputBytes &&
                 firstTransparent < 0.95 &&
                 decoded.frames.all { it.delayMs >= 20 }
             ) {
@@ -231,53 +235,175 @@ object AnimatedGifResizer {
         }
     }
 
-    /** Scale + quantize + encode bản đã decode; loop luôn vô hạn. */
+    /**
+     * Scale + quantize + encode bản đã decode; loop luôn vô hạn.
+     *
+     * Trần byte là trần cứng (v7.7 fix, tester đo GIF WebM
+     * 1,17MB vượt MAX_OUTPUT_BYTES 800k vẫn bị trả ra): giảm
+     * màu 255->160->96 trước như cũ, còn vượt thì thu tiếp
+     * cạnh + fps (subsample gộp delay, giữ tổng thời lượng)
+     * + màu theo thang dưới, nhảy thẳng tới nấc dự đoán đủ
+     * nhỏ theo tỉ lệ vượt để không encode thừa nhiều vòng.
+     * Thu tới nấc cuối vẫn vượt thì trả null cho nơi gọi
+     * fallback rõ (ảnh tĩnh dự phòng đếm riêng / gửi gốc),
+     * không âm thầm trả bản vượt trần.
+     */
     private fun encodeDecoded(
         decoded: Decoded,
         targetMaxPx: Int,
         maxOutputBytes: Int,
     ): Result? {
         val srcMax = max(decoded.width, decoded.height)
-        val scale = min(1.0, targetMaxPx.toDouble() / srcMax)
-        val dstW = max(1, Math.round(decoded.width * scale).toInt())
-        val dstH = max(1, Math.round(decoded.height * scale).toInt())
-        if (dstW.toLong() * dstH * decoded.frames.size >
-            MAX_SCALED_PIXELS
-        ) {
-            return null
-        }
-        val scaled = decoded.frames.map { frame ->
-            Frame(
-                scaleFrame(
-                    frame.pixels, decoded.width, decoded.height,
-                    dstW, dstH,
+        val baseScale = min(1.0, targetMaxPx.toDouble() / srcMax)
+        val baseW = max(
+            1, Math.round(decoded.width * baseScale).toInt(),
+        )
+        val baseH = max(
+            1, Math.round(decoded.height * baseScale).toInt(),
+        )
+
+        // Một nấc encode: hệ số cạnh so với đích, stride fps,
+        // số màu tối đa.
+        data class Attempt(
+            val sizeFactor: Double,
+            val stride: Int,
+            val maxColors: Int,
+        )
+
+        fun attemptFrames(
+            attempt: Attempt,
+        ): Triple<List<Frame>, Int, Int>? {
+            // Sàn cạnh 48px (trừ nguồn đã nhỏ hơn) để sticker
+            // còn nhận ra được; stride kẹp giữ >=8 frame.
+            val dstW = min(
+                baseW,
+                max(
+                    min(48, baseW),
+                    Math.round(baseW * attempt.sizeFactor).toInt(),
                 ),
-                max(20, frame.delayMs),
             )
+            val dstH = min(
+                baseH,
+                max(
+                    min(48, baseH),
+                    Math.round(baseH * attempt.sizeFactor).toInt(),
+                ),
+            )
+            val stride = min(
+                attempt.stride,
+                max(1, decoded.frames.size / 8),
+            )
+            val keptCount =
+                (decoded.frames.size + stride - 1) / stride
+            if (dstW.toLong() * dstH * keptCount >
+                MAX_SCALED_PIXELS
+            ) {
+                return null
+            }
+            val frames = ArrayList<Frame>(keptCount)
+            var index = 0
+            while (index < decoded.frames.size) {
+                var delay = 0
+                for (j in index until
+                    min(decoded.frames.size, index + stride)) {
+                    delay += decoded.frames[j].delayMs
+                }
+                frames.add(
+                    Frame(
+                        scaleFrame(
+                            decoded.frames[index].pixels,
+                            decoded.width, decoded.height,
+                            dstW, dstH,
+                        ),
+                        max(20, delay),
+                    ),
+                )
+                index += stride
+            }
+            if (frames.size < 2) return null
+            return Triple(frames, dstW, dstH)
         }
-        var best: ByteArray? = null
-        for (maxColors in intArrayOf(255, 160, 96)) {
-            // Sticker phải lặp vô hạn: loop null (phát 1 lần) hay
-            // hữu hạn đều thành đơ ở frame cuối (v4.2).
-            val encoded = encode(scaled, dstW, dstH, 0, maxColors)
-            if (best == null || encoded.size < best.size) best = encoded
-            if (encoded.size <= maxOutputBytes) break
+
+        fun runAttempt(
+            attempt: Attempt,
+        ): Pair<ByteArray, Triple<List<Frame>, Int, Int>>? {
+            val built = attemptFrames(attempt) ?: return null
+            val encoded = encode(
+                built.first, built.second, built.third, 0,
+                attempt.maxColors,
+            )
+            return encoded to built
         }
-        val out = best ?: return null
-        return Result(
-            bytes = out,
-            width = dstW,
-            height = dstH,
-            frameCount = scaled.size,
+
+        fun resultOf(
+            encoded: ByteArray,
+            built: Triple<List<Frame>, Int, Int>,
+        ): Result = Result(
+            bytes = encoded,
+            width = built.second,
+            height = built.third,
+            frameCount = built.first.size,
             loopCount = 0,
-            delaysMs = scaled.map { it.delayMs },
-            transparentFraction = transparentFraction(scaled[0].pixels),
+            delaysMs = built.first.map { it.delayMs },
+            transparentFraction =
+                transparentFraction(built.first[0].pixels),
             backgroundRemoved = decoded.backgroundRemoved,
             alphaRepaired = decoded.alphaRepaired,
             sourceWidth = decoded.width,
             sourceHeight = decoded.height,
             unchanged = false,
         )
+
+        // Nấc 1: giữ nguyên cỡ/fps, chỉ giảm màu như bản cũ.
+        var bestSize = Int.MAX_VALUE
+        for (maxColors in intArrayOf(255, 160, 96)) {
+            // Nấc đầy quá khổ bộ nhớ thì bỏ qua, thang thu
+            // nhỏ ở dưới vẫn cứu được thay vì null hẳn.
+            val (encoded, built) =
+                runAttempt(Attempt(1.0, 1, maxColors))
+                    ?: break
+            bestSize = min(bestSize, encoded.size)
+            if (encoded.size <= maxOutputBytes) {
+                return resultOf(encoded, built)
+            }
+        }
+        if (bestSize == Int.MAX_VALUE) {
+            bestSize = maxOutputBytes * 4
+        }
+        // Nấc 2: thu cạnh/fps/màu. Dự đoán dung lượng tỉ lệ
+        // diện tích/stride, màu ảnh hưởng yếu hơn (hệ số
+        // 0,7+0,3*màu/96); nhảy tới nấc đầu dự đoán vừa trần.
+        val ladder = listOf(
+            Attempt(0.85, 1, 96),
+            Attempt(0.75, 1, 64),
+            Attempt(0.65, 2, 64),
+            Attempt(0.55, 2, 48),
+            Attempt(0.45, 3, 48),
+            Attempt(0.35, 4, 32),
+            Attempt(0.25, 6, 32),
+        )
+        val needed = maxOutputBytes.toDouble() / bestSize
+        fun predicted(attempt: Attempt): Double {
+            val stride = min(
+                attempt.stride,
+                max(1, decoded.frames.size / 8),
+            )
+            return attempt.sizeFactor * attempt.sizeFactor /
+                stride * (0.7 + 0.3 * attempt.maxColors / 96.0)
+        }
+        var startIndex = ladder.indexOfFirst {
+            predicted(it) <= needed
+        }
+        if (startIndex < 0) startIndex = ladder.lastIndex
+        for (i in startIndex until ladder.size) {
+            val (encoded, built) = runAttempt(ladder[i])
+                ?: continue
+            if (encoded.size <= maxOutputBytes) {
+                return resultOf(encoded, built)
+            }
+        }
+        // Thu hết thang vẫn vượt trần: null để fallback rõ.
+        return null
     }
 
     private fun transparentFraction(pixels: IntArray): Double {

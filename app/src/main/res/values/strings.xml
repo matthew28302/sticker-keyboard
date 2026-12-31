@@ -277,7 +277,8 @@
     <string name="import_telegram_progress_title">Đang nhập bộ Telegram</string>
     <string name="import_telegram_progress">Đang tải sticker %1$d/%2$d của bộ “%3$s”…</string>
     <string name="import_telegram_done">Đã nhập %1$d/%2$d sticker vào nhóm “%3$s” ở tab Của tôi.</string>
-    <string name="import_telegram_extra_duplicates">%1$d sticker đã có sẵn, không nhập trùng.</string>
+    <string name="import_telegram_extra_duplicates">%1$d sticker đã có sẵn/trùng nội dung, giữ đúng vị trí trong bộ, không nhân đôi file.</string>
+    <string name="import_telegram_extra_truncated">%1$d sticker video dài hơn 20 giây đã lấy 20 giây đầu để GIF không quá nặng.</string>
     <string name="import_telegram_extra_animated">%1$d sticker động đã đổi thành GIF.</string>
     <string name="import_telegram_extra_static">%1$d sticker video/động chưa đổi được, đã lấy ảnh tĩnh của sticker đó; nhập lại sau để thử bổ sung bản động.</string>
     <string name="import_telegram_extra_replaced">%1$d sticker bản cũ sai định dạng đã được thay bằng bản chuẩn.</string>

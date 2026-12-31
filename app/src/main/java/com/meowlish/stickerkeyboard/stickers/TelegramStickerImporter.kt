@@ -51,15 +51,23 @@ import java.util.concurrent.Executors
  *   dùng thumbnail, chuẩn hoá 384 và đếm riêng là dự phòng
  *   tĩnh, không bịa là động.
  * - Tên file xác định theo bộ + vị trí + sticker + manifest
- *   `_telegram_<hash>.json` trong thư mục nhóm: panel đúng
- *   thứ tự Telegram, nhập lại bổ sung phần thiếu vào đúng
+ *   `_telegram_<hash>.json` trong thư mục nhóm: panel sắp
+ *   theo manifest nên bộ đổi thứ tự nhập lại vẫn đúng thứ
+ *   tự mới (file đồng thời rename theo vị trí mới, hai pha
+ *   tránh va chạm), nhập lại bổ sung phần thiếu vào đúng
  *   chỗ, bản tốt hơn thay bản kém cùng sticker (vd GIF thay
  *   thumbnail tĩnh của bản cũ), bản kém không ghi đè bản
- *   tốt, sticker bị gỡ khỏi bộ thì file manifest cũ bị dọn,
- *   trùng nội dung SHA-256 chỉ giữ một bản.
- * - Nhóm nhập từ bản cũ (file imp_* chưa có manifest): nếu
- *   file cũ trùng hash thumbnail của sticker video/động và
- *   bản mới là GIF động thì xóa bản tĩnh cũ, không nhân đôi.
+ *   tốt, sticker bị gỡ khỏi bộ thì file manifest cũ bị dọn.
+ *   Trùng nội dung SHA-256 trong cùng bộ: một file trên đĩa,
+ *   manifest nhiều mục trỏ cùng file, panel hiện đủ vị trí.
+ * - Chỉ quản lý/xóa file importer tạo (tg_ đúng bộ này,
+ *   imp_* khớp hash thumbnail): file riêng của user trùng
+ *   nội dung không vào manifest, không bị dọn ở lần nhập
+ *   sau; importer ghi bản tg_ riêng của mình.
+ * - Legacy imp_* (bản nhập cũ): mỗi lần nhập, hễ còn imp_*
+ *   trùng hash thumbnail của sticker video/động và bản mới
+ *   là GIF động thì xóa bản tĩnh cũ — kể cả khi lần đầu
+ *   manifest đã có mà đổi GIF thất bại/fallback tĩnh.
  *
  * Máy chủ thứ ba chậm (~2,3 giây/file đo thật; bộ 120 tải
  * tuần tự mất ~5 phút) nên tải + đổi song song giới hạn
@@ -112,6 +120,8 @@ object TelegramStickerImporter {
         val downloadFailed: Int,
         /** Bản cũ kém hơn đã bị thay/xóa khi nhập lại. */
         val replaced: Int = 0,
+        /** Video dài hơn trần 20s, GIF chỉ lấy 20s đầu. */
+        val videoTruncated: Int = 0,
         val failure: Failure? = null,
     )
 
@@ -156,6 +166,7 @@ object TelegramStickerImporter {
         /** Khóa chất lượng cho [TelegramStickerLogic]. */
         val kind: String,
         val videoConverted: Boolean = false,
+        val videoTruncated: Boolean = false,
         /** Hash thumbnail đã tải kèm (nhận diện bản tĩnh cũ). */
         val previewHash: String? = null,
     )
@@ -257,26 +268,53 @@ object TelegramStickerImporter {
         }
         val setHash = sha256Hex(setName.lowercase()).take(6)
         val manifestFile = File(dir, "_telegram_$setHash.json")
-        val oldManifest = readManifest(manifestFile)
+        val oldManifest = readManifest(manifestFile, setHash)
         val oldByUid = oldManifest.associateBy { it.uniqueId }
         // Hash mọi file ảnh đã có trong nhóm: khử trùng nội
         // dung + nhận diện bản tĩnh cũ của bản nhập trước.
         val existingByHash = HashMap<String, File>()
-        dir.listFiles()?.filter {
+        // Riêng imp_* theo hash: dọn legacy không bị file
+        // tg_ trùng nội dung che mất trong existingByHash.
+        val legacyByHash = HashMap<String, File>()
+        // Cùng nội dung nhiều file: ưu tiên file tg_ của bộ
+        // này, rồi imp_* importer cũ, rồi tg_ bộ khác, cuối
+        // cùng file tên lạ của user — để khử trùng không
+        // nhận nhầm file user vào vòng quản lý.
+        fun ownershipPriority(name: String): Int = when {
+            TelegramStickerLogic.isManagedFileName(name, setHash) -> 3
+            name.startsWith("imp_") -> 2
+            TelegramStickerLogic.isManagedFileName(name) -> 1
+            else -> 0
+        }
+        val dirFiles = dir.listFiles()?.toList() ?: emptyList()
+        dirFiles.filter {
             it.isFile && it.length() in 1..StickerImporter.MAX_FILE_BYTES &&
                 it.extension.lowercase() in
                 setOf("png", "webp", "gif", "jpg", "jpeg")
-        }?.take(10_000)?.forEach { file ->
+        }.take(10_000).forEach { file ->
             try {
-                existingByHash[sha256Hex(file.readBytes())] = file
+                val hash = sha256Hex(file.readBytes())
+                if (file.name.startsWith("imp_")) {
+                    legacyByHash[hash] = file
+                }
+                val current = existingByHash[hash]
+                if (current == null ||
+                    ownershipPriority(file.name) >
+                    ownershipPriority(current.name)
+                ) {
+                    existingByHash[hash] = file
+                }
             } catch (e: Exception) {
                 // Không băm được file cũ thì bỏ qua file đó.
             }
         }
-        val legacySuspected = oldManifest.isEmpty() &&
-            existingByHash.values.any {
-                it.name.startsWith("imp_")
-            }
+        // Còn imp_* trong nhóm là còn khả năng legacy tĩnh cũ,
+        // bất kể manifest đã có hay chưa (lần đầu fallback thì
+        // manifest có mà imp_* vẫn còn): mỗi lần nhập đều tải
+        // thumbnail kèm để dọn khi GIF đổi thành công.
+        val hasLegacyImp = dirFiles.any {
+            it.isFile && it.name.startsWith("imp_")
+        }
 
         onProgress(0, stickers.size, actualTitle)
         var imported = 0
@@ -287,8 +325,11 @@ object TelegramStickerImporter {
         var staticFallback = 0
         var downloadFailed = missingInJson
         var replaced = 0
+        var videoTruncated = 0
         var totalBytes = 0L
-        val seenHashes = HashSet<String>()
+        // Hash -> (file, kind) đã ghi manifest trong lượt này:
+        // trùng nội dung vị trí sau trỏ cùng file, đủ vị trí.
+        val seenByHash = HashMap<String, Pair<String, String>>()
         val newManifest = ArrayList<ManifestEntry>()
         val presentUids = HashSet<String>()
 
@@ -305,7 +346,7 @@ object TelegramStickerImporter {
             val futures = batch.map { sticker ->
                 executor.submit<Prepared?> {
                     prepareSticker(
-                        context, sticker, legacySuspected,
+                        context, sticker, hasLegacyImp,
                     )
                 }
             }
@@ -317,21 +358,30 @@ object TelegramStickerImporter {
             } catch (e: Exception) {
                 null
             }
-            if (prepared == null) {
-                downloadFailed++
-                // Giữ mục manifest cũ nếu file cũ còn đó để
-                // lần nhập lại sau vẫn biết vị trí/chất lượng.
+            // Giữ mục manifest cũ (vị trí MỚI, file/kind cũ)
+            // khi lượt này không ghi được bản mới: panel vẫn
+            // đúng thứ tự bộ hiện tại, lần sau bổ sung tiếp.
+            fun keepOldManifest() {
                 oldByUid[sticker.uniqueId]?.let { old ->
                     if (File(dir, old.fileName).isFile) {
-                        newManifest.add(old)
+                        newManifest.add(
+                            old.copy(index = sticker.index),
+                        )
+                        seenByHash[old.sha256] =
+                            old.fileName to old.kind
                     }
                 }
+            }
+            if (prepared == null) {
+                downloadFailed++
+                keepOldManifest()
                 onProgress(done + 1, stickers.size, actualTitle)
                 continue
             }
             totalBytes += prepared.bytes.size
             if (totalBytes > MAX_TOTAL_BYTES) {
                 downloadFailed++
+                keepOldManifest()
                 onProgress(done + 1, stickers.size, actualTitle)
                 continue
             }
@@ -350,30 +400,49 @@ object TelegramStickerImporter {
             val newRank =
                 TelegramStickerLogic.qualityRank(prepared.kind)
 
+            var recorded = false
             fun recordManifest(
                 name: String, kind: String, sha: String,
             ) {
+                recorded = true
                 newManifest.add(
                     ManifestEntry(
                         sticker.index, sticker.uniqueId,
                         name, kind, sha,
                     ),
                 )
+                seenByHash[sha] = name to kind
+            }
+            val referencedNames = {
+                newManifest.map { it.fileName }.toSet()
             }
 
             when {
-                // Trùng nội dung trong chính bộ này: giữ bản
-                // đầu tiên đúng vị trí, bản sau đếm trùng.
-                hash in seenHashes -> {
+                // Trùng nội dung trong chính bộ này: một file
+                // trên đĩa, manifest mục này trỏ cùng file của
+                // vị trí trước, panel hiện đủ vị trí không lỗ.
+                hash in seenByHash -> {
                     duplicates++
-                    skipped++
+                    val (firstName, firstKind) =
+                        seenByHash.getValue(hash)
+                    recordManifest(
+                        firstName,
+                        if (newRank >
+                            TelegramStickerLogic
+                                .qualityRank(firstKind)
+                        ) {
+                            prepared.kind
+                        } else {
+                            firstKind
+                        },
+                        hash,
+                    )
                 }
                 // Đã có đúng file này (nhập lại cùng bộ):
                 // không ghi lại, giữ nguyên thứ tự/mtime.
                 target.isFile &&
                     existingByHash[hash]?.name == fileName -> {
                     duplicates++
-                    seenHashes.add(hash)
                     recordManifest(fileName, prepared.kind, hash)
                 }
                 // Bản cũ cùng sticker tốt hơn bản mới tải
@@ -382,38 +451,53 @@ object TelegramStickerImporter {
                 old != null && oldFile != null &&
                     oldFile.isFile && oldRank > newRank -> {
                     duplicates++
-                    seenHashes.add(old.sha256)
                     recordManifest(old.fileName, old.kind, old.sha256)
                 }
-                // Nội dung đã có dưới tên khác trong nhóm
-                // (bản nhập cũ imp_* hoặc bộ khác): chuyển về
-                // tên có thứ tự nếu là file do importer tạo,
-                // không nhân đôi; file tên lạ của user giữ
-                // nguyên và tính trùng.
+                // Nội dung đã có dưới tên khác do importer
+                // quản lý: tg_ cùng bộ (đổi vị trí/trùng nội
+                // dung vị trí khác) thì manifest trỏ file đó,
+                // rename theo vị trí mới ở cuối lượt; imp_* cũ
+                // chuyển về tên tg_. File tên lạ của user hoặc
+                // tg_ bộ khác KHÔNG vào manifest (tránh bị dọn
+                // xóa lần sau / xóa nhầm của bộ khác): rơi
+                // xuống nhánh ghi bản tg_ riêng ở dưới.
                 existingByHash[hash] != null &&
-                    existingByHash[hash]?.name != fileName -> {
+                    existingByHash[hash]?.name != fileName &&
+                    (TelegramStickerLogic.isManagedFileName(
+                        existingByHash.getValue(hash).name,
+                        setHash,
+                    ) || existingByHash.getValue(hash).name
+                        .startsWith("imp_")) -> {
                     val existing = existingByHash.getValue(hash)
-                    if (existing.name.startsWith("imp_") &&
-                        writeAtomically(target, prepared.bytes)
-                    ) {
-                        existing.delete()
-                        existingByHash[hash] = target
-                        replaced++
-                        imported++
-                        seenHashes.add(hash)
-                        recordManifest(fileName, prepared.kind, hash)
-                        countKind(prepared) {
-                            animatedConverted++
-                            if (prepared.videoConverted) {
-                                videoConverted++
+                    if (existing.name.startsWith("imp_")) {
+                        if (writeAtomically(
+                                target, prepared.bytes,
+                            )
+                        ) {
+                            existing.delete()
+                            existingByHash[hash] = target
+                            replaced++
+                            imported++
+                            recordManifest(
+                                fileName, prepared.kind, hash,
+                            )
+                            countKind(prepared) {
+                                animatedConverted++
+                                if (prepared.videoConverted) {
+                                    videoConverted++
+                                }
                             }
-                        }
-                        if (prepared.kind == "static-fallback") {
-                            staticFallback++
+                            if (prepared.kind ==
+                                "static-fallback"
+                            ) {
+                                staticFallback++
+                            }
+                        } else {
+                            skipped++
+                            downloadFailed++
                         }
                     } else {
                         duplicates++
-                        seenHashes.add(hash)
                         recordManifest(
                             existing.name, prepared.kind, hash,
                         )
@@ -421,7 +505,6 @@ object TelegramStickerImporter {
                 }
                 writeAtomically(target, prepared.bytes) -> {
                     imported++
-                    seenHashes.add(hash)
                     existingByHash[hash] = target
                     recordManifest(fileName, prepared.kind, hash)
                     if (prepared.kind == "animated-gif") {
@@ -434,37 +517,52 @@ object TelegramStickerImporter {
                         staticFallback++
                     }
                     // Bản cũ cùng sticker khác tên/định dạng
-                    // (thumbnail tĩnh -> GIF): dọn bản kém.
+                    // (thumbnail tĩnh -> GIF): dọn bản kém, chỉ
+                    // file tg_ đúng bộ này và không còn mục
+                    // manifest nào khác trỏ tới (trùng nội dung
+                    // vị trí khác dùng chung file).
                     if (old != null && oldFile != null &&
-                        oldFile.name != fileName && oldFile.isFile
+                        oldFile.name != fileName && oldFile.isFile &&
+                        TelegramStickerLogic.isManagedFileName(
+                            oldFile.name, setHash,
+                        ) && oldFile.name !in referencedNames()
                     ) {
-                        oldFile.delete()
-                        replaced++
-                    }
-                    // Nhóm bản cũ chưa manifest: file imp_*
-                    // trùng hash thumbnail của sticker này là
-                    // bản tĩnh cũ, bản mới động thì xóa bản cũ.
-                    if (legacySuspected &&
-                        prepared.kind == "animated-gif" &&
-                        prepared.previewHash != null
-                    ) {
-                        val legacy =
-                            existingByHash[prepared.previewHash]
-                        if (legacy != null &&
-                            legacy.name.startsWith("imp_") &&
-                            legacy.name != fileName
-                        ) {
-                            legacy.delete()
-                            existingByHash.remove(
-                                prepared.previewHash,
-                            )
-                            replaced++
-                        }
+                        if (oldFile.delete()) replaced++
                     }
                 }
                 else -> {
                     skipped++
                     downloadFailed++
+                }
+            }
+            if (recorded && prepared.videoTruncated) {
+                videoTruncated++
+            }
+            // Legacy imp_* dọn MỖI lần nhập còn khớp: bản GIF
+            // động đã ghi manifest thành công thì file imp_*
+            // trùng hash thumbnail là bản tĩnh cũ của chính
+            // sticker này, xóa bất kể manifest đã có từ lần
+            // fallback trước hay chưa. Chỉ imp_* và không còn
+            // mục manifest nào trỏ tới mới xóa.
+            if (recorded &&
+                prepared.kind == "animated-gif" &&
+                prepared.previewHash != null
+            ) {
+                val legacy =
+                    legacyByHash[prepared.previewHash]
+                if (legacy != null &&
+                    legacy.name.startsWith("imp_") &&
+                    legacy.name !in referencedNames()
+                ) {
+                    if (legacy.delete()) replaced++
+                    legacyByHash.remove(prepared.previewHash)
+                    if (existingByHash[prepared.previewHash]
+                        ?.name == legacy.name
+                    ) {
+                        existingByHash.remove(
+                            prepared.previewHash,
+                        )
+                    }
                 }
             }
             onProgress(done + 1, stickers.size, actualTitle)
@@ -474,17 +572,76 @@ object TelegramStickerImporter {
             executor.shutdown()
         }
 
-        // Sticker đã bị gỡ khỏi bộ Telegram: dọn file do
-        // manifest cũ quản lý, không đụng file ngoài manifest.
+        // Sticker đã bị gỡ khỏi bộ Telegram: chỉ dọn file
+        // tg_ đúng bộ này, không còn mục manifest mới nào
+        // trỏ tới (trùng nội dung vị trí còn lại dùng chung
+        // file), không đụng file user/bộ khác.
+        val referenced = newManifest.map { it.fileName }.toSet()
         for (old in oldManifest) {
-            if (old.uniqueId !in presentUids) {
+            if (old.uniqueId !in presentUids &&
+                old.fileName !in referenced &&
+                TelegramStickerLogic.isManagedFileName(
+                    old.fileName, setHash,
+                )
+            ) {
                 val file = File(dir, old.fileName)
                 if (file.isFile && file.delete()) replaced++
             }
         }
-        if (newManifest.isNotEmpty()) {
+        // Đổi tên file theo vị trí mới (bộ đổi thứ tự): kế
+        // hoạch thuần chống va chạm + rename hai pha qua tên
+        // tạm (hoán đổi A<->B không ghi đè nhau). Rename lỗi
+        // từng file thì giữ tên cũ, panel vẫn đúng nhờ
+        // manifest; manifest ghi tên cuối thật sự đạt được.
+        val renamePlan = TelegramStickerLogic.planRenames(
+            setHash,
+            newManifest.map {
+                TelegramStickerLogic.ManifestRef(
+                    setHash, it.index, it.fileName,
+                )
+            },
+            dir.listFiles()?.map { it.name }?.toSet()
+                ?: emptySet(),
+        )
+        for (name in renamePlan.deleteFirst) {
+            // planRenames chỉ liệt kê tg_ cùng bộ mồ côi.
+            if (File(dir, name).delete()) replaced++
+        }
+        val renamedTo = HashMap<String, String>()
+        if (renamePlan.renames.isNotEmpty()) {
+            val staged = ArrayList<Triple<String, File, String>>()
+            for ((i, rename) in renamePlan.renames.withIndex()) {
+                val (from, to) = rename
+                var tmp = File(dir, ".tg-rename-$i.tmp")
+                var suffix = 0
+                while (tmp.exists()) {
+                    tmp = File(dir, ".tg-rename-$i-${suffix++}.tmp")
+                }
+                if (File(dir, from).renameTo(tmp)) {
+                    staged.add(Triple(from, tmp, to))
+                }
+            }
+            for ((from, tmp, to) in staged) {
+                if (tmp.renameTo(File(dir, to))) {
+                    renamedTo[from] = to
+                } else {
+                    // Trả về tên cũ nếu còn trống, manifest
+                    // giữ tên cũ, panel sắp theo manifest.
+                    tmp.renameTo(File(dir, from))
+                }
+            }
+        }
+        val finalManifest = newManifest.map { entry ->
+            val finalName = renamedTo[entry.fileName]
+            if (finalName != null) {
+                entry.copy(fileName = finalName)
+            } else {
+                entry
+            }
+        }
+        if (finalManifest.isNotEmpty()) {
             writeManifest(
-                manifestFile, setName, actualTitle, newManifest,
+                manifestFile, setName, actualTitle, finalManifest,
             )
         }
         // Không để lại nhóm rỗng do nhập hỏng (nhóm vừa tạo
@@ -513,6 +670,7 @@ object TelegramStickerImporter {
             staticFallback = staticFallback,
             downloadFailed = downloadFailed,
             replaced = replaced,
+            videoTruncated = videoTruncated,
             failure = if (imported == 0 && duplicates == 0) {
                 Failure.EMPTY
             } else {
@@ -535,7 +693,7 @@ object TelegramStickerImporter {
     private fun prepareSticker(
         context: Context,
         sticker: RemoteSticker,
-        legacySuspected: Boolean,
+        hasLegacyImp: Boolean,
     ): Prepared? {
         // Thumbnail tải lười một lần: dùng để biết sticker
         // video đục hay trong suốt, dự phòng tĩnh khi đổi
@@ -559,10 +717,10 @@ object TelegramStickerImporter {
                 TelegramStickerLogic.SourceKind.TGS -> {
                     val gif = TgsToGif.convert(bytes)
                     if (gif != null && isAnimatedGif(gif)) {
-                        // Chỉ khi nhóm còn bản nhập cũ chưa
-                        // manifest mới tải thumbnail kèm để xóa
-                        // được bản tĩnh cũ, tránh thêm request.
-                        val thumb = if (legacySuspected) {
+                        // Chỉ khi nhóm còn imp_* mới tải
+                        // thumbnail kèm để dọn bản tĩnh cũ mỗi
+                        // lần nhập, tránh thêm request thừa.
+                        val thumb = if (hasLegacyImp) {
                             preview()
                         } else {
                             null
@@ -588,13 +746,16 @@ object TelegramStickerImporter {
                     // đục: mặc định tách nền.
                     val removeBackground = thumb == null ||
                         hasTransparency(thumb) != false
-                    val gif = WebmToGif.convert(
+                    val converted = WebmToGif.convert(
                         context, bytes, removeBackground,
                     )
-                    if (gif != null && isAnimatedGif(gif)) {
+                    if (converted != null &&
+                        isAnimatedGif(converted.bytes)
+                    ) {
                         return Prepared(
-                            gif, "gif", "animated-gif",
+                            converted.bytes, "gif", "animated-gif",
                             videoConverted = true,
+                            videoTruncated = converted.truncated,
                             previewHash = thumb?.let {
                                 sha256Hex(it)
                             },
@@ -746,7 +907,10 @@ object TelegramStickerImporter {
             1..TelegramStickerLogic.ANIMATED_MAX_PX
     }
 
-    private fun readManifest(file: File): List<ManifestEntry> {
+    private fun readManifest(
+        file: File,
+        setHash: String,
+    ): List<ManifestEntry> {
         if (!file.isFile) return emptyList()
         return try {
             val array = JSONObject(file.readText())
@@ -755,10 +919,13 @@ object TelegramStickerImporter {
                 val item = array.optJSONObject(i)
                     ?: return@mapNotNull null
                 val name = item.optString("file")
-                // Chỉ nhận tên file trần trong nhóm, manifest
-                // hỏng/độc không dẫn tới xóa file ngoài nhóm.
-                if (name.isBlank() || name.contains('/') ||
-                    name.contains('\\')
+                // Chỉ nhận file tg_ thuộc đúng bộ này: manifest
+                // cũ từng nhiễm tên file riêng của user (trùng
+                // nội dung) thì bỏ mục đó, file user không vào
+                // vòng quản lý/xóa; tên có đường dẫn cũng loại.
+                if (!TelegramStickerLogic.isManagedFileName(
+                        name, setHash,
+                    )
                 ) {
                     return@mapNotNull null
                 }

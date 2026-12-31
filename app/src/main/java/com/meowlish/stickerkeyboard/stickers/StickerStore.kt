@@ -364,42 +364,72 @@ object StickerStore {
                         dir.name
                     }
                 }
-                // Khóa sắp xếp tính một lần/file: sortedByDescending
-                // gọi lastModified() (stat đĩa) ở mỗi phép so sánh,
-                // vài nghìn stat cho vài trăm sticker nhập (v3.7).
-                // v7.7: sticker Telegram chuẩn hoá (tên tg_<bộ>_
-                // <vị trí>_...) hiện đúng thứ tự gốc của bộ;
-                // sắp mtime giảm dần như cũ đảo ngược cả bộ
-                // (sticker cuối lên đầu). File nhập thường
-                // (ZIP/WhatsApp/ảnh lẻ) giữ nguyên mtime giảm
-                // dần, xếp sau khối Telegram có thứ tự.
-                val stickers = dir.listFiles()
-                    ?.filter {
-                        it.isFile &&
-                            it.extension.lowercase() in IMAGE_EXTS
-                    }
-                    ?.map {
-                        Triple(
-                            it,
-                            TelegramStickerLogic.orderKey(it.name),
-                            it.lastModified(),
-                        )
-                    }
-                    ?.sortedWith(
-                        compareBy<Triple<File, Pair<String, Int>?, Long>> {
-                            if (it.second == null) 1 else 0
-                        }.thenBy { it.second?.first ?: "" }
-                            .thenBy { it.second?.second ?: 0 }
-                            .thenByDescending { it.third },
-                    )
-                    ?.map { it.first }
-                    ?.map {
-                        Sticker(
-                            id = "imported:${dir.name}/${it.name}",
-                            file = it, source = Source.MINE,
-                        )
-                    }
+                // v7.7: khối Telegram sắp theo MANIFEST (vị
+                // trí mới nhất của bộ), không theo vị trí ghi
+                // trong tên file — bộ đổi thứ tự nhập lại thì
+                // tên file cũ còn vị trí cũ. Trùng nội dung
+                // nhiều vị trí trỏ cùng file: panel hiện đủ
+                // từng vị trí, id thêm hậu tố lần xuất hiện để
+                // duy nhất, file trên đĩa vẫn một bản. File
+                // nhập thường (ZIP/WhatsApp/ảnh lẻ) giữ mtime
+                // giảm dần như cũ, xếp sau khối Telegram.
+                val allFiles = dir.listFiles()?.toList()
                     ?: emptyList()
+                val files = allFiles.filter {
+                    it.isFile &&
+                        it.extension.lowercase() in IMAGE_EXTS
+                }
+                val byName = files.associateBy { it.name }
+                val refs = allFiles
+                    .filter {
+                        it.isFile &&
+                            it.name.startsWith("_telegram_") &&
+                            it.name.endsWith(".json")
+                    }
+                    .flatMap { manifest ->
+                        val setHash = manifest.name
+                            .removePrefix("_telegram_")
+                            .removeSuffix(".json")
+                        try {
+                            TelegramStickerLogic.parseManifestRefs(
+                                setHash, manifest.readText(),
+                            )
+                        } catch (e: Exception) {
+                            emptyList()
+                        }
+                    }
+                val sequence = TelegramStickerLogic.panelSequence(
+                    byName.keys, refs,
+                )
+                val sequencedNames =
+                    sequence.map { it.first }.toSet()
+                val telegramStickers = sequence.mapNotNull {
+                    (fileName, occurrence) ->
+                    byName[fileName]?.let { file ->
+                        Sticker(
+                            id = "imported:${dir.name}/$fileName" +
+                                if (occurrence > 0) {
+                                    "#$occurrence"
+                                } else {
+                                    ""
+                                },
+                            file = file, source = Source.MINE,
+                        )
+                    }
+                }
+                // mtime tính một lần/file, không stat trong
+                // mỗi phép so sánh (v3.7).
+                val normalStickers = files
+                    .filter { it.name !in sequencedNames }
+                    .map { it to it.lastModified() }
+                    .sortedByDescending { it.second }
+                    .map { (file, _) ->
+                        Sticker(
+                            id = "imported:${dir.name}/${file.name}",
+                            file = file, source = Source.MINE,
+                        )
+                    }
+                val stickers = telegramStickers + normalStickers
                 if (stickers.isEmpty()) {
                     null
                 } else {

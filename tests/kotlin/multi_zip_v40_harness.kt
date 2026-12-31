@@ -260,9 +260,9 @@ fun main(args: Array<String>) {
             )
         }
         check(
-            "807 sticker dong goi deu thuoc mot bo co ten",
-            bundledNames.size == 807 &&
-                packCounts.values.sum() == 807 &&
+            "sticker dong goi deu thuoc mot bo co ten",
+            bundledNames.isNotEmpty() &&
+                packCounts.values.sum() == bundledNames.size &&
                 "" !in packCounts &&
                 packCounts.keys.all {
                     it in StickerStore.BUNDLED_PACK_LABELS

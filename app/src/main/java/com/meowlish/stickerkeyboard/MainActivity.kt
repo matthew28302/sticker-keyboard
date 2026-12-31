@@ -964,6 +964,15 @@ class MainActivity : AppCompatActivity() {
                                 ),
                             )
                         }
+                        if (result.videoTruncated > 0) {
+                            lines.add(
+                                getString(
+                                    R.string
+                                        .import_telegram_extra_truncated,
+                                    result.videoTruncated,
+                                ),
+                            )
+                        }
                         if (result.staticFallback > 0) {
                             lines.add(
                                 getString(
