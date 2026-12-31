@@ -250,7 +250,19 @@ class StickerKeyboardService : InputMethodService() {
         drainingKeyQueue = true
         try {
             while (keyActionQueue.isNotEmpty()) {
-                keyActionQueue.removeFirst()()
+                // Exception mot phim khong de lai phim cu
+                // trong hang doi chay sau phim moi (residual
+                // v7.1 vong 2): bo action loi, drain tiep
+                // dung thu tu cac phim con lai.
+                try {
+                    keyActionQueue.removeFirst()()
+                } catch (e: Exception) {
+                    Log.w(
+                        "MeowlishKeyboard",
+                        "key action failed, queue continues",
+                        e,
+                    )
+                }
             }
         } finally {
             drainingKeyQueue = false
@@ -5168,23 +5180,28 @@ class StickerKeyboardService : InputMethodService() {
         }
 
         override fun onToolbar(action: String) {
-            // Mở panel/cài đặt cũng là hành động sau pending
-            // space/delete: chốt pending đúng thứ tự trước.
-            flushPendingInOrder()
+            // Mo panel/cai dat cung la hanh dong sau pending
+            // space/delete va sau phim da xep hang: vao FIFO
+            // nhu phim, flush pending inline trong than action.
+            runKeyAction(Unit) { onToolbarNow(action) }
+            keyFeedback(keyboardContainer, action)
+        }
+
+        private fun onToolbarNow(action: String) {
+            flushPendingInOrder(inline = true)
             when (action) {
-                "STICKER" -> onKey("STICKER")
+                "STICKER" -> onKeyNow("STICKER")
                 "EMOJI" -> {
                     // Mở thẳng tab biểu cảm của panel sticker.
                     currentPack = "emoji"
-                    onKey("STICKER")
+                    onKeyNow("STICKER")
                 }
-                "CLIP" -> onKey("CLIP")
+                "CLIP" -> onKeyNow("CLIP")
                 "TRANSLATE" -> showTranslate()
                 // Cài đặt NGAY tại bàn phím (user chốt v2.9), không
                 // nhảy sang app; trong panel vẫn có nút Mở app.
                 "SETTINGS" -> showImeSettings()
             }
-            keyFeedback(keyboardContainer, action)
         }
     }
 
@@ -5602,11 +5619,20 @@ class StickerKeyboardService : InputMethodService() {
 
     // ================= Xử lý phím =================
 
-    /** Chốt space đang chờ trước phím kế tiếp (khóa thứ tự B4). */
-    private fun flushPendingSpace() {
+    /**
+     * Chot space dang cho truoc phim ke tiep (khoa thu tu
+     * B4). [inline] = caller dang la than mot action trong
+     * hang doi FIFO (onKeyNow/onBackspaceNow/...): pending
+     * xuong TRUOC phim dang chay nen phai chay ngay tai day,
+     * qua runKeyAction se xep sau than phim chu dang chay
+     * truc tiep thanh [c,SPACE] dao thu tu (B1 v7.1 vong 2).
+     * Caller ngoai hang doi (listener cham) xep hang nhu cu:
+     * pending vao hang truoc phim kich hoat flush.
+     */
+    private fun flushPendingSpace(inline: Boolean = false) {
         if (pendingSpace) {
             pendingSpace = false
-            onSpace()
+            if (inline) onSpaceNow() else onSpace()
         }
     }
 
@@ -5635,14 +5661,17 @@ class StickerKeyboardService : InputMethodService() {
      * flush này, phím chữ commit ngay DOWN rồi thả DEL xóa mất
      * chính phím đó. Trả về true nếu đã flush.
      */
-    private fun flushPendingDelete(): Boolean {
+    private fun flushPendingDelete(
+        inline: Boolean = false,
+    ): Boolean {
         if (!isPendingDelete()) return false
         stopBackspaceRepeat()
         delFirstDeleteFired = true
         delFlushedByRollover = true
         flushingPendingDelete = true
         try {
-            onBackspace()
+            // inline: xem flushPendingSpace, tranh [c,DEL].
+            if (inline) onBackspaceNow() else onBackspace()
         } finally {
             flushingPendingDelete = false
         }
@@ -5654,21 +5683,21 @@ class StickerKeyboardService : InputMethodService() {
      * xuống phím. Bình thường tối đa 1 pending (DEL/SPACE xuống
      * đã flush cái kia); seq là lưới an toàn cho đường vào lạ.
      */
-    private fun flushPendingInOrder() {
+    private fun flushPendingInOrder(inline: Boolean = false) {
         val spacePending = pendingSpace
         val deletePending = isPendingDelete()
         when {
             spacePending && deletePending -> {
                 if (pendingSpaceSeq < delDownSeq) {
-                    flushPendingSpace()
-                    flushPendingDelete()
+                    flushPendingSpace(inline)
+                    flushPendingDelete(inline)
                 } else {
-                    flushPendingDelete()
-                    flushPendingSpace()
+                    flushPendingDelete(inline)
+                    flushPendingSpace(inline)
                 }
             }
-            spacePending -> flushPendingSpace()
-            deletePending -> flushPendingDelete()
+            spacePending -> flushPendingSpace(inline)
+            deletePending -> flushPendingDelete(inline)
         }
     }
 
@@ -5696,6 +5725,14 @@ class StickerKeyboardService : InputMethodService() {
      *   false-sau-khi-da-lam (editor controlled) ma gui lai la
      *   nhan doi chu (coook). False-not-doing la residual, echo
      *   lech se reset token thay vi cong don loi.
+     * - v7.1 vong 2 (B3/residual): range replaceText chung
+     *   minh ngoai bien (doc truoc con tro ngan hon range:
+     *   app da gui+xoa sach echo chua toi, hoac tap ve vi tri
+     *   ngan hon) thi khong goi replaceText range cu, dung
+     *   delete+commit tuong doi tai con tro that; replaceText
+     *   throw cung fallback do. replaceText/append tra
+     *   true/false ma nuot mot phan deu hau kiem doc lai nhu
+     *   duong fallback, chi sua khi anh chup chung minh.
      * - Duong delete+commit hau kiem doc lai 1 lan: delete bi
      *   nuot (display cu+duoi moi) hoac commit bi nuot (chi
      *   tien to chung) thi sua dung 1 lan roi doc lai; anh
@@ -5735,6 +5772,8 @@ class StickerKeyboardService : InputMethodService() {
         }
         val replaceOpsToVerify =
             mutableListOf<DeterministicEditor.Op.Replace>()
+        val appendOpsToVerify =
+            mutableListOf<DeterministicEditor.Op.Append>()
         ic.beginBatchEdit()
         try {
             for (op in ops) {
@@ -5751,8 +5790,14 @@ class StickerKeyboardService : InputMethodService() {
                         } else if (op.text.isNotEmpty() ||
                             op.selectionLength > 0
                         ) {
-                            if (!ic.commitText(op.text, 1)) {
+                            val committed = try {
+                                ic.commitText(op.text, 1)
+                            } catch (e: Exception) {
+                                false
+                            }
+                            if (!committed) {
                                 allOk = false
+                                appendOpsToVerify.add(op)
                             }
                         }
                     }
@@ -5763,58 +5808,114 @@ class StickerKeyboardService : InputMethodService() {
                                 op.selectionLength,
                             )
                             keyCommit(op.text)
-                        } else if (
-                            android.os.Build.VERSION.SDK_INT >= 34 &&
-                            op.replaceStart >= 0 &&
-                            op.replaceEnd >= op.replaceStart
-                        ) {
-                            // Mot lenh thay dung vung duoi khac
-                            // nhau (+ duoi autocomplete neu co),
-                            // khong trang thai trung gian delete.
-                            if (!ic.replaceText(
-                                    op.replaceStart, op.replaceEnd,
-                                    op.text, 1, null,
-                                )
-                            ) {
-                                allOk = false
-                            }
                         } else {
-                            if (!ic.deleteSurroundingText(
-                                    op.deleteCount, 0,
-                                )
-                            ) {
-                                allOk = false
-                            } else {
-                                surroundingDeleteCount =
-                                    op.deleteCount
-                            }
-                            if (op.text.isNotEmpty() ||
-                                op.selectionLength > 0
-                            ) {
-                                if (!ic.commitText(op.text, 1)) {
-                                    allOk = false
+                            // Range tuyet doi chi dung khi con
+                            // chung minh duoc trong bien: doc
+                            // truoc con tro vuot dau van ban ma
+                            // ngan hon diem bat dau vung chon ky
+                            // vong la app da clear/tap ngan hon,
+                            // replaceText range cu ngoai bien
+                            // hoac thay nham vi tri cu (B3).
+                            val expectedBeforeLen =
+                                op.replaceEnd - op.selectionLength
+                            val rangeProvenStale =
+                                android.os.Build.VERSION.SDK_INT >= 34 &&
+                                    op.replaceStart >= 0 &&
+                                    expectedBeforeLen > 0 &&
+                                    readTextBeforeCursor(
+                                        ic, expectedBeforeLen + 1,
+                                    )?.let { before ->
+                                        before.length <
+                                            expectedBeforeLen + 1 &&
+                                            before.length <
+                                            expectedBeforeLen
+                                    } == true
+                            var useReplaceText =
+                                android.os.Build.VERSION.SDK_INT >= 34 &&
+                                    op.replaceStart >= 0 &&
+                                    op.replaceEnd >= op.replaceStart &&
+                                    !rangeProvenStale
+                            if (useReplaceText) {
+                                // Mot lenh thay dung vung duoi
+                                // khac nhau (+ duoi autocomplete
+                                // neu co), khong trang thai
+                                // trung gian delete.
+                                try {
+                                    if (!ic.replaceText(
+                                            op.replaceStart,
+                                            op.replaceEnd,
+                                            op.text, 1, null,
+                                        )
+                                    ) {
+                                        allOk = false
+                                    }
+                                } catch (e: Exception) {
+                                    // Throw = lenh bi tu choi
+                                    // (range ngoai bien o editor
+                                    // chat): fallback tuong doi.
+                                    useReplaceText = false
                                 }
                             }
+                            if (!useReplaceText) {
+                                val deleted = try {
+                                    ic.deleteSurroundingText(
+                                        op.deleteCount, 0,
+                                    )
+                                } catch (e: Exception) {
+                                    false
+                                }
+                                if (!deleted) {
+                                    allOk = false
+                                } else {
+                                    surroundingDeleteCount =
+                                        op.deleteCount
+                                }
+                                if (op.text.isNotEmpty() ||
+                                    op.selectionLength > 0
+                                ) {
+                                    val committed = try {
+                                        ic.commitText(op.text, 1)
+                                    } catch (e: Exception) {
+                                        false
+                                    }
+                                    if (!committed) {
+                                        allOk = false
+                                    }
+                                }
+                            }
+                            // Hau kiem ca replaceText lan
+                            // fallback nhu nhau (residual).
                             replaceOpsToVerify.add(op)
                         }
                     }
                     is DeterministicEditor.Op.DeleteBefore -> {
                         if (keyEventsOnly) {
                             keyDelete(op.count, op.selectionLength)
-                        } else if (!ic.deleteSurroundingText(
-                                op.count, 0,
-                            )
-                        ) {
-                            allOk = false
                         } else {
-                            surroundingDeleteCount = op.count
+                            val deleted = try {
+                                ic.deleteSurroundingText(
+                                    op.count, 0,
+                                )
+                            } catch (e: Exception) {
+                                false
+                            }
+                            if (!deleted) {
+                                allOk = false
+                            } else {
+                                surroundingDeleteCount = op.count
+                            }
                         }
                     }
                     is DeterministicEditor.Op.DeleteSelection -> {
                         if (keyEventsOnly) {
                             delKey()
-                        } else if (!ic.commitText("", 1)) {
-                            allOk = false
+                        } else {
+                            val committed = try {
+                                ic.commitText("", 1)
+                            } catch (e: Exception) {
+                                false
+                            }
+                            if (!committed) allOk = false
                         }
                     }
                 }
@@ -5830,6 +5931,9 @@ class StickerKeyboardService : InputMethodService() {
         }
         for (op in replaceOpsToVerify) {
             verifyAndRepairReplace(ic, op)
+        }
+        for (op in appendOpsToVerify) {
+            verifyAndRepairAppend(ic, op)
         }
         return allOk
     }
@@ -5932,6 +6036,64 @@ class StickerKeyboardService : InputMethodService() {
         }
     }
 
+    /**
+     * Hau kiem Append khi commitText tra false/throw
+     * (residual v7.1 vong 2): doc lai truoc con tro, chi
+     * commit lai 1 lan khi vi tri con tro chung minh lenh
+     * chua vao (false-not-doing); false-sau-khi-da-lam thi
+     * con tro da o dich + duoi dung, khong gui lai nhan doi.
+     * Anh chup cu/khong doc duoc/khong chung minh duoc thi
+     * khong sua mu. Sua xong van khong vao thi dong bo
+     * sentDisplay ve display cu de phim sau append phan
+     * thieu thay vi xoa theo display ao.
+     */
+    private fun verifyAndRepairAppend(
+        ic: android.view.inputmethod.InputConnection,
+        op: DeterministicEditor.Op.Append,
+    ) {
+        if (op.text.isEmpty()) return
+        val expectedCursorPos = detEditor.expectedCursor
+        if (expectedCursorPos < 0) return
+        val window = op.text.length + 2 +
+            if (expectedCursorPos in 0..512) {
+                expectedCursorPos
+            } else {
+                0
+            }
+        fun actualCursor(before: String?): Int =
+            if (before != null &&
+                expectedCursorPos in 0..512 &&
+                before.length < window
+            ) {
+                before.length
+            } else {
+                -1
+            }
+        val before = readTextBeforeCursor(ic, window) ?: return
+        val cursor = actualCursor(before)
+        val done = cursor == expectedCursorPos &&
+            before.endsWith(op.text)
+        if (done) return
+        val provenNotDone =
+            cursor == expectedCursorPos - op.text.length
+        if (!provenNotDone) return
+        val committed = try {
+            ic.commitText(op.text, 1)
+        } catch (e: Exception) {
+            false
+        }
+        if (!committed) {
+            val after = readTextBeforeCursor(ic, window)
+            if (actualCursor(after) ==
+                expectedCursorPos - op.text.length &&
+                op.newDisplay.isNotEmpty() &&
+                detEditor.sentDisplay == op.newDisplay
+            ) {
+                detEditor.noteVerifiedDisplay(op.oldDisplay)
+            }
+        }
+    }
+
     /** Xoa mo hinh raw token, khong sua editor. */
     private fun resetTokenModel() {
         composing.clear()
@@ -5967,10 +6129,10 @@ class StickerKeyboardService : InputMethodService() {
         // kẻo xóa đôi (onBackspace tự flush space chờ).
         // Còn lại: flush pending theo thứ tự xuống.
         when (key) {
-            "SPACE" -> flushPendingDelete()
+            "SPACE" -> flushPendingDelete(inline = true)
             "DEL" -> Unit
             else -> {
-                flushPendingInOrder()
+                flushPendingInOrder(inline = true)
                 clearAutoSpace()
             }
         }
@@ -5989,8 +6151,11 @@ class StickerKeyboardService : InputMethodService() {
                 lastShiftTapMs = now
                 refreshKeyLabels()
             }
-            "DEL" -> onBackspace()
-            "SPACE" -> onSpace()
+            // DEL/SPACE chay Now truc tiep: onKeyNow da la
+            // action trong FIFO, xep hang lai se nhay sau
+            // phim den sau (B1 v7.1 vong 2).
+            "DEL" -> onBackspaceNow()
+            "SPACE" -> onSpaceNow()
             "ENTER" -> onEnter()
             "?123" -> setSymbolMode(true, page2 = false)
             "=\\<" -> setSymbolMode(true, page2 = true)
@@ -7860,7 +8025,7 @@ class StickerKeyboardService : InputMethodService() {
     private fun onBackspaceNow(): Int {
         lastBackspaceAtMs = System.currentTimeMillis()
         clearAutoSpace()
-        if (!flushingPendingDelete) flushPendingSpace()
+        if (!flushingPendingDelete) flushPendingSpace(inline = true)
         if (imeMode == ImeMode.TRANSLATE) {
             return onTranslateBackspace()
         }
@@ -8068,7 +8233,8 @@ class StickerKeyboardService : InputMethodService() {
         override fun run() {
             backspaceRepeatCount++
             if (backspaceRepeatCount >= WORD_DELETE_AFTER) {
-                deleteWord()
+                // Timer ngoai hang doi: xep FIFO nhu phim DEL.
+                runKeyAction(Unit) { deleteWord() }
             } else {
                 onBackspace()
             }
@@ -8262,7 +8428,7 @@ class StickerKeyboardService : InputMethodService() {
         }
         if (imeMode == ImeMode.SETTINGS) return 0
         clearAutoSpace()
-        if (!flushingPendingDelete) flushPendingSpace()
+        if (!flushingPendingDelete) flushPendingSpace(inline = true)
         if (imeMode == ImeMode.SEARCH) {
             if (searchComposing.isNotEmpty()) {
                 val count = searchComposedText().length
@@ -8542,7 +8708,13 @@ class StickerKeyboardService : InputMethodService() {
 
     /** Di chuyển con trỏ 1 ký tự (vuốt spacebar). */
     private fun moveCursor(direction: Int) {
-        drainKeyQueue()
+        // Vuot spacebar la entry ngoai duong phim: vao FIFO
+        // de khong nhay truoc phim da xep hang (B1).
+        runKeyAction(Unit) { moveCursorNow(direction) }
+    }
+
+    private fun moveCursorNow(direction: Int) {
+        flushPendingDelete(inline = true)
         clearAutoSpace()
         if (imeMode != ImeMode.TEXT) return
         commitComposing()
@@ -8754,8 +8926,16 @@ class StickerKeyboardService : InputMethodService() {
 
     private fun pickAlternateText(alt: String, seq: Int, generation: Int) {
         if (generation != inputGeneration) return
-        drainKeyQueue()
-        flushPendingInOrder()
+        runKeyAction(Unit) {
+            pickAlternateTextNow(alt, seq, generation)
+        }
+    }
+
+    private fun pickAlternateTextNow(
+        alt: String, seq: Int, generation: Int,
+    ) {
+        if (generation != inputGeneration) return
+        flushPendingInOrder(inline = true)
         keyDownSeq++
         if (downUndoState.valid && downUndoState.seq == seq &&
             seq == keyDownSeq - 1
@@ -8993,8 +9173,11 @@ class StickerKeyboardService : InputMethodService() {
     }
 
     private fun acceptSuggestion(word: String) {
-        drainKeyQueue()
-        flushPendingInOrder()
+        runKeyAction(Unit) { acceptSuggestionNow(word) }
+    }
+
+    private fun acceptSuggestionNow(word: String) {
+        flushPendingInOrder(inline = true)
         clearAutoSpace()
         keyDownSeq++
         val ic = currentInputConnection ?: return
@@ -10389,7 +10572,13 @@ class StickerKeyboardService : InputMethodService() {
 
     /** Chạm đoạn clipboard: dán vào ô đang nhập rồi về bàn phím. */
     private fun pasteClipboardEntry(entry: ClipboardHistory.Entry) {
-        drainKeyQueue()
+        runKeyAction(Unit) { pasteClipboardEntryNow(entry) }
+    }
+
+    private fun pasteClipboardEntryNow(
+        entry: ClipboardHistory.Entry,
+    ) {
+        flushPendingInOrder(inline = true)
         // Panel mở lâu, đoạn chưa ghim có thể vừa quá 1 giờ: không
         // dán đoạn đã hết hạn, vẽ lại panel cho đúng.
         if (!entry.pinned &&
@@ -12387,11 +12576,14 @@ class StickerKeyboardService : InputMethodService() {
 
     /** Ấn biểu cảm: chèn thật vào ô nhập, lưu gần đây, gợi ý sticker/GIF. */
     private fun onEmojiClicked(emoji: String) {
-        // Emoji la entry ngoai duong phim: drain FIFO truoc.
-        // tap/clear va flush phim buffer truoc, giu dung thu
-        // tu phim -> emoji, khong de phim buffer chay sau emoji
-        // tai vi tri sai.
-        drainKeyQueue()
+        // Emoji la entry ngoai duong phim: vao FIFO nhu phim,
+        // flush pending inline trong than action, giu dung
+        // thu tu phim -> emoji.
+        runKeyAction(Unit) { onEmojiClickedNow(emoji) }
+    }
+
+    private fun onEmojiClickedNow(emoji: String) {
+        flushPendingInOrder(inline = true)
         val ic = currentInputConnection ?: return
         val generation = inputGeneration
         // Vị trí con trỏ ngay sau emoji sắp chèn, tính trước khi
@@ -13179,7 +13371,16 @@ class StickerKeyboardService : InputMethodService() {
         item: StickerAdapter.Item.FileItem,
         fromEmojiSuggestion: Boolean = false,
     ) {
-        drainKeyQueue()
+        runKeyAction(Unit) {
+            onStickerFileClickedNow(item, fromEmojiSuggestion)
+        }
+    }
+
+    private fun onStickerFileClickedNow(
+        item: StickerAdapter.Item.FileItem,
+        fromEmojiSuggestion: Boolean = false,
+    ) {
+        flushPendingInOrder(inline = true)
         val emojiTrigger = if (fromEmojiSuggestion) {
             pendingEmojiTrigger
         } else {

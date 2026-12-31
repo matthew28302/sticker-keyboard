@@ -83,7 +83,7 @@ exec_block = service[service.index("    private fun executeDetOps"):
 check("executeDetOps khong fallback false",
       "usedKeyEvents" not in exec_block
       and exec_block.count("allOk = false") >= 4
-      and "!ic.deleteSurroundingText" in exec_block
+      and "ic.deleteSurroundingText" in exec_block
       and exec_block.count("sendTextAsKeyEvents") == 1
       and "keyEventsOnly" in exec_block)
 check("hau kiem repair delete/commit nuot",

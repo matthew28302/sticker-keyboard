@@ -57,6 +57,11 @@ class DeterministicEditor {
         data class Append(
             val text: String,
             override val selectionLength: Int = 0,
+            // Display truoc/sau de hau kiem khi commitText tra
+            // false/throw: phan biet false-sau-khi-da-lam voi
+            // false-not-doing bang vi tri con tro doc lai.
+            val oldDisplay: String = "",
+            val newDisplay: String = "",
         ) : Op()
 
         /**
@@ -280,6 +285,34 @@ class DeterministicEditor {
     var possibleExternalClear: Boolean = false
         private set
     private var sendClearBeforeNewTyping: Boolean = false
+
+    /**
+     * v7.1 vong 2 (B3): ung vien clear stale cho MOI duong
+     * gui. Enter ACTION/KEY_ENTER ghi ky vong clear stale
+     * trong [noteEnterKey]; Enter NEWLINE ghi ung vien o
+     * [notePossibleExternalClear] (khong quen token vi
+     * newline co the la xuong dong thuong); nut gui cua app
+     * khong bao truoc, nhan dien bang [segmentStartCursor]:
+     * echo clear oldSel dung diem bat dau doan go moi trong
+     * khi con tro ky vong da tien xa hon la clear cua tin
+     * truoc den tre sau khi da go tin moi, khong phai tap/
+     * xoa tin moi. Ung vien khong bi [recordEcho] tat nhu
+     * co possibleExternalClear cu (go aa sau NEWLINE tat co
+     * roi echo clear reset token aa thanh ans co dau mu).
+     */
+    private var possibleClearFrom: Int = -1
+    private var possibleClearUnknownOffset: Int = -1
+    private var possibleClearBaseId: Int = -1
+    private var segmentStartCursor: Int = -1
+    private var lastOpWasBoundary: Boolean = false
+
+    /** Chuyen doi echo vua tieu thu gan nhat: replay dung
+     *  nguyen chuyen doi do khi con tro da o dich la echo
+     *  trung lap cua editor, khong reset token. */
+    private var lastConsumedOldStart: Int = -1
+    private var lastConsumedOldEnd: Int = -1
+    private var lastConsumedNewStart: Int = -1
+    private var lastConsumedNewEnd: Int = -1
 
     /** Con op echo dang cho (chua settled). */
     val hasPendingEchoes: Boolean
@@ -686,8 +719,19 @@ class DeterministicEditor {
         val rangeKnown = expectedCursor >= 0 &&
             selectionStart == expectedCursor &&
             expectedCursor - deleteCount >= 0
+        if (old.isEmpty() && newDisplay.isNotEmpty()) {
+            // Doan go moi bat dau tai day: moc nhan dien echo
+            // clear tre cua nut gui app (B3).
+            segmentStartCursor = fromStart
+        }
+        lastOpWasBoundary = false
         val ops: List<Op> = if (deleteCount == 0) {
-            listOf(Op.Append(tailText, selLen))
+            listOf(
+                Op.Append(
+                    tailText, selLen,
+                    oldDisplay = old, newDisplay = newDisplay,
+                ),
+            )
         } else {
             listOf(
                 Op.Replace(
@@ -795,6 +839,16 @@ class DeterministicEditor {
         if (text.isEmpty()) return emptyList()
         val selLen = knownSelectionLength
         val (fromStart, fromEnd) = predictedFrom()
+        if (!lastOpWasBoundary && sentDisplay.isEmpty() &&
+            text.any { it.isLetterOrDigit() }
+        ) {
+            // Boundary dau tien cua doan go (so/chu sau gui
+            // tin): moc segment cho echo clear tre. Space/
+            // newline/dau cau la separator tiep tuc tin cu,
+            // khong ghi moc (tap ve moc do khong phai clear).
+            segmentStartCursor = fromStart
+        }
+        lastOpWasBoundary = true
         val unknownFrom = unknownCursorOffset
         expectedCursor = when {
             hasSelectionRange -> selectionStart + text.length
@@ -818,7 +872,12 @@ class DeterministicEditor {
             unknownToStart = unknownFrom + text.length,
             unknownToEnd = unknownFrom + text.length,
         )
-        return listOf(Op.Append(text, selLen))
+        return listOf(
+            Op.Append(
+                text, selLen,
+                oldDisplay = "", newDisplay = text,
+            ),
+        )
     }
 
     /**
@@ -830,6 +889,8 @@ class DeterministicEditor {
         val start = selectionStart
         val selLen = knownSelectionLength
         val (fromStart, fromEnd) = predictedFrom()
+        segmentStartCursor = start
+        lastOpWasBoundary = false
         moveQueueToStale()
         sentDisplay = display
         expectedCursor = if (start >= 0) {
@@ -1037,6 +1098,11 @@ class DeterministicEditor {
         val (fromStart, fromEnd) = predictedFrom()
         val unknownFrom = unknownCursorOffset
         val unknownBaseId = currentUnknownBaseId
+        possibleClearFrom = fromStart
+        possibleClearUnknownOffset = unknownFrom
+        possibleClearBaseId = unknownBaseId
+        segmentStartCursor = -1
+        lastOpWasBoundary = false
         sentDisplay = ""
         autocompleteTail = false
         expectedCursor = -1
@@ -1078,6 +1144,57 @@ class DeterministicEditor {
      */
     fun notePossibleExternalClear() {
         possibleExternalClear = true
+        // B3: ghi ung vien clear stale ngay tai con tro sau
+        // newline + ky vong clear vao stale. Go tiep (aa)
+        // tat co possibleExternalClear trong recordEcho
+        // nhung ung vien/ky vong con: echo clear den sau aa
+        // van nhan dien va shift trang thai ve goc 0, token
+        // aa giu nguyen de ns ra an co dau sac thay vi ans
+        // co dau mu. Newline thuong khong co echo clear thi
+        // ung vien chi khop transition ve (0,0) dung oldSel
+        // nay, tap that settled bi guard o onSelection chan.
+        val (fromStart, fromEnd) = predictedFrom()
+        possibleClearFrom = fromStart
+        possibleClearUnknownOffset = unknownCursorOffset
+        possibleClearBaseId = currentUnknownBaseId
+        val already = staleEchoes.any {
+            it.clearToZero &&
+                ((fromStart >= 0 && !it.unknownBase &&
+                    it.fromStart == fromStart) ||
+                    (fromStart < 0 && it.unknownBase &&
+                        it.unknownBaseId ==
+                        currentUnknownBaseId &&
+                        it.fromStart == unknownCursorOffset))
+        }
+        if (!already) {
+            staleEchoes.addLast(
+                if (fromStart >= 0) {
+                    EchoExpectation(
+                        fromStart, fromEnd, 0, 0,
+                        batchId = ++batchIdCounter,
+                        clearToZero = true,
+                        batchSentMs = nowMsProvider(),
+                    )
+                } else {
+                    EchoExpectation(
+                        unknownCursorOffset,
+                        unknownCursorOffset, 0, 0,
+                        unknownBase = true,
+                        unknownBaseId = currentUnknownBaseId,
+                        batchId = ++batchIdCounter,
+                        clearToZero = true,
+                        batchSentMs = nowMsProvider(),
+                    )
+                },
+            )
+            trimStale()
+        }
+    }
+
+    private fun clearClearCandidate() {
+        possibleClearFrom = -1
+        possibleClearUnknownOffset = -1
+        possibleClearBaseId = -1
     }
 
     enum class ReadbackVerdict {
@@ -1198,6 +1315,9 @@ class DeterministicEditor {
         expectedCursor = -1
         selectionStart = -1
         selectionEnd = -1
+        clearClearCandidate()
+        segmentStartCursor = -1
+        lastOpWasBoundary = false
         moveQueueToStale()
         newUnknownBase()
         setTail("")
@@ -1227,6 +1347,13 @@ class DeterministicEditor {
         awaitingSendClear = false
         possibleExternalClear = false
         sendClearBeforeNewTyping = false
+        clearClearCandidate()
+        segmentStartCursor = -1
+        lastOpWasBoundary = false
+        lastConsumedOldStart = -1
+        lastConsumedOldEnd = -1
+        lastConsumedNewStart = -1
+        lastConsumedNewEnd = -1
         setTail("")
     }
 
@@ -1898,7 +2025,14 @@ class DeterministicEditor {
         index: Int, learnedBase: Int?, learnedBaseId: Int,
         newStart: Int, newEnd: Int,
         dropSkipped: Boolean = false,
+        oldStart: Int = -1, oldEnd: Int = -1,
     ) {
+        if (oldStart >= 0) {
+            lastConsumedOldStart = oldStart
+            lastConsumedOldEnd = oldEnd
+            lastConsumedNewStart = newStart
+            lastConsumedNewEnd = newEnd
+        }
         // learnedBase: diem bat dau tuyet doi hoc duoc tu echo
         // khop dang offset (exact: old - from cua ky vong khop;
         // echo gop: old - from cua dau hang doi), null khi ky
@@ -2029,6 +2163,184 @@ class DeterministicEditor {
         }
     }
 
+    private fun shiftExpectation(
+        e: EchoExpectation, delta: Int,
+    ) {
+        e.fromStart -= delta
+        if (e.fromEnd >= 0) e.fromEnd -= delta
+        if (!e.clearToZero) {
+            e.toStart -= delta
+            e.toEnd -= delta
+        }
+        e.batchFromStart -= delta
+        if (e.batchFromEnd >= 0) e.batchFromEnd -= delta
+        if (!e.clearToZero) {
+            e.batchToStart -= delta
+            if (e.batchToEnd >= 0) e.batchToEnd -= delta
+        }
+    }
+
+    /**
+     * B3: echo clear (oldSel -> 0,0) den TRE sau khi da go
+     * tin moi, moi duong gui:
+     * - Enter ACTION/KEY_ENTER: ky vong clear stale da ghi.
+     * - Enter NEWLINE app-gui: ung vien clear da ghi, co
+     *   possibleExternalClear co the da bi go tiep tat.
+     * - Nut gui cua app: khong bao truoc, oldSel dung diem
+     *   bat dau doan go moi ([segmentStartCursor]) trong khi
+     *   con tro ky vong da tien xa hon.
+     * Clear nay la cua tin TRUOC: giu token tin moi, shift
+     * con tro/vung chon/hang doi echo cua doan go moi ve goc
+     * 0 (chao gui, go cook truoc echo clear: expected 8 -> 4,
+     * token cook nguyen; NEWLINE aa: expected 3 -> 1, token
+     * a mu nguyen de ns ra an sac). Tap/xoa tin moi that co
+     * oldSel = con tro hien tai, khong khop moc segment/
+     * ung vien nen khong vao day. Tra true khi da xu ly.
+     */
+    private fun handleStaleClearEcho(
+        oldStart: Int, oldEnd: Int,
+    ): Boolean {
+        if (oldStart <= 0 || oldStart != oldEnd) return false
+        val staleClear = staleEchoes.any {
+            it.clearToZero &&
+                ((!it.unknownBase && it.fromStart == oldStart) ||
+                    (it.unknownBase &&
+                        oldStart - it.fromStart >= 0 &&
+                        it.unknownBaseId == possibleClearBaseId))
+        }
+        val candidateMatch = possibleClearFrom == oldStart ||
+            (possibleClearFrom < 0 &&
+                possibleClearBaseId >= 0 && staleClear)
+        val segmentMatch = segmentStartCursor == oldStart &&
+            expectedCursor > oldStart
+        val head = expectedEchoes.firstOrNull()
+        // Live head chi cho doan boundary (so/dau cau) sau
+        // gui khi token rong: buoc delete cua Replace ve 0
+        // trong token dang go (office of) cung co head
+        // batchFrom = oldSel, khong phai clear.
+        val liveHeadMatch = sentDisplay.isEmpty() &&
+            head != null && !head.unknownBase &&
+            head.batchFromStart == oldStart &&
+            expectedCursor > oldStart
+        if (!staleClear && !candidateMatch && !segmentMatch &&
+            !liveHeadMatch
+        ) return false
+        // Chua go gi sau moc clear thi nhanh clear that o
+        // onSelection xu ly; o day chi khi da go tin moi.
+        val newTypingLen: Int
+        if (expectedCursor >= 0) {
+            newTypingLen = expectedCursor - oldStart
+            if (newTypingLen <= 0) return false
+            // Hang doi live: batch cua doan go moi shift ve
+            // goc 0, batch truoc clear sang stale nguyen vi
+            // tri cu de echo tre cua chung con nhan dien.
+            val live = expectedEchoes.toList()
+            expectedEchoes.clear()
+            for (e in live) {
+                if (!e.unknownBase &&
+                    e.batchFromStart >= oldStart
+                ) {
+                    shiftExpectation(e, oldStart)
+                    expectedEchoes.addLast(e)
+                } else {
+                    staleEchoes.addLast(e)
+                }
+            }
+            val stale = staleEchoes.toList()
+            staleEchoes.clear()
+            for (e in stale) {
+                when {
+                    e.clearToZero &&
+                        ((!e.unknownBase &&
+                            e.fromStart == oldStart) ||
+                            (e.unknownBase &&
+                                e.unknownBaseId ==
+                                possibleClearBaseId)) ->
+                        Unit // tieu thu ky vong clear
+                    !e.unknownBase && !e.clearToZero &&
+                        e.batchFromStart >= oldStart -> {
+                        shiftExpectation(e, oldStart)
+                        staleEchoes.addLast(e)
+                    }
+                    else -> staleEchoes.addLast(e)
+                }
+            }
+            trimStale()
+            expectedCursor -= oldStart
+            if (selectionStart >= 0) {
+                selectionStart =
+                    maxOf(0, selectionStart - oldStart)
+                selectionEnd =
+                    maxOf(selectionStart, selectionEnd - oldStart)
+            }
+            segmentStartCursor = 0
+        } else {
+            // Con tro chua biet tuyet doi (Enter/NEWLINE khi
+            // chua hoc vi tri): doan go moi tinh theo offset
+            // tu moc clear, dich tuyet doi la do dai doan do.
+            val candidateOffset =
+                if (awaitingSendClear) {
+                    // Enter mo goc offset moi tu 0 cho tin moi.
+                    0
+                } else if (possibleClearUnknownOffset >= 0) {
+                    possibleClearUnknownOffset
+                } else {
+                    staleEchoes.firstOrNull {
+                        it.clearToZero && it.unknownBase
+                    }?.fromStart ?: return false
+                }
+            newTypingLen =
+                unknownCursorOffset - candidateOffset
+            if (newTypingLen < 0) return false
+            if (newTypingLen == 0 && sentDisplay.isEmpty() &&
+                !awaitingSendClear
+            ) return false
+            for (e in expectedEchoes) {
+                if (e.unknownBase) {
+                    val delta =
+                        if (e.unknownBaseId ==
+                            possibleClearBaseId
+                        ) {
+                            candidateOffset
+                        } else {
+                            0
+                        }
+                    shiftExpectation(e, delta)
+                    e.unknownBase = false
+                    e.unknownBaseId = -1
+                }
+            }
+            staleEchoes.removeAll {
+                it.clearToZero &&
+                    ((!it.unknownBase &&
+                        it.fromStart == oldStart) ||
+                        (it.unknownBase &&
+                            it.unknownBaseId ==
+                            possibleClearBaseId))
+            }
+            expectedCursor = newTypingLen
+            selectionStart = newTypingLen
+            selectionEnd = newTypingLen
+            segmentStartCursor = 0
+            newUnknownBase()
+        }
+        consumedBatchStepChain.clear()
+        awaitingSendClear = false
+        possibleExternalClear = false
+        sendClearBeforeNewTyping = false
+        clearClearCandidate()
+        committedTail?.let {
+            setTail(it.takeLast(newTypingLen))
+        }
+        lastReportedStart = 0
+        lastReportedEnd = 0
+        lastConsumedOldStart = oldStart
+        lastConsumedOldEnd = oldEnd
+        lastConsumedNewStart = 0
+        lastConsumedNewEnd = 0
+        return true
+    }
+
     /**
      * Phan loai echo onUpdateSelection theo chuyen doi
      * oldSel -> newSel. Khong bao gio sua text o day. Lech ky
@@ -2059,6 +2371,9 @@ class DeterministicEditor {
             awaitingSendClear = false
             possibleExternalClear = false
             sendClearBeforeNewTyping = false
+            clearClearCandidate()
+            segmentStartCursor = 0
+            lastOpWasBoundary = false
             moveQueueToStale()
             // Rut ky vong clear stale neu con, de tap ve 0 sau
             // nay khong bi nuot nhu echo clear cu.
@@ -2071,6 +2386,26 @@ class DeterministicEditor {
             setTail("")
             lastReportedStart = 0
             lastReportedEnd = 0
+            return SelectionVerdict.OWN_ECHO
+        }
+        // B3: clear tre sau khi da go tin moi (moi duong
+        // gui) giu token moi + shift ve goc 0.
+        if (newStart == 0 && newEnd == 0 &&
+            handleStaleClearEcho(oldStart, oldEnd)
+        ) {
+            return SelectionVerdict.OWN_ECHO
+        }
+        // Replay dung chuyen doi vua tieu thu khi con tro da
+        // o dich: echo trung lap, khong reset token. Tap
+        // that co oldSel = dich hien tai va newSel khac nen
+        // khong trung replay nay.
+        if (oldStart == lastConsumedOldStart &&
+            oldEnd == lastConsumedOldEnd &&
+            newStart == lastConsumedNewStart &&
+            newEnd == lastConsumedNewEnd &&
+            oldStart != expectedCursor &&
+            (oldStart != newStart || oldEnd != newEnd)
+        ) {
             return SelectionVerdict.OWN_ECHO
         }
         run {
@@ -2109,7 +2444,25 @@ class DeterministicEditor {
             ) {
                 consumedBatchStepChain.clear()
             }
-            if (consumeStaleEcho(oldStart, oldEnd, newStart, newEnd)) {
+            // Tap that khi da settled: oldSel dung con tro ky
+            // vong, newSel khac. Transition trung mot stale
+            // cu cung khong duoc nuot tap nay (replaceText
+            // phim sau o vi tri cu), de nhanh mismatch/range
+            // ben duoi reset token + cap nhat con tro moi.
+            // Echo tre that co oldSel la vi tri qua khu,
+            // khac con tro ky vong settled.
+            val settledTap = expectedEchoes.isEmpty() &&
+                expectedCursor >= 0 &&
+                oldStart == expectedCursor &&
+                oldEnd == expectedCursor &&
+                (newStart != oldStart || newEnd != oldEnd)
+            if (!settledTap &&
+                consumeStaleEcho(oldStart, oldEnd, newStart, newEnd)
+            ) {
+                lastConsumedOldStart = oldStart
+                lastConsumedOldEnd = oldEnd
+                lastConsumedNewStart = newStart
+                lastConsumedNewEnd = newEnd
                 return SelectionVerdict.OWN_ECHO
             }
             // Echo gop tron batch dau (old = batchFrom,
@@ -2167,6 +2520,7 @@ class DeterministicEditor {
                     head.unknownBaseId,
                     newStart, newEnd,
                     dropSkipped = true,
+                    oldStart = oldStart, oldEnd = oldEnd,
                 )
                 lastReportedStart = newStart
                 lastReportedEnd = newEnd
@@ -2199,6 +2553,7 @@ class DeterministicEditor {
                     },
                     matched.unknownBaseId,
                     newStart, newEnd,
+                    oldStart = oldStart, oldEnd = oldEnd,
                 )
                 lastReportedStart = newStart
                 lastReportedEnd = newEnd
@@ -2217,7 +2572,10 @@ class DeterministicEditor {
                 oldEnd == lastReportedEnd &&
                 newStart == head.toStart && newEnd == head.toEnd
             ) {
-                consumeEcho(0, null, -1, newStart, newEnd)
+                consumeEcho(
+                    0, null, -1, newStart, newEnd,
+                    oldStart = oldStart, oldEnd = oldEnd,
+                )
                 lastReportedStart = newStart
                 lastReportedEnd = newEnd
                 return SelectionVerdict.OWN_ECHO
@@ -2291,6 +2649,9 @@ class DeterministicEditor {
                     awaitingSendClear = false
                     possibleExternalClear = false
                     sendClearBeforeNewTyping = false
+                    clearClearCandidate()
+                    segmentStartCursor = -1
+                    lastOpWasBoundary = false
                     sentDisplay = ""
                     autocompleteTail = false
                     expectedCursor = newStart
@@ -2347,6 +2708,9 @@ class DeterministicEditor {
                 // chi mat duoi theo doi + expectedCursor. Echo
                 // tre cua sua doi truoc do thanh stale.
                 moveQueueToStale()
+                clearClearCandidate()
+                segmentStartCursor = -1
+                lastOpWasBoundary = false
                 expectedCursor = -1
                 selectionStart = newStart
                 selectionEnd = newEnd
@@ -2357,6 +2721,9 @@ class DeterministicEditor {
             }
             else -> {
                 moveQueueToStale()
+                clearClearCandidate()
+                segmentStartCursor = -1
+                lastOpWasBoundary = false
                 sentDisplay = ""
                 expectedCursor = -1
                 selectionStart = newStart

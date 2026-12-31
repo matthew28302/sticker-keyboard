@@ -1064,10 +1064,69 @@ object TelexEngine {
         return null
     }
 
+    // v7.1 vong 2 (B2): huy modifier roi go coda khong hoi
+    // chu da huy. Dang huy ke nhau (caaa=caa, caww=caw,
+    // coww=cow, cuww=cuw, dadd=dad, hoaww=hoaw) la khoa
+    // literal cua segment: coda/phu am ngan sau do noi thang
+    // vao dang da huy (caaac=caac, cawwn=cawn, daddn=dadn,
+    // hoawwc=hoawc, caaacs=caacs), moi onset/aa/ee/oo/aw/
+    // ow/uw/dd, ke ca onset khong hop le voi mu (ceee=cee
+    // thi ceeec=ceec). Truoc day DP segment chi mo khi duoi
+    // dai co nguyen am (caaacbase dung) nen coda ngan roi
+    // ve identity, chu huy hoi lai o phim coda. Duoi nguyen
+    // am/y/w khong vao rule: daddy=dady, powwow, keo dai va
+    // echo aa/ee/oo sau coda (caaca=cac mu) giu oracle cu.
+    // Repeat w/d sau coda cua am tiet da co modifier do
+    // (cawn+w, hoawc+w, dadn+d) cung la phim huy chuc nang
+    // nhu dang hap thu muon (canww=canw, dandd=dand):
+    // tra nguyen van tien to, khong hoi modifier.
+    private fun modifierCancelCodaParse(s: String): String? {
+        if (s.length >= 4 && s.last() in "wd") {
+            val prefix = s.dropLast(1)
+            val p = parseSyllable(prefix)
+            if (p != null && p.coda.isNotEmpty() &&
+                ((s.last() == 'w' &&
+                    p.rendered.any { it in "ăơư" }) ||
+                    (s.last() == 'd' && p.dd))
+            ) return prefix
+        }
+        for (i in 3 until s.length) {
+            val suffix = s.substring(i)
+            if (suffix.length > 3 ||
+                suffix.any { it in VOWELS || it == 'w' }
+            ) continue
+            val prefix = s.substring(0, i)
+            if (prefix.none { it in VOWELS }) continue
+            val esc = escapeParse(prefix) ?: continue
+            // Chi dang huy modifier that: aa/ee/oo lap ba,
+            // aw/ow/uw (nguyen am + ww), dd sau nguyen am.
+            val family = when {
+                prefix.length >= 3 &&
+                    prefix.last() in "aeo" &&
+                    prefix[prefix.length - 2] == prefix.last() &&
+                    prefix[prefix.length - 3] == prefix.last() ->
+                    true
+                prefix.endsWith("ww") &&
+                    prefix.length >= 3 &&
+                    prefix[prefix.length - 3] in VOWELS -> true
+                prefix.endsWith("dd") &&
+                    prefix.dropLast(2).any { it == 'd' } &&
+                    prefix.dropLast(2).any { it in VOWELS } ->
+                    true
+                else -> false
+            }
+            if (!family) continue
+            if (composeCached(prefix, false) != esc) continue
+            return esc + suffix
+        }
+        return null
+    }
+
     private fun composeLower(s: String, commit: Boolean): String {
         if (s.isEmpty()) return s
         if (s.any { it !in 'a'..'z' }) return literalChunk(s, commit)
         elongationParse(s)?.let { return it }
+        modifierCancelCodaParse(s)?.let { return it }
         // dd + phim dau cho nguyen am (ddxa=da~): onset dd da
         // render đ o phim truoc, phim dau chua co nguyen am de
         // gan thi giu đ + phim dau literal (đx), khong
