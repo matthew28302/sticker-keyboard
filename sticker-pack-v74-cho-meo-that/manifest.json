@@ -1,0 +1,4832 @@
+[
+ {
+  "kind": "meo",
+  "emotion": "ngau",
+  "slug": "laser-eyes",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_ngau_meme-meo-that-laser-eyes.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   393,
+   492
+  ],
+  "scale": 0.73,
+  "bytes": 11900,
+  "sha256": "deac999d4a59788856a14d0ef2a96b739334016c5bfe08a117d845292a921ec8",
+  "alpha_transparent_pct": 54.2,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 143.9,
+  "nearest_old": "pack30_dethuong_aimeovanphong-meo-van-phong-luoi-22.webp.b64",
+  "nearest_dhash_dist": 11,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_soc_meme-doge-that-yawn-roar.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "meo",
+  "emotion": "dethuong",
+  "slug": "chonk-loaf",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_dethuong_meme-meo-that-chonk-loaf.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   415,
+   406
+  ],
+  "scale": 0.87,
+  "bytes": 15628,
+  "sha256": "ee3c41a6906d4c41d7a3e90b70eef67588705fd7b5d89e0a2d1e9f0011a70444",
+  "alpha_transparent_pct": 45.8,
+  "removed_fragment_px": 1,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 51.2,
+  "nearest_old": "pack30_dilam_aidaiduong-sua-be-thung.webp.b64",
+  "nearest_dhash_dist": 12,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_cuoi_meme-doge-that-border-jump.webp",
+  "nearest_new_dist": 15
+ },
+ {
+  "kind": "meo",
+  "emotion": "anuong",
+  "slug": "bread-cat",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_anuong_meme-meo-that-bread-cat.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   437,
+   407
+  ],
+  "scale": 0.82,
+  "bytes": 16690,
+  "sha256": "0f728030c0a0270259eac5d3d27576776bb0460de90da69eab2aaddc3011d943",
+  "alpha_transparent_pct": 49.2,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 91.8,
+  "nearest_old": "pack30_dethuong_aidongvat-soc-om-duoi.webp.b64",
+  "nearest_dhash_dist": 11,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_nghi_meme-meo-that-unimpressed-face.webp",
+  "nearest_new_dist": 15
+ },
+ {
+  "kind": "meo",
+  "emotion": "nghi",
+  "slug": "polite-sit",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_nghi_meme-meo-that-polite-sit.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   410,
+   459
+  ],
+  "scale": 0.78,
+  "bytes": 14650,
+  "sha256": "cad2d14111e8009bd421c378f3ebf4c96a731c3135ac566cbb219e10ce9fdc40",
+  "alpha_transparent_pct": 50.9,
+  "removed_fragment_px": 71,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 95.8,
+  "nearest_old": "pack30_ngu_gatinhuus-16.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_soc_meme-meo-that-pounce-face.webp",
+  "nearest_new_dist": 13
+ },
+ {
+  "kind": "meo",
+  "emotion": "cuoi",
+  "slug": "cheeky-smile",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_cuoi_meme-meo-that-cheeky-smile.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   458,
+   416
+  ],
+  "scale": 0.79,
+  "bytes": 16188,
+  "sha256": "bf7953a6a9bbb48a8aab2b1daf895a970a645ac035bc46d7bf7959596356abb2",
+  "alpha_transparent_pct": 36.9,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 94.4,
+  "nearest_old": "pack30_dethuong_aicapybara-capybara-chill-03.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_nghi_meme-meo-that-polite-sit.webp",
+  "nearest_new_dist": 18
+ },
+ {
+  "kind": "meo",
+  "emotion": "nghi",
+  "slug": "white-face-closeup",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_nghi_meme-meo-that-white-face-closeup.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   441,
+   403
+  ],
+  "scale": 0.82,
+  "bytes": 12866,
+  "sha256": "042f5abdfb8bd48d8493d8f916d57071fd08a2fe32760824adadb3ca350a2efe",
+  "alpha_transparent_pct": 34.3,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 51.0,
+  "nearest_old": "pack30_anuong_ai-meo-an-mi.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_nghi_meme-meo-that-polite-sit.webp",
+  "nearest_new_dist": 18
+ },
+ {
+  "kind": "meo",
+  "emotion": "dethuong",
+  "slug": "sit-smile",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_dethuong_meme-meo-that-sit-smile.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   338,
+   470
+  ],
+  "scale": 0.77,
+  "bytes": 14040,
+  "sha256": "6b7ae2914cca42e13c646f7d6b3c3c36f71fdbfbfed3c256858fae6170948d89",
+  "alpha_transparent_pct": 58.1,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 140.3,
+  "nearest_old": "pack30_chu_chu-ok.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_nghi_meme-doge-that-doge-head-right.webp",
+  "nearest_new_dist": 17
+ },
+ {
+  "kind": "meo",
+  "emotion": "nghi",
+  "slug": "unimpressed-face",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_nghi_meme-meo-that-unimpressed-face.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   441,
+   357
+  ],
+  "scale": 0.82,
+  "bytes": 12654,
+  "sha256": "d276b98e035b3571933861c527e9e7fece81cffb9067962fa7f1c911c2f0ab31",
+  "alpha_transparent_pct": 40.2,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 57.8,
+  "nearest_old": "pack30_nghi_meme-meo-that-buffering.webp.b64",
+  "nearest_dhash_dist": 11,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_dethuong_meme-meo-that-towel-spa.webp",
+  "nearest_new_dist": 13
+ },
+ {
+  "kind": "meo",
+  "emotion": "gian",
+  "slug": "orange-stare",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_gian_meme-meo-that-orange-stare.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   350,
+   486
+  ],
+  "scale": 0.74,
+  "bytes": 12380,
+  "sha256": "efb33d0588bed1e7535f9a0aac42219b1d8c7f40bbc773a450c4e4d4748322e9",
+  "alpha_transparent_pct": 51.4,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 131.9,
+  "nearest_old": "pack30_ngau_pepetopanim-08.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_cuoi_meme-meo-that-polite-smile-sit.webp",
+  "nearest_new_dist": 15
+ },
+ {
+  "kind": "meo",
+  "emotion": "anuong",
+  "slug": "boba-cat",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_anuong_meme-meo-that-boba-cat.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   428,
+   350
+  ],
+  "scale": 0.84,
+  "bytes": 14856,
+  "sha256": "12a27fe1d6a7f57d8e84ab6551a494e945c10c5f67c403d1b456c6858b42c68e",
+  "alpha_transparent_pct": 40.3,
+  "removed_fragment_px": 6,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 85.0,
+  "nearest_old": "pack30_gian_brokencats-13.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_yeu_meme-meo-that-holding-hands.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "meo",
+  "emotion": "yeu",
+  "slug": "blush-peek",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_yeu_meme-meo-that-blush-peek.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   413,
+   488
+  ],
+  "scale": 0.74,
+  "bytes": 12294,
+  "sha256": "7e221fc9de62b7d410de1e9cad7c2f97f6b96c9a2e5c62d9710c97de24cf119a",
+  "alpha_transparent_pct": 49.7,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 136.1,
+  "nearest_old": "pack30_cuoi_brokencats-41.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_dilam_meme-meo-that-blue-cap.webp",
+  "nearest_new_dist": 13
+ },
+ {
+  "kind": "meo",
+  "emotion": "cuoi",
+  "slug": "polite-smile-sit",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_cuoi_meme-meo-that-polite-smile-sit.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   386,
+   478
+  ],
+  "scale": 0.75,
+  "bytes": 14380,
+  "sha256": "dae9eb987dd5b85975e808e53a99d744df2a589391b6d29680ae1006a71e8622",
+  "alpha_transparent_pct": 47.1,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 281.1,
+  "nearest_old": "pack30_ngau_pepetopanim-08.webp.b64",
+  "nearest_dhash_dist": 12,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_gian_meme-meo-that-siamese-yowl.webp",
+  "nearest_new_dist": 12
+ },
+ {
+  "kind": "meo",
+  "emotion": "buon",
+  "slug": "paper-bag",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_buon_meme-meo-that-paper-bag.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   472,
+   495
+  ],
+  "scale": 0.73,
+  "bytes": 14376,
+  "sha256": "7a3a9bc49941a41f3e79c38c890d0c0a0e5db199a3911055b1ce6fffa9fd09ab",
+  "alpha_transparent_pct": 39.5,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 139.2,
+  "nearest_old": "pack30_chu_chu-haha.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_dilam_meme-meo-that-tie-cat.webp",
+  "nearest_new_dist": 11
+ },
+ {
+  "kind": "meo",
+  "emotion": "yeu",
+  "slug": "holding-hands",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_yeu_meme-meo-that-holding-hands.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   440,
+   491
+  ],
+  "scale": 0.73,
+  "bytes": 13814,
+  "sha256": "78f6673e131e795407faab5b270566527b09530a6646ec2456549beef5a129e5",
+  "alpha_transparent_pct": 52.4,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 72.2,
+  "nearest_old": "pack30_dilam_meme-doge-that-doge-police.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_gian_meme-meo-that-grumpy-dare.webp",
+  "nearest_new_dist": 11
+ },
+ {
+  "kind": "meo",
+  "emotion": "soc",
+  "slug": "shocked-tux",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_soc_meme-meo-that-shocked-tux.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   324,
+   440
+  ],
+  "scale": 0.82,
+  "bytes": 13046,
+  "sha256": "31906d707c1387c82e21d89ce5ee5b16925673b8e6ff80df56fcd5b3807d75c1",
+  "alpha_transparent_pct": 47.1,
+  "removed_fragment_px": 1,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 96.3,
+  "nearest_old": "pack30_dethuong_aishibacorgi-shiba-corgi-meme-10.webp.b64",
+  "nearest_dhash_dist": 10,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_soc_meme-meo-that-banye-surprised.webp",
+  "nearest_new_dist": 7
+ },
+ {
+  "kind": "meo",
+  "emotion": "nghi",
+  "slug": "side-eye-smirk",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_nghi_meme-meo-that-side-eye-smirk.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   444,
+   448
+  ],
+  "scale": 0.8,
+  "bytes": 13732,
+  "sha256": "f8f40c636f1e19691ba56be4554317f7c78616c06c06315940af3a54f8e35cc2",
+  "alpha_transparent_pct": 42.8,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 73.1,
+  "nearest_old": "pack30_cuoi_aidaiduong-sua-cuoi.webp.b64",
+  "nearest_dhash_dist": 15,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_dethuong_meme-meo-that-towel-spa.webp",
+  "nearest_new_dist": 13
+ },
+ {
+  "kind": "meo",
+  "emotion": "soc",
+  "slug": "wide-eyes-up",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_soc_meme-meo-that-wide-eyes-up.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   464,
+   426
+  ],
+  "scale": 0.78,
+  "bytes": 15252,
+  "sha256": "63e629cc36c230834122b2e4d7c81921d2b004753f017abe0a3e5b09a449bcc2",
+  "alpha_transparent_pct": 44.8,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 148.4,
+  "nearest_old": "pack30_nghi_memeswithcats-10.webp.b64",
+  "nearest_dhash_dist": 19,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_cuoi_meme-doge-that-puppy-grin.webp",
+  "nearest_new_dist": 22
+ },
+ {
+  "kind": "meo",
+  "emotion": "gian",
+  "slug": "grumpy-tabby",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_gian_meme-meo-that-grumpy-tabby.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   404,
+   430
+  ],
+  "scale": 0.84,
+  "bytes": 16628,
+  "sha256": "97d4f54579dc66376194db2e81ed4894ac0e1ba38ffc582cd9354cb32fd0097c",
+  "alpha_transparent_pct": 44.1,
+  "removed_fragment_px": 1,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 91.0,
+  "nearest_old": "pack30_anuong_capybaraandco-36.webp.b64",
+  "nearest_dhash_dist": 15,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_nghi_meme-meo-that-unimpressed-face.webp",
+  "nearest_new_dist": 14
+ },
+ {
+  "kind": "meo",
+  "emotion": "ngau",
+  "slug": "leaf-hat-cool",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_ngau_meme-meo-that-leaf-hat-cool.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   386,
+   492
+  ],
+  "scale": 0.73,
+  "bytes": 17440,
+  "sha256": "5ea94ecb0d14dbdef7b11aea918c07e2328aae2ea4251bc93a114be1f60aeab9",
+  "alpha_transparent_pct": 59.3,
+  "removed_fragment_px": 1,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 398.0,
+  "nearest_old": "pack30_buon_pepetopanim-34.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_dethuong_meme-meo-that-towel-spa.webp",
+  "nearest_new_dist": 14
+ },
+ {
+  "kind": "meo",
+  "emotion": "soc",
+  "slug": "scared-eyes",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_soc_meme-meo-that-scared-eyes.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   437,
+   327
+  ],
+  "scale": 0.82,
+  "bytes": 15326,
+  "sha256": "5537d49a966fe271e17bb61cb4603b2c51923737d50433df0e24f3171298c3ff",
+  "alpha_transparent_pct": 48.2,
+  "removed_fragment_px": 1,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 159.4,
+  "nearest_old": "pack30_anuong_ai-meo-dzo-dzo.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_dethuong_meme-meo-that-bow-kitten.webp",
+  "nearest_new_dist": 15
+ },
+ {
+  "kind": "meo",
+  "emotion": "dilam",
+  "slug": "delivery-box",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_dilam_meme-meo-that-delivery-box.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   360,
+   444
+  ],
+  "scale": 0.81,
+  "bytes": 15168,
+  "sha256": "f85204642dc2366eae1b57fbe27b001be9a30dcd0e9ef95d285778105d31aaaf",
+  "alpha_transparent_pct": 48.1,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 443.8,
+  "nearest_old": "pack30_buon_aidaiduong-ca-map-khoc-mua.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_dethuong_meme-meo-that-towel-spa.webp",
+  "nearest_new_dist": 12
+ },
+ {
+  "kind": "meo",
+  "emotion": "ngau",
+  "slug": "bitcoin-glasses",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_ngau_meme-meo-that-bitcoin-glasses.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   440,
+   444
+  ],
+  "scale": 0.81,
+  "bytes": 26570,
+  "sha256": "ed5d7fba739bb6819fd472b4bfeeedd09b0db7220786ccf549e57fef3ab9ce13",
+  "alpha_transparent_pct": 29.3,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 382.6,
+  "nearest_old": "pack30_nghi_ai-shiba-boi-roi.webp.b64",
+  "nearest_dhash_dist": 15,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_dethuong_meme-doge-that-chihuahua-closeup.webp",
+  "nearest_new_dist": 17
+ },
+ {
+  "kind": "meo",
+  "emotion": "dilam",
+  "slug": "blue-cap",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_dilam_meme-meo-that-blue-cap.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   360,
+   414
+  ],
+  "scale": 0.87,
+  "bytes": 17240,
+  "sha256": "af677767052269c8c5eb660bba1817464893b37062abcff44859881fba9f3dab",
+  "alpha_transparent_pct": 33.5,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 77.0,
+  "nearest_old": "pack30_buon_pepetopanim-34.webp.b64",
+  "nearest_dhash_dist": 12,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_yeu_meme-meo-that-blush-peek.webp",
+  "nearest_new_dist": 13
+ },
+ {
+  "kind": "meo",
+  "emotion": "dilam",
+  "slug": "tie-cat",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_dilam_meme-meo-that-tie-cat.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   389,
+   480
+  ],
+  "scale": 0.75,
+  "bytes": 16788,
+  "sha256": "dc42d419b632dddeb0dd8e8fb06cc8f9dab27330282a4fedc81b353d2cca8fb6",
+  "alpha_transparent_pct": 48.2,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 269.5,
+  "nearest_old": "pack30_dethuong_aicapybara-capybara-chill-22.webp.b64",
+  "nearest_dhash_dist": 11,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_buon_meme-meo-that-paper-bag.webp",
+  "nearest_new_dist": 11
+ },
+ {
+  "kind": "meo",
+  "emotion": "ngau",
+  "slug": "bitcoin-chain",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_ngau_meme-meo-that-bitcoin-chain.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   383,
+   476
+  ],
+  "scale": 0.76,
+  "bytes": 19252,
+  "sha256": "dffba78150696f7f9def92e848e4a3ed498e53e816eb93e2775a8dcca9431f84",
+  "alpha_transparent_pct": 49.0,
+  "removed_fragment_px": 2,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 333.7,
+  "nearest_old": "pack30_dethuong_aishibacorgi-shiba-corgi-meme-20.webp.b64",
+  "nearest_dhash_dist": 11,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_dilam_meme-meo-that-tie-cat.webp",
+  "nearest_new_dist": 13
+ },
+ {
+  "kind": "meo",
+  "emotion": "dethuong",
+  "slug": "towel-spa",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_dethuong_meme-meo-that-towel-spa.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   312,
+   434
+  ],
+  "scale": 0.83,
+  "bytes": 18548,
+  "sha256": "5826156b88ad5176ff4a0911f5cb7fc1fc4126597fe7905ea9f2ade23aeb280d",
+  "alpha_transparent_pct": 49.4,
+  "removed_fragment_px": 4,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 271.5,
+  "nearest_old": "pack30_nghi_meme-meo-that-seen.webp.b64",
+  "nearest_dhash_dist": 10,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_dilam_meme-meo-that-delivery-box.webp",
+  "nearest_new_dist": 12
+ },
+ {
+  "kind": "meo",
+  "emotion": "ngu",
+  "slug": "sleepy-paw",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_ngu_meme-meo-that-sleepy-paw.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   476,
+   401
+  ],
+  "scale": 0.76,
+  "bytes": 12122,
+  "sha256": "adb56092cf42fbc5267894bf5e78598dbd0d9fec2563cb0d58a6b33a6a46c85f",
+  "alpha_transparent_pct": 46.0,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 154.5,
+  "nearest_old": "pack30_soc_meme-pepe-soc.webp.b64",
+  "nearest_dhash_dist": 16,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_nghi_meme-doge-that-doge-head-right.webp",
+  "nearest_new_dist": 15
+ },
+ {
+  "kind": "meo",
+  "emotion": "yeu",
+  "slug": "pleading-hands",
+  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
+  "source_url": "https://github.com/manangupta/CatMemeStickers",
+  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
+  "file": "pack30_yeu_meme-meo-that-pleading-hands.webp",
+  "orig_size": [
+   512,
+   512
+  ],
+  "subject_px": [
+   351,
+   459
+  ],
+  "scale": 0.78,
+  "bytes": 15240,
+  "sha256": "46d0f2af840c18a2a7899558688e7ba95fe934faa9ec427fa14fa8da468d5e36",
+  "alpha_transparent_pct": 52.2,
+  "removed_fragment_px": 2,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 120.5,
+  "nearest_old": "pack30_dethuong_aicapybara-capybara-chill-21.webp.b64",
+  "nearest_dhash_dist": 11,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_cuoi_meme-doge-that-puppy-yawn.webp",
+  "nearest_new_dist": 15
+ },
+ {
+  "kind": "meo",
+  "emotion": "gian",
+  "slug": "grumpy-blue-eyes",
+  "source": "stickpng.com memes/grumpy-cat",
+  "source_url": "https://www.stickpng.com/img/memes/grumpy-cat/grumpy-cat-blue-eyes",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_gian_meme-meo-that-grumpy-blue-eyes.webp",
+  "orig_size": [
+   1720,
+   1720
+  ],
+  "subject_px": [
+   1177,
+   1330
+  ],
+  "scale": 0.26,
+  "bytes": 14822,
+  "sha256": "9cd540adf0fffd5e9fc986f0ef759302d619451e8a17663d957027faa06e2b9e",
+  "alpha_transparent_pct": 45.1,
+  "removed_fragment_px": 0,
+  "white_outline_added": true,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.667,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 924.1,
+  "nearest_old": "pack30_anuong_ai-meo-dua-hau.webp.b64",
+  "nearest_dhash_dist": 16,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_gian_meme-doge-that-bark-closeup.webp",
+  "nearest_new_dist": 14
+ },
+ {
+  "kind": "meo",
+  "emotion": "gian",
+  "slug": "grumpy-head",
+  "source": "stickpng.com memes/grumpy-cat",
+  "source_url": "https://www.stickpng.com/img/memes/grumpy-cat/grumpy-cat-head",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_gian_meme-meo-that-grumpy-head.webp",
+  "orig_size": [
+   746,
+   746
+  ],
+  "subject_px": [
+   672,
+   732
+  ],
+  "scale": 0.49,
+  "bytes": 32438,
+  "sha256": "2b8be20946dc898c502b855dc3074c6a973c595e3dda07b41842f7d8a22ae661",
+  "alpha_transparent_pct": 45.5,
+  "removed_fragment_px": 211,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 757.0,
+  "nearest_old": "pack30_cuoi_aidongvat-axolotl-nhay-nhac.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_ngau_meme-doge-that-doge-deal-with-it.webp",
+  "nearest_new_dist": 17
+ },
+ {
+  "kind": "meo",
+  "emotion": "nghi",
+  "slug": "grumpy-head-right",
+  "source": "stickpng.com memes/grumpy-cat",
+  "source_url": "https://www.stickpng.com/img/memes/grumpy-cat/grumpy-cat-head-right",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_nghi_meme-meo-that-grumpy-head-right.webp",
+  "orig_size": [
+   600,
+   600
+  ],
+  "subject_px": [
+   561,
+   580
+  ],
+  "scale": 0.62,
+  "bytes": 32880,
+  "sha256": "ff232eb222e75f36cca911077af50cf13e59d83a155dc2aeab9a69b1fe9cf114",
+  "alpha_transparent_pct": 36.4,
+  "removed_fragment_px": 64,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.002,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 536.2,
+  "nearest_old": "pack30_cuoi_lovekittens-10.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_nghi_meme-meo-that-grumpy-looking-right.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "meo",
+  "emotion": "gian",
+  "slug": "grumpy-dare",
+  "source": "stickpng.com memes/grumpy-cat",
+  "source_url": "https://www.stickpng.com/img/memes/grumpy-cat/grumpy-cat-i-dare-you",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_gian_meme-meo-that-grumpy-dare.webp",
+  "orig_size": [
+   700,
+   750
+  ],
+  "subject_px": [
+   573,
+   682
+  ],
+  "scale": 0.51,
+  "bytes": 15800,
+  "sha256": "273e36d84d11e1ea7c3d74335e56750b3991fdde0eebc60614f6ac018ac4f0a4",
+  "alpha_transparent_pct": 43.8,
+  "removed_fragment_px": 0,
+  "white_outline_added": true,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.817,
+   "left": 0.36,
+   "right": 0.0
+  },
+  "sharpness": 581.6,
+  "nearest_old": "pack30_anuong_ai-meo-kem.webp.b64",
+  "nearest_dhash_dist": 11,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_dethuong_meme-meo-that-cute-looking.webp",
+  "nearest_new_dist": 10
+ },
+ {
+  "kind": "meo",
+  "emotion": "nghi",
+  "slug": "grumpy-looking-right",
+  "source": "stickpng.com memes/grumpy-cat",
+  "source_url": "https://www.stickpng.com/img/memes/grumpy-cat/grumpy-cat-looking-right",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_nghi_meme-meo-that-grumpy-looking-right.webp",
+  "orig_size": [
+   900,
+   900
+  ],
+  "subject_px": [
+   888,
+   900
+  ],
+  "scale": 0.38,
+  "bytes": 16376,
+  "sha256": "8a2b6b9897bfb1a2ba3daac64a809400dcd3d33e81f1a1d4103514eb93337417",
+  "alpha_transparent_pct": 40.3,
+  "removed_fragment_px": 582,
+  "white_outline_added": true,
+  "edge_cut_frac": {
+   "top": 0.028,
+   "bottom": 0.858,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 514.5,
+  "nearest_old": "pack30_dethuong_gatinhuus-60.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_ngau_meme-doge-that-doge-deal-with-it.webp",
+  "nearest_new_dist": 14
+ },
+ {
+  "kind": "meo",
+  "emotion": "gian",
+  "slug": "grumpy-no",
+  "source": "stickpng.com memes/grumpy-cat",
+  "source_url": "https://www.stickpng.com/img/memes/grumpy-cat/grumpy-cat-no",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_gian_meme-meo-that-grumpy-no.webp",
+  "orig_size": [
+   800,
+   700
+  ],
+  "subject_px": [
+   565,
+   628
+  ],
+  "scale": 0.55,
+  "bytes": 12814,
+  "sha256": "ba1bfafb3ca9879329d5d6a114b6b62f3ad5ec35e5015e31d5933d5b37caf9ed",
+  "alpha_transparent_pct": 44.5,
+  "removed_fragment_px": 25,
+  "white_outline_added": true,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.695,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 285.8,
+  "nearest_old": "pack30_dethuong_dongvat-cao-deu.webp.b64",
+  "nearest_dhash_dist": 10,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_soc_meme-meo-that-shocked-tux.webp",
+  "nearest_new_dist": 14
+ },
+ {
+  "kind": "meo",
+  "emotion": "buon",
+  "slug": "grumpy-upset",
+  "source": "stickpng.com memes/grumpy-cat",
+  "source_url": "https://www.stickpng.com/img/memes/grumpy-cat/grumpy-cat-upset",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_buon_meme-meo-that-grumpy-upset.webp",
+  "orig_size": [
+   830,
+   1024
+  ],
+  "subject_px": [
+   788,
+   1010
+  ],
+  "scale": 0.34,
+  "bytes": 14060,
+  "sha256": "551a5ef85072e54bdd78f5d4e5694e82bb0af5bf3b489795071920ebe25364fe",
+  "alpha_transparent_pct": 48.0,
+  "removed_fragment_px": 198,
+  "white_outline_added": true,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.924,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 364.0,
+  "nearest_old": "pack30_soc_lolanimals-30.webp.b64",
+  "nearest_dhash_dist": 11,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_soc_meme-meo-that-shocked-tux.webp",
+  "nearest_new_dist": 12
+ },
+ {
+  "kind": "cho",
+  "emotion": "ngau",
+  "slug": "doge-cigar",
+  "source": "stickpng.com memes/doge",
+  "source_url": "https://www.stickpng.com/img/memes/doge/doge-cigar-and-glasses",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_ngau_meme-doge-that-doge-cigar.webp",
+  "orig_size": [
+   255,
+   265
+  ],
+  "subject_px": [
+   255,
+   264
+  ],
+  "scale": 1.36,
+  "bytes": 25724,
+  "sha256": "4a3dec7d175a77cfc811f1fd2ec2df9635fdbfeabf6130c651d732c081d7e280",
+  "alpha_transparent_pct": 37.6,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.023
+  },
+  "sharpness": 1211.9,
+  "nearest_old": "pack30_dethuong_aimeovanphong-meo-van-phong-luoi-02.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_nghi_meme-doge-that-doge-head-right.webp",
+  "nearest_new_dist": 13
+ },
+ {
+  "kind": "cho",
+  "emotion": "ngau",
+  "slug": "doge-deal-with-it",
+  "source": "stickpng.com memes/doge",
+  "source_url": "https://www.stickpng.com/img/memes/doge/doge-deal-with-it",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_ngau_meme-doge-that-doge-deal-with-it.webp",
+  "orig_size": [
+   300,
+   300
+  ],
+  "subject_px": [
+   226,
+   262
+  ],
+  "scale": 1.37,
+  "bytes": 19524,
+  "sha256": "299a8ea50fbf8a4f597ef898d71d7550ab7d022189d6b396462a413d1051b60d",
+  "alpha_transparent_pct": 45.9,
+  "removed_fragment_px": 38,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1080.4,
+  "nearest_old": "pack30_dethuong_dongvat-cao-deu.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_nghi_meme-doge-that-doge-head-right.webp",
+  "nearest_new_dist": 13
+ },
+ {
+  "kind": "cho",
+  "emotion": "nghi",
+  "slug": "doge-head-big",
+  "source": "stickpng.com memes/doge",
+  "source_url": "https://www.stickpng.com/img/memes/doge/doge-head-big",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_nghi_meme-doge-that-doge-head-big.webp",
+  "orig_size": [
+   536,
+   537
+  ],
+  "subject_px": [
+   417,
+   478
+  ],
+  "scale": 0.75,
+  "bytes": 22006,
+  "sha256": "3fd8b87f9ae82fef9327f834eec3badfd5d5977c9a3553beda0becb674d8d867",
+  "alpha_transparent_pct": 43.7,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 303.3,
+  "nearest_old": "pack30_cuoi_lolanimals-51.webp.b64",
+  "nearest_dhash_dist": 12,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_gian_meme-meo-that-grumpy-dare.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "cho",
+  "emotion": "nghi",
+  "slug": "doge-head-right",
+  "source": "stickpng.com memes/doge",
+  "source_url": "https://www.stickpng.com/img/memes/doge/doge-head-right",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_nghi_meme-doge-that-doge-head-right.webp",
+  "orig_size": [
+   250,
+   265
+  ],
+  "subject_px": [
+   250,
+   264
+  ],
+  "scale": 1.36,
+  "bytes": 21046,
+  "sha256": "af5c097751c5ba322fec9213c530f2b339ff4ef0195d3ac17cb0852548a17e80",
+  "alpha_transparent_pct": 39.0,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 421.5,
+  "nearest_old": "pack30_dethuong_meme-meo-v72-ngai-ngung.webp.b64",
+  "nearest_dhash_dist": 10,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_ngau_meme-doge-that-doge-cigar.webp",
+  "nearest_new_dist": 13
+ },
+ {
+  "kind": "cho",
+  "emotion": "dethuong",
+  "slug": "pug-puppy",
+  "source": "stickpng.com animals/pugs",
+  "source_url": "https://www.stickpng.com/img/animals/pugs/cute-pug-puppy",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_dethuong_meme-doge-that-pug-puppy.webp",
+  "orig_size": [
+   590,
+   579
+  ],
+  "subject_px": [
+   397,
+   484
+  ],
+  "scale": 0.74,
+  "bytes": 20736,
+  "sha256": "81bcdc22c27cf37cff67a321c8a7a12fcd7a7287314470d5784494e23aa7cf42",
+  "alpha_transparent_pct": 61.6,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 848.5,
+  "nearest_old": "pack30_cuoi_brokencats-25.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_gian_meme-doge-that-bark-white.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "cho",
+  "emotion": "dethuong",
+  "slug": "pug-sit",
+  "source": "stickpng.com animals/pugs",
+  "source_url": "https://www.stickpng.com/img/animals/pugs/pug",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_dethuong_meme-doge-that-pug-sit.webp",
+  "orig_size": [
+   1280,
+   1256
+  ],
+  "subject_px": [
+   1257,
+   1252
+  ],
+  "scale": 0.29,
+  "bytes": 29314,
+  "sha256": "8b3052790eaa1f0012ca570a4f177a59168daee02f6b3eb09ed262680ab86803",
+  "alpha_transparent_pct": 56.7,
+  "removed_fragment_px": 99,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 627.1,
+  "nearest_old": "pack30_buon_miawwmiawwalsvaiyain_by_fstikbot-17.webp.b64",
+  "nearest_dhash_dist": 17,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_cuoi_meme-doge-that-chihuahua-tilt-smile.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "cho",
+  "emotion": "nghi",
+  "slug": "pug-face",
+  "source": "stickpng.com animals/pugs",
+  "source_url": "https://www.stickpng.com/img/animals/pugs/pug-face",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_nghi_meme-doge-that-pug-face.webp",
+  "orig_size": [
+   300,
+   304
+  ],
+  "subject_px": [
+   269,
+   276
+  ],
+  "scale": 1.25,
+  "bytes": 24298,
+  "sha256": "149dcda3782ff9ac71c48dc2f8d3b02570c83054ecd616394522b3499129846a",
+  "alpha_transparent_pct": 32.6,
+  "removed_fragment_px": 0,
+  "white_outline_added": true,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.82,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 655.8,
+  "nearest_old": "pack30_gian_aidaiduong-sua-gian.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_cuoi_meme-doge-that-chihuahua-tilt-smile.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "cho",
+  "emotion": "nghi",
+  "slug": "pug-tilted-head",
+  "source": "stickpng.com animals/pugs",
+  "source_url": "https://www.stickpng.com/img/animals/pugs/pug-tilted-head",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_nghi_meme-doge-that-pug-tilted-head.webp",
+  "orig_size": [
+   620,
+   413
+  ],
+  "subject_px": [
+   387,
+   379
+  ],
+  "scale": 0.89,
+  "bytes": 26540,
+  "sha256": "04de0673fc7b3376b6d05e24a45b6cf55324b0956f684764b234ae25c7792096",
+  "alpha_transparent_pct": 41.1,
+  "removed_fragment_px": 1,
+  "white_outline_added": true,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.544,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 2086.0,
+  "nearest_old": "pack30_buon_miawwmiawwalsvaiyain_by_fstikbot-40.webp.b64",
+  "nearest_dhash_dist": 15,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_gian_meme-meo-that-orange-stare.webp",
+  "nearest_new_dist": 15
+ },
+ {
+  "kind": "cho",
+  "emotion": "cuoi",
+  "slug": "pug-tongue-out",
+  "source": "stickpng.com animals/pugs",
+  "source_url": "https://www.stickpng.com/img/animals/pugs/pug-tongue-out",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_cuoi_meme-doge-that-pug-tongue-out.webp",
+  "orig_size": [
+   253,
+   235
+  ],
+  "subject_px": [
+   243,
+   203
+  ],
+  "scale": 1.42,
+  "bytes": 15462,
+  "sha256": "92c8b300769f3b8462a2a8ba9aa80102d0d5c1c05a188dd43009c84f58717b28",
+  "alpha_transparent_pct": 42.4,
+  "removed_fragment_px": 1,
+  "white_outline_added": true,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.862,
+   "left": 0.0,
+   "right": 0.413
+  },
+  "sharpness": 266.7,
+  "nearest_old": "pack30_chao_meme-meo-that-good-morning-to-nobody.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_dethuong_meme-doge-that-chihuahua-closeup.webp",
+  "nearest_new_dist": 15
+ },
+ {
+  "kind": "cho",
+  "emotion": "buon",
+  "slug": "pug-sitting-sad",
+  "source": "stickpng.com animals/pugs",
+  "source_url": "https://www.stickpng.com/img/animals/pugs/sitting-pug",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_buon_meme-doge-that-pug-sitting-sad.webp",
+  "orig_size": [
+   680,
+   453
+  ],
+  "subject_px": [
+   341,
+   417
+  ],
+  "scale": 0.86,
+  "bytes": 28940,
+  "sha256": "5110385faf462ec93521effbd880aa70289e34402f8f90fe8e5a6f3cca2c9a8d",
+  "alpha_transparent_pct": 60.8,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 952.5,
+  "nearest_old": "pack30_buon_pepetopanim-34.webp.b64",
+  "nearest_dhash_dist": 17,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_chao_meme-doge-that-jack-jump.webp",
+  "nearest_new_dist": 19
+ },
+ {
+  "kind": "cho",
+  "emotion": "ngu",
+  "slug": "pug-worn-out",
+  "source": "stickpng.com animals/pugs",
+  "source_url": "https://www.stickpng.com/img/animals/pugs/worn-out-pug",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_ngu_meme-doge-that-pug-worn-out.webp",
+  "orig_size": [
+   840,
+   450
+  ],
+  "subject_px": [
+   711,
+   450
+  ],
+  "scale": 0.51,
+  "bytes": 24060,
+  "sha256": "6788e93db6714b7630fe329726a28d0853cc6172baf42fec6cbae5da73f3ab9f",
+  "alpha_transparent_pct": 59.6,
+  "removed_fragment_px": 4,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.156,
+   "bottom": 0.112,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 859.8,
+  "nearest_old": "pack30_dethuong_aicapybara-capybara-chill-03.webp.b64",
+  "nearest_dhash_dist": 16,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_dethuong_meme-meo-that-cute-looking.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "meo",
+  "emotion": "chao",
+  "slug": "paw-wave",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG132.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_chao_meme-meo-that-paw-wave.webp",
+  "orig_size": [
+   500,
+   433
+  ],
+  "subject_px": [
+   500,
+   433
+  ],
+  "scale": 0.72,
+  "bytes": 25190,
+  "sha256": "1d1a8105ed04b02a2aec0c1c1ed775c2c7321c5f2ffdf6c2df3df31e22d2e58b",
+  "alpha_transparent_pct": 62.9,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 984.0,
+  "nearest_old": "pack30_anuong_aidaiduong-sao-bien-an-mi.webp.b64",
+  "nearest_dhash_dist": 19,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_cuoi_meme-meo-that-cheeky-smile.webp",
+  "nearest_new_dist": 19
+ },
+ {
+  "kind": "meo",
+  "emotion": "soc",
+  "slug": "jump-twist",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG103.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_soc_meme-meo-that-jump-twist.webp",
+  "orig_size": [
+   1490,
+   1520
+  ],
+  "subject_px": [
+   1370,
+   1320
+  ],
+  "scale": 0.26,
+  "bytes": 21992,
+  "sha256": "3827d2e1c3998c81718aa78981ce9333f9e57037e096e8bd25787165dfcdb9ef",
+  "alpha_transparent_pct": 72.6,
+  "removed_fragment_px": 148,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 565.0,
+  "nearest_old": "pack30_chu_meme-apu-cai.webp.b64",
+  "nearest_dhash_dist": 17,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_buon_meme-meo-that-paper-bag.webp",
+  "nearest_new_dist": 19
+ },
+ {
+  "kind": "meo",
+  "emotion": "chao",
+  "slug": "stretch-up",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG50425.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_chao_meme-meo-that-stretch-up.webp",
+  "orig_size": [
+   1751,
+   3658
+  ],
+  "subject_px": [
+   1751,
+   3657
+  ],
+  "scale": 0.1,
+  "bytes": 14192,
+  "sha256": "fad0873f9576ae9bbabf772b8013d7464fb8467bbaf5dd23052ef7f63d656302",
+  "alpha_transparent_pct": 82.2,
+  "removed_fragment_px": 10,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.001,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.001
+  },
+  "sharpness": 503.2,
+  "nearest_old": "pack30_cuoi_meme-doge-that-doge-beanie.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_dethuong_meme-meo-that-kitten-paw.webp",
+  "nearest_new_dist": 19
+ },
+ {
+  "kind": "meo",
+  "emotion": "chao",
+  "slug": "paw-raise",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG50438.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_chao_meme-meo-that-paw-raise.webp",
+  "orig_size": [
+   1911,
+   2180
+  ],
+  "subject_px": [
+   1911,
+   2179
+  ],
+  "scale": 0.17,
+  "bytes": 26488,
+  "sha256": "f8c274dae2dbc8863e1d5397f24ccd8e15df87bcdc332e0225376190bc56ac0c",
+  "alpha_transparent_pct": 67.8,
+  "removed_fragment_px": 30,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.003,
+   "bottom": 0.0,
+   "left": 0.004,
+   "right": 0.002
+  },
+  "sharpness": 1462.0,
+  "nearest_old": "pack30_chao_meme-meo-that-ok.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_yeu_meme-meo-that-holding-hands.webp",
+  "nearest_new_dist": 13
+ },
+ {
+  "kind": "meo",
+  "emotion": "nghi",
+  "slug": "peeking-eyes",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG50485.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_nghi_meme-meo-that-peeking-eyes.webp",
+  "orig_size": [
+   965,
+   610
+  ],
+  "subject_px": [
+   858,
+   600
+  ],
+  "scale": 0.4,
+  "bytes": 22282,
+  "sha256": "7c008b024f451da0f3588593e21d226b80221fe6f45e49fd918ff091d4090715",
+  "alpha_transparent_pct": 55.2,
+  "removed_fragment_px": 220,
+  "white_outline_added": true,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.777,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1923.9,
+  "nearest_old": "pack30_cuoi_sillygoofyhamster-21.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_chao_meme-meo-that-kitten-springing.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "meo",
+  "emotion": "ngu",
+  "slug": "belly-flop",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG50488.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_ngu_meme-meo-that-belly-flop.webp",
+  "orig_size": [
+   1520,
+   934
+  ],
+  "subject_px": [
+   1517,
+   917
+  ],
+  "scale": 0.24,
+  "bytes": 19988,
+  "sha256": "cb980b52e1384a064712395e39edec6a2087255f7f6d784326b72ed32fffab75",
+  "alpha_transparent_pct": 66.2,
+  "removed_fragment_px": 138,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 501.2,
+  "nearest_old": "pack30_anuong_aidaiduong-sua-dua-hau.webp.b64",
+  "nearest_dhash_dist": 16,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_cuoi_meme-doge-that-husky-duo-smile.webp",
+  "nearest_new_dist": 15
+ },
+ {
+  "kind": "meo",
+  "emotion": "soc",
+  "slug": "pounce-face",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG50503.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_soc_meme-meo-that-pounce-face.webp",
+  "orig_size": [
+   2428,
+   2984
+  ],
+  "subject_px": [
+   2422,
+   2980
+  ],
+  "scale": 0.12,
+  "bytes": 27690,
+  "sha256": "6db0a9c6016b27389afe3b96470769f0032ad3bbd634685b9a4764624a6c6aa1",
+  "alpha_transparent_pct": 63.3,
+  "removed_fragment_px": 88,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 464.0,
+  "nearest_old": "pack30_chao_meme-meo-xin-via.webp.b64",
+  "nearest_dhash_dist": 16,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_nghi_meme-meo-that-polite-sit.webp",
+  "nearest_new_dist": 13
+ },
+ {
+  "kind": "meo",
+  "emotion": "dethuong",
+  "slug": "chonk-grey",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG50511.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_dethuong_meme-meo-that-chonk-grey.webp",
+  "orig_size": [
+   354,
+   317
+  ],
+  "subject_px": [
+   338,
+   298
+  ],
+  "scale": 1.07,
+  "bytes": 38498,
+  "sha256": "1cd8b4e76865de1890874eb2c0c0dc256f3330ae948d9765932ce57953313b1d",
+  "alpha_transparent_pct": 40.4,
+  "removed_fragment_px": 4,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1459.4,
+  "nearest_old": "pack30_anuong_meme-meo-that-snack-crimes.webp.b64",
+  "nearest_dhash_dist": 11,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_dethuong_meme-doge-that-chihuahua-santa.webp",
+  "nearest_new_dist": 19
+ },
+ {
+  "kind": "meo",
+  "emotion": "dethuong",
+  "slug": "big-head-ginger",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG50525.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_dethuong_meme-meo-that-big-head-ginger.webp",
+  "orig_size": [
+   894,
+   894
+  ],
+  "subject_px": [
+   817,
+   879
+  ],
+  "scale": 0.41,
+  "bytes": 31862,
+  "sha256": "6949365f9311814aa29137c42e4957cc94dc63d2c354669fdd2340cc43829fa1",
+  "alpha_transparent_pct": 46.7,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 797.3,
+  "nearest_old": "pack30_ngau_aidongvat-axolotl-kinh-ram.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_nghi_meme-doge-that-husky-head-front.webp",
+  "nearest_new_dist": 14
+ },
+ {
+  "kind": "meo",
+  "emotion": "buon",
+  "slug": "fluffy-grump",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG50537.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_buon_meme-meo-that-fluffy-grump.webp",
+  "orig_size": [
+   1280,
+   823
+  ],
+  "subject_px": [
+   1250,
+   782
+  ],
+  "scale": 0.29,
+  "bytes": 15284,
+  "sha256": "7071733bd324fd3d98a03b6fda66e3c7653bd7a324e7604394030ece1dd20c78",
+  "alpha_transparent_pct": 58.6,
+  "removed_fragment_px": 17,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 682.0,
+  "nearest_old": "pack30_yeu_aidongvat-rai-ca-om-tim.webp.b64",
+  "nearest_dhash_dist": 9,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_cuoi_meme-doge-that-husky-duo-smile.webp",
+  "nearest_new_dist": 12
+ },
+ {
+  "kind": "meo",
+  "emotion": "ngu",
+  "slug": "belly-roll",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG93.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_ngu_meme-meo-that-belly-roll.webp",
+  "orig_size": [
+   600,
+   401
+  ],
+  "subject_px": [
+   536,
+   288
+  ],
+  "scale": 0.67,
+  "bytes": 18320,
+  "sha256": "a7dc08f9b44e631677d2b8a492fe5b75a78912f58d61e6c199d9b31ed4e1bbf8",
+  "alpha_transparent_pct": 75.5,
+  "removed_fragment_px": 3,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1736.0,
+  "nearest_old": "pack30_ngau_meme-pepe-ngau-2.webp.b64",
+  "nearest_dhash_dist": 17,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_chao_meme-meo-that-paw-raise.webp",
+  "nearest_new_dist": 19
+ },
+ {
+  "kind": "meo",
+  "emotion": "dethuong",
+  "slug": "kitten-paw",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG50465.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_dethuong_meme-meo-that-kitten-paw.webp",
+  "orig_size": [
+   2204,
+   2532
+  ],
+  "subject_px": [
+   2152,
+   2501
+  ],
+  "scale": 0.14,
+  "bytes": 26932,
+  "sha256": "1577bf96c1bc889679f674d44948a0a34dcdecbb6f9ccad6ddc0ee2d5156a90c",
+  "alpha_transparent_pct": 63.4,
+  "removed_fragment_px": 1732,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 750.0,
+  "nearest_old": "pack30_soc_qubylin-30.webp.b64",
+  "nearest_dhash_dist": 12,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_chao_meme-meo-that-stretch-up.webp",
+  "nearest_new_dist": 19
+ },
+ {
+  "kind": "meo",
+  "emotion": "ngu",
+  "slug": "chill-ginger",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG50432.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_ngu_meme-meo-that-chill-ginger.webp",
+  "orig_size": [
+   2649,
+   2276
+  ],
+  "subject_px": [
+   2607,
+   2272
+  ],
+  "scale": 0.14,
+  "bytes": 28842,
+  "sha256": "4a1cc70e39e7768d08d296c6eb31543d2063f74ef193df4b7aa644bedff56a99",
+  "alpha_transparent_pct": 56.0,
+  "removed_fragment_px": 203,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 610.0,
+  "nearest_old": "pack30_cuoi_brokencats-17.webp.b64",
+  "nearest_dhash_dist": 18,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_soc_meme-meo-that-scared-eyes.webp",
+  "nearest_new_dist": 20
+ },
+ {
+  "kind": "meo",
+  "emotion": "dethuong",
+  "slug": "kitten-walk",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG1631.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_dethuong_meme-meo-that-kitten-walk.webp",
+  "orig_size": [
+   347,
+   346
+  ],
+  "subject_px": [
+   224,
+   263
+  ],
+  "scale": 1.37,
+  "bytes": 26942,
+  "sha256": "78aee5db0f7f4e1b23d89235850aea882ebd4ca5275d8a286bb75c63fd8bb91f",
+  "alpha_transparent_pct": 50.6,
+  "removed_fragment_px": 248,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 423.1,
+  "nearest_old": "pack30_nghi_meme-apu-toat-mo-hoi.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_ngau_meme-meo-that-laser-eyes.webp",
+  "nearest_new_dist": 17
+ },
+ {
+  "kind": "meo",
+  "emotion": "nghi",
+  "slug": "chubby-cheeks",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG50472.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_nghi_meme-meo-that-chubby-cheeks.webp",
+  "orig_size": [
+   2815,
+   2756
+  ],
+  "subject_px": [
+   2763,
+   2750
+  ],
+  "scale": 0.13,
+  "bytes": 28346,
+  "sha256": "d077b729880e319c286d06a7ac137f17789cac31a9909c627e0d3e4a73ff0507",
+  "alpha_transparent_pct": 43.5,
+  "removed_fragment_px": 41,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 399.0,
+  "nearest_old": "pack30_chao_aidongvat-koala-gio-ngon-cai.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_dilam_meme-meo-that-blue-cap.webp",
+  "nearest_new_dist": 18
+ },
+ {
+  "kind": "meo",
+  "emotion": "soc",
+  "slug": "closeup-paw",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG50480.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_soc_meme-meo-that-closeup-paw.webp",
+  "orig_size": [
+   2070,
+   2211
+  ],
+  "subject_px": [
+   2070,
+   2211
+  ],
+  "scale": 0.16,
+  "bytes": 37670,
+  "sha256": "ce6337395e357072d2a70e0d0cf5deae4f4c2cba0990d0c87936caf45255d111",
+  "alpha_transparent_pct": 53.0,
+  "removed_fragment_px": 6,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.004,
+   "bottom": 0.002,
+   "left": 0.004,
+   "right": 0.0
+  },
+  "sharpness": 2173.0,
+  "nearest_old": "pack30_anuong_ai-meo-dua-hau.webp.b64",
+  "nearest_dhash_dist": 16,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_dethuong_meme-meo-that-cute-looking.webp",
+  "nearest_new_dist": 9
+ },
+ {
+  "kind": "meo",
+  "emotion": "gian",
+  "slug": "siamese-yowl",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG50451.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_gian_meme-meo-that-siamese-yowl.webp",
+  "orig_size": [
+   1672,
+   2809
+  ],
+  "subject_px": [
+   1672,
+   2809
+  ],
+  "scale": 0.13,
+  "bytes": 20524,
+  "sha256": "0674493962b509755eba2ec6fa78b16cb0536e741a8e4e831adf56addd67fe4f",
+  "alpha_transparent_pct": 75.3,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 604.8,
+  "nearest_old": "pack30_anuong_qubylin-28.webp.b64",
+  "nearest_dhash_dist": 18,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_cuoi_meme-meo-that-polite-smile-sit.webp",
+  "nearest_new_dist": 12
+ },
+ {
+  "kind": "meo",
+  "emotion": "anuong",
+  "slug": "kitten-ball",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG115397.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_anuong_meme-meo-that-kitten-ball.webp",
+  "orig_size": [
+   1536,
+   1024
+  ],
+  "subject_px": [
+   1012,
+   942
+  ],
+  "scale": 0.36,
+  "bytes": 33660,
+  "sha256": "415418d50278070dd44891ff787b5986f19dda184befdae2b4ae943ebafc9656",
+  "alpha_transparent_pct": 56.5,
+  "removed_fragment_px": 828,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 105.5,
+  "nearest_old": "pack30_cuoi_sillygoofyhamster-03.webp.b64",
+  "nearest_dhash_dist": 18,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_nghi_meme-doge-that-husky-duo-wink.webp",
+  "nearest_new_dist": 20
+ },
+ {
+  "kind": "meo",
+  "emotion": "nghi",
+  "slug": "scottish-fold",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG128.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_nghi_meme-meo-that-scottish-fold.webp",
+  "orig_size": [
+   400,
+   588
+  ],
+  "subject_px": [
+   289,
+   520
+  ],
+  "scale": 0.69,
+  "bytes": 29624,
+  "sha256": "2b2cb56992131d4db033c8a91a9f1dd3a226da5f05a2fbfcced3f940cadc89e4",
+  "alpha_transparent_pct": 63.7,
+  "removed_fragment_px": 2,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 3872.5,
+  "nearest_old": "pack30_chucmung_hamsterstg-16.webp.b64",
+  "nearest_dhash_dist": 11,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_soc_meme-doge-that-yawn-roar.webp",
+  "nearest_new_dist": 9
+ },
+ {
+  "kind": "meo",
+  "emotion": "soc",
+  "slug": "flying-white",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG50549.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_soc_meme-meo-that-flying-white.webp",
+  "orig_size": [
+   1134,
+   994
+  ],
+  "subject_px": [
+   1110,
+   957
+  ],
+  "scale": 0.32,
+  "bytes": 23772,
+  "sha256": "79b7b6ab39a8b486725d54e4ae52062fd76e6c343081046d176d73eb5f15da6f",
+  "alpha_transparent_pct": 59.4,
+  "removed_fragment_px": 271,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1910.7,
+  "nearest_old": "pack30_nghi_meme-doge-that-kabosu-head.webp.b64",
+  "nearest_dhash_dist": 12,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_cuoi_meme-doge-that-husky-duo-laugh.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "cho",
+  "emotion": "cuoi",
+  "slug": "puppy-yawn",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG160.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_cuoi_meme-doge-that-puppy-yawn.webp",
+  "orig_size": [
+   283,
+   330
+  ],
+  "subject_px": [
+   227,
+   275
+  ],
+  "scale": 1.31,
+  "bytes": 16522,
+  "sha256": "a9be220a440f012a961c00b689e756f68213c8fd98a788ad2f26e5b1f85342ce",
+  "alpha_transparent_pct": 56.1,
+  "removed_fragment_px": 88,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 150.6,
+  "nearest_old": "pack30_dethuong_aicapybara-capybara-chill-20.webp.b64",
+  "nearest_dhash_dist": 9,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_gian_meme-doge-that-bark-closeup.webp",
+  "nearest_new_dist": 13
+ },
+ {
+  "kind": "cho",
+  "emotion": "dethuong",
+  "slug": "play-bow",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG161.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_dethuong_meme-doge-that-play-bow.webp",
+  "orig_size": [
+   387,
+   418
+  ],
+  "subject_px": [
+   375,
+   418
+  ],
+  "scale": 0.86,
+  "bytes": 25280,
+  "sha256": "ace26f68636707fba274090e02a5b97c6fc113d61ef4ff9cb85b166776db75bd",
+  "alpha_transparent_pct": 63.8,
+  "removed_fragment_px": 9,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.01,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1649.4,
+  "nearest_old": "pack30_soc_gatinhuus-50.webp.b64",
+  "nearest_dhash_dist": 18,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_gian_meme-meo-that-grumpy-dare.webp",
+  "nearest_new_dist": 18
+ },
+ {
+  "kind": "cho",
+  "emotion": "nghi",
+  "slug": "dane-head",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG164.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_nghi_meme-doge-that-dane-head.webp",
+  "orig_size": [
+   327,
+   300
+  ],
+  "subject_px": [
+   320,
+   281
+  ],
+  "scale": 1.08,
+  "bytes": 17150,
+  "sha256": "7f31c9f5328efa9de8f72c6322e7194be817a1f6f4186e732f803b4bd1573217",
+  "alpha_transparent_pct": 45.5,
+  "removed_fragment_px": 8,
+  "white_outline_added": true,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.593,
+   "left": 0.0,
+   "right": 0.22
+  },
+  "sharpness": 1707.5,
+  "nearest_old": "pack30_ngu_capybaraandco-22.webp.b64",
+  "nearest_dhash_dist": 16,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_soc_meme-meo-that-flying-white.webp",
+  "nearest_new_dist": 18
+ },
+ {
+  "kind": "cho",
+  "emotion": "buon",
+  "slug": "mastiff-puppy",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG170.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_buon_meme-doge-that-mastiff-puppy.webp",
+  "orig_size": [
+   246,
+   236
+  ],
+  "subject_px": [
+   232,
+   219
+  ],
+  "scale": 1.55,
+  "bytes": 20208,
+  "sha256": "1828589223f698e7e70a1a46ea69de4299ff989be12dd5b2357ae65a4f0ec941",
+  "alpha_transparent_pct": 53.2,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 264.1,
+  "nearest_old": "pack30_chao_meme-meo-that-new-phone-who-dis.webp.b64",
+  "nearest_dhash_dist": 15,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_dilam_meme-meo-that-delivery-box.webp",
+  "nearest_new_dist": 18
+ },
+ {
+  "kind": "cho",
+  "emotion": "nghi",
+  "slug": "tilt-head-puppy",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG178.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_nghi_meme-doge-that-tilt-head-puppy.webp",
+  "orig_size": [
+   492,
+   657
+  ],
+  "subject_px": [
+   477,
+   623
+  ],
+  "scale": 0.56,
+  "bytes": 13442,
+  "sha256": "1e8e349cab62d4eba6d15fa1bb1e7eb80a2ff5c1206b450f903006116264a661",
+  "alpha_transparent_pct": 54.5,
+  "removed_fragment_px": 129,
+  "white_outline_added": true,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.711,
+   "left": 0.0,
+   "right": 0.294
+  },
+  "sharpness": 473.3,
+  "nearest_old": "pack30_dethuong_aimeovanphong-meo-van-phong-luoi-18.webp.b64",
+  "nearest_dhash_dist": 16,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_anuong_meme-doge-that-doge-santa-coke.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "cho",
+  "emotion": "cuoi",
+  "slug": "bernese-head",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG23603.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_cuoi_meme-doge-that-bernese-head.webp",
+  "orig_size": [
+   2013,
+   1699
+  ],
+  "subject_px": [
+   1659,
+   1613
+  ],
+  "scale": 0.22,
+  "bytes": 37980,
+  "sha256": "a9d70c6ffa4fb9ea0139c2dd059260e7efb11fd6e6c9931e5629224f55651f17",
+  "alpha_transparent_pct": 35.5,
+  "removed_fragment_px": 111,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1316.8,
+  "nearest_old": "pack30_buon_pepetopanim-18.webp.b64",
+  "nearest_dhash_dist": 15,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_nghi_meme-doge-that-doge-head-right.webp",
+  "nearest_new_dist": 20
+ },
+ {
+  "kind": "cho",
+  "emotion": "ngu",
+  "slug": "shepherd-puppy-head",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG2431.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_ngu_meme-doge-that-shepherd-puppy-head.webp",
+  "orig_size": [
+   426,
+   282
+  ],
+  "subject_px": [
+   340,
+   254
+  ],
+  "scale": 1.06,
+  "bytes": 23556,
+  "sha256": "c59e362b80a517daf2d340ca7f4c20eace8b4e322ad44d55ab837d956b1a6ab5",
+  "alpha_transparent_pct": 57.8,
+  "removed_fragment_px": 9,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 2343.5,
+  "nearest_old": "pack30_ngau_aidongvat-koala-kinh-ram.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_gian_meme-meo-that-grumpy-no.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "cho",
+  "emotion": "dethuong",
+  "slug": "puppy-crawl",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG2449.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_dethuong_meme-doge-that-puppy-crawl.webp",
+  "orig_size": [
+   292,
+   312
+  ],
+  "subject_px": [
+   287,
+   309
+  ],
+  "scale": 1.17,
+  "bytes": 26430,
+  "sha256": "a6e4465c264b6d66791badea73a083a2aabb9261ac19020cf0db626bc3f62882",
+  "alpha_transparent_pct": 57.0,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.019,
+   "right": 0.0
+  },
+  "sharpness": 583.7,
+  "nearest_old": "pack30_dethuong_meme-doge-that-shiba-face.webp.b64",
+  "nearest_dhash_dist": 16,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_ngau_meme-meo-that-laser-eyes.webp",
+  "nearest_new_dist": 17
+ },
+ {
+  "kind": "cho",
+  "emotion": "dethuong",
+  "slug": "shaggy-sit",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG2450.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_dethuong_meme-doge-that-shaggy-sit.webp",
+  "orig_size": [
+   400,
+   705
+  ],
+  "subject_px": [
+   400,
+   702
+  ],
+  "scale": 0.51,
+  "bytes": 19096,
+  "sha256": "161ab8829b56f87335c8d9791bf49779b72ed2f13777daa6b8ca76c902f5424a",
+  "alpha_transparent_pct": 66.5,
+  "removed_fragment_px": 49,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.018,
+   "bottom": 0.0,
+   "left": 0.03,
+   "right": 0.035
+  },
+  "sharpness": 615.0,
+  "nearest_old": "pack30_ngau_pepetopanim-08.webp.b64",
+  "nearest_dhash_dist": 11,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_nghi_meme-meo-that-scottish-fold.webp",
+  "nearest_new_dist": 10
+ },
+ {
+  "kind": "cho",
+  "emotion": "soc",
+  "slug": "shepherd-leap",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG2451.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_soc_meme-doge-that-shepherd-leap.webp",
+  "orig_size": [
+   574,
+   233
+  ],
+  "subject_px": [
+   554,
+   219
+  ],
+  "scale": 0.65,
+  "bytes": 21114,
+  "sha256": "7ac9b5feafe7a9318f7d5c4c6e0077406e0192b8a55c18242b09b1bb55f58c6d",
+  "alpha_transparent_pct": 81.3,
+  "removed_fragment_px": 207,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1785.2,
+  "nearest_old": "pack30_ngau_gatinhuus-22.webp.b64",
+  "nearest_dhash_dist": 15,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_gian_meme-meo-that-grumpy-no.webp",
+  "nearest_new_dist": 18
+ },
+ {
+  "kind": "cho",
+  "emotion": "yeu",
+  "slug": "golden-duo",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50251.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_yeu_meme-doge-that-golden-duo.webp",
+  "orig_size": [
+   2433,
+   2438
+  ],
+  "subject_px": [
+   2424,
+   2434
+  ],
+  "scale": 0.15,
+  "bytes": 30064,
+  "sha256": "19a7e1f3a574348cb37ff2182ca690d555d8e7c477e684e22a0da468ec51407b",
+  "alpha_transparent_pct": 44.6,
+  "removed_fragment_px": 171,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 481.6,
+  "nearest_old": "pack30_chu_chu-haha.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_dethuong_meme-meo-that-bow-kitten.webp",
+  "nearest_new_dist": 15
+ },
+ {
+  "kind": "cho",
+  "emotion": "ngau",
+  "slug": "bulldog-sit",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50264.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_ngau_meme-doge-that-bulldog-sit.webp",
+  "orig_size": [
+   2197,
+   2715
+  ],
+  "subject_px": [
+   2195,
+   2709
+  ],
+  "scale": 0.13,
+  "bytes": 26986,
+  "sha256": "e99fcf997c6ea6b538566cc27baa135581093a6992817e25fa1781933f12ac73",
+  "alpha_transparent_pct": 57.9,
+  "removed_fragment_px": 20,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 880.9,
+  "nearest_old": "pack30_buon_capybaraandco-08.webp.b64",
+  "nearest_dhash_dist": 12,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_soc_meme-meo-that-shocked-tux.webp",
+  "nearest_new_dist": 15
+ },
+ {
+  "kind": "cho",
+  "emotion": "ngu",
+  "slug": "sharpei-flop",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50265.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_ngu_meme-doge-that-sharpei-flop.webp",
+  "orig_size": [
+   3083,
+   2424
+  ],
+  "subject_px": [
+   3076,
+   2419
+  ],
+  "scale": 0.12,
+  "bytes": 25400,
+  "sha256": "d06ba00b15b7b0e7f1d4a49c56034c86890d97e71247cdc24d561f97e12f36db",
+  "alpha_transparent_pct": 62.9,
+  "removed_fragment_px": 25,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 725.1,
+  "nearest_old": "pack30_cuoi_lovekittens-45.webp.b64",
+  "nearest_dhash_dist": 15,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_chao_meme-meo-that-kitten-springing.webp",
+  "nearest_new_dist": 15
+ },
+ {
+  "kind": "cho",
+  "emotion": "nghi",
+  "slug": "dachshund-head",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50268.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_nghi_meme-doge-that-dachshund-head.webp",
+  "orig_size": [
+   1938,
+   2695
+  ],
+  "subject_px": [
+   1933,
+   2693
+  ],
+  "scale": 0.13,
+  "bytes": 23418,
+  "sha256": "d915404dc1d5d7f910c6496415f804c9c86b82dc2cbc378fa86900d444a68742",
+  "alpha_transparent_pct": 59.9,
+  "removed_fragment_px": 17,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 746.8,
+  "nearest_old": "pack30_cuoi_aidaiduong-sua-cuoi.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_yeu_meme-meo-that-blush-peek.webp",
+  "nearest_new_dist": 18
+ },
+ {
+  "kind": "cho",
+  "emotion": "soc",
+  "slug": "yawn-roar",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50288.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_soc_meme-doge-that-yawn-roar.webp",
+  "orig_size": [
+   1542,
+   2977
+  ],
+  "subject_px": [
+   1542,
+   2977
+  ],
+  "scale": 0.12,
+  "bytes": 19436,
+  "sha256": "82c2384a1b528a01840283541d1edca1330516e8b680a9bd02c0ccdcfec7950d",
+  "alpha_transparent_pct": 70.0,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.001,
+   "bottom": 0.0,
+   "left": 0.006,
+   "right": 0.0
+  },
+  "sharpness": 1077.8,
+  "nearest_old": "pack30_chucmung_hamsterstg-16.webp.b64",
+  "nearest_dhash_dist": 12,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_nghi_meme-meo-that-scottish-fold.webp",
+  "nearest_new_dist": 9
+ },
+ {
+  "kind": "cho",
+  "emotion": "gian",
+  "slug": "bark-white",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50294.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_gian_meme-doge-that-bark-white.webp",
+  "orig_size": [
+   1349,
+   1915
+  ],
+  "subject_px": [
+   1275,
+   1915
+  ],
+  "scale": 0.19,
+  "bytes": 19674,
+  "sha256": "74cd0580a88bb99ff20f88504370ddda212568845ce1b6de1ab4d9c4e7c857ff",
+  "alpha_transparent_pct": 73.0,
+  "removed_fragment_px": 41,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.015
+  },
+  "sharpness": 983.6,
+  "nearest_old": "pack30_chucmung_hamsterstg-16.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_dethuong_meme-doge-that-pug-puppy.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "cho",
+  "emotion": "cuoi",
+  "slug": "corgi-mix-run",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50305.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_cuoi_meme-doge-that-corgi-mix-run.webp",
+  "orig_size": [
+   3389,
+   2373
+  ],
+  "subject_px": [
+   3385,
+   2364
+  ],
+  "scale": 0.11,
+  "bytes": 22330,
+  "sha256": "133e8dea5245c4c9e083649e725cbcfa0803caafe5605451ada73aa3653ffa22",
+  "alpha_transparent_pct": 67.1,
+  "removed_fragment_px": 601,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 477.7,
+  "nearest_old": "pack30_cuoi_sillygoofyhamster-08.webp.b64",
+  "nearest_dhash_dist": 18,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_nghi_meme-doge-that-pug-face.webp",
+  "nearest_new_dist": 19
+ },
+ {
+  "kind": "cho",
+  "emotion": "gian",
+  "slug": "bark-closeup",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50310.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_gian_meme-doge-that-bark-closeup.webp",
+  "orig_size": [
+   1829,
+   2078
+  ],
+  "subject_px": [
+   1829,
+   2078
+  ],
+  "scale": 0.17,
+  "bytes": 27416,
+  "sha256": "81637213861b868cfe94fff69634d89c06508c36511f6db43568b5f2b0ea92bc",
+  "alpha_transparent_pct": 47.5,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.25,
+   "left": 0.002,
+   "right": 0.001
+  },
+  "sharpness": 1045.6,
+  "nearest_old": "pack30_dethuong_aicapybara-capybara-chill-20.webp.b64",
+  "nearest_dhash_dist": 12,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_dethuong_meme-meo-that-towel-spa.webp",
+  "nearest_new_dist": 13
+ },
+ {
+  "kind": "cho",
+  "emotion": "chao",
+  "slug": "jack-jump",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50312.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_chao_meme-doge-that-jack-jump.webp",
+  "orig_size": [
+   3033,
+   2339
+  ],
+  "subject_px": [
+   3028,
+   2336
+  ],
+  "scale": 0.12,
+  "bytes": 19134,
+  "sha256": "1eedec2c3707e3c929bbc977dc1817c41852a5ef20e089730c5f808602436821",
+  "alpha_transparent_pct": 76.7,
+  "removed_fragment_px": 5,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 536.2,
+  "nearest_old": "pack30_cuoi_meme-pepe-cuoi-deu-2.webp.b64",
+  "nearest_dhash_dist": 12,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_cuoi_meme-doge-that-husky-duo-smile.webp",
+  "nearest_new_dist": 10
+ },
+ {
+  "kind": "cho",
+  "emotion": "nghi",
+  "slug": "frenchie-tilt",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50313.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_nghi_meme-doge-that-frenchie-tilt.webp",
+  "orig_size": [
+   2416,
+   3260
+  ],
+  "subject_px": [
+   2412,
+   3257
+  ],
+  "scale": 0.11,
+  "bytes": 20572,
+  "sha256": "a446e0fda67a151f02cc477595dbf97c718598673cfa18e879a82f3f5334e799",
+  "alpha_transparent_pct": 67.3,
+  "removed_fragment_px": 23,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 646.8,
+  "nearest_old": "pack30_dilam_pepetopanim-27.webp.b64",
+  "nearest_dhash_dist": 17,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_gian_meme-meo-that-orange-stare.webp",
+  "nearest_new_dist": 19
+ },
+ {
+  "kind": "cho",
+  "emotion": "cuoi",
+  "slug": "aussie-smile",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50316.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_cuoi_meme-doge-that-aussie-smile.webp",
+  "orig_size": [
+   448,
+   373
+  ],
+  "subject_px": [
+   368,
+   365
+  ],
+  "scale": 0.94,
+  "bytes": 19904,
+  "sha256": "fd7a90d624bdb7286e40406bdfa76fb77ed22fd103b5d067c8b189e4d425e6f1",
+  "alpha_transparent_pct": 26.6,
+  "removed_fragment_px": 52,
+  "white_outline_added": true,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.696,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 500.8,
+  "nearest_old": "pack30_anuong_ai-meo-tra-sua.webp.b64",
+  "nearest_dhash_dist": 10,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_nghi_meme-doge-that-husky-head-stare.webp",
+  "nearest_new_dist": 12
+ },
+ {
+  "kind": "cho",
+  "emotion": "dethuong",
+  "slug": "shiba-puppy",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50322.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_dethuong_meme-doge-that-shiba-puppy.webp",
+  "orig_size": [
+   900,
+   900
+  ],
+  "subject_px": [
+   818,
+   900
+  ],
+  "scale": 0.4,
+  "bytes": 27982,
+  "sha256": "a7c5b69da01c06a4c6205fb68542aa170734b3aedd90ecc2e96d95a7ed757ac7",
+  "alpha_transparent_pct": 56.8,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.004,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1728.0,
+  "nearest_old": "pack30_ngu_raccoonreactions-44.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_buon_meme-doge-that-mastiff-puppy.webp",
+  "nearest_new_dist": 18
+ },
+ {
+  "kind": "cho",
+  "emotion": "cuoi",
+  "slug": "puppy-grin",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50323.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_cuoi_meme-doge-that-puppy-grin.webp",
+  "orig_size": [
+   363,
+   606
+  ],
+  "subject_px": [
+   363,
+   606
+  ],
+  "scale": 0.59,
+  "bytes": 15768,
+  "sha256": "5391629c1244a844841032e8f4e50b75fd87a67e10530b4f9c9831438c84727e",
+  "alpha_transparent_pct": 69.4,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.02
+  },
+  "sharpness": 826.7,
+  "nearest_old": "pack30_chucmung_hamsterstg-16.webp.b64",
+  "nearest_dhash_dist": 17,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_anuong_meme-doge-that-doge-santa-coke.webp",
+  "nearest_new_dist": 18
+ },
+ {
+  "kind": "cho",
+  "emotion": "buon",
+  "slug": "bulldog-face",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50325.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_buon_meme-doge-that-bulldog-face.webp",
+  "orig_size": [
+   530,
+   477
+  ],
+  "subject_px": [
+   397,
+   368
+  ],
+  "scale": 0.87,
+  "bytes": 27752,
+  "sha256": "7b83a032f50030c11ee7eede84c168773ada4490333a471549a83516c5558164",
+  "alpha_transparent_pct": 32.5,
+  "removed_fragment_px": 21,
+  "white_outline_added": true,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.708,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1295.1,
+  "nearest_old": "pack30_nghi_miawwmiawwalsvaiyain_by_fstikbot-07.webp.b64",
+  "nearest_dhash_dist": 16,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_soc_meme-meo-that-closeup-paw.webp",
+  "nearest_new_dist": 18
+ },
+ {
+  "kind": "cho",
+  "emotion": "soc",
+  "slug": "basset-roll",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50336.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_soc_meme-doge-that-basset-roll.webp",
+  "orig_size": [
+   2120,
+   1192
+  ],
+  "subject_px": [
+   1740,
+   950
+  ],
+  "scale": 0.21,
+  "bytes": 20326,
+  "sha256": "3dadb14a9383260cded99b6894e9bc47447235187ce94276fba29875d79e5d44",
+  "alpha_transparent_pct": 78.5,
+  "removed_fragment_px": 74,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1359.9,
+  "nearest_old": "pack30_cuoi_hamsterstg-07.webp.b64",
+  "nearest_dhash_dist": 16,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_dilam_meme-meo-that-delivery-box.webp",
+  "nearest_new_dist": 18
+ },
+ {
+  "kind": "cho",
+  "emotion": "soc",
+  "slug": "basset-ears",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50369.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_soc_meme-doge-that-basset-ears.webp",
+  "orig_size": [
+   600,
+   375
+  ],
+  "subject_px": [
+   520,
+   362
+  ],
+  "scale": 0.69,
+  "bytes": 20340,
+  "sha256": "69353a0081a293b8556571faa403b6d56bb4e032df8e56ba14a30caa28755c8d",
+  "alpha_transparent_pct": 78.3,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1905.0,
+  "nearest_old": "pack30_cuoi_hamsterstg-08.webp.b64",
+  "nearest_dhash_dist": 10,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_buon_meme-meo-that-fluffy-grump.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "cho",
+  "emotion": "chao",
+  "slug": "jack-paw-peek",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50375.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_chao_meme-doge-that-jack-paw-peek.webp",
+  "orig_size": [
+   2754,
+   2154
+  ],
+  "subject_px": [
+   2053,
+   1913
+  ],
+  "scale": 0.18,
+  "bytes": 24860,
+  "sha256": "cc9069592f17ebaed9a39ca6f25a9340c44ee97739f199e0321d4a512fe10e24",
+  "alpha_transparent_pct": 57.1,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 567.5,
+  "nearest_old": "pack30_soc_nguoiyeu-lam-hoa-nha.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_anuong_meme-meo-that-boba-cat.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "cho",
+  "emotion": "cuoi",
+  "slug": "border-jump",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50379.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_cuoi_meme-doge-that-border-jump.webp",
+  "orig_size": [
+   310,
+   444
+  ],
+  "subject_px": [
+   256,
+   400
+  ],
+  "scale": 0.9,
+  "bytes": 22480,
+  "sha256": "17b4a4a2a5d9f2ab6f312a7da4c56eeede68af3bb73a7cb10f5b16eedb462d11",
+  "alpha_transparent_pct": 68.3,
+  "removed_fragment_px": 84,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 931.8,
+  "nearest_old": "pack30_ngau_aidaiduong-sua-mu-kinh.webp.b64",
+  "nearest_dhash_dist": 12,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_dethuong_meme-meo-that-chonk-loaf.webp",
+  "nearest_new_dist": 15
+ },
+ {
+  "kind": "cho",
+  "emotion": "dethuong",
+  "slug": "pomeranian",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50386.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_dethuong_meme-doge-that-pomeranian.webp",
+  "orig_size": [
+   1170,
+   780
+  ],
+  "subject_px": [
+   765,
+   774
+  ],
+  "scale": 0.47,
+  "bytes": 30012,
+  "sha256": "6d147b1240a8a45f114d154e646edf4c7f5feb90f3e5c62e80f35f1c4e73a761",
+  "alpha_transparent_pct": 39.3,
+  "removed_fragment_px": 1470,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.048,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 342.7,
+  "nearest_old": "pack30_dethuong_aishibacorgi-shiba-corgi-meme-07.webp.b64",
+  "nearest_dhash_dist": 15,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_gian_meme-meo-that-grumpy-no.webp",
+  "nearest_new_dist": 17
+ },
+ {
+  "kind": "cho",
+  "emotion": "dethuong",
+  "slug": "frenchie-sit",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50387.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_dethuong_meme-doge-that-frenchie-sit.webp",
+  "orig_size": [
+   329,
+   600
+  ],
+  "subject_px": [
+   329,
+   600
+  ],
+  "scale": 0.6,
+  "bytes": 18100,
+  "sha256": "45c451ffa0c80bf4990d89b7dad79d2251a3ff6dd5bf6ca6053dda2c1027576c",
+  "alpha_transparent_pct": 69.1,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.003,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1032.9,
+  "nearest_old": "pack30_cuoi_hamsterstg-12.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_cuoi_meme-meo-that-polite-smile-sit.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "cho",
+  "emotion": "soc",
+  "slug": "husky-puppy-pounce",
+  "source": "pngimg.com images/animals/husky",
+  "source_url": "https://pngimg.com/uploads/husky/husky_PNG15.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_soc_meme-doge-that-husky-puppy-pounce.webp",
+  "orig_size": [
+   344,
+   326
+  ],
+  "subject_px": [
+   343,
+   324
+  ],
+  "scale": 1.05,
+  "bytes": 33510,
+  "sha256": "eb5e10cd7b24d980816dc0429b4462b0609f56786f0badc865d440cc5b8ceed6",
+  "alpha_transparent_pct": 56.1,
+  "removed_fragment_px": 71,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.023,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1304.9,
+  "nearest_old": "pack30_yeu_lovekittens-30.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_cuoi_meme-doge-that-puppy-yawn.webp",
+  "nearest_new_dist": 14
+ },
+ {
+  "kind": "cho",
+  "emotion": "nghi",
+  "slug": "husky-puppy-stare",
+  "source": "pngimg.com images/animals/husky",
+  "source_url": "https://pngimg.com/uploads/husky/husky_PNG17.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_nghi_meme-doge-that-husky-puppy-stare.webp",
+  "orig_size": [
+   485,
+   494
+  ],
+  "subject_px": [
+   483,
+   490
+  ],
+  "scale": 0.73,
+  "bytes": 28210,
+  "sha256": "7b3ce62f982a97ee5f8c4766b61553d6f6ba3dacd987b9f639c315d611933dc1",
+  "alpha_transparent_pct": 54.5,
+  "removed_fragment_px": 1,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.043,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1277.5,
+  "nearest_old": "pack30_nghi_meme-doge-that-doge-monk.webp.b64",
+  "nearest_dhash_dist": 19,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_yeu_meme-doge-that-golden-duo.webp",
+  "nearest_new_dist": 21
+ },
+ {
+  "kind": "cho",
+  "emotion": "cuoi",
+  "slug": "husky-duo-laugh",
+  "source": "pngimg.com images/animals/husky",
+  "source_url": "https://pngimg.com/uploads/husky/husky_PNG18.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_cuoi_meme-doge-that-husky-duo-laugh.webp",
+  "orig_size": [
+   500,
+   371
+  ],
+  "subject_px": [
+   491,
+   358
+  ],
+  "scale": 0.73,
+  "bytes": 21900,
+  "sha256": "86bed27b39fed38c119e6c0e5ade28c33de8629af1ea52ee75029b31cdcd77dc",
+  "alpha_transparent_pct": 62.7,
+  "removed_fragment_px": 3,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 439.0,
+  "nearest_old": "pack30_yeu_ai-meo-mat-tim.webp.b64",
+  "nearest_dhash_dist": 12,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_yeu_meme-meo-that-holding-hands.webp",
+  "nearest_new_dist": 14
+ },
+ {
+  "kind": "cho",
+  "emotion": "cuoi",
+  "slug": "husky-tongue-sit",
+  "source": "pngimg.com images/animals/husky",
+  "source_url": "https://pngimg.com/uploads/husky/husky_PNG22.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_cuoi_meme-doge-that-husky-tongue-sit.webp",
+  "orig_size": [
+   308,
+   455
+  ],
+  "subject_px": [
+   286,
+   449
+  ],
+  "scale": 0.8,
+  "bytes": 13208,
+  "sha256": "b3679521698acd59b9a141ddcfa9d322f0f300ced1e32bdc2e6ae292ba268416",
+  "alpha_transparent_pct": 79.6,
+  "removed_fragment_px": 11,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 564.3,
+  "nearest_old": "pack30_cuoi_meme-soyjak-gio-tay.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_dethuong_meme-doge-that-chihuahua-small.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "cho",
+  "emotion": "cuoi",
+  "slug": "husky-duo-smile",
+  "source": "pngimg.com images/animals/husky",
+  "source_url": "https://pngimg.com/uploads/husky/husky_PNG23.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_cuoi_meme-doge-that-husky-duo-smile.webp",
+  "orig_size": [
+   1024,
+   768
+  ],
+  "subject_px": [
+   914,
+   680
+  ],
+  "scale": 0.39,
+  "bytes": 21130,
+  "sha256": "e413a9ad424240b281260b86157286dd02d04da04b0fff9dea1148b74fa27e74",
+  "alpha_transparent_pct": 60.6,
+  "removed_fragment_px": 32,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1440.6,
+  "nearest_old": "pack30_cuoi_meme-pepe-cuoi-deu-2.webp.b64",
+  "nearest_dhash_dist": 10,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_chao_meme-doge-that-jack-jump.webp",
+  "nearest_new_dist": 10
+ },
+ {
+  "kind": "cho",
+  "emotion": "nghi",
+  "slug": "husky-duo-wink",
+  "source": "pngimg.com images/animals/husky",
+  "source_url": "https://pngimg.com/uploads/husky/husky_PNG25.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_nghi_meme-doge-that-husky-duo-wink.webp",
+  "orig_size": [
+   800,
+   698
+  ],
+  "subject_px": [
+   790,
+   682
+  ],
+  "scale": 0.46,
+  "bytes": 28280,
+  "sha256": "7f4a77f16c480e97ccbdb2b5009d5460eee810f4500f56ede6fddcf0257ab1d1",
+  "alpha_transparent_pct": 63.6,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1003.6,
+  "nearest_old": "pack30_soc_brokencats-04.webp.b64",
+  "nearest_dhash_dist": 12,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_soc_meme-meo-that-flying-white.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "cho",
+  "emotion": "nghi",
+  "slug": "husky-head-stare",
+  "source": "pngimg.com images/animals/husky",
+  "source_url": "https://pngimg.com/uploads/husky/husky_PNG29.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_nghi_meme-doge-that-husky-head-stare.webp",
+  "orig_size": [
+   650,
+   650
+  ],
+  "subject_px": [
+   610,
+   575
+  ],
+  "scale": 0.57,
+  "bytes": 41092,
+  "sha256": "c0048b207675476a5beb42faff17bbe3a56c2a3bd14b34b7efa3649bae2d209a",
+  "alpha_transparent_pct": 36.2,
+  "removed_fragment_px": 1692,
+  "white_outline_added": true,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.905,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 7158.2,
+  "nearest_old": "pack30_gian_memeswithcats-34.webp.b64",
+  "nearest_dhash_dist": 12,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_cuoi_meme-doge-that-aussie-smile.webp",
+  "nearest_new_dist": 12
+ },
+ {
+  "kind": "cho",
+  "emotion": "cuoi",
+  "slug": "husky-head-smile",
+  "source": "pngimg.com images/animals/husky",
+  "source_url": "https://pngimg.com/uploads/husky/husky_PNG34.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_cuoi_meme-doge-that-husky-head-smile.webp",
+  "orig_size": [
+   500,
+   600
+  ],
+  "subject_px": [
+   467,
+   563
+  ],
+  "scale": 0.64,
+  "bytes": 43124,
+  "sha256": "30ec94f9dc9299040281094afd09ec07c133da776642210145ecea25e7b94b50",
+  "alpha_transparent_pct": 46.9,
+  "removed_fragment_px": 279,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1823.0,
+  "nearest_old": "pack30_cuoi_meme-soyjak-het-2.webp.b64",
+  "nearest_dhash_dist": 11,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_gian_meme-meo-that-grumpy-dare.webp",
+  "nearest_new_dist": 14
+ },
+ {
+  "kind": "cho",
+  "emotion": "gian",
+  "slug": "husky-puppy-grump",
+  "source": "pngimg.com images/animals/husky",
+  "source_url": "https://pngimg.com/uploads/husky/husky_PNG36.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_gian_meme-doge-that-husky-puppy-grump.webp",
+  "orig_size": [
+   1000,
+   1000
+  ],
+  "subject_px": [
+   822,
+   767
+  ],
+  "scale": 0.44,
+  "bytes": 23590,
+  "sha256": "c27059e9fa5a6d8d3db181ad60739052cb4252ef9badf133f6f07d35e12c03f4",
+  "alpha_transparent_pct": 48.7,
+  "removed_fragment_px": 209,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 421.9,
+  "nearest_old": "pack30_cuoi_aidongvat-cu-cuoi.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_nghi_meme-meo-that-polite-sit.webp",
+  "nearest_new_dist": 18
+ },
+ {
+  "kind": "cho",
+  "emotion": "cuoi",
+  "slug": "husky-laugh-lie",
+  "source": "pngimg.com images/animals/husky",
+  "source_url": "https://pngimg.com/uploads/husky/husky_PNG38.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_cuoi_meme-doge-that-husky-laugh-lie.webp",
+  "orig_size": [
+   886,
+   693
+  ],
+  "subject_px": [
+   885,
+   692
+  ],
+  "scale": 0.41,
+  "bytes": 16924,
+  "sha256": "e932fcc075013f8a85111827047573968ce7115c295d466880db2fbfd0fe5316",
+  "alpha_transparent_pct": 69.9,
+  "removed_fragment_px": 85,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 466.1,
+  "nearest_old": "pack30_dethuong_aimeovanphong-meo-van-phong-luoi-12.webp.b64",
+  "nearest_dhash_dist": 17,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_ngu_meme-doge-that-pug-worn-out.webp",
+  "nearest_new_dist": 18
+ },
+ {
+  "kind": "cho",
+  "emotion": "cuoi",
+  "slug": "husky-bark-head",
+  "source": "pngimg.com images/animals/husky",
+  "source_url": "https://pngimg.com/uploads/husky/husky_PNG4.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_cuoi_meme-doge-that-husky-bark-head.webp",
+  "orig_size": [
+   400,
+   262
+  ],
+  "subject_px": [
+   230,
+   257
+  ],
+  "scale": 1.4,
+  "bytes": 20072,
+  "sha256": "fe6e3841b6b7116e94925f2a5934c43aac699dcf826381eb841026dec28be1c2",
+  "alpha_transparent_pct": 50.5,
+  "removed_fragment_px": 66,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.45,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 3637.0,
+  "nearest_old": "pack30_chu_aidaiduong-sua-bang-chot-don.webp.b64",
+  "nearest_dhash_dist": 17,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_nghi_meme-meo-that-polite-sit.webp",
+  "nearest_new_dist": 18
+ },
+ {
+  "kind": "cho",
+  "emotion": "nghi",
+  "slug": "husky-head-front",
+  "source": "pngimg.com images/animals/husky",
+  "source_url": "https://pngimg.com/uploads/husky/husky_PNG8.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_nghi_meme-doge-that-husky-head-front.webp",
+  "orig_size": [
+   1185,
+   1064
+  ],
+  "subject_px": [
+   845,
+   990
+  ],
+  "scale": 0.36,
+  "bytes": 26870,
+  "sha256": "4e9740686fc47c4b01df31464c305ed87379bb3b9af4c3f5d1e4f313b6492e85",
+  "alpha_transparent_pct": 43.5,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 674.0,
+  "nearest_old": "pack30_yeu_lovekittens-30.webp.b64",
+  "nearest_dhash_dist": 10,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_soc_meme-meo-that-banye-surprised.webp",
+  "nearest_new_dist": 13
+ },
+ {
+  "kind": "cho",
+  "emotion": "yeu",
+  "slug": "husky-balloon",
+  "source": "pngimg.com images/animals/husky",
+  "source_url": "https://pngimg.com/uploads/husky/husky_PNG5.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_yeu_meme-doge-that-husky-balloon.webp",
+  "orig_size": [
+   800,
+   1115
+  ],
+  "subject_px": [
+   745,
+   1092
+  ],
+  "scale": 0.33,
+  "bytes": 33062,
+  "sha256": "a21ebfe803e6b44e109851072e6451b089f0c2189a42055ab5cccf7c43afba62",
+  "alpha_transparent_pct": 58.7,
+  "removed_fragment_px": 27,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 2661.8,
+  "nearest_old": "pack30_ngau_pepetopanim-08.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_dethuong_meme-doge-that-shaggy-sit.webp",
+  "nearest_new_dist": 15
+ },
+ {
+  "kind": "meo",
+  "emotion": "chao",
+  "slug": "santa-cat",
+  "source": "mysociale.net pack Memes navidenos by @Marv",
+  "source_url": "https://www.mysociale.net/stickers/memes-navidenos",
+  "license": "License unclear: mysociale.net community pack 'Memes navidenos' by @Marv, free to use on Sociale/Telegram/WhatsApp per pack page; no broader license claimed",
+  "file": "pack30_chao_meme-meo-that-santa-cat.webp",
+  "orig_size": [
+   256,
+   256
+  ],
+  "subject_px": [
+   189,
+   252
+  ],
+  "scale": 1.43,
+  "bytes": 14150,
+  "sha256": "f6d66ebb657e429848877be574375be276234e8457627f0363ed3a8ea7bc8178",
+  "alpha_transparent_pct": 56.9,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1804.4,
+  "nearest_old": "pack30_soc_meme-meo-omg.webp.b64",
+  "nearest_dhash_dist": 15,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_yeu_meme-doge-that-golden-duo.webp",
+  "nearest_new_dist": 17
+ },
+ {
+  "kind": "meo",
+  "emotion": "dethuong",
+  "slug": "bow-kitten",
+  "source": "mysociale.net pack Memes navidenos by @Marv",
+  "source_url": "https://www.mysociale.net/stickers/memes-navidenos",
+  "license": "License unclear: mysociale.net community pack 'Memes navidenos' by @Marv, free to use on Sociale/Telegram/WhatsApp per pack page; no broader license claimed",
+  "file": "pack30_dethuong_meme-meo-that-bow-kitten.webp",
+  "orig_size": [
+   256,
+   256
+  ],
+  "subject_px": [
+   250,
+   252
+  ],
+  "scale": 1.43,
+  "bytes": 26474,
+  "sha256": "39a5484d30c60904cbf73259df0678659f6c60520bce3fbe510b373f5679febb",
+  "alpha_transparent_pct": 51.7,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 2581.7,
+  "nearest_old": "pack30_dethuong_aishibacorgi-shiba-corgi-meme-08.webp.b64",
+  "nearest_dhash_dist": 12,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_dilam_meme-meo-that-tie-cat.webp",
+  "nearest_new_dist": 14
+ },
+ {
+  "kind": "cho",
+  "emotion": "chao",
+  "slug": "reindeer-dog",
+  "source": "mysociale.net pack Memes navidenos by @Marv",
+  "source_url": "https://www.mysociale.net/stickers/memes-navidenos",
+  "license": "License unclear: mysociale.net community pack 'Memes navidenos' by @Marv, free to use on Sociale/Telegram/WhatsApp per pack page; no broader license claimed",
+  "file": "pack30_chao_meme-doge-that-reindeer-dog.webp",
+  "orig_size": [
+   256,
+   256
+  ],
+  "subject_px": [
+   198,
+   250
+  ],
+  "scale": 1.44,
+  "bytes": 22408,
+  "sha256": "82422f883315e42af32ea4da8c8cd1237b24015e59691227f877686e98005ee2",
+  "alpha_transparent_pct": 59.8,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 2356.6,
+  "nearest_old": "pack30_dethuong_aishibacorgi-shiba-corgi-meme-24.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_nghi_meme-doge-that-husky-head-front.webp",
+  "nearest_new_dist": 14
+ },
+ {
+  "kind": "cho",
+  "emotion": "chao",
+  "slug": "cheems-santa-sit",
+  "source": "mysociale.net pack Memes navidenos by @Marv",
+  "source_url": "https://www.mysociale.net/stickers/memes-navidenos",
+  "license": "License unclear: mysociale.net community pack 'Memes navidenos' by @Marv, free to use on Sociale/Telegram/WhatsApp per pack page; no broader license claimed",
+  "file": "pack30_chao_meme-doge-that-cheems-santa-sit.webp",
+  "orig_size": [
+   256,
+   256
+  ],
+  "subject_px": [
+   244,
+   252
+  ],
+  "scale": 1.43,
+  "bytes": 19860,
+  "sha256": "1295e3990b0b302b6f6ebb72ec0c333faa976273ca26915288d66c5ceb7e5d29",
+  "alpha_transparent_pct": 51.1,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 2393.3,
+  "nearest_old": "pack30_dethuong_aimeovanphong-meo-van-phong-luoi-24.webp.b64",
+  "nearest_dhash_dist": 18,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_nghi_meme-meo-that-grumpy-looking-right.webp",
+  "nearest_new_dist": 15
+ },
+ {
+  "kind": "cho",
+  "emotion": "dethuong",
+  "slug": "chihuahua-santa",
+  "source": "mysociale.net pack Memes navidenos by @Marv",
+  "source_url": "https://www.mysociale.net/stickers/memes-navidenos",
+  "license": "License unclear: mysociale.net community pack 'Memes navidenos' by @Marv, free to use on Sociale/Telegram/WhatsApp per pack page; no broader license claimed",
+  "file": "pack30_dethuong_meme-doge-that-chihuahua-santa.webp",
+  "orig_size": [
+   256,
+   256
+  ],
+  "subject_px": [
+   208,
+   252
+  ],
+  "scale": 1.43,
+  "bytes": 17164,
+  "sha256": "307d04aa4174725f08e7e192202ddf02ed9bd61fda552f221b0a14ea580d8041",
+  "alpha_transparent_pct": 54.6,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 2763.3,
+  "nearest_old": "pack30_buon_meme-pepe-khoc-2.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_ngau_meme-meo-that-leaf-hat-cool.webp",
+  "nearest_new_dist": 14
+ },
+ {
+  "kind": "cho",
+  "emotion": "nghi",
+  "slug": "cheems-santa-side",
+  "source": "mysociale.net pack Memes navidenos by @Marv",
+  "source_url": "https://www.mysociale.net/stickers/memes-navidenos",
+  "license": "License unclear: mysociale.net community pack 'Memes navidenos' by @Marv, free to use on Sociale/Telegram/WhatsApp per pack page; no broader license claimed",
+  "file": "pack30_nghi_meme-doge-that-cheems-santa-side.webp",
+  "orig_size": [
+   256,
+   256
+  ],
+  "subject_px": [
+   206,
+   250
+  ],
+  "scale": 1.44,
+  "bytes": 18520,
+  "sha256": "617819d9a48b894811b3c22d4f539128af9bb8832de6307df156611cc5c0b18d",
+  "alpha_transparent_pct": 48.4,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1735.6,
+  "nearest_old": "pack30_yeu_lovekittens-11.webp.b64",
+  "nearest_dhash_dist": 12,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_anuong_meme-meo-that-bread-cat.webp",
+  "nearest_new_dist": 17
+ },
+ {
+  "kind": "cho",
+  "emotion": "dethuong",
+  "slug": "chihuahua-hand",
+  "source": "mysociale.net pack Memes navidenos by @Marv",
+  "source_url": "https://www.mysociale.net/stickers/memes-navidenos",
+  "license": "License unclear: mysociale.net community pack 'Memes navidenos' by @Marv, free to use on Sociale/Telegram/WhatsApp per pack page; no broader license claimed",
+  "file": "pack30_dethuong_meme-doge-that-chihuahua-hand.webp",
+  "orig_size": [
+   256,
+   256
+  ],
+  "subject_px": [
+   191,
+   250
+  ],
+  "scale": 1.44,
+  "bytes": 16810,
+  "sha256": "7c7f434d8f684c47d03d5cd01a9ca31ed1185e794852917bb8d2b91bf192b0be",
+  "alpha_transparent_pct": 48.7,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 2027.6,
+  "nearest_old": "pack30_dethuong_aishibacorgi-shiba-corgi-meme-07.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_dethuong_meme-doge-that-dalmatian-puppy.webp",
+  "nearest_new_dist": 15
+ },
+ {
+  "kind": "cho",
+  "emotion": "anuong",
+  "slug": "doge-santa-coke",
+  "source": "mysociale.net pack Memes navidenos by @Marv",
+  "source_url": "https://www.mysociale.net/stickers/memes-navidenos",
+  "license": "License unclear: mysociale.net community pack 'Memes navidenos' by @Marv, free to use on Sociale/Telegram/WhatsApp per pack page; no broader license claimed",
+  "file": "pack30_anuong_meme-doge-that-doge-santa-coke.webp",
+  "orig_size": [
+   256,
+   256
+  ],
+  "subject_px": [
+   116,
+   252
+  ],
+  "scale": 1.43,
+  "bytes": 13778,
+  "sha256": "7c1a9155a82ac98fb75bfd4ca863097da4d3790559ec422d8d6560844728983e",
+  "alpha_transparent_pct": 69.3,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1347.9,
+  "nearest_old": "pack30_cuoi_hamsterstg-12.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_soc_meme-meo-that-banye-looking-up.webp",
+  "nearest_new_dist": 14
+ },
+ {
+  "kind": "meo",
+  "emotion": "soc",
+  "slug": "banye-surprised",
+  "source": "stickpng.com animals/cats",
+  "source_url": "https://www.stickpng.com/img/animals/cats/banye-surprised-cat",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_soc_meme-meo-that-banye-surprised.webp",
+  "orig_size": [
+   1563,
+   1563
+  ],
+  "subject_px": [
+   842,
+   1137
+  ],
+  "scale": 0.32,
+  "bytes": 18838,
+  "sha256": "38a2fcd62355854af6faaf90218a6e63340cebbd5b73922afe2ed423954f18b1",
+  "alpha_transparent_pct": 46.3,
+  "removed_fragment_px": 7,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 437.5,
+  "nearest_old": "pack30_soc_meme-meo-soc.webp.b64",
+  "nearest_dhash_dist": 10,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_soc_meme-meo-that-shocked-tux.webp",
+  "nearest_new_dist": 7
+ },
+ {
+  "kind": "meo",
+  "emotion": "soc",
+  "slug": "banye-looking-up",
+  "source": "stickpng.com animals/cats",
+  "source_url": "https://www.stickpng.com/img/animals/cats/banye-surprised-cat-looking-up",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_soc_meme-meo-that-banye-looking-up.webp",
+  "orig_size": [
+   1563,
+   1563
+  ],
+  "subject_px": [
+   843,
+   1563
+  ],
+  "scale": 0.23,
+  "bytes": 15704,
+  "sha256": "63d8511016582a795401408728cb77aee165f7796ce4fa65554a52477ef72d20",
+  "alpha_transparent_pct": 64.2,
+  "removed_fragment_px": 61,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.06,
+   "bottom": 0.417,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 309.9,
+  "nearest_old": "pack30_dethuong_dudu-dudu-05.webp.b64",
+  "nearest_dhash_dist": 17,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_anuong_meme-doge-that-doge-santa-coke.webp",
+  "nearest_new_dist": 14
+ },
+ {
+  "kind": "meo",
+  "emotion": "nghi",
+  "slug": "wink-paw",
+  "source": "stickpng.com animals/cats",
+  "source_url": "https://www.stickpng.com/img/animals/cats/cat-close-up",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_nghi_meme-meo-that-wink-paw.webp",
+  "orig_size": [
+   960,
+   638
+  ],
+  "subject_px": [
+   772,
+   638
+  ],
+  "scale": 0.45,
+  "bytes": 18034,
+  "sha256": "f32be44c3cdfef7b02f8f61db8b059cf45852b5b03a898d84541c420a39ad65e",
+  "alpha_transparent_pct": 47.7,
+  "removed_fragment_px": 89,
+  "white_outline_added": true,
+  "edge_cut_frac": {
+   "top": 0.12,
+   "bottom": 0.629,
+   "left": 0.224,
+   "right": 0.0
+  },
+  "sharpness": 645.2,
+  "nearest_old": "pack30_cuoi_lolanimals-54.webp.b64",
+  "nearest_dhash_dist": 15,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_nghi_meme-meo-that-polite-sit.webp",
+  "nearest_new_dist": 19
+ },
+ {
+  "kind": "meo",
+  "emotion": "soc",
+  "slug": "cat-jump",
+  "source": "stickpng.com animals/cats",
+  "source_url": "https://www.stickpng.com/img/animals/cats/cat-jump",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_soc_meme-meo-that-cat-jump.webp",
+  "orig_size": [
+   500,
+   375
+  ],
+  "subject_px": [
+   326,
+   296
+  ],
+  "scale": 1.1,
+  "bytes": 25258,
+  "sha256": "8ea805f909b1ec520588aa7a451e04cc693162fd8df7beb7ab89947a117011e4",
+  "alpha_transparent_pct": 71.2,
+  "removed_fragment_px": 50,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 962.4,
+  "nearest_old": "pack30_cuoi_capybaraandco-39.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_dethuong_meme-meo-that-bow-kitten.webp",
+  "nearest_new_dist": 21
+ },
+ {
+  "kind": "meo",
+  "emotion": "cuoi",
+  "slug": "playing-back",
+  "source": "stickpng.com animals/cats",
+  "source_url": "https://www.stickpng.com/img/animals/cats/cat-playing-back",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_cuoi_meme-meo-that-playing-back.webp",
+  "orig_size": [
+   620,
+   400
+  ],
+  "subject_px": [
+   595,
+   399
+  ],
+  "scale": 0.61,
+  "bytes": 22260,
+  "sha256": "4d154bc2ca9a837c15bed94d88625dc58b24d1812e4ff6b8c9ac364a330131e0",
+  "alpha_transparent_pct": 71.8,
+  "removed_fragment_px": 35,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.111,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 2499.8,
+  "nearest_old": "pack30_dethuong_aicapybara-capybara-chill-11.webp.b64",
+  "nearest_dhash_dist": 12,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_cuoi_meme-doge-that-husky-duo-laugh.webp",
+  "nearest_new_dist": 14
+ },
+ {
+  "kind": "meo",
+  "emotion": "dethuong",
+  "slug": "cute-looking",
+  "source": "stickpng.com animals/cats",
+  "source_url": "https://www.stickpng.com/img/animals/cats/cute-cat-looking",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_dethuong_meme-meo-that-cute-looking.webp",
+  "orig_size": [
+   363,
+   400
+  ],
+  "subject_px": [
+   342,
+   379
+  ],
+  "scale": 0.95,
+  "bytes": 44538,
+  "sha256": "bf8e234a934761b40072dc3a92f9a6a3f0b80a415dd8fca72fb45921cbaf1fa6",
+  "alpha_transparent_pct": 57.1,
+  "removed_fragment_px": 91,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 4053.0,
+  "nearest_old": "pack30_anuong_ai-meo-dua-hau.webp.b64",
+  "nearest_dhash_dist": 15,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_soc_meme-meo-that-closeup-paw.webp",
+  "nearest_new_dist": 9
+ },
+ {
+  "kind": "meo",
+  "emotion": "soc",
+  "slug": "impressed-head",
+  "source": "stickpng.com animals/cats",
+  "source_url": "https://www.stickpng.com/img/animals/cats/impressed-cat-head-meme",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_soc_meme-meo-that-impressed-head.webp",
+  "orig_size": [
+   406,
+   450
+  ],
+  "subject_px": [
+   405,
+   448
+  ],
+  "scale": 0.8,
+  "bytes": 27254,
+  "sha256": "f34e63f999aca92bbeb6e8ff2240441224572fecb45638cdc1543abe162de2aa",
+  "alpha_transparent_pct": 46.2,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1402.5,
+  "nearest_old": "pack30_dethuong_gatinhuus-60.webp.b64",
+  "nearest_dhash_dist": 16,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_soc_meme-meo-that-white-head-meme.webp",
+  "nearest_new_dist": 15
+ },
+ {
+  "kind": "meo",
+  "emotion": "chao",
+  "slug": "kitten-springing",
+  "source": "stickpng.com animals/cats",
+  "source_url": "https://www.stickpng.com/img/animals/cats/kitten-cat-springing",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_chao_meme-meo-that-kitten-springing.webp",
+  "orig_size": [
+   440,
+   220
+  ],
+  "subject_px": [
+   296,
+   215
+  ],
+  "scale": 1.17,
+  "bytes": 12822,
+  "sha256": "5963c88102295541e4f42fbf4b321a2a3acbe028cd761e5ba547174cbb77b095",
+  "alpha_transparent_pct": 68.7,
+  "removed_fragment_px": 6,
+  "white_outline_added": true,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.491,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1763.4,
+  "nearest_old": "pack30_cuoi_hamsterstg-07.webp.b64",
+  "nearest_dhash_dist": 11,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_ngu_meme-doge-that-sharpei-flop.webp",
+  "nearest_new_dist": 15
+ },
+ {
+  "kind": "meo",
+  "emotion": "ngu",
+  "slug": "playing-roll",
+  "source": "stickpng.com animals/cats",
+  "source_url": "https://www.stickpng.com/img/animals/cats/playing-cat",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_ngu_meme-meo-that-playing-roll.webp",
+  "orig_size": [
+   672,
+   504
+  ],
+  "subject_px": [
+   541,
+   424
+  ],
+  "scale": 0.67,
+  "bytes": 32064,
+  "sha256": "b93f89f571c01aef36a2ea62e63c11f820bdbe8f23ffe89c73cf50cf7056e7f7",
+  "alpha_transparent_pct": 61.5,
+  "removed_fragment_px": 17,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 3207.2,
+  "nearest_old": "pack30_buon_meme-meo-that-disappointed.webp.b64",
+  "nearest_dhash_dist": 15,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_soc_meme-doge-that-husky-puppy-pounce.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "meo",
+  "emotion": "ngau",
+  "slug": "trump-cat",
+  "source": "stickpng.com animals/cats",
+  "source_url": "https://www.stickpng.com/img/animals/cats/trump-cat",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_ngau_meme-meo-that-trump-cat.webp",
+  "orig_size": [
+   300,
+   341
+  ],
+  "subject_px": [
+   286,
+   333
+  ],
+  "scale": 1.04,
+  "bytes": 13430,
+  "sha256": "58aba9402fa9de325e1cedd3e9d10df570f66b3fd7f2c33b7f1d490312578df5",
+  "alpha_transparent_pct": 40.7,
+  "removed_fragment_px": 5,
+  "white_outline_added": true,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.82,
+   "left": 0.0,
+   "right": 0.299
+  },
+  "sharpness": 280.5,
+  "nearest_old": "pack30_cuoi_meme-meo-v72-cuoi-ra-nuoc-mat.webp.b64",
+  "nearest_dhash_dist": 12,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_soc_meme-meo-that-shocked-tux.webp",
+  "nearest_new_dist": 14
+ },
+ {
+  "kind": "meo",
+  "emotion": "soc",
+  "slug": "white-head-meme",
+  "source": "stickpng.com animals/cats",
+  "source_url": "https://www.stickpng.com/img/animals/cats/white-cat-head-meme",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_soc_meme-meo-that-white-head-meme.webp",
+  "orig_size": [
+   356,
+   408
+  ],
+  "subject_px": [
+   356,
+   408
+  ],
+  "scale": 0.88,
+  "bytes": 22708,
+  "sha256": "90663614f2311179ec5bf5d5245c40c5445b7e7e143db32c4ca6df463b1e54ca",
+  "alpha_transparent_pct": 42.0,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.003,
+   "left": 0.0,
+   "right": 0.017
+  },
+  "sharpness": 414.1,
+  "nearest_old": "pack30_yeu_lovekittens-24.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_nghi_meme-doge-that-husky-head-front.webp",
+  "nearest_new_dist": 14
+ },
+ {
+  "kind": "cho",
+  "emotion": "dethuong",
+  "slug": "bulldog-puppy-paws",
+  "source": "stickpng.com animals/dogs",
+  "source_url": "https://www.stickpng.com/img/animals/dogs/bulldog-puppy",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_dethuong_meme-doge-that-bulldog-puppy-paws.webp",
+  "orig_size": [
+   342,
+   300
+  ],
+  "subject_px": [
+   329,
+   289
+  ],
+  "scale": 1.05,
+  "bytes": 14490,
+  "sha256": "cc8b2845f0867d5191db7bf722cdf9999abdca4e058b0b7d65e0143137db0064",
+  "alpha_transparent_pct": 49.2,
+  "removed_fragment_px": 1,
+  "white_outline_added": true,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.576,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 920.7,
+  "nearest_old": "pack30_ngau_brokencats-62.webp.b64",
+  "nearest_dhash_dist": 16,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_dilam_meme-meo-that-delivery-box.webp",
+  "nearest_new_dist": 19
+ },
+ {
+  "kind": "cho",
+  "emotion": "dethuong",
+  "slug": "chihuahua-closeup",
+  "source": "stickpng.com animals/dogs",
+  "source_url": "https://www.stickpng.com/img/animals/dogs/chihuahua-close-up",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_dethuong_meme-doge-that-chihuahua-closeup.webp",
+  "orig_size": [
+   332,
+   328
+  ],
+  "subject_px": [
+   290,
+   328
+  ],
+  "scale": 1.05,
+  "bytes": 17670,
+  "sha256": "0947cf17474ef848b28c33ef3648059e1eeb2aa8f74eb93f445662cdc6208c59",
+  "alpha_transparent_pct": 58.0,
+  "removed_fragment_px": 10,
+  "white_outline_added": true,
+  "edge_cut_frac": {
+   "top": 0.009,
+   "bottom": 0.545,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1075.6,
+  "nearest_old": "pack30_chao_meme-meo-that-good-morning-to-nobody.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_ngau_meme-doge-that-doge-cigar.webp",
+  "nearest_new_dist": 15
+ },
+ {
+  "kind": "cho",
+  "emotion": "cuoi",
+  "slug": "chihuahua-tilt-smile",
+  "source": "stickpng.com animals/dogs",
+  "source_url": "https://www.stickpng.com/img/animals/dogs/chihuahua-face-side",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_cuoi_meme-doge-that-chihuahua-tilt-smile.webp",
+  "orig_size": [
+   648,
+   606
+  ],
+  "subject_px": [
+   648,
+   606
+  ],
+  "scale": 0.53,
+  "bytes": 16652,
+  "sha256": "975cc3d337caf80051c2b36284879b1262ea44f0c9e40f12458b17a4d0cfd39d",
+  "alpha_transparent_pct": 66.6,
+  "removed_fragment_px": 0,
+  "white_outline_added": true,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.522,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1180.4,
+  "nearest_old": "pack30_dethuong_mochi-mochi-15.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_cuoi_meme-meo-that-polite-smile-sit.webp",
+  "nearest_new_dist": 13
+ },
+ {
+  "kind": "cho",
+  "emotion": "dethuong",
+  "slug": "chihuahua-small",
+  "source": "stickpng.com animals/dogs",
+  "source_url": "https://www.stickpng.com/img/animals/dogs/chihuahua-small",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_dethuong_meme-doge-that-chihuahua-small.webp",
+  "orig_size": [
+   300,
+   390
+  ],
+  "subject_px": [
+   207,
+   306
+  ],
+  "scale": 1.18,
+  "bytes": 15684,
+  "sha256": "ea2ca0e924306b5d843b780145280a2e5f9bb8f93b9dc882c74375163f4f6e69",
+  "alpha_transparent_pct": 74.8,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1096.8,
+  "nearest_old": "pack30_dethuong_aishibacorgi-shiba-corgi-meme-06.webp.b64",
+  "nearest_dhash_dist": 17,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_cuoi_meme-doge-that-husky-tongue-sit.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "cho",
+  "emotion": "cuoi",
+  "slug": "corgi-sit-smile",
+  "source": "stickpng.com animals/dogs",
+  "source_url": "https://www.stickpng.com/img/animals/dogs/cute-corgi-dog",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_cuoi_meme-doge-that-corgi-sit-smile.webp",
+  "orig_size": [
+   261,
+   311
+  ],
+  "subject_px": [
+   259,
+   309
+  ],
+  "scale": 1.17,
+  "bytes": 19632,
+  "sha256": "efcbb23869e34c530e50cd5e4385224bd74b9b5cf4309eecb1af21db6a3cb943",
+  "alpha_transparent_pct": 65.2,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 925.9,
+  "nearest_old": "pack30_anuong_aidongvat-koala-banh-pancake.webp.b64",
+  "nearest_dhash_dist": 13,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_cuoi_meme-doge-that-puppy-yawn.webp",
+  "nearest_new_dist": 13
+ },
+ {
+  "kind": "cho",
+  "emotion": "dethuong",
+  "slug": "dalmatian-puppy",
+  "source": "stickpng.com animals/dogs",
+  "source_url": "https://www.stickpng.com/img/animals/dogs/dalmatian-puppy",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_dethuong_meme-doge-that-dalmatian-puppy.webp",
+  "orig_size": [
+   1740,
+   2169
+  ],
+  "subject_px": [
+   1125,
+   1718
+  ],
+  "scale": 0.21,
+  "bytes": 20216,
+  "sha256": "6f1df37d8e845fa967108bf4a1dc49e8a93e994354dab86d84bd754f967b1afc",
+  "alpha_transparent_pct": 60.4,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 837.5,
+  "nearest_old": "pack30_dilam_meme-apu-sep.webp.b64",
+  "nearest_dhash_dist": 16,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_dethuong_meme-doge-that-chihuahua-hand.webp",
+  "nearest_new_dist": 15
+ },
+ {
+  "kind": "cho",
+  "emotion": "buon",
+  "slug": "expressive-puppy",
+  "source": "stickpng.com animals/dogs",
+  "source_url": "https://www.stickpng.com/img/animals/dogs/expressive-dog",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_buon_meme-doge-that-expressive-puppy.webp",
+  "orig_size": [
+   448,
+   421
+  ],
+  "subject_px": [
+   441,
+   418
+  ],
+  "scale": 0.82,
+  "bytes": 31660,
+  "sha256": "bb3fb297e46a2477d80873d8fb0c466b9a83ff63df8157040b7f626c1168f6c9",
+  "alpha_transparent_pct": 44.3,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.315,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 824.0,
+  "nearest_old": "pack30_dethuong_aishibacorgi-shiba-corgi-meme-01.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_dethuong_meme-doge-that-pug-puppy.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "cho",
+  "emotion": "nghi",
+  "slug": "pitbull-baby",
+  "source": "stickpng.com animals/dogs",
+  "source_url": "https://www.stickpng.com/img/animals/dogs/pitbull-baby",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_nghi_meme-doge-that-pitbull-baby.webp",
+  "orig_size": [
+   296,
+   400
+  ],
+  "subject_px": [
+   296,
+   400
+  ],
+  "scale": 0.9,
+  "bytes": 21416,
+  "sha256": "c286b16371b6cf46848422880a300d37dad57233d15f08d3d4dfcfb7ba28572f",
+  "alpha_transparent_pct": 62.0,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.047,
+   "bottom": 0.0,
+   "left": 0.015,
+   "right": 0.0
+  },
+  "sharpness": 1245.8,
+  "nearest_old": "pack30_soc_meme-meo-hoi-cham.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_gian_meme-meo-that-orange-stare.webp",
+  "nearest_new_dist": 15
+ },
+ {
+  "kind": "cho",
+  "emotion": "cuoi",
+  "slug": "pitbull-happy",
+  "source": "stickpng.com animals/dogs",
+  "source_url": "https://www.stickpng.com/img/animals/dogs/pitbull-happy",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_cuoi_meme-doge-that-pitbull-happy.webp",
+  "orig_size": [
+   234,
+   300
+  ],
+  "subject_px": [
+   181,
+   266
+  ],
+  "scale": 1.35,
+  "bytes": 24874,
+  "sha256": "bb326c4db7ffcedc9fc304e22f9122e4fb4aafc348c27ae88c7facda432a532c",
+  "alpha_transparent_pct": 66.7,
+  "removed_fragment_px": 4,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1212.4,
+  "nearest_old": "pack30_cuoi_hamsterstg-12.webp.b64",
+  "nearest_dhash_dist": 14,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_nghi_meme-doge-that-pug-face.webp",
+  "nearest_new_dist": 17
+ },
+ {
+  "kind": "cho",
+  "emotion": "soc",
+  "slug": "surprised-corgi",
+  "source": "stickpng.com animals/dogs",
+  "source_url": "https://www.stickpng.com/img/animals/dogs/surprised-corgi-dog",
+  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
+  "file": "pack30_soc_meme-doge-that-surprised-corgi.webp",
+  "orig_size": [
+   600,
+   532
+  ],
+  "subject_px": [
+   600,
+   532
+  ],
+  "scale": 0.6,
+  "bytes": 19866,
+  "sha256": "59dfb79510b489233aea3b3905bea6c2d34f3c466072f2710adba595044c370e",
+  "alpha_transparent_pct": 56.1,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.012,
+   "bottom": 0.01,
+   "left": 0.0,
+   "right": 0.006
+  },
+  "sharpness": 235.8,
+  "nearest_old": "pack30_ngau_meme-meo-v72-kinh-den-ngau.webp.b64",
+  "nearest_dhash_dist": 15,
+  "bundled_pack": "meme-doge",
+  "nearest_new": "pack30_nghi_meme-meo-that-chubby-cheeks.webp",
+  "nearest_new_dist": 20
+ }
+]
