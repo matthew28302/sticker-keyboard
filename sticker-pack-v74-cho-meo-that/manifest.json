@@ -31,43 +31,8 @@
   "nearest_old": "pack30_dethuong_aimeovanphong-meo-van-phong-luoi-22.webp.b64",
   "nearest_dhash_dist": 11,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_soc_meme-doge-that-yawn-roar.webp",
-  "nearest_new_dist": 16
- },
- {
-  "kind": "meo",
-  "emotion": "dethuong",
-  "slug": "chonk-loaf",
-  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
-  "source_url": "https://github.com/manangupta/CatMemeStickers",
-  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
-  "file": "pack30_dethuong_meme-meo-that-chonk-loaf.webp",
-  "orig_size": [
-   512,
-   512
-  ],
-  "subject_px": [
-   415,
-   406
-  ],
-  "scale": 0.87,
-  "bytes": 15628,
-  "sha256": "ee3c41a6906d4c41d7a3e90b70eef67588705fd7b5d89e0a2d1e9f0011a70444",
-  "alpha_transparent_pct": 45.8,
-  "removed_fragment_px": 1,
-  "white_outline_added": false,
-  "edge_cut_frac": {
-   "top": 0.0,
-   "bottom": 0.0,
-   "left": 0.0,
-   "right": 0.0
-  },
-  "sharpness": 51.2,
-  "nearest_old": "pack30_dilam_aidaiduong-sua-be-thung.webp.b64",
-  "nearest_dhash_dist": 12,
-  "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_cuoi_meme-doge-that-border-jump.webp",
-  "nearest_new_dist": 15
+  "nearest_new": "pack30_nghi_meme-doge-that-frenchie-tilt.webp",
+  "nearest_new_dist": 12
  },
  {
   "kind": "meo",
@@ -98,10 +63,10 @@
    "right": 0.0
   },
   "sharpness": 91.8,
-  "nearest_old": "pack30_dethuong_aidongvat-soc-om-duoi.webp.b64",
-  "nearest_dhash_dist": 11,
+  "nearest_old": "pack30_cuoi_aidaiduong-sua-cuoi.webp.b64",
+  "nearest_dhash_dist": 10,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_nghi_meme-meo-that-unimpressed-face.webp",
+  "nearest_new": "pack30_buon_meme-meo-that-paper-bag.webp",
   "nearest_new_dist": 15
  },
  {
@@ -133,7 +98,7 @@
    "right": 0.0
   },
   "sharpness": 95.8,
-  "nearest_old": "pack30_ngu_gatinhuus-16.webp.b64",
+  "nearest_old": "pack30_cuoi_lolanimals-35.webp.b64",
   "nearest_dhash_dist": 14,
   "bundled_pack": "meme-meo",
   "nearest_new": "pack30_soc_meme-meo-that-pounce-face.webp",
@@ -171,7 +136,7 @@
   "nearest_old": "pack30_dethuong_aicapybara-capybara-chill-03.webp.b64",
   "nearest_dhash_dist": 13,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_nghi_meme-meo-that-polite-sit.webp",
+  "nearest_new": "pack30_cuoi_meme-doge-that-husky-head-smile.webp",
   "nearest_new_dist": 18
  },
  {
@@ -203,11 +168,11 @@
    "right": 0.0
   },
   "sharpness": 51.0,
-  "nearest_old": "pack30_anuong_ai-meo-an-mi.webp.b64",
-  "nearest_dhash_dist": 14,
+  "nearest_old": "pack30_yeu_meme-pepe-yeu-2.webp.b64",
+  "nearest_dhash_dist": 13,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_nghi_meme-meo-that-polite-sit.webp",
-  "nearest_new_dist": 18
+  "nearest_new": "pack30_buon_meme-doge-that-expressive-puppy.webp",
+  "nearest_new_dist": 15
  },
  {
   "kind": "meo",
@@ -238,11 +203,11 @@
    "right": 0.0
   },
   "sharpness": 140.3,
-  "nearest_old": "pack30_chu_chu-ok.webp.b64",
-  "nearest_dhash_dist": 13,
+  "nearest_old": "pack30_buon_aidongvat-koala-khoc.webp.b64",
+  "nearest_dhash_dist": 9,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_nghi_meme-doge-that-doge-head-right.webp",
-  "nearest_new_dist": 17
+  "nearest_new": "pack30_chao_meme-meo-that-paw-raise.webp",
+  "nearest_new_dist": 13
  },
  {
   "kind": "meo",
@@ -273,8 +238,8 @@
    "right": 0.0
   },
   "sharpness": 57.8,
-  "nearest_old": "pack30_nghi_meme-meo-that-buffering.webp.b64",
-  "nearest_dhash_dist": 11,
+  "nearest_old": "pack30_cuoi_aidaiduong-sua-cuoi.webp.b64",
+  "nearest_dhash_dist": 10,
   "bundled_pack": "meme-meo",
   "nearest_new": "pack30_dethuong_meme-meo-that-towel-spa.webp",
   "nearest_new_dist": 13
@@ -312,42 +277,7 @@
   "nearest_dhash_dist": 13,
   "bundled_pack": "meme-meo",
   "nearest_new": "pack30_cuoi_meme-meo-that-polite-smile-sit.webp",
-  "nearest_new_dist": 15
- },
- {
-  "kind": "meo",
-  "emotion": "anuong",
-  "slug": "boba-cat",
-  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
-  "source_url": "https://github.com/manangupta/CatMemeStickers",
-  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
-  "file": "pack30_anuong_meme-meo-that-boba-cat.webp",
-  "orig_size": [
-   512,
-   512
-  ],
-  "subject_px": [
-   428,
-   350
-  ],
-  "scale": 0.84,
-  "bytes": 14856,
-  "sha256": "12a27fe1d6a7f57d8e84ab6551a494e945c10c5f67c403d1b456c6858b42c68e",
-  "alpha_transparent_pct": 40.3,
-  "removed_fragment_px": 6,
-  "white_outline_added": false,
-  "edge_cut_frac": {
-   "top": 0.0,
-   "bottom": 0.0,
-   "left": 0.0,
-   "right": 0.0
-  },
-  "sharpness": 85.0,
-  "nearest_old": "pack30_gian_brokencats-13.webp.b64",
-  "nearest_dhash_dist": 14,
-  "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_yeu_meme-meo-that-holding-hands.webp",
-  "nearest_new_dist": 16
+  "nearest_new_dist": 13
  },
  {
   "kind": "meo",
@@ -378,11 +308,11 @@
    "right": 0.0
   },
   "sharpness": 136.1,
-  "nearest_old": "pack30_cuoi_brokencats-41.webp.b64",
-  "nearest_dhash_dist": 14,
+  "nearest_old": "pack30_ngau_aidongvat-gau-kinh-ram.webp.b64",
+  "nearest_dhash_dist": 10,
   "bundled_pack": "meme-meo",
   "nearest_new": "pack30_dilam_meme-meo-that-blue-cap.webp",
-  "nearest_new_dist": 13
+  "nearest_new_dist": 14
  },
  {
   "kind": "meo",
@@ -448,8 +378,8 @@
    "right": 0.0
   },
   "sharpness": 139.2,
-  "nearest_old": "pack30_chu_chu-haha.webp.b64",
-  "nearest_dhash_dist": 13,
+  "nearest_old": "pack30_cuoi_aidaiduong-sua-cuoi.webp.b64",
+  "nearest_dhash_dist": 11,
   "bundled_pack": "meme-meo",
   "nearest_new": "pack30_dilam_meme-meo-that-tie-cat.webp",
   "nearest_new_dist": 11
@@ -483,46 +413,11 @@
    "right": 0.0
   },
   "sharpness": 72.2,
-  "nearest_old": "pack30_dilam_meme-doge-that-doge-police.webp.b64",
-  "nearest_dhash_dist": 13,
+  "nearest_old": "pack30_chu_chu-haha.webp.b64",
+  "nearest_dhash_dist": 11,
   "bundled_pack": "meme-meo",
   "nearest_new": "pack30_gian_meme-meo-that-grumpy-dare.webp",
   "nearest_new_dist": 11
- },
- {
-  "kind": "meo",
-  "emotion": "soc",
-  "slug": "shocked-tux",
-  "source": "github.com/manangupta/CatMemeStickers (WhatsApp cat meme pack assets)",
-  "source_url": "https://github.com/manangupta/CatMemeStickers",
-  "license": "License unclear: repo manangupta/CatMemeStickers has no license file; no broader license claimed",
-  "file": "pack30_soc_meme-meo-that-shocked-tux.webp",
-  "orig_size": [
-   512,
-   512
-  ],
-  "subject_px": [
-   324,
-   440
-  ],
-  "scale": 0.82,
-  "bytes": 13046,
-  "sha256": "31906d707c1387c82e21d89ce5ee5b16925673b8e6ff80df56fcd5b3807d75c1",
-  "alpha_transparent_pct": 47.1,
-  "removed_fragment_px": 1,
-  "white_outline_added": false,
-  "edge_cut_frac": {
-   "top": 0.0,
-   "bottom": 0.0,
-   "left": 0.0,
-   "right": 0.0
-  },
-  "sharpness": 96.3,
-  "nearest_old": "pack30_dethuong_aishibacorgi-shiba-corgi-meme-10.webp.b64",
-  "nearest_dhash_dist": 10,
-  "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_soc_meme-meo-that-banye-surprised.webp",
-  "nearest_new_dist": 7
  },
  {
   "kind": "meo",
@@ -553,10 +448,10 @@
    "right": 0.0
   },
   "sharpness": 73.1,
-  "nearest_old": "pack30_cuoi_aidaiduong-sua-cuoi.webp.b64",
-  "nearest_dhash_dist": 15,
+  "nearest_old": "pack30_chucmung_raccoonreactions-28.webp.b64",
+  "nearest_dhash_dist": 13,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_dethuong_meme-meo-that-towel-spa.webp",
+  "nearest_new": "pack30_cuoi_meme-doge-that-chihuahua-tilt-smile.webp",
   "nearest_new_dist": 13
  },
  {
@@ -588,11 +483,11 @@
    "right": 0.0
   },
   "sharpness": 148.4,
-  "nearest_old": "pack30_nghi_memeswithcats-10.webp.b64",
-  "nearest_dhash_dist": 19,
+  "nearest_old": "pack30_buon_hamsterstg-24.webp.b64",
+  "nearest_dhash_dist": 17,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_cuoi_meme-doge-that-puppy-grin.webp",
-  "nearest_new_dist": 22
+  "nearest_new": "pack30_nghi_meme-doge-that-dane-head.webp",
+  "nearest_new_dist": 18
  },
  {
   "kind": "meo",
@@ -623,8 +518,8 @@
    "right": 0.0
   },
   "sharpness": 91.0,
-  "nearest_old": "pack30_anuong_capybaraandco-36.webp.b64",
-  "nearest_dhash_dist": 15,
+  "nearest_old": "pack30_cuoi_aidaiduong-sua-cuoi.webp.b64",
+  "nearest_dhash_dist": 13,
   "bundled_pack": "meme-meo",
   "nearest_new": "pack30_nghi_meme-meo-that-unimpressed-face.webp",
   "nearest_new_dist": 14
@@ -661,7 +556,7 @@
   "nearest_old": "pack30_buon_pepetopanim-34.webp.b64",
   "nearest_dhash_dist": 13,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_dethuong_meme-meo-that-towel-spa.webp",
+  "nearest_new": "pack30_dethuong_meme-doge-that-chihuahua-santa.webp",
   "nearest_new_dist": 14
  },
  {
@@ -693,11 +588,11 @@
    "right": 0.0
   },
   "sharpness": 159.4,
-  "nearest_old": "pack30_anuong_ai-meo-dzo-dzo.webp.b64",
-  "nearest_dhash_dist": 13,
+  "nearest_old": "pack30_chucmung_ai-meo-nhay-mung.webp.b64",
+  "nearest_dhash_dist": 10,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_dethuong_meme-meo-that-bow-kitten.webp",
-  "nearest_new_dist": 15
+  "nearest_new": "pack30_cuoi_meme-meo-that-playing-back.webp",
+  "nearest_new_dist": 13
  },
  {
   "kind": "meo",
@@ -728,8 +623,8 @@
    "right": 0.0
   },
   "sharpness": 443.8,
-  "nearest_old": "pack30_buon_aidaiduong-ca-map-khoc-mua.webp.b64",
-  "nearest_dhash_dist": 13,
+  "nearest_old": "pack30_dethuong_meme-doge-v72-poodle-hop-giay.webp.b64",
+  "nearest_dhash_dist": 12,
   "bundled_pack": "meme-meo",
   "nearest_new": "pack30_dethuong_meme-meo-that-towel-spa.webp",
   "nearest_new_dist": 12
@@ -763,11 +658,11 @@
    "right": 0.0
   },
   "sharpness": 382.6,
-  "nearest_old": "pack30_nghi_ai-shiba-boi-roi.webp.b64",
+  "nearest_old": "pack30_chu_gatinhuus-42.webp.b64",
   "nearest_dhash_dist": 15,
   "bundled_pack": "meme-meo",
   "nearest_new": "pack30_dethuong_meme-doge-that-chihuahua-closeup.webp",
-  "nearest_new_dist": 17
+  "nearest_new_dist": 18
  },
  {
   "kind": "meo",
@@ -798,11 +693,11 @@
    "right": 0.0
   },
   "sharpness": 77.0,
-  "nearest_old": "pack30_buon_pepetopanim-34.webp.b64",
+  "nearest_old": "pack30_buon_meme-meo-that-disappointed.webp.b64",
   "nearest_dhash_dist": 12,
   "bundled_pack": "meme-meo",
   "nearest_new": "pack30_yeu_meme-meo-that-blush-peek.webp",
-  "nearest_new_dist": 13
+  "nearest_new_dist": 14
  },
  {
   "kind": "meo",
@@ -833,8 +728,8 @@
    "right": 0.0
   },
   "sharpness": 269.5,
-  "nearest_old": "pack30_dethuong_aicapybara-capybara-chill-22.webp.b64",
-  "nearest_dhash_dist": 11,
+  "nearest_old": "pack30_dethuong_aishibacorgi-shiba-corgi-meme-19.webp.b64",
+  "nearest_dhash_dist": 10,
   "bundled_pack": "meme-meo",
   "nearest_new": "pack30_buon_meme-meo-that-paper-bag.webp",
   "nearest_new_dist": 11
@@ -872,7 +767,7 @@
   "nearest_dhash_dist": 11,
   "bundled_pack": "meme-meo",
   "nearest_new": "pack30_dilam_meme-meo-that-tie-cat.webp",
-  "nearest_new_dist": 13
+  "nearest_new_dist": 11
  },
  {
   "kind": "meo",
@@ -938,11 +833,11 @@
    "right": 0.0
   },
   "sharpness": 154.5,
-  "nearest_old": "pack30_soc_meme-pepe-soc.webp.b64",
+  "nearest_old": "pack30_dethuong_meme-meo-v72-ngai-ngung.webp.b64",
   "nearest_dhash_dist": 16,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_nghi_meme-doge-that-doge-head-right.webp",
-  "nearest_new_dist": 15
+  "nearest_new": "pack30_dethuong_meme-doge-that-play-bow.webp",
+  "nearest_new_dist": 17
  },
  {
   "kind": "meo",
@@ -976,8 +871,8 @@
   "nearest_old": "pack30_dethuong_aicapybara-capybara-chill-21.webp.b64",
   "nearest_dhash_dist": 11,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_cuoi_meme-doge-that-puppy-yawn.webp",
-  "nearest_new_dist": 15
+  "nearest_new": "pack30_buon_meme-meo-that-grumpy-upset.webp",
+  "nearest_new_dist": 10
  },
  {
   "kind": "meo",
@@ -1008,8 +903,8 @@
    "right": 0.0
   },
   "sharpness": 924.1,
-  "nearest_old": "pack30_anuong_ai-meo-dua-hau.webp.b64",
-  "nearest_dhash_dist": 16,
+  "nearest_old": "pack30_soc_meme-meo-v72-chong-mat.webp.b64",
+  "nearest_dhash_dist": 13,
   "bundled_pack": "meme-meo",
   "nearest_new": "pack30_gian_meme-doge-that-bark-closeup.webp",
   "nearest_new_dist": 14
@@ -1043,11 +938,11 @@
    "right": 0.0
   },
   "sharpness": 757.0,
-  "nearest_old": "pack30_cuoi_aidongvat-axolotl-nhay-nhac.webp.b64",
-  "nearest_dhash_dist": 14,
+  "nearest_old": "pack30_anuong_meme-meo-v72-tam-the-om-ca.webp.b64",
+  "nearest_dhash_dist": 13,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_ngau_meme-doge-that-doge-deal-with-it.webp",
-  "nearest_new_dist": 17
+  "nearest_new": "pack30_nghi_meme-meo-that-grumpy-looking-right.webp",
+  "nearest_new_dist": 14
  },
  {
   "kind": "meo",
@@ -1078,10 +973,10 @@
    "right": 0.0
   },
   "sharpness": 536.2,
-  "nearest_old": "pack30_cuoi_lovekittens-10.webp.b64",
-  "nearest_dhash_dist": 14,
+  "nearest_old": "pack30_chao_capybaraandco-04.webp.b64",
+  "nearest_dhash_dist": 13,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_nghi_meme-meo-that-grumpy-looking-right.webp",
+  "nearest_new": "pack30_gian_meme-meo-that-grumpy-head.webp",
   "nearest_new_dist": 16
  },
  {
@@ -1116,8 +1011,8 @@
   "nearest_old": "pack30_anuong_ai-meo-kem.webp.b64",
   "nearest_dhash_dist": 11,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_dethuong_meme-meo-that-cute-looking.webp",
-  "nearest_new_dist": 10
+  "nearest_new": "pack30_yeu_meme-meo-that-holding-hands.webp",
+  "nearest_new_dist": 11
  },
  {
   "kind": "meo",
@@ -1148,10 +1043,10 @@
    "right": 0.0
   },
   "sharpness": 514.5,
-  "nearest_old": "pack30_dethuong_gatinhuus-60.webp.b64",
-  "nearest_dhash_dist": 14,
+  "nearest_old": "pack30_yeu_lovekittens-36.webp.b64",
+  "nearest_dhash_dist": 13,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_ngau_meme-doge-that-doge-deal-with-it.webp",
+  "nearest_new": "pack30_gian_meme-meo-that-grumpy-head.webp",
   "nearest_new_dist": 14
  },
  {
@@ -1186,8 +1081,8 @@
   "nearest_old": "pack30_dethuong_dongvat-cao-deu.webp.b64",
   "nearest_dhash_dist": 10,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_soc_meme-meo-that-shocked-tux.webp",
-  "nearest_new_dist": 14
+  "nearest_new": "pack30_ngau_meme-meo-that-trump-cat.webp",
+  "nearest_new_dist": 9
  },
  {
   "kind": "meo",
@@ -1221,8 +1116,8 @@
   "nearest_old": "pack30_soc_lolanimals-30.webp.b64",
   "nearest_dhash_dist": 11,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_soc_meme-meo-that-shocked-tux.webp",
-  "nearest_new_dist": 12
+  "nearest_new": "pack30_yeu_meme-meo-that-pleading-hands.webp",
+  "nearest_new_dist": 10
  },
  {
   "kind": "cho",
@@ -1253,11 +1148,11 @@
    "right": 0.023
   },
   "sharpness": 1211.9,
-  "nearest_old": "pack30_dethuong_aimeovanphong-meo-van-phong-luoi-02.webp.b64",
-  "nearest_dhash_dist": 14,
+  "nearest_old": "pack30_ngau_meme-doge-ngau.webp.b64",
+  "nearest_dhash_dist": 9,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_nghi_meme-doge-that-doge-head-right.webp",
-  "nearest_new_dist": 13
+  "nearest_new": "pack30_dethuong_meme-doge-that-chihuahua-closeup.webp",
+  "nearest_new_dist": 14
  },
  {
   "kind": "cho",
@@ -1288,11 +1183,11 @@
    "right": 0.0
   },
   "sharpness": 1080.4,
-  "nearest_old": "pack30_dethuong_dongvat-cao-deu.webp.b64",
-  "nearest_dhash_dist": 13,
+  "nearest_old": "pack30_ngu_aidaiduong-cua-ngu-vo-so.webp.b64",
+  "nearest_dhash_dist": 8,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_nghi_meme-doge-that-doge-head-right.webp",
-  "nearest_new_dist": 13
+  "nearest_new": "pack30_nghi_meme-doge-that-doge-head-big.webp",
+  "nearest_new_dist": 6
  },
  {
   "kind": "cho",
@@ -1326,43 +1221,8 @@
   "nearest_old": "pack30_cuoi_lolanimals-51.webp.b64",
   "nearest_dhash_dist": 12,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_gian_meme-meo-that-grumpy-dare.webp",
-  "nearest_new_dist": 16
- },
- {
-  "kind": "cho",
-  "emotion": "nghi",
-  "slug": "doge-head-right",
-  "source": "stickpng.com memes/doge",
-  "source_url": "https://www.stickpng.com/img/memes/doge/doge-head-right",
-  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
-  "file": "pack30_nghi_meme-doge-that-doge-head-right.webp",
-  "orig_size": [
-   250,
-   265
-  ],
-  "subject_px": [
-   250,
-   264
-  ],
-  "scale": 1.36,
-  "bytes": 21046,
-  "sha256": "af5c097751c5ba322fec9213c530f2b339ff4ef0195d3ac17cb0852548a17e80",
-  "alpha_transparent_pct": 39.0,
-  "removed_fragment_px": 0,
-  "white_outline_added": false,
-  "edge_cut_frac": {
-   "top": 0.0,
-   "bottom": 0.0,
-   "left": 0.0,
-   "right": 0.0
-  },
-  "sharpness": 421.5,
-  "nearest_old": "pack30_dethuong_meme-meo-v72-ngai-ngung.webp.b64",
-  "nearest_dhash_dist": 10,
-  "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_ngau_meme-doge-that-doge-cigar.webp",
-  "nearest_new_dist": 13
+  "nearest_new": "pack30_ngau_meme-doge-that-doge-deal-with-it.webp",
+  "nearest_new_dist": 6
  },
  {
   "kind": "cho",
@@ -1393,11 +1253,11 @@
    "right": 0.0
   },
   "sharpness": 848.5,
-  "nearest_old": "pack30_cuoi_brokencats-25.webp.b64",
-  "nearest_dhash_dist": 14,
+  "nearest_old": "pack30_cuoi_raccoonreactions-10.webp.b64",
+  "nearest_dhash_dist": 13,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_gian_meme-doge-that-bark-white.webp",
-  "nearest_new_dist": 16
+  "nearest_new": "pack30_cuoi_meme-doge-that-corgi-sit-smile.webp",
+  "nearest_new_dist": 14
  },
  {
   "kind": "cho",
@@ -1428,8 +1288,8 @@
    "right": 0.0
   },
   "sharpness": 627.1,
-  "nearest_old": "pack30_buon_miawwmiawwalsvaiyain_by_fstikbot-17.webp.b64",
-  "nearest_dhash_dist": 17,
+  "nearest_old": "pack30_dethuong_aimeovanphong-meo-van-phong-luoi-06.webp.b64",
+  "nearest_dhash_dist": 15,
   "bundled_pack": "meme-doge",
   "nearest_new": "pack30_cuoi_meme-doge-that-chihuahua-tilt-smile.webp",
   "nearest_new_dist": 16
@@ -1466,8 +1326,8 @@
   "nearest_old": "pack30_gian_aidaiduong-sua-gian.webp.b64",
   "nearest_dhash_dist": 13,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_cuoi_meme-doge-that-chihuahua-tilt-smile.webp",
-  "nearest_new_dist": 16
+  "nearest_new": "pack30_dethuong_meme-doge-that-puppy-lie-tilt.webp",
+  "nearest_new_dist": 14
  },
  {
   "kind": "cho",
@@ -1501,7 +1361,7 @@
   "nearest_old": "pack30_buon_miawwmiawwalsvaiyain_by_fstikbot-40.webp.b64",
   "nearest_dhash_dist": 15,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_gian_meme-meo-that-orange-stare.webp",
+  "nearest_new": "pack30_cuoi_meme-meo-that-playing-back.webp",
   "nearest_new_dist": 15
  },
  {
@@ -1536,7 +1396,7 @@
   "nearest_old": "pack30_chao_meme-meo-that-good-morning-to-nobody.webp.b64",
   "nearest_dhash_dist": 13,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_dethuong_meme-doge-that-chihuahua-closeup.webp",
+  "nearest_new": "pack30_nghi_meme-doge-that-husky-puppy-stare.webp",
   "nearest_new_dist": 15
  },
  {
@@ -1568,11 +1428,11 @@
    "right": 0.0
   },
   "sharpness": 952.5,
-  "nearest_old": "pack30_buon_pepetopanim-34.webp.b64",
-  "nearest_dhash_dist": 17,
+  "nearest_old": "pack30_chucmung_genz-kich-tran.webp.b64",
+  "nearest_dhash_dist": 13,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_chao_meme-doge-that-jack-jump.webp",
-  "nearest_new_dist": 19
+  "nearest_new": "pack30_dilam_meme-meo-that-tie-cat.webp",
+  "nearest_new_dist": 14
  },
  {
   "kind": "cho",
@@ -1603,11 +1463,11 @@
    "right": 0.0
   },
   "sharpness": 859.8,
-  "nearest_old": "pack30_dethuong_aicapybara-capybara-chill-03.webp.b64",
-  "nearest_dhash_dist": 16,
+  "nearest_old": "pack30_anuong_meme-meo-v72-tam-the-om-ca.webp.b64",
+  "nearest_dhash_dist": 14,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_dethuong_meme-meo-that-cute-looking.webp",
-  "nearest_new_dist": 16
+  "nearest_new": "pack30_buon_meme-meo-that-fluffy-grump.webp",
+  "nearest_new_dist": 13
  },
  {
   "kind": "meo",
@@ -1638,11 +1498,11 @@
    "right": 0.0
   },
   "sharpness": 984.0,
-  "nearest_old": "pack30_anuong_aidaiduong-sao-bien-an-mi.webp.b64",
-  "nearest_dhash_dist": 19,
+  "nearest_old": "pack30_ngu_meme-doge-v72-ngu-ngap.webp.b64",
+  "nearest_dhash_dist": 13,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_cuoi_meme-meo-that-cheeky-smile.webp",
-  "nearest_new_dist": 19
+  "nearest_new": "pack30_ngu_meme-doge-that-pug-worn-out.webp",
+  "nearest_new_dist": 18
  },
  {
   "kind": "meo",
@@ -1673,11 +1533,11 @@
    "right": 0.0
   },
   "sharpness": 565.0,
-  "nearest_old": "pack30_chu_meme-apu-cai.webp.b64",
-  "nearest_dhash_dist": 17,
+  "nearest_old": "pack30_anuong_meme-doge-v72-golden-om-xuong.webp.b64",
+  "nearest_dhash_dist": 16,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_buon_meme-meo-that-paper-bag.webp",
-  "nearest_new_dist": 19
+  "nearest_new": "pack30_chao_meme-meo-that-paw-raise.webp",
+  "nearest_new_dist": 10
  },
  {
   "kind": "meo",
@@ -1711,8 +1571,8 @@
   "nearest_old": "pack30_cuoi_meme-doge-that-doge-beanie.webp.b64",
   "nearest_dhash_dist": 14,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_dethuong_meme-meo-that-kitten-paw.webp",
-  "nearest_new_dist": 19
+  "nearest_new": "pack30_dethuong_meme-doge-that-shaggy-sit.webp",
+  "nearest_new_dist": 16
  },
  {
   "kind": "meo",
@@ -1746,8 +1606,8 @@
   "nearest_old": "pack30_chao_meme-meo-that-ok.webp.b64",
   "nearest_dhash_dist": 13,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_yeu_meme-meo-that-holding-hands.webp",
-  "nearest_new_dist": 13
+  "nearest_new": "pack30_soc_meme-meo-that-jump-twist.webp",
+  "nearest_new_dist": 10
  },
  {
   "kind": "meo",
@@ -1781,8 +1641,8 @@
   "nearest_old": "pack30_cuoi_sillygoofyhamster-21.webp.b64",
   "nearest_dhash_dist": 14,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_chao_meme-meo-that-kitten-springing.webp",
-  "nearest_new_dist": 16
+  "nearest_new": "pack30_cuoi_meme-meo-that-playing-back.webp",
+  "nearest_new_dist": 15
  },
  {
   "kind": "meo",
@@ -1813,8 +1673,8 @@
    "right": 0.0
   },
   "sharpness": 501.2,
-  "nearest_old": "pack30_anuong_aidaiduong-sua-dua-hau.webp.b64",
-  "nearest_dhash_dist": 16,
+  "nearest_old": "pack30_nghi_meme-doge-that-kabosu-head.webp.b64",
+  "nearest_dhash_dist": 14,
   "bundled_pack": "meme-meo",
   "nearest_new": "pack30_cuoi_meme-doge-that-husky-duo-smile.webp",
   "nearest_new_dist": 15
@@ -1848,11 +1708,11 @@
    "right": 0.0
   },
   "sharpness": 464.0,
-  "nearest_old": "pack30_chao_meme-meo-xin-via.webp.b64",
-  "nearest_dhash_dist": 16,
+  "nearest_old": "pack30_soc_eggyolk-03.webp.b64",
+  "nearest_dhash_dist": 15,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_nghi_meme-meo-that-polite-sit.webp",
-  "nearest_new_dist": 13
+  "nearest_new": "pack30_dethuong_meme-doge-that-shiba-puppy.webp",
+  "nearest_new_dist": 11
  },
  {
   "kind": "meo",
@@ -1886,8 +1746,8 @@
   "nearest_old": "pack30_anuong_meme-meo-that-snack-crimes.webp.b64",
   "nearest_dhash_dist": 11,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_dethuong_meme-doge-that-chihuahua-santa.webp",
-  "nearest_new_dist": 19
+  "nearest_new": "pack30_soc_meme-meo-that-scared-eyes.webp",
+  "nearest_new_dist": 15
  },
  {
   "kind": "meo",
@@ -1918,7 +1778,7 @@
    "right": 0.0
   },
   "sharpness": 797.3,
-  "nearest_old": "pack30_ngau_aidongvat-axolotl-kinh-ram.webp.b64",
+  "nearest_old": "pack30_buon_capybaraandco-08.webp.b64",
   "nearest_dhash_dist": 13,
   "bundled_pack": "meme-meo",
   "nearest_new": "pack30_nghi_meme-doge-that-husky-head-front.webp",
@@ -1988,11 +1848,11 @@
    "right": 0.0
   },
   "sharpness": 1736.0,
-  "nearest_old": "pack30_ngau_meme-pepe-ngau-2.webp.b64",
-  "nearest_dhash_dist": 17,
+  "nearest_old": "pack30_nghi_meme-doge-that-kabosu-head.webp.b64",
+  "nearest_dhash_dist": 15,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_chao_meme-meo-that-paw-raise.webp",
-  "nearest_new_dist": 19
+  "nearest_new": "pack30_gian_meme-meo-that-grumpy-no.webp",
+  "nearest_new_dist": 14
  },
  {
   "kind": "meo",
@@ -2026,8 +1886,8 @@
   "nearest_old": "pack30_soc_qubylin-30.webp.b64",
   "nearest_dhash_dist": 12,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_chao_meme-meo-that-stretch-up.webp",
-  "nearest_new_dist": 19
+  "nearest_new": "pack30_anuong_meme-meo-that-kitten-ball.webp",
+  "nearest_new_dist": 18
  },
  {
   "kind": "meo",
@@ -2058,11 +1918,11 @@
    "right": 0.0
   },
   "sharpness": 610.0,
-  "nearest_old": "pack30_cuoi_brokencats-17.webp.b64",
-  "nearest_dhash_dist": 18,
+  "nearest_old": "pack30_yeu_meme-apu-om-2.webp.b64",
+  "nearest_dhash_dist": 14,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_soc_meme-meo-that-scared-eyes.webp",
-  "nearest_new_dist": 20
+  "nearest_new": "pack30_soc_meme-doge-that-surprised-corgi.webp",
+  "nearest_new_dist": 12
  },
  {
   "kind": "meo",
@@ -2093,11 +1953,11 @@
    "right": 0.0
   },
   "sharpness": 423.1,
-  "nearest_old": "pack30_nghi_meme-apu-toat-mo-hoi.webp.b64",
+  "nearest_old": "pack30_buon_pepetopanim-34.webp.b64",
   "nearest_dhash_dist": 14,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_ngau_meme-meo-that-laser-eyes.webp",
-  "nearest_new_dist": 17
+  "nearest_new": "pack30_dethuong_meme-doge-that-pug-puppy.webp",
+  "nearest_new_dist": 15
  },
  {
   "kind": "meo",
@@ -2131,8 +1991,8 @@
   "nearest_old": "pack30_chao_aidongvat-koala-gio-ngon-cai.webp.b64",
   "nearest_dhash_dist": 13,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_dilam_meme-meo-that-blue-cap.webp",
-  "nearest_new_dist": 18
+  "nearest_new": "pack30_nghi_meme-doge-that-dane-head.webp",
+  "nearest_new_dist": 14
  },
  {
   "kind": "meo",
@@ -2163,11 +2023,11 @@
    "right": 0.0
   },
   "sharpness": 2173.0,
-  "nearest_old": "pack30_anuong_ai-meo-dua-hau.webp.b64",
-  "nearest_dhash_dist": 16,
+  "nearest_old": "pack30_yeu_eggyolk-25.webp.b64",
+  "nearest_dhash_dist": 13,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_dethuong_meme-meo-that-cute-looking.webp",
-  "nearest_new_dist": 9
+  "nearest_new": "pack30_yeu_meme-meo-that-holding-hands.webp",
+  "nearest_new_dist": 12
  },
  {
   "kind": "meo",
@@ -2198,8 +2058,8 @@
    "right": 0.0
   },
   "sharpness": 604.8,
-  "nearest_old": "pack30_anuong_qubylin-28.webp.b64",
-  "nearest_dhash_dist": 18,
+  "nearest_old": "pack30_cuoi_hamsterstg-11.webp.b64",
+  "nearest_dhash_dist": 13,
   "bundled_pack": "meme-meo",
   "nearest_new": "pack30_cuoi_meme-meo-that-polite-smile-sit.webp",
   "nearest_new_dist": 12
@@ -2233,11 +2093,11 @@
    "right": 0.0
   },
   "sharpness": 105.5,
-  "nearest_old": "pack30_cuoi_sillygoofyhamster-03.webp.b64",
-  "nearest_dhash_dist": 18,
+  "nearest_old": "pack30_anuong_ai-gau-truc-an-tre.webp.b64",
+  "nearest_dhash_dist": 17,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_nghi_meme-doge-that-husky-duo-wink.webp",
-  "nearest_new_dist": 20
+  "nearest_new": "pack30_dethuong_meme-meo-that-kitten-paw.webp",
+  "nearest_new_dist": 18
  },
  {
   "kind": "meo",
@@ -2306,8 +2166,8 @@
   "nearest_old": "pack30_nghi_meme-doge-that-kabosu-head.webp.b64",
   "nearest_dhash_dist": 12,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_cuoi_meme-doge-that-husky-duo-laugh.webp",
-  "nearest_new_dist": 16
+  "nearest_new": "pack30_nghi_meme-doge-that-husky-duo-wink.webp",
+  "nearest_new_dist": 15
  },
  {
   "kind": "cho",
@@ -2341,7 +2201,7 @@
   "nearest_old": "pack30_dethuong_aicapybara-capybara-chill-20.webp.b64",
   "nearest_dhash_dist": 9,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_gian_meme-doge-that-bark-closeup.webp",
+  "nearest_new": "pack30_cuoi_meme-doge-that-corgi-sit-smile.webp",
   "nearest_new_dist": 13
  },
  {
@@ -2373,11 +2233,11 @@
    "right": 0.0
   },
   "sharpness": 1649.4,
-  "nearest_old": "pack30_soc_gatinhuus-50.webp.b64",
-  "nearest_dhash_dist": 18,
+  "nearest_old": "pack30_ngu_meme-apu-ngu.webp.b64",
+  "nearest_dhash_dist": 13,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_gian_meme-meo-that-grumpy-dare.webp",
-  "nearest_new_dist": 18
+  "nearest_new": "pack30_buon_meme-doge-that-expressive-puppy.webp",
+  "nearest_new_dist": 15
  },
  {
   "kind": "cho",
@@ -2408,11 +2268,11 @@
    "right": 0.22
   },
   "sharpness": 1707.5,
-  "nearest_old": "pack30_ngu_capybaraandco-22.webp.b64",
-  "nearest_dhash_dist": 16,
+  "nearest_old": "pack30_cuoi_meme-meo-that-two-brain-cells.webp.b64",
+  "nearest_dhash_dist": 13,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_soc_meme-meo-that-flying-white.webp",
-  "nearest_new_dist": 18
+  "nearest_new": "pack30_nghi_meme-meo-that-chubby-cheeks.webp",
+  "nearest_new_dist": 14
  },
  {
   "kind": "cho",
@@ -2444,10 +2304,10 @@
   },
   "sharpness": 264.1,
   "nearest_old": "pack30_chao_meme-meo-that-new-phone-who-dis.webp.b64",
-  "nearest_dhash_dist": 15,
+  "nearest_dhash_dist": 14,
   "bundled_pack": "meme-doge",
   "nearest_new": "pack30_dilam_meme-meo-that-delivery-box.webp",
-  "nearest_new_dist": 18
+  "nearest_new_dist": 16
  },
  {
   "kind": "cho",
@@ -2478,10 +2338,10 @@
    "right": 0.294
   },
   "sharpness": 473.3,
-  "nearest_old": "pack30_dethuong_aimeovanphong-meo-van-phong-luoi-18.webp.b64",
-  "nearest_dhash_dist": 16,
+  "nearest_old": "pack30_dethuong_aicapybara-capybara-chill-06.webp.b64",
+  "nearest_dhash_dist": 15,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_anuong_meme-doge-that-doge-santa-coke.webp",
+  "nearest_new": "pack30_anuong_meme-meo-that-santa-coke.webp",
   "nearest_new_dist": 16
  },
  {
@@ -2513,11 +2373,11 @@
    "right": 0.0
   },
   "sharpness": 1316.8,
-  "nearest_old": "pack30_buon_pepetopanim-18.webp.b64",
-  "nearest_dhash_dist": 15,
+  "nearest_old": "pack30_chao_ai-meo-vo-tay.webp.b64",
+  "nearest_dhash_dist": 13,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_nghi_meme-doge-that-doge-head-right.webp",
-  "nearest_new_dist": 20
+  "nearest_new": "pack30_ngu_meme-meo-that-chill-ginger.webp",
+  "nearest_new_dist": 17
  },
  {
   "kind": "cho",
@@ -2548,11 +2408,11 @@
    "right": 0.0
   },
   "sharpness": 2343.5,
-  "nearest_old": "pack30_ngau_aidongvat-koala-kinh-ram.webp.b64",
-  "nearest_dhash_dist": 13,
+  "nearest_old": "pack30_yeu_lovekittens-29.webp.b64",
+  "nearest_dhash_dist": 11,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_gian_meme-meo-that-grumpy-no.webp",
-  "nearest_new_dist": 16
+  "nearest_new": "pack30_ngau_meme-meo-that-trump-cat.webp",
+  "nearest_new_dist": 15
  },
  {
   "kind": "cho",
@@ -2583,11 +2443,11 @@
    "right": 0.0
   },
   "sharpness": 583.7,
-  "nearest_old": "pack30_dethuong_meme-doge-that-shiba-face.webp.b64",
-  "nearest_dhash_dist": 16,
+  "nearest_old": "pack30_dilam_pepetopanim-27.webp.b64",
+  "nearest_dhash_dist": 12,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_ngau_meme-meo-that-laser-eyes.webp",
-  "nearest_new_dist": 17
+  "nearest_new": "pack30_gian_meme-doge-that-bark-white.webp",
+  "nearest_new_dist": 13
  },
  {
   "kind": "cho",
@@ -2621,8 +2481,8 @@
   "nearest_old": "pack30_ngau_pepetopanim-08.webp.b64",
   "nearest_dhash_dist": 11,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_nghi_meme-meo-that-scottish-fold.webp",
-  "nearest_new_dist": 10
+  "nearest_new": "pack30_soc_meme-meo-that-banye-looking-up.webp",
+  "nearest_new_dist": 9
  },
  {
   "kind": "cho",
@@ -2656,8 +2516,8 @@
   "nearest_old": "pack30_ngau_gatinhuus-22.webp.b64",
   "nearest_dhash_dist": 15,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_gian_meme-meo-that-grumpy-no.webp",
-  "nearest_new_dist": 18
+  "nearest_new": "pack30_buon_meme-doge-that-bulldog-face.webp",
+  "nearest_new_dist": 17
  },
  {
   "kind": "cho",
@@ -2691,7 +2551,7 @@
   "nearest_old": "pack30_chu_chu-haha.webp.b64",
   "nearest_dhash_dist": 13,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_dethuong_meme-meo-that-bow-kitten.webp",
+  "nearest_new": "pack30_cuoi_meme-doge-that-puppy-yawn.webp",
   "nearest_new_dist": 15
  },
  {
@@ -2723,10 +2583,10 @@
    "right": 0.0
   },
   "sharpness": 880.9,
-  "nearest_old": "pack30_buon_capybaraandco-08.webp.b64",
-  "nearest_dhash_dist": 12,
+  "nearest_old": "pack30_chucmung_memeswithcats-15.webp.b64",
+  "nearest_dhash_dist": 11,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_soc_meme-meo-that-shocked-tux.webp",
+  "nearest_new": "pack30_cuoi_meme-doge-that-puppy-yawn.webp",
   "nearest_new_dist": 15
  },
  {
@@ -2758,11 +2618,11 @@
    "right": 0.0
   },
   "sharpness": 725.1,
-  "nearest_old": "pack30_cuoi_lovekittens-45.webp.b64",
-  "nearest_dhash_dist": 15,
+  "nearest_old": "pack30_dethuong_aicapybara-capybara-chill-12.webp.b64",
+  "nearest_dhash_dist": 12,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_chao_meme-meo-that-kitten-springing.webp",
-  "nearest_new_dist": 15
+  "nearest_new": "pack30_buon_meme-meo-that-fluffy-grump.webp",
+  "nearest_new_dist": 13
  },
  {
   "kind": "cho",
@@ -2796,8 +2656,8 @@
   "nearest_old": "pack30_cuoi_aidaiduong-sua-cuoi.webp.b64",
   "nearest_dhash_dist": 14,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_yeu_meme-meo-that-blush-peek.webp",
-  "nearest_new_dist": 18
+  "nearest_new": "pack30_dethuong_meme-meo-that-sit-smile.webp",
+  "nearest_new_dist": 17
  },
  {
   "kind": "cho",
@@ -2866,8 +2726,8 @@
   "nearest_old": "pack30_chucmung_hamsterstg-16.webp.b64",
   "nearest_dhash_dist": 13,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_dethuong_meme-doge-that-pug-puppy.webp",
-  "nearest_new_dist": 16
+  "nearest_new": "pack30_dethuong_meme-doge-that-puppy-crawl.webp",
+  "nearest_new_dist": 13
  },
  {
   "kind": "cho",
@@ -2898,11 +2758,11 @@
    "right": 0.0
   },
   "sharpness": 477.7,
-  "nearest_old": "pack30_cuoi_sillygoofyhamster-08.webp.b64",
-  "nearest_dhash_dist": 18,
+  "nearest_old": "pack30_nghi_meme-meo-that-seen.webp.b64",
+  "nearest_dhash_dist": 17,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_nghi_meme-doge-that-pug-face.webp",
-  "nearest_new_dist": 19
+  "nearest_new": "pack30_chao_meme-meo-that-paw-raise.webp",
+  "nearest_new_dist": 17
  },
  {
   "kind": "cho",
@@ -2936,7 +2796,7 @@
   "nearest_old": "pack30_dethuong_aicapybara-capybara-chill-20.webp.b64",
   "nearest_dhash_dist": 12,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_dethuong_meme-meo-that-towel-spa.webp",
+  "nearest_new": "pack30_cuoi_meme-doge-that-puppy-yawn.webp",
   "nearest_new_dist": 13
  },
  {
@@ -3003,11 +2863,11 @@
    "right": 0.0
   },
   "sharpness": 646.8,
-  "nearest_old": "pack30_dilam_pepetopanim-27.webp.b64",
-  "nearest_dhash_dist": 17,
+  "nearest_old": "pack30_anuong_meme-meo-v72-tam-the-om-ca.webp.b64",
+  "nearest_dhash_dist": 15,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_gian_meme-meo-that-orange-stare.webp",
-  "nearest_new_dist": 19
+  "nearest_new": "pack30_ngau_meme-meo-that-laser-eyes.webp",
+  "nearest_new_dist": 12
  },
  {
   "kind": "cho",
@@ -3073,11 +2933,11 @@
    "right": 0.0
   },
   "sharpness": 1728.0,
-  "nearest_old": "pack30_ngu_raccoonreactions-44.webp.b64",
-  "nearest_dhash_dist": 13,
+  "nearest_old": "pack30_cuoi_aidongvat-lon-cuoi-lan.webp.b64",
+  "nearest_dhash_dist": 12,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_buon_meme-doge-that-mastiff-puppy.webp",
-  "nearest_new_dist": 18
+  "nearest_new": "pack30_soc_meme-meo-that-pounce-face.webp",
+  "nearest_new_dist": 11
  },
  {
   "kind": "cho",
@@ -3108,11 +2968,11 @@
    "right": 0.02
   },
   "sharpness": 826.7,
-  "nearest_old": "pack30_chucmung_hamsterstg-16.webp.b64",
-  "nearest_dhash_dist": 17,
+  "nearest_old": "pack30_cuoi_hamsterstg-12.webp.b64",
+  "nearest_dhash_dist": 11,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_anuong_meme-doge-that-doge-santa-coke.webp",
-  "nearest_new_dist": 18
+  "nearest_new": "pack30_cuoi_meme-doge-that-pitbull-happy.webp",
+  "nearest_new_dist": 15
  },
  {
   "kind": "cho",
@@ -3143,11 +3003,11 @@
    "right": 0.0
   },
   "sharpness": 1295.1,
-  "nearest_old": "pack30_nghi_miawwmiawwalsvaiyain_by_fstikbot-07.webp.b64",
-  "nearest_dhash_dist": 16,
+  "nearest_old": "pack30_nghi_meme-pepe-nghi-2.webp.b64",
+  "nearest_dhash_dist": 14,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_soc_meme-meo-that-closeup-paw.webp",
-  "nearest_new_dist": 18
+  "nearest_new": "pack30_soc_meme-doge-that-shepherd-leap.webp",
+  "nearest_new_dist": 17
  },
  {
   "kind": "cho",
@@ -3221,41 +3081,6 @@
  },
  {
   "kind": "cho",
-  "emotion": "chao",
-  "slug": "jack-paw-peek",
-  "source": "pngimg.com images/animals/dog",
-  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50375.png",
-  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
-  "file": "pack30_chao_meme-doge-that-jack-paw-peek.webp",
-  "orig_size": [
-   2754,
-   2154
-  ],
-  "subject_px": [
-   2053,
-   1913
-  ],
-  "scale": 0.18,
-  "bytes": 24860,
-  "sha256": "cc9069592f17ebaed9a39ca6f25a9340c44ee97739f199e0321d4a512fe10e24",
-  "alpha_transparent_pct": 57.1,
-  "removed_fragment_px": 0,
-  "white_outline_added": false,
-  "edge_cut_frac": {
-   "top": 0.0,
-   "bottom": 0.0,
-   "left": 0.0,
-   "right": 0.0
-  },
-  "sharpness": 567.5,
-  "nearest_old": "pack30_soc_nguoiyeu-lam-hoa-nha.webp.b64",
-  "nearest_dhash_dist": 14,
-  "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_anuong_meme-meo-that-boba-cat.webp",
-  "nearest_new_dist": 16
- },
- {
-  "kind": "cho",
   "emotion": "cuoi",
   "slug": "border-jump",
   "source": "pngimg.com images/animals/dog",
@@ -3283,11 +3108,11 @@
    "right": 0.0
   },
   "sharpness": 931.8,
-  "nearest_old": "pack30_ngau_aidaiduong-sua-mu-kinh.webp.b64",
+  "nearest_old": "pack30_anuong_aidaiduong-sua-dua-hau.webp.b64",
   "nearest_dhash_dist": 12,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_dethuong_meme-meo-that-chonk-loaf.webp",
-  "nearest_new_dist": 15
+  "nearest_new": "pack30_buon_meme-doge-that-expressive-puppy.webp",
+  "nearest_new_dist": 13
  },
  {
   "kind": "cho",
@@ -3318,11 +3143,11 @@
    "right": 0.0
   },
   "sharpness": 342.7,
-  "nearest_old": "pack30_dethuong_aishibacorgi-shiba-corgi-meme-07.webp.b64",
-  "nearest_dhash_dist": 15,
+  "nearest_old": "pack30_buon_aidongvat-koala-khoc.webp.b64",
+  "nearest_dhash_dist": 11,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_gian_meme-meo-that-grumpy-no.webp",
-  "nearest_new_dist": 17
+  "nearest_new": "pack30_cuoi_meme-doge-that-schnauzer-tongue.webp",
+  "nearest_new_dist": 15
  },
  {
   "kind": "cho",
@@ -3356,8 +3181,8 @@
   "nearest_old": "pack30_cuoi_hamsterstg-12.webp.b64",
   "nearest_dhash_dist": 14,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_cuoi_meme-meo-that-polite-smile-sit.webp",
-  "nearest_new_dist": 16
+  "nearest_new": "pack30_soc_meme-meo-that-banye-looking-up.webp",
+  "nearest_new_dist": 13
  },
  {
   "kind": "cho",
@@ -3388,11 +3213,11 @@
    "right": 0.0
   },
   "sharpness": 1304.9,
-  "nearest_old": "pack30_yeu_lovekittens-30.webp.b64",
-  "nearest_dhash_dist": 14,
+  "nearest_old": "pack30_ngu_aidongvat-soc-ngu-to.webp.b64",
+  "nearest_dhash_dist": 13,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_cuoi_meme-doge-that-puppy-yawn.webp",
-  "nearest_new_dist": 14
+  "nearest_new": "pack30_dethuong_meme-meo-that-bow-kitten.webp",
+  "nearest_new_dist": 13
  },
  {
   "kind": "cho",
@@ -3423,46 +3248,11 @@
    "right": 0.0
   },
   "sharpness": 1277.5,
-  "nearest_old": "pack30_nghi_meme-doge-that-doge-monk.webp.b64",
-  "nearest_dhash_dist": 19,
+  "nearest_old": "pack30_dethuong_eggyolk-04.webp.b64",
+  "nearest_dhash_dist": 13,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_yeu_meme-doge-that-golden-duo.webp",
-  "nearest_new_dist": 21
- },
- {
-  "kind": "cho",
-  "emotion": "cuoi",
-  "slug": "husky-duo-laugh",
-  "source": "pngimg.com images/animals/husky",
-  "source_url": "https://pngimg.com/uploads/husky/husky_PNG18.png",
-  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
-  "file": "pack30_cuoi_meme-doge-that-husky-duo-laugh.webp",
-  "orig_size": [
-   500,
-   371
-  ],
-  "subject_px": [
-   491,
-   358
-  ],
-  "scale": 0.73,
-  "bytes": 21900,
-  "sha256": "86bed27b39fed38c119e6c0e5ade28c33de8629af1ea52ee75029b31cdcd77dc",
-  "alpha_transparent_pct": 62.7,
-  "removed_fragment_px": 3,
-  "white_outline_added": false,
-  "edge_cut_frac": {
-   "top": 0.0,
-   "bottom": 0.0,
-   "left": 0.0,
-   "right": 0.0
-  },
-  "sharpness": 439.0,
-  "nearest_old": "pack30_yeu_ai-meo-mat-tim.webp.b64",
-  "nearest_dhash_dist": 12,
-  "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_yeu_meme-meo-that-holding-hands.webp",
-  "nearest_new_dist": 14
+  "nearest_new": "pack30_chao_meme-meo-that-kitten-springing.webp",
+  "nearest_new_dist": 15
  },
  {
   "kind": "cho",
@@ -3493,11 +3283,11 @@
    "right": 0.0
   },
   "sharpness": 564.3,
-  "nearest_old": "pack30_cuoi_meme-soyjak-gio-tay.webp.b64",
-  "nearest_dhash_dist": 14,
+  "nearest_old": "pack30_cuoi_hamsterstg-12.webp.b64",
+  "nearest_dhash_dist": 6,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_dethuong_meme-doge-that-chihuahua-small.webp",
-  "nearest_new_dist": 16
+  "nearest_new": "pack30_cuoi_meme-doge-that-pitbull-happy.webp",
+  "nearest_new_dist": 12
  },
  {
   "kind": "cho",
@@ -3563,11 +3353,11 @@
    "right": 0.0
   },
   "sharpness": 1003.6,
-  "nearest_old": "pack30_soc_brokencats-04.webp.b64",
+  "nearest_old": "pack30_gian_aidaiduong-sua-gian.webp.b64",
   "nearest_dhash_dist": 12,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_soc_meme-meo-that-flying-white.webp",
-  "nearest_new_dist": 16
+  "nearest_new": "pack30_ngu_meme-doge-that-pug-worn-out.webp",
+  "nearest_new_dist": 14
  },
  {
   "kind": "cho",
@@ -3633,11 +3423,11 @@
    "right": 0.0
   },
   "sharpness": 1823.0,
-  "nearest_old": "pack30_cuoi_meme-soyjak-het-2.webp.b64",
+  "nearest_old": "pack30_dethuong_aicapybara-capybara-chill-07.webp.b64",
   "nearest_dhash_dist": 11,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_gian_meme-meo-that-grumpy-dare.webp",
-  "nearest_new_dist": 14
+  "nearest_new": "pack30_dethuong_meme-meo-that-bow-kitten.webp",
+  "nearest_new_dist": 15
  },
  {
   "kind": "cho",
@@ -3671,43 +3461,8 @@
   "nearest_old": "pack30_cuoi_aidongvat-cu-cuoi.webp.b64",
   "nearest_dhash_dist": 13,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_nghi_meme-meo-that-polite-sit.webp",
-  "nearest_new_dist": 18
- },
- {
-  "kind": "cho",
-  "emotion": "cuoi",
-  "slug": "husky-laugh-lie",
-  "source": "pngimg.com images/animals/husky",
-  "source_url": "https://pngimg.com/uploads/husky/husky_PNG38.png",
-  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
-  "file": "pack30_cuoi_meme-doge-that-husky-laugh-lie.webp",
-  "orig_size": [
-   886,
-   693
-  ],
-  "subject_px": [
-   885,
-   692
-  ],
-  "scale": 0.41,
-  "bytes": 16924,
-  "sha256": "e932fcc075013f8a85111827047573968ce7115c295d466880db2fbfd0fe5316",
-  "alpha_transparent_pct": 69.9,
-  "removed_fragment_px": 85,
-  "white_outline_added": false,
-  "edge_cut_frac": {
-   "top": 0.0,
-   "bottom": 0.0,
-   "left": 0.0,
-   "right": 0.0
-  },
-  "sharpness": 466.1,
-  "nearest_old": "pack30_dethuong_aimeovanphong-meo-van-phong-luoi-12.webp.b64",
-  "nearest_dhash_dist": 17,
-  "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_ngu_meme-doge-that-pug-worn-out.webp",
-  "nearest_new_dist": 18
+  "nearest_new": "pack30_gian_meme-meo-that-grumpy-no.webp",
+  "nearest_new_dist": 16
  },
  {
   "kind": "cho",
@@ -3738,11 +3493,11 @@
    "right": 0.0
   },
   "sharpness": 3637.0,
-  "nearest_old": "pack30_chu_aidaiduong-sua-bang-chot-don.webp.b64",
-  "nearest_dhash_dist": 17,
+  "nearest_old": "pack30_gian_brokencats-57.webp.b64",
+  "nearest_dhash_dist": 13,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_nghi_meme-meo-that-polite-sit.webp",
-  "nearest_new_dist": 18
+  "nearest_new": "pack30_anuong_meme-meo-that-santa-coke.webp",
+  "nearest_new_dist": 15
  },
  {
   "kind": "cho",
@@ -3777,7 +3532,7 @@
   "nearest_dhash_dist": 10,
   "bundled_pack": "meme-doge",
   "nearest_new": "pack30_soc_meme-meo-that-banye-surprised.webp",
-  "nearest_new_dist": 13
+  "nearest_new_dist": 12
  },
  {
   "kind": "cho",
@@ -3811,8 +3566,8 @@
   "nearest_old": "pack30_ngau_pepetopanim-08.webp.b64",
   "nearest_dhash_dist": 14,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_dethuong_meme-doge-that-shaggy-sit.webp",
-  "nearest_new_dist": 15
+  "nearest_new": "pack30_anuong_meme-meo-that-santa-coke.webp",
+  "nearest_new_dist": 14
  },
  {
   "kind": "meo",
@@ -3843,11 +3598,11 @@
    "right": 0.0
   },
   "sharpness": 1804.4,
-  "nearest_old": "pack30_soc_meme-meo-omg.webp.b64",
+  "nearest_old": "pack30_anuong_aidaiduong-sua-dua-hau.webp.b64",
   "nearest_dhash_dist": 15,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_yeu_meme-doge-that-golden-duo.webp",
-  "nearest_new_dist": 17
+  "nearest_new": "pack30_cuoi_meme-doge-that-corgi-sit-smile.webp",
+  "nearest_new_dist": 16
  },
  {
   "kind": "meo",
@@ -3878,11 +3633,11 @@
    "right": 0.0
   },
   "sharpness": 2581.7,
-  "nearest_old": "pack30_dethuong_aishibacorgi-shiba-corgi-meme-08.webp.b64",
+  "nearest_old": "pack30_anuong_capybaraandco-36.webp.b64",
   "nearest_dhash_dist": 12,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_dilam_meme-meo-that-tie-cat.webp",
-  "nearest_new_dist": 14
+  "nearest_new": "pack30_soc_meme-doge-that-husky-puppy-pounce.webp",
+  "nearest_new_dist": 13
  },
  {
   "kind": "cho",
@@ -3913,11 +3668,11 @@
    "right": 0.0
   },
   "sharpness": 2356.6,
-  "nearest_old": "pack30_dethuong_aishibacorgi-shiba-corgi-meme-24.webp.b64",
+  "nearest_old": "pack30_dethuong_aidongvat-lon-ngai.webp.b64",
   "nearest_dhash_dist": 14,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_nghi_meme-doge-that-husky-head-front.webp",
-  "nearest_new_dist": 14
+  "nearest_new": "pack30_soc_meme-meo-that-banye-surprised.webp",
+  "nearest_new_dist": 13
  },
  {
   "kind": "cho",
@@ -3948,8 +3703,8 @@
    "right": 0.0
   },
   "sharpness": 2393.3,
-  "nearest_old": "pack30_dethuong_aimeovanphong-meo-van-phong-luoi-24.webp.b64",
-  "nearest_dhash_dist": 18,
+  "nearest_old": "pack30_anuong_aidaiduong-hai-cau-banh-pancake.webp.b64",
+  "nearest_dhash_dist": 17,
   "bundled_pack": "meme-doge",
   "nearest_new": "pack30_nghi_meme-meo-that-grumpy-looking-right.webp",
   "nearest_new_dist": 15
@@ -3983,10 +3738,10 @@
    "right": 0.0
   },
   "sharpness": 2763.3,
-  "nearest_old": "pack30_buon_meme-pepe-khoc-2.webp.b64",
-  "nearest_dhash_dist": 14,
+  "nearest_old": "pack30_anuong_meme-meo-that-i-ate-it.webp.b64",
+  "nearest_dhash_dist": 12,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_ngau_meme-meo-that-leaf-hat-cool.webp",
+  "nearest_new": "pack30_cuoi_meme-doge-that-corgi-sit-smile.webp",
   "nearest_new_dist": 14
  },
  {
@@ -4018,55 +3773,20 @@
    "right": 0.0
   },
   "sharpness": 1735.6,
-  "nearest_old": "pack30_yeu_lovekittens-11.webp.b64",
-  "nearest_dhash_dist": 12,
+  "nearest_old": "pack30_dethuong_miawwmiawwalsvaiyain_by_fstikbot-35.webp.b64",
+  "nearest_dhash_dist": 10,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_anuong_meme-meo-that-bread-cat.webp",
-  "nearest_new_dist": 17
- },
- {
-  "kind": "cho",
-  "emotion": "dethuong",
-  "slug": "chihuahua-hand",
-  "source": "mysociale.net pack Memes navidenos by @Marv",
-  "source_url": "https://www.mysociale.net/stickers/memes-navidenos",
-  "license": "License unclear: mysociale.net community pack 'Memes navidenos' by @Marv, free to use on Sociale/Telegram/WhatsApp per pack page; no broader license claimed",
-  "file": "pack30_dethuong_meme-doge-that-chihuahua-hand.webp",
-  "orig_size": [
-   256,
-   256
-  ],
-  "subject_px": [
-   191,
-   250
-  ],
-  "scale": 1.44,
-  "bytes": 16810,
-  "sha256": "7c7f434d8f684c47d03d5cd01a9ca31ed1185e794852917bb8d2b91bf192b0be",
-  "alpha_transparent_pct": 48.7,
-  "removed_fragment_px": 0,
-  "white_outline_added": false,
-  "edge_cut_frac": {
-   "top": 0.0,
-   "bottom": 0.0,
-   "left": 0.0,
-   "right": 0.0
-  },
-  "sharpness": 2027.6,
-  "nearest_old": "pack30_dethuong_aishibacorgi-shiba-corgi-meme-07.webp.b64",
-  "nearest_dhash_dist": 13,
-  "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_dethuong_meme-doge-that-dalmatian-puppy.webp",
+  "nearest_new": "pack30_buon_meme-meo-that-paper-bag.webp",
   "nearest_new_dist": 15
  },
  {
-  "kind": "cho",
+  "kind": "meo",
   "emotion": "anuong",
-  "slug": "doge-santa-coke",
+  "slug": "santa-coke",
   "source": "mysociale.net pack Memes navidenos by @Marv",
   "source_url": "https://www.mysociale.net/stickers/memes-navidenos",
   "license": "License unclear: mysociale.net community pack 'Memes navidenos' by @Marv, free to use on Sociale/Telegram/WhatsApp per pack page; no broader license claimed",
-  "file": "pack30_anuong_meme-doge-that-doge-santa-coke.webp",
+  "file": "pack30_anuong_meme-meo-that-santa-coke.webp",
   "orig_size": [
    256,
    256
@@ -4088,11 +3808,11 @@
    "right": 0.0
   },
   "sharpness": 1347.9,
-  "nearest_old": "pack30_cuoi_hamsterstg-12.webp.b64",
-  "nearest_dhash_dist": 13,
-  "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_soc_meme-meo-that-banye-looking-up.webp",
-  "nearest_new_dist": 14
+  "nearest_old": "pack30_chucmung_hamsterstg-16.webp.b64",
+  "nearest_dhash_dist": 11,
+  "bundled_pack": "meme-meo",
+  "nearest_new": "pack30_dethuong_meme-doge-that-shaggy-sit.webp",
+  "nearest_new_dist": 11
  },
  {
   "kind": "meo",
@@ -4126,8 +3846,8 @@
   "nearest_old": "pack30_soc_meme-meo-soc.webp.b64",
   "nearest_dhash_dist": 10,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_soc_meme-meo-that-shocked-tux.webp",
-  "nearest_new_dist": 7
+  "nearest_new": "pack30_nghi_meme-doge-that-husky-head-front.webp",
+  "nearest_new_dist": 12
  },
  {
   "kind": "meo",
@@ -4158,11 +3878,11 @@
    "right": 0.0
   },
   "sharpness": 309.9,
-  "nearest_old": "pack30_dethuong_dudu-dudu-05.webp.b64",
-  "nearest_dhash_dist": 17,
+  "nearest_old": "pack30_chucmung_hamsterstg-16.webp.b64",
+  "nearest_dhash_dist": 14,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_anuong_meme-doge-that-doge-santa-coke.webp",
-  "nearest_new_dist": 14
+  "nearest_new": "pack30_dethuong_meme-doge-that-shaggy-sit.webp",
+  "nearest_new_dist": 9
  },
  {
   "kind": "meo",
@@ -4196,8 +3916,8 @@
   "nearest_old": "pack30_cuoi_lolanimals-54.webp.b64",
   "nearest_dhash_dist": 15,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_nghi_meme-meo-that-polite-sit.webp",
-  "nearest_new_dist": 19
+  "nearest_new": "pack30_cuoi_meme-meo-that-playing-back.webp",
+  "nearest_new_dist": 18
  },
  {
   "kind": "meo",
@@ -4231,8 +3951,8 @@
   "nearest_old": "pack30_cuoi_capybaraandco-39.webp.b64",
   "nearest_dhash_dist": 13,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_dethuong_meme-meo-that-bow-kitten.webp",
-  "nearest_new_dist": 21
+  "nearest_new": "pack30_nghi_meme-meo-that-chubby-cheeks.webp",
+  "nearest_new_dist": 19
  },
  {
   "kind": "meo",
@@ -4263,46 +3983,11 @@
    "right": 0.0
   },
   "sharpness": 2499.8,
-  "nearest_old": "pack30_dethuong_aicapybara-capybara-chill-11.webp.b64",
-  "nearest_dhash_dist": 12,
+  "nearest_old": "pack30_ngu_aidaiduong-hai-cau-ngu-chan.webp.b64",
+  "nearest_dhash_dist": 10,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_cuoi_meme-doge-that-husky-duo-laugh.webp",
-  "nearest_new_dist": 14
- },
- {
-  "kind": "meo",
-  "emotion": "dethuong",
-  "slug": "cute-looking",
-  "source": "stickpng.com animals/cats",
-  "source_url": "https://www.stickpng.com/img/animals/cats/cute-cat-looking",
-  "license": "StickPNG: free for personal use only, commercial use not allowed; StickPNG grants no license for content (per site TOS/detail page)",
-  "file": "pack30_dethuong_meme-meo-that-cute-looking.webp",
-  "orig_size": [
-   363,
-   400
-  ],
-  "subject_px": [
-   342,
-   379
-  ],
-  "scale": 0.95,
-  "bytes": 44538,
-  "sha256": "bf8e234a934761b40072dc3a92f9a6a3f0b80a415dd8fca72fb45921cbaf1fa6",
-  "alpha_transparent_pct": 57.1,
-  "removed_fragment_px": 91,
-  "white_outline_added": false,
-  "edge_cut_frac": {
-   "top": 0.0,
-   "bottom": 0.0,
-   "left": 0.0,
-   "right": 0.0
-  },
-  "sharpness": 4053.0,
-  "nearest_old": "pack30_anuong_ai-meo-dua-hau.webp.b64",
-  "nearest_dhash_dist": 15,
-  "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_soc_meme-meo-that-closeup-paw.webp",
-  "nearest_new_dist": 9
+  "nearest_new": "pack30_cuoi_meme-doge-that-husky-duo-smile.webp",
+  "nearest_new_dist": 13
  },
  {
   "kind": "meo",
@@ -4333,11 +4018,11 @@
    "right": 0.0
   },
   "sharpness": 1402.5,
-  "nearest_old": "pack30_dethuong_gatinhuus-60.webp.b64",
-  "nearest_dhash_dist": 16,
+  "nearest_old": "pack30_chao_ai-meo-cui-dau-cam-on.webp.b64",
+  "nearest_dhash_dist": 14,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_soc_meme-meo-that-white-head-meme.webp",
-  "nearest_new_dist": 15
+  "nearest_new": "pack30_nghi_meme-doge-that-husky-head-front.webp",
+  "nearest_new_dist": 14
  },
  {
   "kind": "meo",
@@ -4371,7 +4056,7 @@
   "nearest_old": "pack30_cuoi_hamsterstg-07.webp.b64",
   "nearest_dhash_dist": 11,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_ngu_meme-doge-that-sharpei-flop.webp",
+  "nearest_new": "pack30_buon_meme-meo-that-fluffy-grump.webp",
   "nearest_new_dist": 15
  },
  {
@@ -4406,8 +4091,8 @@
   "nearest_old": "pack30_buon_meme-meo-that-disappointed.webp.b64",
   "nearest_dhash_dist": 15,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_soc_meme-doge-that-husky-puppy-pounce.webp",
-  "nearest_new_dist": 16
+  "nearest_new": "pack30_buon_meme-meo-that-paper-bag.webp",
+  "nearest_new_dist": 14
  },
  {
   "kind": "meo",
@@ -4438,11 +4123,11 @@
    "right": 0.299
   },
   "sharpness": 280.5,
-  "nearest_old": "pack30_cuoi_meme-meo-v72-cuoi-ra-nuoc-mat.webp.b64",
-  "nearest_dhash_dist": 12,
+  "nearest_old": "pack30_chu_meme-pepe-he-2.webp.b64",
+  "nearest_dhash_dist": 11,
   "bundled_pack": "meme-meo",
-  "nearest_new": "pack30_soc_meme-meo-that-shocked-tux.webp",
-  "nearest_new_dist": 14
+  "nearest_new": "pack30_gian_meme-meo-that-grumpy-no.webp",
+  "nearest_new_dist": 9
  },
  {
   "kind": "meo",
@@ -4509,10 +4194,10 @@
   },
   "sharpness": 920.7,
   "nearest_old": "pack30_ngau_brokencats-62.webp.b64",
-  "nearest_dhash_dist": 16,
+  "nearest_dhash_dist": 15,
   "bundled_pack": "meme-doge",
   "nearest_new": "pack30_dilam_meme-meo-that-delivery-box.webp",
-  "nearest_new_dist": 19
+  "nearest_new_dist": 18
  },
  {
   "kind": "cho",
@@ -4543,11 +4228,11 @@
    "right": 0.0
   },
   "sharpness": 1075.6,
-  "nearest_old": "pack30_chao_meme-meo-that-good-morning-to-nobody.webp.b64",
-  "nearest_dhash_dist": 14,
+  "nearest_old": "pack30_cuoi_brokencats-15.webp.b64",
+  "nearest_dhash_dist": 13,
   "bundled_pack": "meme-doge",
   "nearest_new": "pack30_ngau_meme-doge-that-doge-cigar.webp",
-  "nearest_new_dist": 15
+  "nearest_new_dist": 14
  },
  {
   "kind": "cho",
@@ -4578,8 +4263,8 @@
    "right": 0.0
   },
   "sharpness": 1180.4,
-  "nearest_old": "pack30_dethuong_mochi-mochi-15.webp.b64",
-  "nearest_dhash_dist": 14,
+  "nearest_old": "pack30_anuong_aidongvat-gau-an-mi.webp.b64",
+  "nearest_dhash_dist": 13,
   "bundled_pack": "meme-doge",
   "nearest_new": "pack30_cuoi_meme-meo-that-polite-smile-sit.webp",
   "nearest_new_dist": 13
@@ -4613,11 +4298,11 @@
    "right": 0.0
   },
   "sharpness": 1096.8,
-  "nearest_old": "pack30_dethuong_aishibacorgi-shiba-corgi-meme-06.webp.b64",
-  "nearest_dhash_dist": 17,
+  "nearest_old": "pack30_cuoi_hamsterstg-12.webp.b64",
+  "nearest_dhash_dist": 12,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_cuoi_meme-doge-that-husky-tongue-sit.webp",
-  "nearest_new_dist": 16
+  "nearest_new": "pack30_dethuong_meme-doge-that-frenchie-sit.webp",
+  "nearest_new_dist": 14
  },
  {
   "kind": "cho",
@@ -4648,8 +4333,8 @@
    "right": 0.0
   },
   "sharpness": 925.9,
-  "nearest_old": "pack30_anuong_aidongvat-koala-banh-pancake.webp.b64",
-  "nearest_dhash_dist": 13,
+  "nearest_old": "pack30_dethuong_meme-doge-that-kabosu-lying-full.webp.b64",
+  "nearest_dhash_dist": 12,
   "bundled_pack": "meme-doge",
   "nearest_new": "pack30_cuoi_meme-doge-that-puppy-yawn.webp",
   "nearest_new_dist": 13
@@ -4683,11 +4368,11 @@
    "right": 0.0
   },
   "sharpness": 837.5,
-  "nearest_old": "pack30_dilam_meme-apu-sep.webp.b64",
-  "nearest_dhash_dist": 16,
+  "nearest_old": "pack30_cuoi_dogethedog-17.webp.b64",
+  "nearest_dhash_dist": 13,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_dethuong_meme-doge-that-chihuahua-hand.webp",
-  "nearest_new_dist": 15
+  "nearest_new": "pack30_chao_meme-meo-that-santa-cat.webp",
+  "nearest_new_dist": 17
  },
  {
   "kind": "cho",
@@ -4718,11 +4403,11 @@
    "right": 0.0
   },
   "sharpness": 824.0,
-  "nearest_old": "pack30_dethuong_aishibacorgi-shiba-corgi-meme-01.webp.b64",
-  "nearest_dhash_dist": 14,
+  "nearest_old": "pack30_anuong_aidaiduong-sua-dua-hau.webp.b64",
+  "nearest_dhash_dist": 11,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_dethuong_meme-doge-that-pug-puppy.webp",
-  "nearest_new_dist": 16
+  "nearest_new": "pack30_cuoi_meme-doge-that-border-jump.webp",
+  "nearest_new_dist": 13
  },
  {
   "kind": "cho",
@@ -4756,8 +4441,8 @@
   "nearest_old": "pack30_soc_meme-meo-hoi-cham.webp.b64",
   "nearest_dhash_dist": 14,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_gian_meme-meo-that-orange-stare.webp",
-  "nearest_new_dist": 15
+  "nearest_new": "pack30_gian_meme-doge-that-bark-closeup.webp",
+  "nearest_new_dist": 14
  },
  {
   "kind": "cho",
@@ -4791,8 +4476,8 @@
   "nearest_old": "pack30_cuoi_hamsterstg-12.webp.b64",
   "nearest_dhash_dist": 14,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_nghi_meme-doge-that-pug-face.webp",
-  "nearest_new_dist": 17
+  "nearest_new": "pack30_cuoi_meme-doge-that-husky-tongue-sit.webp",
+  "nearest_new_dist": 12
  },
  {
   "kind": "cho",
@@ -4826,7 +4511,322 @@
   "nearest_old": "pack30_ngau_meme-meo-v72-kinh-den-ngau.webp.b64",
   "nearest_dhash_dist": 15,
   "bundled_pack": "meme-doge",
-  "nearest_new": "pack30_nghi_meme-meo-that-chubby-cheeks.webp",
-  "nearest_new_dist": 20
+  "nearest_new": "pack30_ngu_meme-meo-that-chill-ginger.webp",
+  "nearest_new_dist": 12
+ },
+ {
+  "kind": "meo",
+  "emotion": "dethuong",
+  "slug": "trio-kittens",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG50496.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_dethuong_meme-meo-that-trio-kittens.webp",
+  "orig_size": [
+   2798,
+   2228
+  ],
+  "subject_px": [
+   2793,
+   2226
+  ],
+  "scale": 0.13,
+  "bytes": 26004,
+  "sha256": "348a113f06912b1990f804f301b761c2842e69c381dba08314caccdb20a47b45",
+  "alpha_transparent_pct": 57.1,
+  "removed_fragment_px": 260,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 734.9,
+  "bundled_pack": "meme-meo",
+  "nearest_old": "pack30_dilam_aidaiduong-sua-be-thung.webp.b64",
+  "nearest_dhash_dist": 16,
+  "nearest_new": "pack30_soc_meme-meo-that-banye-surprised.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "meo",
+  "emotion": "soc",
+  "slug": "bengal-paw-stand",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG50512.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_soc_meme-meo-that-bengal-paw-stand.webp",
+  "orig_size": [
+   1000,
+   881
+  ],
+  "subject_px": [
+   868,
+   774
+  ],
+  "scale": 0.41,
+  "bytes": 18974,
+  "sha256": "118d19ee8234f12319c324edff564b195fafd82d18528d30e3110c37b1d79c39",
+  "alpha_transparent_pct": 81.4,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1185.9,
+  "bundled_pack": "meme-meo",
+  "nearest_old": "pack30_cuoi_meme-soyjak-het-2.webp.b64",
+  "nearest_dhash_dist": 12,
+  "nearest_new": "pack30_cuoi_meme-doge-that-husky-duo-smile.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "meo",
+  "emotion": "chao",
+  "slug": "tabby-stretch-paw",
+  "source": "pngimg.com images/animals/cat",
+  "source_url": "https://pngimg.com/uploads/cat/cat_PNG50477.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_chao_meme-meo-that-tabby-stretch-paw.webp",
+  "orig_size": [
+   2415,
+   1896
+  ],
+  "subject_px": [
+   2415,
+   1896
+  ],
+  "scale": 0.15,
+  "bytes": 28306,
+  "sha256": "2109476d1032c1b8a37d506d61bacf4511286a5f4e16d252634fec0e96641259",
+  "alpha_transparent_pct": 58.0,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 755.2,
+  "bundled_pack": "meme-meo",
+  "nearest_old": "pack30_buon_gatinhuus-39.webp.b64",
+  "nearest_dhash_dist": 13,
+  "nearest_new": "pack30_cuoi_meme-doge-that-husky-duo-smile.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "cho",
+  "emotion": "cuoi",
+  "slug": "husky-lie-tongue",
+  "source": "pngimg.com images/animals/husky",
+  "source_url": "https://pngimg.com/uploads/husky/husky_PNG9.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_cuoi_meme-doge-that-husky-lie-tongue.webp",
+  "orig_size": [
+   261,
+   311
+  ],
+  "subject_px": [
+   255,
+   252
+  ],
+  "scale": 1.41,
+  "bytes": 24372,
+  "sha256": "59856e1d2410030eb961bedca2660605fb2ee13ae90d556f47fd095e20c7d9d8",
+  "alpha_transparent_pct": 57.8,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 952.2,
+  "bundled_pack": "meme-doge",
+  "nearest_old": "pack30_nghi_meme-meo-that-buffering.webp.b64",
+  "nearest_dhash_dist": 11,
+  "nearest_new": "pack30_nghi_meme-meo-that-side-eye-smirk.webp",
+  "nearest_new_dist": 14
+ },
+ {
+  "kind": "cho",
+  "emotion": "chao",
+  "slug": "terrier-jump",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50303.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_chao_meme-doge-that-terrier-jump.webp",
+  "orig_size": [
+   1886,
+   3273
+  ],
+  "subject_px": [
+   1881,
+   3268
+  ],
+  "scale": 0.11,
+  "bytes": 20296,
+  "sha256": "05808efbff8c117b257b8bb3b3700f8592f8a040b50e00cfbc0d7e90ec97b7b8",
+  "alpha_transparent_pct": 75.1,
+  "removed_fragment_px": 453,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 395.9,
+  "bundled_pack": "meme-doge",
+  "nearest_old": "pack30_dethuong_meme-doge-that-kabosu-lying-full.webp.b64",
+  "nearest_dhash_dist": 13,
+  "nearest_new": "pack30_dethuong_meme-doge-that-chihuahua-small.webp",
+  "nearest_new_dist": 16
+ },
+ {
+  "kind": "cho",
+  "emotion": "cuoi",
+  "slug": "schnauzer-tongue",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50308.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_cuoi_meme-doge-that-schnauzer-tongue.webp",
+  "orig_size": [
+   2162,
+   2073
+  ],
+  "subject_px": [
+   2162,
+   2073
+  ],
+  "scale": 0.17,
+  "bytes": 33880,
+  "sha256": "19d838b67ad9b65b5308b8c5c288a9959cbb05b8a82cbb2ad6b9b6aa81923e4b",
+  "alpha_transparent_pct": 54.6,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 1381.8,
+  "bundled_pack": "meme-doge",
+  "nearest_old": "pack30_dethuong_capybaraandco-33.webp.b64",
+  "nearest_dhash_dist": 13,
+  "nearest_new": "pack30_cuoi_meme-doge-that-aussie-smile.webp",
+  "nearest_new_dist": 14
+ },
+ {
+  "kind": "cho",
+  "emotion": "dethuong",
+  "slug": "frenchie-trio",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50412.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_dethuong_meme-doge-that-frenchie-trio.webp",
+  "orig_size": [
+   600,
+   447
+  ],
+  "subject_px": [
+   565,
+   433
+  ],
+  "scale": 0.64,
+  "bytes": 28620,
+  "sha256": "1f38a1b2bf370edd86492762c4d567eb5fd19bb3a8afeb25fab94663f759144d",
+  "alpha_transparent_pct": 60.5,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 937.5,
+  "bundled_pack": "meme-doge",
+  "nearest_old": "pack30_cuoi_sillygoofyhamster-24.webp.b64",
+  "nearest_dhash_dist": 15,
+  "nearest_new": "pack30_nghi_meme-meo-that-peeking-eyes.webp",
+  "nearest_new_dist": 17
+ },
+ {
+  "kind": "cho",
+  "emotion": "dethuong",
+  "slug": "puppy-lie-tilt",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50301.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_dethuong_meme-doge-that-puppy-lie-tilt.webp",
+  "orig_size": [
+   2716,
+   2749
+  ],
+  "subject_px": [
+   2712,
+   2737
+  ],
+  "scale": 0.13,
+  "bytes": 32124,
+  "sha256": "c926c6822a205bcac824b44fe06055df0e370c7bfd267078d8fdf3cc1ef2543a",
+  "alpha_transparent_pct": 57.8,
+  "removed_fragment_px": 429,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.0,
+   "bottom": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "sharpness": 624.5,
+  "bundled_pack": "meme-doge",
+  "nearest_old": "pack30_gian_aidaiduong-sua-gian.webp.b64",
+  "nearest_dhash_dist": 9,
+  "nearest_new": "pack30_nghi_meme-doge-that-pug-face.webp",
+  "nearest_new_dist": 14
+ },
+ {
+  "kind": "cho",
+  "emotion": "gian",
+  "slug": "pitbull-bark-jump",
+  "source": "pngimg.com images/animals/dog",
+  "source_url": "https://pngimg.com/uploads/dog/dog_PNG50293.png",
+  "license": "License unclear: pngimg.com /license returned 404 when checked 31/12/2026; source pngimg.com, no broader license claimed",
+  "file": "pack30_gian_meme-doge-that-pitbull-bark-jump.webp",
+  "orig_size": [
+   1951,
+   2023
+  ],
+  "subject_px": [
+   1951,
+   2023
+  ],
+  "scale": 0.18,
+  "bytes": 23820,
+  "sha256": "0c3b15bf8c0d8961d4487cfa0f4503a96db2bbf394e84cf5e3cee6046fd99698",
+  "alpha_transparent_pct": 68.8,
+  "removed_fragment_px": 0,
+  "white_outline_added": false,
+  "edge_cut_frac": {
+   "top": 0.003,
+   "bottom": 0.004,
+   "left": 0.0,
+   "right": 0.002
+  },
+  "sharpness": 1175.2,
+  "bundled_pack": "meme-doge",
+  "nearest_old": "pack30_cuoi_goose_honk-04.webp.b64",
+  "nearest_dhash_dist": 14,
+  "nearest_new": "pack30_dethuong_meme-meo-that-big-head-ginger.webp",
+  "nearest_new_dist": 18
  }
 ]
