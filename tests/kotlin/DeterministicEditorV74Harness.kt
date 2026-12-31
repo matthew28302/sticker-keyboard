@@ -1222,7 +1222,7 @@ fun main() {
             checkEq(
                 "doan Anh-Viet lag2 form=$form api34=$api34",
                 sim.text.toString(),
-                "xin chào ofice cook tiếng Việt database " +
+                "xin chào office cook tiếng Việt database " +
                     "được cố ",
             )
             check(

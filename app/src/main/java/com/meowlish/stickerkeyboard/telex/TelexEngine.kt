@@ -656,6 +656,18 @@ object TelexEngine {
             // (ajje/cajje/mazze/axxe, ke ca +s/d/ly/digit):
             // doi luon la escape huy dau.
             if (s[i] in "xjz") return false
+            // v7.5 oracle casse/caffe: dang hep ca+ss/ff+e
+            // cam cuoi token la escape huy dau user go that
+            // (ca+s=cá, s nua huy thanh cas, +e=case; ca+f=
+            // cà, f nua huy, +e=cafe), chot chu don case/
+            // cafe, khong khoi phuc doi. Ngoai dang hep nay
+            // chu doi literal van khoi phuc ke ca stem CV
+            // cung dang masse/basse/carre va stem dai
+            // giraffe/finesse/classes, hau to bien to
+            // passes/passed/asses (ma tran v5.7 khoa).
+            if (i == 2 && rest == "e" && s[0] == 'c' &&
+                s[1] == 'a' && s[i] in "sf"
+            ) return false
             val single = s.substring(0, i + 1) + "e"
             val stem = s.substring(0, i + 2) + "e"
             if (composeCached(single, false) !=
@@ -1441,13 +1453,29 @@ object TelexEngine {
         if (raw.isEmpty()) return raw
         return try {
             val lower = raw.lowercase()
-            // v7.5 oracle user "dung tu them dau chu gi
-            // het": dang chot dung bang chu dang hien thi,
-            // khong khoi phuc doi marker luc chot (casse
-            // hien case thi chot case, khong tu thanh
-            // casse muon; office hien ofice chot ofice,
-            // muon doi f literal go ba phim offfice).
-            applyCase(raw, stableDisplayLower(lower))
+            var commit = composeCached(lower, true)
+            val display = stableDisplayLower(lower)
+            if (commit != display) {
+                // v7.5: chot dung chu tren man hinh, khac
+                // biet duy nhat duoc phep la khoi phuc doi
+                // marker literal user go that (office hien
+                // ofice chot office, coffee/messenger/
+                // different tuong tu; ll/mm/pp khong phai
+                // marker nen display da nguyen doi). Doi la
+                // escape huy dau thi restoreDouble da tra
+                // false nen commit = display (casse chot
+                // case, caffe chot cafe, dessign chot
+                // design, musse chot muse), khong tu them
+                // dau/chu nao khac.
+                val restores = markerSites(lower)
+                    .count { it.restore }
+                if (commit.length - display.length != restores ||
+                    !restoreOnlyDiff(commit, display)
+                ) {
+                    commit = display
+                }
+            }
+            applyCase(raw, commit)
         } catch (e: RuntimeException) {
             raw
         }

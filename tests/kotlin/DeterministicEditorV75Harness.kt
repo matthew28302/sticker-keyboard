@@ -1442,7 +1442,7 @@ fun main() {
         "cuwwn" to "cuwn", "cawwn" to "cawn",
         "daddn" to "dadn", "caasz" to "câ",
         "coosf" to "cồ", "cowsx" to "cỡ",
-        "office" to "ofice", "coffee" to "cofee",
+        "office" to "office", "coffee" to "coffee",
         "database" to "database", "cook" to "cook",
     )
     for (form in Form.values()) {
@@ -1492,7 +1492,7 @@ fun main() {
             checkEq(
                 "doan Anh-Viet lag2 form=$form api34=$api34",
                 sim.text.toString(),
-                "xin chào ofice cook tiếng Việt database " +
+                "xin chào office cook tiếng Việt database " +
                     "được cố ",
             )
             check(

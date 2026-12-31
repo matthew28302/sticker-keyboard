@@ -161,8 +161,9 @@ telex_kt = (BASE / "telex/TelexEngine.kt").read_text()
 check("w don khong thanh u moc",
       'Triple("w", "ư"' not in telex_kt
       and 'Triple("uw", "ư"' in telex_kt)
-check("commit bang display",
-      "applyCase(raw, stableDisplayLower(lower))" in telex_kt)
+check("commit khoi phuc doi literal, escape chot don",
+      "restoreOnlyDiff(commit, display)" in telex_kt
+      and "applyCase(raw, commit)" in telex_kt)
 
 # Strings tieng Viet ro rang
 for name in ("import_telegram_button", "import_whatsapp_button",

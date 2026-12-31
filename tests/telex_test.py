@@ -652,6 +652,15 @@ def _restore_double(s, i):
         # doi luon la escape huy dau.
         if s[i] in "xjz":
             return False
+        # v7.5 oracle casse/caffe: dang hep ca+ss/ff+e cam
+        # cuoi token la escape huy dau (ca+s=cá, s nua huy
+        # thanh cas, +e=case), chot chu don, khong khoi
+        # phuc doi. Ngoai dang hep nay doi literal van khoi
+        # phuc ke ca stem CV masse/basse/carre va stem dai
+        # giraffe/finesse/classes (ma tran v5.7 khoa).
+        if i == 2 and rest == "e" and s[0] == "c" \
+                and s[1] == "a" and s[i] in "sf":
+            return False
         single = s[:i + 1] + "e"
         stem = s[:i + 2] + "e"
         if _compose_cached(single, False) \
@@ -1337,9 +1346,22 @@ def compose_for_commit(raw):
         return raw
     try:
         lower = raw.lower()
-        # v7.5 oracle: chot = display, khong khoi phuc
-        # doi marker (casse->case, office->ofice).
-        return _apply_case(raw, _stable_display_lower(lower))
+        commit = _compose_cached(lower, True)
+        display = _stable_display_lower(lower)
+        if commit != display:
+            # v7.5: chot dung chu tren man hinh, khac biet
+            # duy nhat duoc phep la khoi phuc doi marker
+            # literal user go that (office hien ofice chot
+            # office, coffee/messenger tuong tu). Doi escape
+            # huy dau thi _restore_double tra False nen
+            # commit = display (casse->case, caffe->cafe,
+            # dessign->design), khong tu them dau/chu khac.
+            restores = sum(1 for _k, _i, r in _marker_sites(lower)
+                           if r)
+            if len(commit) - len(display) != restores or \
+                    not _restore_only_diff(commit, display):
+                commit = display
+        return _apply_case(raw, commit)
     except Exception:
         return raw
 

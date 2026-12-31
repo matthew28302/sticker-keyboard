@@ -18,7 +18,10 @@ thoat huy dau, commit giu chu don (musses=muses, mussed=
 mused, mussely=musely, musse2=muse2, liffed=lifed). Ban
 don-stem da literal (giraffe/masse/finesse/mousse/amusse/
 confusse, ke ca +s/d: giraffes/masses) thi doi la chu doi
-that, commit khoi phuc doi nhu cu. Danh doi: posse/posses
+that, commit khoi phuc doi nhu cu. v7.5: dang hep
+ca+ss/ff+e (casse/caffe) la escape huy dau chot don
+case/cafe; stem CV khac (masse/basse) giu restore.
+Danh doi: posse/posses
 (don pose bi doc poe co dau) chot pose/poses va pierre/
 terre cung pierres/terres/pierre2 chot piere/tere/pieres/
 teres/piere2; muon doi that go ba phim marker (possse/
@@ -295,8 +298,11 @@ for suffix in ["e", "es", "ed", "ely", "e2", "eful", "ement"]:
                 raw = onset + vowel + marker * 2 + suffix
                 disp = compose(raw)
                 commit = compose_for_commit(raw)
+                # v7.5 oracle hep ca+ss/ff+e (casse/caffe)
+                # la escape du don-stem literal.
                 if compose(single) != compose(stem) \
-                        or marker in "xj":
+                        or marker in "xj" \
+                        or raw in ("casse", "caffe"):
                     n_escape += 1
                     check(f"ma tran escape {raw}", commit == disp,
                           f"disp {disp!r} commit {commit!r}")

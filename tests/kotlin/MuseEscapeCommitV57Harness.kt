@@ -5,6 +5,8 @@
 // mission/coffee/giraffe/masse, ke ca +s/d) van khoi phuc
 // doi. Danh doi pierre/terre (+pierres/terres/pierre2) chot
 // don; ba phim marker (pierrres/terrres) lay lai doi that.
+// v7.5: dang hep ca+ss/ff+e (casse/caffe) la escape
+// huy dau chot don case/cafe; stem CV khac giu restore.
 // Hau to khong bien to (mussel/possess/possession/
 // terrestrial/coffees/surreal) va er/est (lesser) giu doi.
 import com.meowlish.stickerkeyboard.telex.TelexEngine
@@ -159,8 +161,10 @@ fun main() {
         val disp = TelexEngine.compose(raw)
         val commit = TelexEngine.composeForCommit(raw)
         checks++
+        // v7.5 oracle hep ca+ss/ff+e (casse/caffe) escape.
         if (TelexEngine.compose(single) !=
-            TelexEngine.compose(stem) || marker in "xj"
+            TelexEngine.compose(stem) || marker in "xj" ||
+            raw == "casse" || raw == "caffe"
         ) {
             nEscape++
             if (commit != disp) {

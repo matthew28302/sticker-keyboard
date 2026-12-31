@@ -325,9 +325,10 @@ def main():
         got = kb.type(raw)
         if got != expected or compose(raw) != expected:
             n_fail += fail("named", raw, expected, got)
-    # v7.5 oracle: commit = display, khong khoi phuc doi
-    # marker (office->ofice, casse->case; doi literal go 3).
-    for raw, disp, commit in [("office", "ofice", "ofice"),
+    # v7.5: commit khoi phuc doi marker literal (office
+    # hien ofice chot office), doi escape huy dau stem CV
+    # + e cam chot don (casse->case, caffe o named tren).
+    for raw, disp, commit in [("office", "ofice", "office"),
                               ("casse", "case", "case"),
                               ("offfice", "office", "office"),
                               ("afuck", "afuck", "afuck")]:
