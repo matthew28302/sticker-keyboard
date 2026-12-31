@@ -116,19 +116,22 @@ object TelexEngine {
                 "u" to 0, "ua" to 0, "ui" to 0, "uy" to 1, "y" to 0,
                 "oai" to 1, "oay" to 1, "oeo" to 1, "uai" to 1,
                 "uay" to 1, "uya" to 1, "uyu" to 1, "iao" to 1,
+                // v7.5 oracle user: khong tu them mu/dau.
+                // ie/ye/uo/ue... giu nguyen chu thuong; chi
+                // iee/yee/uoo/uee (phim nguyen am doi that)
+                // moi thanh ie/yee/uo/ue co mu.
+                "ie" to 1, "ye" to 1, "uo" to 1, "ue" to 1,
+                "ieu" to 1, "yeu" to 1, "uoi" to 1, "uye" to 2,
             )) put(c, Triple(c, t, false))
             for ((c, r, t) in listOf(
                 Triple("aa", "â", 0), Triple("aau", "âu", 0),
                 Triple("aay", "ây", 0), Triple("aw", "ă", 0),
-                Triple("ee", "ê", 0), Triple("ew", "ê", 0),
+                Triple("ee", "ê", 0),
                 Triple("eeu", "êu", 0), Triple("iee", "iê", 1),
                 Triple("ieeu", "iêu", 1), Triple("oo", "ô", 0),
                 Triple("ooi", "ôi", 0), Triple("ow", "ơ", 0),
                 Triple("owi", "ơi", 0), Triple("oaw", "oă", 1),
-                Triple("uw", "ư", 0), Triple("w", "ư", 0),
-                Triple("wa", "ưa", 0),
-                Triple("wi", "ưi", 0), Triple("wo", "ươ", 1),
-                Triple("wu", "ưu", 0), Triple("uwa", "ưa", 0),
+                Triple("uw", "ư", 0), Triple("uwa", "ưa", 0),
                 Triple("uaw", "ưa", 0), Triple("uwi", "ưi", 0),
                 Triple("uow", "ươ", 1), Triple("uowi", "ươi", 1),
                 Triple("uoiw", "ươi", 1), Triple("woi", "ươi", 1),
@@ -142,7 +145,6 @@ object TelexEngine {
                 Triple("uwu", "ưu", 0), Triple("uuw", "ưu", 0),
                 Triple("uaay", "uây", 1), Triple("uouw", "ươu", 1),
                 Triple("oiw", "ơi", 0), Triple("uiw", "ưi", 0),
-                Triple("ewu", "êu", 0),
             )) put(c, Triple(r, t, true))
         }
     // v6.0 tha modifier tu do: doi nguyen am mu (aa/ee/oo) bi
@@ -150,9 +152,7 @@ object TelexEngine {
     // cua ewu. uee mo ho eu/ue xu ly theo onset o parseBody
     // (kuee=keu, huee=hue). Khong hoan vi tu do moi cluster.
     private val FREE_CLUSTER_ALIASES = mapOf(
-        "eue" to ("êu" to 0), "euw" to ("êu" to 0),
-        "uew" to ("êu" to 0), "weu" to ("êu" to 0),
-        "wue" to ("êu" to 0), "uwe" to ("êu" to 0),
+        "eue" to ("êu" to 0),
         "aua" to ("âu" to 0), "aya" to ("ây" to 0),
         "oio" to ("ôi" to 0), "eie" to ("iê" to 1),
         "ieue" to ("iêu" to 1), "eieu" to ("iêu" to 1),
@@ -1441,22 +1441,13 @@ object TelexEngine {
         if (raw.isEmpty()) return raw
         return try {
             val lower = raw.lowercase()
-            var commit = composeCached(lower, true)
-            val display = stableDisplayLower(lower)
-            if (commit != display) {
-                // v6.2: chot dung chu tren man hinh; khac biet
-                // duy nhat duoc phep la khoi phuc doi marker
-                // (office hien ofice chot office), con lai
-                // display cuu flicker la dang chot.
-                val restores = markerSites(lower)
-                    .count { it.restore }
-                if (commit.length - display.length != restores ||
-                    !restoreOnlyDiff(commit, display)
-                ) {
-                    commit = display
-                }
-            }
-            applyCase(raw, commit)
+            // v7.5 oracle user "dung tu them dau chu gi
+            // het": dang chot dung bang chu dang hien thi,
+            // khong khoi phuc doi marker luc chot (casse
+            // hien case thi chot case, khong tu thanh
+            // casse muon; office hien ofice chot ofice,
+            // muon doi f literal go ba phim offfice).
+            applyCase(raw, stableDisplayLower(lower))
         } catch (e: RuntimeException) {
             raw
         }

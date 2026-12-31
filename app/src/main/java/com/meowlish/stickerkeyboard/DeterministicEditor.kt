@@ -2210,6 +2210,63 @@ class DeterministicEditor {
     }
 
     /**
+     * Hoc dang editor tu anh chup da chung minh, tra do
+     * dich con tro ky vong do hoc dang (de noi goi dich
+     * RepairPlan da tinh truoc khi hoc theo cung delta).
+     *
+     * v7.5 vong 2 (tester FAIL): classify verdict repair
+     * (PARTIAL/NOT_DONE/DELETE_SWALLOWED/COMMIT_SWALLOWED)
+     * KHONG tu hoc dang nua. Hoc ngay trong classify lam
+     * classify khong idempotent: anh chup NFD dau thanh bi
+     * cat (chao->chao sac huyen, actual cha+U+0300 thieu o)
+     * classify cua so ngan PARTIAL plan dung, hoc dang
+     * a+huyen dich expectedCursor/editorTextLength, mo
+     * rong cua so classify lai cung editor thanh UNKNOWN
+     * plan null, bo repair; co con tro ngay thi
+     * partialReplaceRepair sau classify cung null vi
+     * expectedCursorPos cu lech dang da hoc. Nay classify
+     * verdict repair la ham thuan (goi bao nhieu lan, cua
+     * so ngan/dai, co/khong con tro deu cung verdict/plan),
+     * Service chi goi ham nay mot lan khi da quyet dinh
+     * repair that (khong hoan pending), truoc khi thuc thi
+     * repair de echo/con tro repair dung do dai that.
+     * Verdict OK van hoc ngay trong classify vi display
+     * dich da xac nhan nam trong editor.
+     */
+    fun noteReadbackForm(
+        snapshot: String,
+        display: String,
+    ): Int {
+        val before = expectedCursor
+        learnFormFromSuffix(snapshot, display)
+        return if (before >= 0 && expectedCursor >= 0) {
+            expectedCursor - before
+        } else {
+            0
+        }
+    }
+
+    /**
+     * Dich RepairPlan theo delta hoc dang
+     * [noteReadbackForm]: chi con tro dich ky vong dich
+     * theo extra dang vua hoc cua display moi; con tro cu/
+     * thuc te la vi tri raw da nam trong editor, khong doi
+     * (vd partial nguoiwf: plan truoc hoc old=actual=
+     * expected=5, hoc dau thanh delta=1 thi plan dung la
+     * old=actual=5, expected=6 nhu plan tinh sau khi hoc
+     * truoc day; dich ca ba lam echo repair lech mismatch).
+     */
+    fun shiftRepairPlan(
+        plan: RepairPlan,
+        delta: Int,
+    ): RepairPlan {
+        if (delta == 0 || plan.expectedCursor < 0) return plan
+        return plan.copy(
+            expectedCursor = plan.expectedCursor + delta,
+        )
+    }
+
+    /**
      * Con tro thuc te gan vi tri du doan trong bien extra
      * chua biet + lech dang tung ky tu: vi tri du doan da
      * tinh dang da hoc, extra thanh phan chua biet chi
@@ -2648,6 +2705,8 @@ class DeterministicEditor {
                 ReadbackVerdict.OK
             else -> ReadbackVerdict.UNKNOWN
         }
+        // Verdict repair khong hoc dang o day (idempotent,
+        // xem noteReadbackForm); OK da xac nhan moi hoc.
         when (verdict) {
             ReadbackVerdict.OK -> {
                 learnFormFromSuffix(
@@ -2657,31 +2716,6 @@ class DeterministicEditor {
                     actualCursor, wasCurrentExpected,
                     op.newDisplay,
                 )
-            }
-            ReadbackVerdict.NOT_DONE ->
-                learnFormFromSuffix(
-                    beforeCursor, op.oldDisplay,
-                )
-            ReadbackVerdict.DELETE_SWALLOWED ->
-                // Hoc dang ca duoi moi da chen (o^ phan ra)
-                // de con tro/echo repair dung do dai that.
-                learnFormFromSuffix(
-                    beforeCursor, corrupted,
-                )
-            ReadbackVerdict.COMMIT_SWALLOWED ->
-                learnFormFromSuffix(
-                    beforeCursor, prefix,
-                )
-            ReadbackVerdict.PARTIAL -> {
-                val plan = partialReplaceRepair(
-                    beforeCursor, op, actualCursor,
-                    expectedCursorPos, notDonePossible,
-                )
-                if (plan != null) {
-                    learnFormFromSuffix(
-                        beforeCursor, plan.actualDisplay,
-                    )
-                }
             }
             else -> Unit
         }
@@ -2892,6 +2926,8 @@ class DeterministicEditor {
                 AppendReadbackVerdict.NOT_DONE
             else -> AppendReadbackVerdict.UNKNOWN
         }
+        // Verdict repair khong hoc dang o day (idempotent,
+        // xem noteReadbackForm); OK da xac nhan moi hoc.
         when (verdict) {
             AppendReadbackVerdict.OK -> {
                 learnFormFromSuffix(
@@ -2901,21 +2937,6 @@ class DeterministicEditor {
                     actualCursor, wasCurrentExpected,
                     effectiveNew,
                 )
-            }
-            AppendReadbackVerdict.NOT_DONE ->
-                learnFormFromSuffix(
-                    beforeCursor, op.oldDisplay,
-                )
-            AppendReadbackVerdict.PARTIAL -> {
-                val plan = partialAppendRepair(
-                    beforeCursor, op, actualCursor,
-                    expectedCursorPos, notDonePossible,
-                )
-                if (plan != null) {
-                    learnFormFromSuffix(
-                        beforeCursor, plan.actualDisplay,
-                    )
-                }
             }
             else -> Unit
         }
@@ -3034,18 +3055,8 @@ class DeterministicEditor {
                 DeleteReadbackVerdict.OK
             else -> DeleteReadbackVerdict.UNKNOWN
         }
-        when (verdict) {
-            DeleteReadbackVerdict.NOT_DONE ->
-                learnFormFromSuffix(beforeCursor, tailBefore)
-            DeleteReadbackVerdict.PARTIAL -> {
-                if (partialRemaining != null) {
-                    learnFormFromSuffix(
-                        beforeCursor, partialRemaining,
-                    )
-                }
-            }
-            else -> Unit
-        }
+        // Verdict repair khong hoc dang o day (idempotent,
+        // xem noteReadbackForm); Service hoc khi repair that.
         return verdict
     }
 

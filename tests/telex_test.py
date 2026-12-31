@@ -120,22 +120,23 @@ for _c, _t in [("a",0),("ai",0),("ao",0),("au",0),("ay",0),
                ("o",0),("oa",1),("oe",1),("oi",0),
                ("u",0),("ua",0),("ui",0),("uy",1),("y",0),
                ("oai",1),("oay",1),("oeo",1),("uai",1),("uay",1),
-               ("uya",1),("uyu",1),("iao",1)]:
+               ("uya",1),("uyu",1),("iao",1),
+               ("ie",1),("ye",1),("uo",1),("ue",1),
+               ("ieu",1),("yeu",1),("uoi",1),("uye",2)]:
     _cl(_c, _c, _t)
 for _c, _r, _t in [
         ("aa","â",0),("aau","âu",0),("aay","ây",0),("aw","ă",0),
-        ("ee","ê",0),("ew","ê",0),("eeu","êu",0),
+        ("ee","ê",0),("eeu","êu",0),
         ("iee","iê",1),("ieeu","iêu",1),
         ("oo","ô",0),("ooi","ôi",0),("ow","ơ",0),("owi","ơi",0),
         ("oaw","oă",1),
-        ("uw","ư",0),("w","ư",0),("wa","ưa",0),
-        ("wi","ưi",0),("wo","ươ",1),("wu","ưu",0),
+        ("uw","ư",0),
         ("uwa","ưa",0),("uaw","ưa",0),("uwi","ưi",0),
         ("uow","ươ",1),("uowi","ươi",1),("uoiw","ươi",1),
-        ("woi","ươi",1),("uowu","ươu",1),("wou","ươu",1),
+        ("uowu","ươu",1),
         ("uoo","uô",1),("uooi","uôi",1),("uee","uê",1),
         ("uaa","uâ",1),("uyee","uyê",2),("yee","yê",1),
-        ("yeeu","yêu",1),("uayw","uây",1),("owu","ơu",0),("uwow","ươ",1),("uwu","ưu",0),("uuw","ưu",0),("uaay","uây",1),("uouw","ươu",1),("oiw","ơi",0),("uiw","ưi",0),("ewu","êu",0),
+        ("yeeu","yêu",1),("uayw","uây",1),("owu","ơu",0),("uwow","ươ",1),("uwu","ưu",0),("uuw","ưu",0),("uaay","uây",1),("uouw","ươu",1),("oiw","ơi",0),("uiw","ưi",0),
         ("uwowi","ươi",1),("uwowu","ươu",1)]:
     _cl(_c, _r, _t, explicit=True)
 # implicit cluster -> rendered ca ngang (hue=huê, chieu=chiêu:
@@ -151,8 +152,7 @@ IMPLICIT = {"ie": ("iê",1), "ye": ("yê",1), "uo": ("uô",1),
 # trong _parse_body (kuee=keu vi k khong dung truoc ue,
 # huee=hue giu nguyen).
 FREE_CLUSTER_ALIASES = {
-    "eue": ("êu", 0), "euw": ("êu", 0), "uew": ("êu", 0),
-    "weu": ("êu", 0), "wue": ("êu", 0), "uwe": ("êu", 0),
+    "eue": ("êu", 0),
     "aua": ("âu", 0), "aya": ("ây", 0), "oio": ("ôi", 0),
     "eie": ("iê", 1), "ieue": ("iêu", 1), "eieu": ("iêu", 1),
     "ueye": ("uyê", 2), "ouo": ("uô", 1),
@@ -1337,25 +1337,9 @@ def compose_for_commit(raw):
         return raw
     try:
         lower = raw.lower()
-        commit = _compose_cached(lower, True)
-        display = _stable_display_lower(lower)
-        if commit != display:
-            # v6.2: chot dung chu tren man hinh. Khac biet duy
-            # nhat duoc phep la khoi phuc doi marker (office:
-            # hien ofice, chot office); con lai display cuu
-            # flicker (tuowtfd=tườtd, nguyeenxl=nguyễnl) phai
-            # la dang chot, khong nhay nguoc ve literal o space.
-            # Dang chot chi khac display o chu marker doi
-            # khoi phuc: xoa dung so chu doi do (chu thu hai
-            # cua cap marker) khoi dang chot phai ra display.
-            # Vi tri site tinh theo raw khong dung duoc khi
-            # segment truoc collapse (nguyeenxoffice).
-            restores = sum(1 for _k, _i, r in _marker_sites(lower)
-                           if r)
-            if len(commit) - len(display) != restores or \
-                    not _restore_only_diff(commit, display):
-                commit = display
-        return _apply_case(raw, commit)
+        # v7.5 oracle: chot = display, khong khoi phuc
+        # doi marker (casse->case, office->ofice).
+        return _apply_case(raw, _stable_display_lower(lower))
     except Exception:
         return raw
 

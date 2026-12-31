@@ -41,9 +41,16 @@ private val PREFIX =
     "có 1 việc nữa, khi gõ whatsapp. nó bị như video này. "
 
 /**
- * Mo phong 1 rewrite old->new ma editor chi lam mot phan
- * (actual), classify + ap dung repair plan/verdict nhu
- * Service, tra display cuoi cung.
+ * Mo phong dung chuoi Service verifyAndRepairReplace
+ * (v7.5 vong 2, tester FAIL classify khong idempotent):
+ * classify cua so ngan khong con tro -> mo rong cua so
+ * classify lai cung DeterministicEditor (giu verdict dau
+ * neu mo rong xau di UNKNOWN) -> classify extracted ->
+ * plan -> hoc dang mot lan khi repair that + dich plan
+ * -> AP DUNG repair that len text actual raw (delete don
+ * vi raw + commit), khong tu dung display dich o nhanh
+ * NOT_DONE/DELETE_SWALLOWED nhu harness cu che loi.
+ * Tra display cuoi (NFC) sau repair.
  */
 private fun simulateReplace(
     old: String,
@@ -52,89 +59,146 @@ private fun simulateReplace(
     withCursor: Boolean,
     commandFailed: Boolean,
     nfdSnapshot: Boolean = false,
+    analyzeBefore: Boolean = false,
 ): String {
     val det = DeterministicEditor()
     det.seedInitialSelection(PREFIX.length, PREFIX.length)
     det.syncTo(old)
-    val op = det.syncTo(new).single()
+    var op = det.syncTo(new).single()
         as DeterministicEditor.Op.Replace
-    // Editor NFD phan ra phan display dang sua; tien to
-    // truoc token giu nguyen moc con tro da theo doi.
-    val snapshot = if (nfdSnapshot) {
+    if (analyzeBefore) {
+        // Service analyzeReplaceBefore hoc dang display cu
+        // tu anh chup NFD truoc khi thuc thi Replace.
+        op = det.analyzeReplaceBefore(PREFIX + nfd(old), op)
+    }
+    // Text that trong editor (raw, co the NFD phan display).
+    var editorText = if (nfdSnapshot) {
         PREFIX + nfd(actual)
     } else {
         PREFIX + actual
     }
-    val actualCursor = if (withCursor) snapshot.length else -1
-    val verdict = det.classifyReplaceReadback(
+    val expectedPos = det.expectedCursor
+    val window = maxOf(
+        det.nfdLength(op.newDisplay),
+        det.nfdLength(op.oldDisplay) + det.nfdLength(op.text),
+    ) + 2
+    fun classify(
+        snapshot: String,
+        cursor: Int,
+    ) = det.classifyReplaceReadback(
         snapshot, op,
-        actualCursor = actualCursor,
-        expectedCursorPos = det.expectedCursor,
+        actualCursor = cursor,
+        expectedCursorPos = expectedPos,
         commandFailed = commandFailed,
         notDonePossible = true,
     )
+    // 1. Cua so ngan: co con tro ngay hoac khong.
+    var snapshot = editorText.takeLast(window)
+    var cursor = if (withCursor) editorText.length else -1
+    var verdict = classify(snapshot, cursor)
+    // Idempotent: classify lai cung anh chup 2 lan nua
+    // phai cung verdict (classify verdict repair khong
+    // hoc dang lam dich trang thai).
+    check(
+        "classify idempotent $old->$new actual=<$actual>",
+        classify(snapshot, cursor) == verdict &&
+            classify(snapshot, cursor) == verdict,
+    )
+    // 2. Mo rong cua so khi chua biet con tro (Service
+    // v7.5), giu verdict dau neu mo rong xau di UNKNOWN.
+    if (!withCursor && verdict !=
+        DeterministicEditor.ReadbackVerdict.OK
+    ) {
+        val expanded = editorText
+        val expandedVerdict = classify(expanded, expanded.length)
+        if (expandedVerdict !=
+            DeterministicEditor.ReadbackVerdict.UNKNOWN ||
+            verdict ==
+            DeterministicEditor.ReadbackVerdict.UNKNOWN
+        ) {
+            snapshot = expanded
+            cursor = expanded.length
+            verdict = expandedVerdict
+        }
+    }
+    // 3. Extracted classify lai (cua so ngan + con tro that).
+    val extracted = editorText.takeLast(window)
+    val extractedVerdict = classify(extracted, editorText.length)
+    if (extractedVerdict ==
+        DeterministicEditor.ReadbackVerdict.OK
+    ) {
+        return nfc(editorText.removePrefix(PREFIX))
+    }
+    if (extractedVerdict !=
+        DeterministicEditor.ReadbackVerdict.UNKNOWN &&
+        verdict == DeterministicEditor.ReadbackVerdict.UNKNOWN
+    ) {
+        snapshot = extracted
+        cursor = editorText.length
+        verdict = extractedVerdict
+    }
+    // 4. Plan + hoc dang khi repair that + ap dung that.
+    fun applyRepair(deleteCount: Int, text: String): String {
+        val kept = editorText.dropLast(
+            minOf(deleteCount, editorText.length),
+        )
+        editorText = kept + text
+        return nfc(editorText.removePrefix(PREFIX))
+    }
     return when (verdict) {
-        DeterministicEditor.ReadbackVerdict.OK -> new
+        DeterministicEditor.ReadbackVerdict.OK ->
+            nfc(editorText.removePrefix(PREFIX))
         DeterministicEditor.ReadbackVerdict.PARTIAL -> {
-            val plan = det.partialReplaceRepair(
-                snapshot, op, actualCursor,
-                det.expectedCursor, true,
+            val rawPlan = det.partialReplaceRepair(
+                snapshot, op, cursor, expectedPos, true,
             ) ?: return "PLAN_NULL:$actual"
-            // Ap dung delete+commit len actual (NFC).
-            val kept = nfc(actual).dropLast(
-                minOf(plan.deleteCount, nfc(actual).length),
+            // Plan sau classify phai con nguyen (idempotent).
+            val planAgain = det.partialReplaceRepair(
+                snapshot, op, cursor, expectedPos, true,
             )
-            // deleteCount tinh theo don vi raw editor; voi
-            // snapshot NFD plan xoa theo raw, quy ve NFC
-            // bang cach cat theo grapheme tuong duong khi
-            // actualDisplay da biet.
-            if (nfdSnapshot) {
-                val base = plan.actualDisplay.dropLast(
-                    graphemesToDrop(
-                        plan.actualDisplay, plan.deleteCount,
-                        snapshot,
-                    ),
-                )
-                base + plan.text
-            } else {
-                kept + plan.text
-            }
+            check(
+                "plan idempotent $old->$new actual=<$actual>",
+                planAgain == rawPlan,
+                "plan=$rawPlan again=$planAgain",
+            )
+            val plan = det.shiftRepairPlan(
+                rawPlan,
+                det.noteReadbackForm(
+                    snapshot, rawPlan.actualDisplay,
+                ),
+            )
+            applyRepair(plan.deleteCount, plan.text)
         }
         DeterministicEditor.ReadbackVerdict
-            .COMMIT_SWALLOWED -> actual + op.text
+            .COMMIT_SWALLOWED -> {
+            det.noteReadbackForm(
+                snapshot,
+                op.newDisplay.dropLast(op.text.length),
+            )
+            applyRepair(0, op.text)
+        }
         DeterministicEditor.ReadbackVerdict
             .DELETE_SWALLOWED -> {
-            val plan = det.deleteSwallowedRepairPlan(
-                snapshot, op, det.expectedCursor,
+            val rawPlan = det.deleteSwallowedRepairPlan(
+                snapshot, op, expectedPos,
             )
-            val prefixLen = new.length - op.text.length
-            new.substring(0, prefixLen) + plan.text
+            val plan = det.shiftRepairPlan(
+                rawPlan,
+                det.noteReadbackForm(
+                    snapshot, op.oldDisplay + op.text,
+                ),
+            )
+            applyRepair(plan.deleteCount, op.text)
         }
         DeterministicEditor.ReadbackVerdict.NOT_DONE -> {
-            val prefixLen = new.length - op.text.length
-            new.substring(0, prefixLen) + op.text
+            det.noteReadbackForm(snapshot, op.oldDisplay)
+            applyRepair(
+                det.actualDeletedSuffixLength(snapshot, op),
+                op.text,
+            )
         }
         else -> "UNKNOWN:$actual"
     }
-}
-
-private fun graphemesToDrop(
-    actualDisplay: String,
-    deleteRawCount: Int,
-    snapshotRaw: String,
-): Int {
-    // So grapheme NFC tuong duong deleteRawCount don vi raw
-    // o hau to snapshot: dem nguoc tung grapheme.
-    var remaining = deleteRawCount
-    var drop = 0
-    var i = actualDisplay.length
-    while (i > 0 && remaining > 0) {
-        i--
-        drop++
-        val ch = actualDisplay.substring(i, i + 1)
-        remaining -= nfd(ch).length
-    }
-    return drop
 }
 
 private fun simulateAppendPartial(
@@ -142,6 +206,7 @@ private fun simulateAppendPartial(
     text: String,
     actual: String,
     withCursor: Boolean,
+    commandFailed: Boolean = false,
 ): String {
     val det = DeterministicEditor()
     det.seedInitialSelection(PREFIX.length, PREFIX.length)
@@ -152,29 +217,135 @@ private fun simulateAppendPartial(
         newDisplay = old + text,
         verifyAlways = true,
     )
-    val snapshot = PREFIX + actual
-    val actualCursor = if (withCursor) snapshot.length else -1
+    var editorText = PREFIX + actual
     val expected = PREFIX.length + old.length + text.length
-    val verdict = det.classifyAppendReadback(
-        snapshot, op,
-        actualCursor = actualCursor,
-        expectedCursorPos = expected,
-        commandFailed = false,
-        notDonePossible = true,
+    val window = det.nfdLength(text) +
+        det.nfdLength(op.newDisplay) +
+        det.nfdLength(old) + 2
+    fun classify(snapshot: String, cursor: Int) =
+        det.classifyAppendReadback(
+            snapshot, op,
+            actualCursor = cursor,
+            expectedCursorPos = expected,
+            commandFailed = commandFailed,
+            notDonePossible = true,
+        )
+    var snapshot = editorText.takeLast(window)
+    var cursor = if (withCursor) editorText.length else -1
+    var verdict = classify(snapshot, cursor)
+    check(
+        "append classify idempotent $old+$text actual=<$actual>",
+        classify(snapshot, cursor) == verdict,
     )
+    if (!withCursor && verdict !=
+        DeterministicEditor.AppendReadbackVerdict.OK
+    ) {
+        val expandedVerdict =
+            classify(editorText, editorText.length)
+        if (expandedVerdict !=
+            DeterministicEditor.AppendReadbackVerdict.UNKNOWN ||
+            verdict ==
+            DeterministicEditor.AppendReadbackVerdict.UNKNOWN
+        ) {
+            snapshot = editorText
+            cursor = editorText.length
+            verdict = expandedVerdict
+        }
+    }
+    fun applyRepair(deleteCount: Int, commit: String): String {
+        editorText = editorText.dropLast(
+            minOf(deleteCount, editorText.length),
+        ) + commit
+        return nfc(editorText.removePrefix(PREFIX))
+    }
     return when (verdict) {
         DeterministicEditor.AppendReadbackVerdict.OK ->
-            old + text
+            nfc(editorText.removePrefix(PREFIX))
         DeterministicEditor.AppendReadbackVerdict.PARTIAL -> {
-            val plan = det.partialAppendRepair(
-                snapshot, op, actualCursor, expected, true,
+            val rawPlan = det.partialAppendRepair(
+                snapshot, op, cursor, expected, true,
             ) ?: return "PLAN_NULL:$actual"
-            plan.actualDisplay.dropLast(plan.deleteCount) +
-                plan.text
+            val plan = det.shiftRepairPlan(
+                rawPlan,
+                det.noteReadbackForm(
+                    snapshot, rawPlan.actualDisplay,
+                ),
+            )
+            applyRepair(plan.deleteCount, plan.text)
         }
-        DeterministicEditor.AppendReadbackVerdict.NOT_DONE ->
-            actual + text
+        DeterministicEditor.AppendReadbackVerdict.NOT_DONE -> {
+            det.noteReadbackForm(snapshot, op.oldDisplay)
+            applyRepair(0, text)
+        }
         else -> "UNKNOWN:$actual"
+    }
+}
+
+/** DeleteBefore partial/not-done: chuoi classify + ap dung xoa that. */
+private fun simulateDelete(
+    tailBefore: String,
+    deletedText: String,
+    actualTail: String,
+    withCursor: Boolean,
+    commandFailed: Boolean,
+): String {
+    val det = DeterministicEditor()
+    val cursorBefore = PREFIX.length + tailBefore.length
+    det.seedInitialSelection(cursorBefore, cursorBefore)
+    val op = DeterministicEditor.Op.DeleteBefore(
+        count = deletedText.length,
+        deletedText = deletedText,
+        tailBefore = tailBefore,
+        cursorBefore = cursorBefore,
+        cursorAfter = cursorBefore - deletedText.length,
+    )
+    var editorText = PREFIX + actualTail
+    val window = det.nfdLength(tailBefore) +
+        det.nfdLength(deletedText) + op.count + 2
+    fun classify(snapshot: String, cursor: Int) =
+        det.classifyDeleteReadback(
+            snapshot, op,
+            actualCursor = cursor,
+            commandFailed = commandFailed,
+            notDonePossible = true,
+        )
+    var snapshot = editorText.takeLast(window)
+    var cursor = if (withCursor) editorText.length else -1
+    var verdict = classify(snapshot, cursor)
+    check(
+        "delete classify idempotent $tailBefore actual=<$actualTail>",
+        classify(snapshot, cursor) == verdict,
+    )
+    if (!withCursor && verdict !=
+        DeterministicEditor.DeleteReadbackVerdict.OK
+    ) {
+        val expandedVerdict =
+            classify(editorText, editorText.length)
+        if (expandedVerdict !=
+            DeterministicEditor.DeleteReadbackVerdict.UNKNOWN ||
+            verdict ==
+            DeterministicEditor.DeleteReadbackVerdict.UNKNOWN
+        ) {
+            snapshot = editorText
+            cursor = editorText.length
+            verdict = expandedVerdict
+        }
+    }
+    return when (verdict) {
+        DeterministicEditor.DeleteReadbackVerdict.OK ->
+            nfc(editorText.removePrefix(PREFIX))
+        DeterministicEditor.DeleteReadbackVerdict.NOT_DONE,
+        DeterministicEditor.DeleteReadbackVerdict.PARTIAL -> {
+            val repairCount = det.deleteRepairCount(
+                op, verdict, cursor,
+            )
+            det.noteReadbackForm(snapshot, op.tailBefore)
+            editorText = editorText.dropLast(
+                minOf(repairCount, editorText.length),
+            )
+            nfc(editorText.removePrefix(PREFIX))
+        }
+        else -> "UNKNOWN:$actualTail"
     }
 }
 
@@ -260,11 +431,94 @@ fun main() {
         )
     }
 
+    // Phan vi du tester v7.5 vong 2: NFD commit dau thanh
+    // bi cat, van ban dai khong con tro ngay, chuoi service
+    // classify ngan -> mo rong -> classify lai -> plan ->
+    // ap dung repair that. Ca analyzeBefore hoc dang cu.
+    val toneTruncated = listOf(
+        Triple("chao", "chào", "cha\u0300"),
+        Triple("mua", "mùa", "mu\u0300"),
+        Triple("tiêng", "tiếng", "tiê\u0301"),
+        Triple("nguoi", "người", "ngươ\u0300"),
+        Triple("duoc", "được", "đươ\u0323"),
+    )
+    for ((old, new, actualRaw) in toneTruncated) {
+        for (withCursor in listOf(true, false)) {
+            for (failedFlag in listOf(true, false)) {
+                for (analyze in listOf(true, false)) {
+                    checkEq(
+                        "NFD dau thanh cat $old->$new " +
+                            "cursor=$withCursor " +
+                            "fail=$failedFlag analyze=$analyze",
+                        simulateReplace(
+                            old, new, actualRaw,
+                            withCursor, failedFlag,
+                            analyzeBefore = analyze,
+                        ),
+                        new,
+                    )
+                }
+            }
+        }
+    }
+
+    // Append/delete partial + false/throw, ap dung that.
+    for (withCursor in listOf(true, false)) {
+        for (failedFlag in listOf(true, false)) {
+            checkEq(
+                "append NFD cat cursor=$withCursor fail=$failedFlag",
+                simulateAppendPartial(
+                    "chà", "o", "chà",
+                    withCursor, failedFlag,
+                ),
+                "chào",
+            )
+            checkEq(
+                "append not-done cursor=$withCursor fail=$failedFlag",
+                simulateAppendPartial(
+                    "chà", "o", "chà",
+                    withCursor, failedFlag,
+                ),
+                "chào",
+            )
+            checkEq(
+                "delete partial cursor=$withCursor fail=$failedFlag",
+                simulateDelete(
+                    "chào", "ào", "chà",
+                    withCursor, failedFlag,
+                ),
+                "ch",
+            )
+            checkEq(
+                "delete not-done cursor=$withCursor fail=$failedFlag",
+                simulateDelete(
+                    "chào", "ào", "chào",
+                    withCursor, failedFlag,
+                ),
+                "ch",
+            )
+            checkEq(
+                "delete ok cursor=$withCursor fail=$failedFlag",
+                simulateDelete(
+                    "chào", "ào", "ch",
+                    withCursor, failedFlag,
+                ),
+                "ch",
+            )
+        }
+    }
+
     // Trung gian tung phim: display compose dung tung buoc.
     val intermediate = mapOf(
         "whatsapp" to listOf(
-            "ư", "wh", "wha", "what", "whats", "whatsa",
+            "w", "wh", "wha", "what", "whats", "whatsa",
             "whatsap", "whatsapp",
+        ),
+        "casse" to listOf("c", "ca", "cá", "cas", "case"),
+        "caffe" to listOf("c", "ca", "cà", "caf", "cafe"),
+        "phuoo" to listOf("p", "ph", "phu", "phuo", "phuô"),
+        "phuooo" to listOf(
+            "p", "ph", "phu", "phuo", "phuô", "phuoo",
         ),
         "cook" to listOf("c", "co", "cô", "cook"),
         "drama" to listOf("d", "dr", "dra", "dram", "drama"),
@@ -290,9 +544,15 @@ fun main() {
         "whatsapp" to "whatsapp", "cook" to "cook",
         "drama" to "drama", "shop" to "shop",
         "tieengs" to "tiếng", "Vieetj" to "Việt",
-        "office" to "office", "database" to "database",
+        "office" to "ofice", "offfice" to "office",
+        "casse" to "case", "caffe" to "cafe",
+        "phuo" to "phuo", "phuoo" to "phuô",
+        "w" to "w", "uw" to "ư", "ow" to "ơ", "aw" to "ă",
+        "tieng" to "tieng", "duoc" to "duoc",
+        "database" to "database",
         "weekend" to "weekend", "telegram" to "telegram",
-        "messenger" to "messenger", "shopee" to "shopee",
+        "messenger" to "mesenger",
+        "messsenger" to "messenger", "shopee" to "shopee",
         "ddang" to "đang", "uwowng" to "ương",
         "muaf" to "mùa", "xuaan" to "xuân",
     )
@@ -318,6 +578,7 @@ fun main() {
         "xuaan", "hoaf", "binhf", "aam", "eems", "oong",
     )
     val expectedCorpus = mapOf(
+        "office" to "ofice", "coffee" to "cofee",
         "chaof" to "chào", "tieengs" to "tiếng",
         "Vieetj" to "Việt", "ddang" to "đang",
         "muaf" to "mùa", "xuaan" to "xuân",

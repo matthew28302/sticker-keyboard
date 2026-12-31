@@ -6520,8 +6520,18 @@ class StickerKeyboardService : InputMethodService() {
             // con tro thuc te.
             val expandedWindow = expectedCursorPos + window
             readVerifySnapshot(ic, expandedWindow)?.let {
-                snapshot = it
-                verdict = classify(snapshot)
+                val expandedVerdict = classify(it)
+                // v7.5 vong 2: mo rong xau di thanh UNKNOWN
+                // thi giu verdict/anh chup dau da chung minh
+                // repair, khong bo repair vi cua so dai.
+                if (expandedVerdict !=
+                    DeterministicEditor.ReadbackVerdict.UNKNOWN ||
+                    verdict ==
+                    DeterministicEditor.ReadbackVerdict.UNKNOWN
+                ) {
+                    snapshot = it
+                    verdict = expandedVerdict
+                }
             }
         }
         val repairVerdicts = setOf(
@@ -6630,21 +6640,37 @@ class StickerKeyboardService : InputMethodService() {
                 abandonToken()
                 return VerifyOutcome.ABANDONED
             }
+            // Hoc dang mot lan khi da quyet dinh repair
+            // that (classify verdict repair khong tu hoc,
+            // idempotent - xem DeterministicEditor
+            // .noteReadbackForm), dich plan theo delta hoc.
             when (verdict) {
                 DeterministicEditor.ReadbackVerdict
-                    .NOT_DONE -> repairDeleteCommit(
-                    detEditor.actualDeletedSuffixLength(
-                        snapshot.text, op,
-                    ),
-                    op.text,
-                )
+                    .NOT_DONE -> {
+                    detEditor.noteReadbackForm(
+                        snapshot.text, op.oldDisplay,
+                    )
+                    repairDeleteCommit(
+                        detEditor.actualDeletedSuffixLength(
+                            snapshot.text, op,
+                        ),
+                        op.text,
+                    )
+                }
                 DeterministicEditor.ReadbackVerdict
                     .DELETE_SWALLOWED -> {
-                    val plan =
+                    val rawPlan =
                         detEditor.deleteSwallowedRepairPlan(
                             snapshot.text, op,
                             currentExpected(),
                         )
+                    val plan = detEditor.shiftRepairPlan(
+                        rawPlan,
+                        detEditor.noteReadbackForm(
+                            snapshot.text,
+                            op.oldDisplay + op.text,
+                        ),
+                    )
                     val tailLength =
                         plan.actualCursor - plan.oldCursor
                     val deleteCount =
@@ -6664,15 +6690,26 @@ class StickerKeyboardService : InputMethodService() {
                     }
                 }
                 DeterministicEditor.ReadbackVerdict
-                    .COMMIT_SWALLOWED ->
+                    .COMMIT_SWALLOWED -> {
+                    detEditor.noteReadbackForm(
+                        snapshot.text,
+                        op.newDisplay.dropLast(op.text.length),
+                    )
                     repairDeleteCommit(0, op.text)
+                }
                 DeterministicEditor.ReadbackVerdict
                     .PARTIAL -> {
-                    val plan = detEditor.partialReplaceRepair(
+                    val rawPlan = detEditor.partialReplaceRepair(
                         snapshot.text, op,
                         snapshot.actualCursor,
                         currentExpected(), true,
                     ) ?: return VerifyOutcome.DONE
+                    val plan = detEditor.shiftRepairPlan(
+                        rawPlan,
+                        detEditor.noteReadbackForm(
+                            snapshot.text, rawPlan.actualDisplay,
+                        ),
+                    )
                     repairDeleteCommit(
                         plan.deleteCount, plan.text,
                     )
@@ -6783,8 +6820,17 @@ class StickerKeyboardService : InputMethodService() {
         ) {
             val expandedWindow = expectedCursorPos + window
             readVerifySnapshot(ic, expandedWindow)?.let {
-                snapshot = it
-                verdict = classify(snapshot)
+                val expandedVerdict = classify(it)
+                if (expandedVerdict !=
+                    DeterministicEditor.AppendReadbackVerdict
+                        .UNKNOWN ||
+                    verdict ==
+                    DeterministicEditor.AppendReadbackVerdict
+                        .UNKNOWN
+                ) {
+                    snapshot = it
+                    verdict = expandedVerdict
+                }
             }
         }
         val repairVerdicts = setOf(
@@ -6884,6 +6930,9 @@ class StickerKeyboardService : InputMethodService() {
             when (verdict) {
                 DeterministicEditor.AppendReadbackVerdict
                     .NOT_DONE -> {
+                    detEditor.noteReadbackForm(
+                        snapshot.text, op.oldDisplay,
+                    )
                     try {
                         ic.commitText(op.text, 1)
                     } catch (e: Exception) {
@@ -6892,11 +6941,17 @@ class StickerKeyboardService : InputMethodService() {
                 }
                 DeterministicEditor.AppendReadbackVerdict
                     .PARTIAL -> {
-                    val plan = detEditor.partialAppendRepair(
+                    val rawPlan = detEditor.partialAppendRepair(
                         snapshot.text, op,
                         snapshot.actualCursor,
                         currentExpected(), true,
                     ) ?: return VerifyOutcome.DONE
+                    val plan = detEditor.shiftRepairPlan(
+                        rawPlan,
+                        detEditor.noteReadbackForm(
+                            snapshot.text, rawPlan.actualDisplay,
+                        ),
+                    )
                     safeBeginBatchEdit(ic)
                     try {
                         if (plan.deleteCount > 0) {
@@ -7005,8 +7060,17 @@ class StickerKeyboardService : InputMethodService() {
             readVerifySnapshot(
                 ic, op.cursorBefore + window,
             )?.let {
-                snapshot = it
-                verdict = classify(snapshot)
+                val expandedVerdict = classify(it)
+                if (expandedVerdict !=
+                    DeterministicEditor.DeleteReadbackVerdict
+                        .UNKNOWN ||
+                    verdict ==
+                    DeterministicEditor.DeleteReadbackVerdict
+                        .UNKNOWN
+                ) {
+                    snapshot = it
+                    verdict = expandedVerdict
+                }
             }
         }
         val repairVerdicts = setOf(
@@ -7077,6 +7141,9 @@ class StickerKeyboardService : InputMethodService() {
             if (repairCount <= 0) {
                 return VerifyOutcome.DONE
             }
+            val learnDelta = detEditor.noteReadbackForm(
+                snapshot.text, op.tailBefore,
+            )
             try {
                 ic.deleteSurroundingText(repairCount, 0)
             } catch (e: Exception) {
@@ -7098,7 +7165,8 @@ class StickerKeyboardService : InputMethodService() {
                         oldCursor = op.cursorBefore,
                         actualCursor =
                             op.cursorAfter + repairCount,
-                        expectedCursor = op.cursorAfter,
+                        expectedCursor =
+                            op.cursorAfter + learnDelta,
                     ),
                     batchId,
                 )

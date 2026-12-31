@@ -577,14 +577,21 @@ private class Sim(
         var snap = readSnapshot(window)
             ?: return Outcome.READBACK_NULL
         var verdict = classify(snap)
-        if (verdict ==
-            DeterministicEditor.ReadbackVerdict.UNKNOWN &&
-            commandFailed && snap.cursor < 0 &&
+        if (verdict !=
+            DeterministicEditor.ReadbackVerdict.OK &&
+            snap.cursor < 0 &&
             expectedPos >= 0 && snap.text.length >= window
         ) {
             readSnapshot(expectedPos + window)?.let {
-                snap = it
-                verdict = classify(snap)
+                val expandedVerdict = classify(it)
+                if (expandedVerdict !=
+                    DeterministicEditor.ReadbackVerdict.UNKNOWN ||
+                    verdict ==
+                    DeterministicEditor.ReadbackVerdict.UNKNOWN
+                ) {
+                    snap = it
+                    verdict = expandedVerdict
+                }
             }
         }
         val repairVerdicts = setOf(
@@ -621,6 +628,7 @@ private class Sim(
             DeterministicEditor.ReadbackVerdict.UNKNOWN ->
                 Outcome.DONE
             DeterministicEditor.ReadbackVerdict.NOT_DONE -> {
+                det.noteReadbackForm(snap.text, op.oldDisplay)
                 repairDeleteCommit(
                     correctedDelete(), op.text,
                     op.selectionLength,
@@ -640,8 +648,14 @@ private class Sim(
             }
             DeterministicEditor.ReadbackVerdict
                 .DELETE_SWALLOWED -> {
-                val plan = det.deleteSwallowedRepairPlan(
+                val rawPlan = det.deleteSwallowedRepairPlan(
                     snap.text, op, currentExpected(),
+                )
+                val plan = det.shiftRepairPlan(
+                    rawPlan,
+                    det.noteReadbackForm(
+                        snap.text, op.oldDisplay + op.text,
+                    ),
                 )
                 val tailLength =
                     plan.actualCursor - plan.oldCursor
@@ -667,6 +681,10 @@ private class Sim(
             }
             DeterministicEditor.ReadbackVerdict
                 .COMMIT_SWALLOWED -> {
+                det.noteReadbackForm(
+                    snap.text,
+                    op.newDisplay.dropLast(op.text.length),
+                )
                 repairDeleteCommit(0, op.text, op.selectionLength)
                 val after = afterVerdict()
                     ?: return Outcome.READBACK_NULL
@@ -682,10 +700,16 @@ private class Sim(
                 Outcome.DONE
             }
             DeterministicEditor.ReadbackVerdict.PARTIAL -> {
-                val plan = det.partialReplaceRepair(
+                val rawPlan = det.partialReplaceRepair(
                     snap.text, op, snap.cursor,
                     currentExpected(), commandFailed,
                 ) ?: return Outcome.DONE
+                val plan = det.shiftRepairPlan(
+                    rawPlan,
+                    det.noteReadbackForm(
+                        snap.text, rawPlan.actualDisplay,
+                    ),
+                )
                 repairDeleteCommit(
                     plan.deleteCount, plan.text,
                     op.selectionLength,
@@ -733,14 +757,23 @@ private class Sim(
         var snap = readSnapshot(window)
             ?: return Outcome.READBACK_NULL
         var verdict = classify(snap)
-        if (verdict ==
-            DeterministicEditor.AppendReadbackVerdict.UNKNOWN &&
-            commandFailed && snap.cursor < 0 &&
+        if (verdict !=
+            DeterministicEditor.AppendReadbackVerdict.OK &&
+            snap.cursor < 0 &&
             expectedPos >= 0 && snap.text.length >= window
         ) {
             readSnapshot(expectedPos + window)?.let {
-                snap = it
-                verdict = classify(snap)
+                val expandedVerdict = classify(it)
+                if (expandedVerdict !=
+                    DeterministicEditor.AppendReadbackVerdict
+                        .UNKNOWN ||
+                    verdict ==
+                    DeterministicEditor.AppendReadbackVerdict
+                        .UNKNOWN
+                ) {
+                    snap = it
+                    verdict = expandedVerdict
+                }
             }
         }
         if (commandFailed &&
@@ -773,6 +806,7 @@ private class Sim(
                 Outcome.DONE
             DeterministicEditor.AppendReadbackVerdict
                 .NOT_DONE -> {
+                det.noteReadbackForm(snap.text, op.oldDisplay)
                 val oldS = selStart; val oldE = selEnd
                 commitAtSelection(op.text)
                 record(oldS, oldE)
@@ -791,10 +825,16 @@ private class Sim(
             }
             DeterministicEditor.AppendReadbackVerdict
                 .PARTIAL -> {
-                val plan = det.partialAppendRepair(
+                val rawPlan = det.partialAppendRepair(
                     snap.text, op, snap.cursor,
                     currentExpected(), commandFailed,
                 ) ?: return Outcome.DONE
+                val plan = det.shiftRepairPlan(
+                    rawPlan,
+                    det.noteReadbackForm(
+                        snap.text, rawPlan.actualDisplay,
+                    ),
+                )
                 repairDeleteCommit(plan.deleteCount, plan.text)
                 if (plan.oldCursor >= 0) {
                     det.noteRepairEcho(plan, batchId)
@@ -844,14 +884,23 @@ private class Sim(
         var snap = readSnapshot(window)
             ?: return Outcome.READBACK_NULL
         var verdict = classify(snap)
-        if (verdict ==
-            DeterministicEditor.DeleteReadbackVerdict.UNKNOWN &&
-            commandFailed && snap.cursor < 0 &&
+        if (verdict !=
+            DeterministicEditor.DeleteReadbackVerdict.OK &&
+            snap.cursor < 0 &&
             op.cursorBefore >= 0 && snap.text.length >= window
         ) {
             readSnapshot(op.cursorBefore + window)?.let {
-                snap = it
-                verdict = classify(snap)
+                val expandedVerdict = classify(it)
+                if (expandedVerdict !=
+                    DeterministicEditor.DeleteReadbackVerdict
+                        .UNKNOWN ||
+                    verdict ==
+                    DeterministicEditor.DeleteReadbackVerdict
+                        .UNKNOWN
+                ) {
+                    snap = it
+                    verdict = expandedVerdict
+                }
             }
         }
         if (commandFailed &&
@@ -888,6 +937,9 @@ private class Sim(
                     op, verdict, snap.cursor,
                 )
                 if (repairCount <= 0) return Outcome.DONE
+                val learnDelta = det.noteReadbackForm(
+                    snap.text, op.tailBefore,
+                )
                 val oldS = selStart; val oldE = selEnd
                 deleteBeforeSelection(repairCount)
                 record(oldS, oldE)
@@ -901,7 +953,7 @@ private class Sim(
                             repairCount, "", op.deletedText,
                             op.cursorBefore,
                             op.cursorAfter + repairCount,
-                            op.cursorAfter,
+                            op.cursorAfter + learnDelta,
                         ),
                         batchId,
                     )
@@ -1170,7 +1222,7 @@ fun main() {
             checkEq(
                 "doan Anh-Viet lag2 form=$form api34=$api34",
                 sim.text.toString(),
-                "xin chào office cook tiếng Việt database " +
+                "xin chào ofice cook tiếng Việt database " +
                     "được cố ",
             )
             check(

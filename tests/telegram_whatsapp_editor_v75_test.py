@@ -143,6 +143,26 @@ check("mo rong cua so verdict chua OK",
       and "ReadbackVerdict.OK" in service_kt)
 check("khong gach chan composing moi",
       "setComposingText" not in det_kt)
+# Vong 2 tester FAIL: classify verdict repair khong hoc
+# dang (idempotent), Service hoc mot lan khi repair that
+# + dich plan, mo rong xau di UNKNOWN thi giu verdict dau.
+check("classify repair khong hoc dang",
+      det_kt.count("learnFormFromSuffix") == 4
+      and "fun noteReadbackForm" in det_kt
+      and "fun shiftRepairPlan" in det_kt)
+check("service hoc dang khi repair that",
+      service_kt.count("noteReadbackForm") >= 7
+      and service_kt.count("shiftRepairPlan") >= 3)
+check("mo rong giu verdict dau neu UNKNOWN",
+      service_kt.count("expandedVerdict") >= 3)
+# Oracle user: w/o don giu nguyen, khong implicit mu,
+# commit = display khong khoi phuc doi marker.
+telex_kt = (BASE / "telex/TelexEngine.kt").read_text()
+check("w don khong thanh u moc",
+      'Triple("w", "ư"' not in telex_kt
+      and 'Triple("uw", "ư"' in telex_kt)
+check("commit bang display",
+      "applyCase(raw, stableDisplayLower(lower))" in telex_kt)
 
 # Strings tieng Viet ro rang
 for name in ("import_telegram_button", "import_whatsapp_button",
