@@ -109,13 +109,14 @@ check("B3 settled tap guard + replay guard",
 
 # Residual executeDetOps
 exec_block = service[service.index("    private fun executeDetOps"):
-                     service.index("private fun verifyAndRepairReplace")]
+                     service.index("    /** Anh chup hau kiem")]
 check("replaceText range chung minh ngoai bien fallback",
       "rangeProvenStale" in exec_block
       and "readTextBeforeCursor" in exec_block)
-check("replaceText catch fallback",
+check("replaceText throw hau kiem nhu false",
       "catch (e: Exception)" in exec_block
-      and "useReplaceText = false" in exec_block)
+      and "commandFailed = true" in exec_block
+      and "useReplaceText = false" not in exec_block)
 check("replaceText hau kiem nhu fallback",
       exec_block.count("replaceOpsToVerify.add(") == 1
       and "verifyAndRepairReplace(ic, op, commandFailed)" in service)

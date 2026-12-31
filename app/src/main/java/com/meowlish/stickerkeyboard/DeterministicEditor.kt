@@ -59,6 +59,19 @@ import java.text.Normalizer
  * delete+commit dung 1 lan); lenh tra true ma anh chup cu
  * van UNKNOWN (editor bat dong bo, khong sua mu).
  *
+ * v7.1 vong 4 (tester FAIL ngoai cong chinh): hau kiem
+ * append/replace khong gioi han do dai van ban (suffix +
+ * con tro extracted, cua so mo rong khong tran khi mo ho),
+ * throw di hau kiem nhu false (khong fallback mu), partial
+ * insert/delete/truncated chung minh duoc bang ung vien
+ * display thuc te + con tro thi repair dung 1 lan, editor
+ * phan ra mot phan (co sac = co^ + dau sac) hoc dang tung
+ * ky tu + thanh phan modifier/tone rieng thay vi nhi phan
+ * NFC/full-NFD. DeleteBefore false/throw hau kiem, readback
+ * null + false hoan hau kiem sang op sau (van null thi bo
+ * token truoc khi op sau xoa nham), clear echo tre sau token
+ * moi khop theo duoi da go/extra thuc te.
+ *
  * Trang thai: [sentDisplay], [expectedCursor], hang doi echo
  * ky vong + stale (echo tre sau reset/gui khong de token moi),
  * vung chon biet, [committedTail]. Logic thuan, harness JVM
@@ -114,6 +127,14 @@ class DeterministicEditor {
             override val selectionLength: Int = 0,
             // So lan DEL grapheme tuong duong phim cung.
             val keyDeletePresses: Int = count,
+            // Hau kiem khi delete tra false/throw hoac chu
+            // xoa co dang chua hoc: chu sap xoa (NFC), duoi
+            // theo doi truoc khi xoa va con tro du doan
+            // truoc/sau de chung minh nuot/partial.
+            val deletedText: String = "",
+            val tailBefore: String = "",
+            val cursorBefore: Int = -1,
+            val cursorAfter: Int = -1,
         ) : Op()
 
         /**
@@ -181,27 +202,66 @@ class DeterministicEditor {
         private set
 
     /**
-     * Editor chuan hoa van ban commit thanh NFD (co^ luu
-     * c+o+U+0302): do dai that trong editor lon hon do dai
-     * NFC cua display. Hoc tu hau kiem/echo, reset khi doi
-     * o. [editorFormKnown] khi da co bang chung dang NFC
-     * hoac NFD de khoi doc lai hau kiem moi append co dau.
+     * Dang luu tru thuc te cua editor, hoc tung ky tu +
+     * tung thanh phan: modifier (mu/breve/horn: a^/a(/o+)
+     * va tone (dau thanh) phan ra doc lap. Editor phan ra
+     * mot phan luu co sac = co^ + dau sac (modifier gop,
+     * tone tach, extra 1) khong phai NFC (extra 0) cung
+     * khong phai full-NFD (extra 2): nhi phan cu hoc sai
+     * ca hai chieu gay mismatch-reset/delete nham. null =
+     * chua co bang chung thanh phan do. [learnedCharForm]
+     * la dang raw tung ky tu da chung minh bang readback
+     * (ke ca ky tu lech quy luat thanh phan).
      */
-    var editorDecomposes: Boolean = false
-        private set
-    var editorFormKnown: Boolean = false
-        private set
+    private var modifierDecomposes: Boolean? = null
+    private var toneDecomposes: Boolean? = null
+    private val learnedCharForm = mutableMapOf<String, String>()
+
+    /** Co it nhat mot thanh phan/ky tu phan ra da chung minh. */
+    val editorDecomposes: Boolean
+        get() = modifierDecomposes == true ||
+            toneDecomposes == true ||
+            learnedCharForm.any { (ch, raw) ->
+                raw.length > ch.length
+            }
+
+    /** Da biet ca hai thanh phan modifier + tone. */
+    val editorFormKnown: Boolean
+        get() = modifierDecomposes != null &&
+            toneDecomposes != null
 
     /**
-     * Chenh lech gia dinh (con tro that - [expectedCursor])
-     * neu editor phan ra NFD ma chua hoc duoc: cong don
-     * extra phan ra cua moi sua doi ke tu moc vi tri that
-     * gan nhat. Hoc duoc dang NFD thi dich moi vi tri/ky
-     * vong echo theo chenh lech nay roi ve 0.
+     * Extra phan ra chua tinh vao vi tri du doan, tach
+     * modifier/tone: vi tri du doan tinh theo dang da hoc
+     * (thanh phan da biet tinh thang vao do dai), chi thanh
+     * phan chua biet moi con extra gia dinh o day. Hoc duoc
+     * thanh phan nao thi dich moi vi tri/ky vong theo dung
+     * phan extra cua thanh phan do roi xoa phan do.
      */
-    private var unaccountedExtra: Int = 0
-    private var segmentStartExtra: Int = 0
-    private var possibleClearExtra: Int = 0
+    data class ExtraParts(
+        val modifier: Int = 0,
+        val tone: Int = 0,
+    ) {
+        operator fun plus(other: ExtraParts) = ExtraParts(
+            modifier + other.modifier, tone + other.tone,
+        )
+        operator fun minus(other: ExtraParts) = ExtraParts(
+            modifier - other.modifier, tone - other.tone,
+        )
+        val isZero: Boolean get() = modifier == 0 && tone == 0
+        val maxExtra: Int get() = modifier + tone
+        fun coerceNonNegative() = ExtraParts(
+            modifier.coerceAtLeast(0), tone.coerceAtLeast(0),
+        )
+    }
+
+    private var unaccountedExtra: ExtraParts = ExtraParts()
+    private var segmentStartExtra: ExtraParts = ExtraParts()
+    private var possibleClearExtra: ExtraParts = ExtraParts()
+
+    /** Clear tre vua xu ly: replay cung transition la echo
+     *  trung lap, khong reset token moi. */
+    private var lastStaleClearOldStart: Int = -1
 
     /** Chuan hoa NFC de so sanh readback/display hai dang. */
     fun nfc(text: String): String =
@@ -213,16 +273,100 @@ class DeterministicEditor {
 
     fun nfdLength(text: String): Int = nfd(text).length
 
-    /** So UTF-16 tang them khi [text] bi phan ra NFD. */
-    fun decomposedExtra(text: String): Int =
+    /** Extra toi da khi [text] bi phan ra full-NFD. */
+    fun fullDecomposedExtra(text: String): Int =
         nfd(text).length - text.length
 
     fun hasDecomposable(text: String): Boolean =
-        decomposedExtra(text) > 0
+        fullDecomposedExtra(text) > 0
 
-    /** Do dai that cua [text] trong editor theo dang da hoc. */
-    fun editorTextLength(text: String): Int =
-        if (editorDecomposes) nfd(text).length else text.length
+    private fun codePoints(text: String): List<String> {
+        val result = mutableListOf<String>()
+        var i = 0
+        while (i < text.length) {
+            val cp = Character.codePointAt(text, i)
+            val len = Character.charCount(cp)
+            result.add(text.substring(i, i + len))
+            i += len
+        }
+        return result
+    }
+
+    private fun hasModifierMark(cp: String): Boolean =
+        nfd(cp).any { it.code in MODIFIER_MARKS }
+
+    private fun hasToneMark(cp: String): Boolean =
+        nfd(cp).any { it.code in TONE_MARKS }
+
+    /** Extra modifier/tone toi da cua [text] (full-NFD). */
+    fun extraPartsOf(text: String): ExtraParts {
+        var modifier = 0
+        var tone = 0
+        for (cp in codePoints(nfc(text))) {
+            if (hasModifierMark(cp)) modifier++
+            if (hasToneMark(cp)) tone++
+        }
+        return ExtraParts(modifier, tone)
+    }
+
+    /**
+     * Extra chua biet cua [text]: ky tu da hoc dang thi
+     * extra da tinh thang vao [editorTextLength], thanh
+     * phan da biet cung vay; chi ky tu chua hoc thuoc
+     * thanh phan chua biet moi con extra gia dinh.
+     */
+    fun unaccountedPartsOf(text: String): ExtraParts {
+        var modifier = 0
+        var tone = 0
+        for (cp in codePoints(nfc(text))) {
+            if (learnedCharForm.containsKey(cp)) continue
+            if (modifierDecomposes == null &&
+                hasModifierMark(cp)
+            ) {
+                modifier++
+            }
+            if (toneDecomposes == null && hasToneMark(cp)) {
+                tone++
+            }
+        }
+        return ExtraParts(modifier, tone)
+    }
+
+    /** Moi ky tu phan ra duoc trong [text] da hoc dang that. */
+    fun formKnownFor(text: String): Boolean =
+        codePoints(nfc(text)).all { cp ->
+            !hasDecomposable(cp) ||
+                learnedCharForm.containsKey(cp)
+        }
+
+    /**
+     * Do dai du doan that cua [text] trong editor: ky tu
+     * da hoc dung dang raw da chung minh, ky tu chua hoc
+     * dung quy luat thanh phan da biet (thanh phan chua
+     * biet tam tinh gop, phan chenh lech nam o
+     * [unaccountedPartsOf]).
+     */
+    fun editorTextLength(text: String): Int {
+        var length = 0
+        for (cp in codePoints(nfc(text))) {
+            val learned = learnedCharForm[cp]
+            length += when {
+                learned != null -> learned.length
+                else -> cp.length +
+                    (if (modifierDecomposes == true &&
+                        hasModifierMark(cp)
+                    ) 1 else 0) +
+                    (if (toneDecomposes == true &&
+                        hasToneMark(cp)
+                    ) 1 else 0)
+            }
+        }
+        return length
+    }
+
+    /** Extra du doan that cua [text] theo dang da hoc. */
+    fun decomposedExtra(text: String): Int =
+        editorTextLength(text) - nfc(text).length
 
     /**
      * Do dai that cua hau to [snapshot] tuong duong NFC voi
@@ -299,14 +443,14 @@ class DeterministicEditor {
         // = vi tri luu + extra tuong ung neu editor phan ra
         // ma chua hoc. Hoc duoc thi dich vi tri theo extra
         // roi xoa extra ve 0.
-        var extraFromStart: Int = 0,
-        var extraFromEnd: Int = 0,
-        var extraToStart: Int = 0,
-        var extraToEnd: Int = 0,
-        var batchExtraFromStart: Int = extraFromStart,
-        var batchExtraFromEnd: Int = extraFromEnd,
-        var batchExtraToStart: Int = extraToStart,
-        var batchExtraToEnd: Int = extraToEnd,
+        var extraFromStart: ExtraParts = ExtraParts(),
+        var extraFromEnd: ExtraParts = ExtraParts(),
+        var extraToStart: ExtraParts = ExtraParts(),
+        var extraToEnd: ExtraParts = ExtraParts(),
+        var batchExtraFromStart: ExtraParts = extraFromStart,
+        var batchExtraFromEnd: ExtraParts = extraFromEnd,
+        var batchExtraToStart: ExtraParts = extraToStart,
+        var batchExtraToEnd: ExtraParts = extraToEnd,
     )
 
     private val expectedEchoes = ArrayDeque<EchoExpectation>()
@@ -408,6 +552,31 @@ class DeterministicEditor {
     private var segmentStartCursor: Int = -1
     private var lastOpWasBoundary: Boolean = false
 
+    /**
+     * Moc bat dau doan go gan day (truoc/sau boundary,
+     * dau token, commit ngoai) kem extra gia dinh tai moc:
+     * clear tre cua nut gui app co oldSel dung mot moc nay
+     * (gui truoc space thi moc truoc space, gui sau space
+     * thi moc dau token) trong khi con tro da tien xa hon.
+     * Chi moc segment moi vao danh sach, khong phai moi
+     * vi tri con tro, de tap/clear tin hien tai (oldSel =
+     * con tro hien tai) khong bi nuot.
+     */
+    private val segmentStartCandidates =
+        mutableListOf<Pair<Int, ExtraParts>>()
+
+    private fun addSegmentCandidate(
+        position: Int,
+        extra: ExtraParts,
+    ) {
+        if (position < 0) return
+        segmentStartCandidates.removeAll { it.first == position }
+        segmentStartCandidates.add(position to extra)
+        while (segmentStartCandidates.size > 16) {
+            segmentStartCandidates.removeAt(0)
+        }
+    }
+
     /** Chuyen doi echo vua tieu thu gan nhat: replay dung
      *  nguyen chuyen doi do khi con tro da o dich la echo
      *  trung lap cua editor, khong reset token. */
@@ -437,88 +606,322 @@ class DeterministicEditor {
         unknownCursorOffset = 0
     }
 
-    private fun shiftExpectationByExtra(e: EchoExpectation) {
-        e.fromStart += e.extraFromStart
-        if (e.fromEnd >= 0) e.fromEnd += e.extraFromEnd
-        if (!e.clearToZero) {
-            e.toStart += e.extraToStart
-            e.toEnd += e.extraToEnd
-        }
-        e.batchFromStart += e.batchExtraFromStart
-        if (e.batchFromEnd >= 0) {
-            e.batchFromEnd += e.batchExtraFromEnd
-        }
-        if (!e.clearToZero) {
-            e.batchToStart += e.batchExtraToStart
-            if (e.batchToEnd >= 0) {
-                e.batchToEnd += e.batchExtraToEnd
-            }
-        }
-        e.extraFromStart = 0
-        e.extraFromEnd = 0
-        e.extraToStart = 0
-        e.extraToEnd = 0
-        e.batchExtraFromStart = 0
-        e.batchExtraFromEnd = 0
-        e.batchExtraToStart = 0
-        e.batchExtraToEnd = 0
-    }
-
     /**
-     * Bang chung editor phan ra NFD: dich moi vi tri dang
-     * tinh theo NFC sang vi tri that trong editor (con tro,
-     * vung chon thu gon/duoi autocomplete bat dau tai con
-     * tro, moc segment/clear, offset chua biet, toan bo ky
-     * vong echo song/stale/chain theo extra tung diem).
-     * Tu day moi do dai tinh bang [editorTextLength].
+     * Hoc duoc thanh phan modifier/tone: dich moi vi tri
+     * du doan theo dung phan extra cua thanh phan do
+     * (phan ra thi cong, gop thi khong cong) roi xoa phan
+     * do khoi extra gia dinh cua moi ky vong. Thanh phan
+     * con lai chua biet van nam trong extra gia dinh de
+     * echo/readback sau hoc tiep, khong ep nhi phan.
      */
-    fun noteEditorDecomposes() {
-        if (editorDecomposes) {
-            editorFormKnown = true
-            return
-        }
-        editorDecomposes = true
-        editorFormKnown = true
+    private fun applyLearnedComponents(
+        modifierLearned: Boolean,
+        toneLearned: Boolean,
+    ) {
+        if (!modifierLearned && !toneLearned) return
+        fun contribution(parts: ExtraParts): Int =
+            (if (modifierLearned &&
+                modifierDecomposes == true
+            ) parts.modifier else 0) +
+                (if (toneLearned &&
+                    toneDecomposes == true
+                ) parts.tone else 0)
+        fun cleared(parts: ExtraParts): ExtraParts =
+            ExtraParts(
+                if (modifierLearned) 0 else parts.modifier,
+                if (toneLearned) 0 else parts.tone,
+            )
         val cursorBefore = expectedCursor
+        val cursorShift = contribution(unaccountedExtra)
         if (expectedCursor >= 0) {
-            expectedCursor += unaccountedExtra
+            expectedCursor += cursorShift
         }
         if (selectionStart >= 0 &&
             selectionStart == cursorBefore
         ) {
-            selectionStart += unaccountedExtra
+            selectionStart += cursorShift
         }
-        if (selectionEnd >= 0 && selectionEnd == cursorBefore) {
-            selectionEnd += unaccountedExtra
+        if (selectionEnd >= 0 &&
+            selectionEnd == cursorBefore
+        ) {
+            selectionEnd += cursorShift
         }
         if (segmentStartCursor >= 0) {
-            segmentStartCursor += segmentStartExtra
+            segmentStartCursor +=
+                contribution(segmentStartExtra)
         }
         if (possibleClearFrom >= 0) {
-            possibleClearFrom += possibleClearExtra
+            possibleClearFrom +=
+                contribution(possibleClearExtra)
         }
-        unknownCursorOffset += unaccountedExtra
+        unknownCursorOffset += cursorShift
         for (queue in listOf(
             expectedEchoes, staleEchoes, consumedBatchStepChain,
         )) {
-            for (e in queue) shiftExpectationByExtra(e)
+            for (e in queue) {
+                e.fromStart += contribution(e.extraFromStart)
+                if (e.fromEnd >= 0) {
+                    e.fromEnd += contribution(e.extraFromEnd)
+                }
+                if (!e.clearToZero) {
+                    e.toStart += contribution(e.extraToStart)
+                    e.toEnd += contribution(e.extraToEnd)
+                }
+                e.batchFromStart +=
+                    contribution(e.batchExtraFromStart)
+                if (e.batchFromEnd >= 0) {
+                    e.batchFromEnd +=
+                        contribution(e.batchExtraFromEnd)
+                }
+                if (!e.clearToZero) {
+                    e.batchToStart +=
+                        contribution(e.batchExtraToStart)
+                    if (e.batchToEnd >= 0) {
+                        e.batchToEnd +=
+                            contribution(e.batchExtraToEnd)
+                    }
+                }
+                e.extraFromStart = cleared(e.extraFromStart)
+                e.extraFromEnd = cleared(e.extraFromEnd)
+                e.extraToStart = cleared(e.extraToStart)
+                e.extraToEnd = cleared(e.extraToEnd)
+                e.batchExtraFromStart =
+                    cleared(e.batchExtraFromStart)
+                e.batchExtraFromEnd =
+                    cleared(e.batchExtraFromEnd)
+                e.batchExtraToStart =
+                    cleared(e.batchExtraToStart)
+                e.batchExtraToEnd = cleared(e.batchExtraToEnd)
+            }
         }
-        unaccountedExtra = 0
-        segmentStartExtra = 0
-        possibleClearExtra = 0
-    }
-
-    /** Bang chung editor giu dang NFC cua chu co dau. */
-    fun noteEditorKeepsNfc() {
-        editorFormKnown = true
+        unaccountedExtra = cleared(unaccountedExtra)
+        segmentStartExtra = cleared(segmentStartExtra)
+        possibleClearExtra = cleared(possibleClearExtra)
     }
 
     /**
-     * Extra gia dinh sau mot sua doi: da hoc NFD thi do dai
-     * da that, extra ve 0; chua hoc thi cong don delta.
+     * Ghi bang chung thanh phan (null = khong co bang
+     * chung ve thanh phan do trong lan hoc nay). Bang
+     * chung mau thuan quy luat da hoc khong doi quy luat:
+     * ky tu le duoc sua bang correction tung ky tu o
+     * [learnFormFromRawSuffix], quy luat chung giu nguyen
+     * de cac ky tu khac khong lech theo mot ky tu le.
      */
-    private fun extraAfter(delta: Int): Int =
-        if (editorDecomposes) 0 else unaccountedExtra + delta
+    private fun learnComponentEvidence(
+        modifier: Boolean?,
+        tone: Boolean?,
+    ) {
+        var modifierLearned = false
+        var toneLearned = false
+        if (modifier != null && modifierDecomposes == null) {
+            modifierDecomposes = modifier
+            modifierLearned = true
+        }
+        if (tone != null && toneDecomposes == null) {
+            toneDecomposes = tone
+            toneLearned = true
+        }
+        applyLearnedComponents(modifierLearned, toneLearned)
+    }
+
+    /**
+     * Dich con tro/ky vong batch cuoi theo chenh lech
+     * extra thuc te cua mot ky tu lech quy luat thanh phan
+     * (da chung minh bang readback): vi tri truoc ky tu
+     * do khong doi, dich batch cuoi doi dung correction.
+     */
+    private fun applyActualExtraCorrection(correction: Int) {
+        if (correction == 0) return
+        val cursorBefore = expectedCursor
+        if (expectedCursor >= 0) {
+            expectedCursor += correction
+        }
+        if (selectionStart >= 0 &&
+            selectionStart == cursorBefore
+        ) {
+            selectionStart += correction
+        }
+        if (selectionEnd >= 0 &&
+            selectionEnd == cursorBefore
+        ) {
+            selectionEnd += correction
+        }
+        unknownCursorOffset += correction
+        val lastBatchId = expectedEchoes.lastOrNull()?.batchId
+            ?: return
+        for (e in expectedEchoes) {
+            if (e.batchId != lastBatchId) continue
+            val finalStep = !e.clearToZero &&
+                e.toStart == e.batchToStart &&
+                e.toEnd == e.batchToEnd
+            if (!e.clearToZero) {
+                e.batchToStart += correction
+                if (e.batchToEnd >= 0) {
+                    e.batchToEnd += correction
+                }
+            }
+            if (finalStep) {
+                e.toStart += correction
+                e.toEnd += correction
+            }
+        }
+    }
+
+    /** Can raw suffix thanh tung ky tu NFC cua [display]. */
+    private fun alignRawSegments(
+        raw: String,
+        display: String,
+    ): List<Pair<String, String>>? {
+        val cps = codePoints(display)
+        fun align(
+            index: Int,
+            rawPos: Int,
+        ): List<Pair<String, String>>? {
+            if (index == cps.size) {
+                return if (rawPos == raw.length) {
+                    emptyList()
+                } else {
+                    null
+                }
+            }
+            val cp = cps[index]
+            val maxLen = nfd(cp).length
+            for (len in cp.length..maxLen) {
+                if (rawPos + len > raw.length) break
+                val segment =
+                    raw.substring(rawPos, rawPos + len)
+                if (nfc(segment) != cp) continue
+                val rest = align(index + 1, rawPos + len)
+                if (rest != null) {
+                    return listOf(cp to segment) + rest
+                }
+            }
+            return null
+        }
+        return align(0, 0)
+    }
+
+    /**
+     * Hoc dang raw tung ky tu cua [display] tu hau to anh
+     * chup da chung minh la chu cua minh: can tung ky tu,
+     * ghi [learnedCharForm], suy bang chung modifier/tone
+     * (dau modifier/tone co mat dang ky tu rieng trong raw
+     * segment la thanh phan do phan ra, vang mat la gop).
+     * Ky tu lech quy luat thanh phan thi correction con
+     * tro theo so lan xuat hien trong duoi theo doi.
+     */
+    fun learnFormFromRawSuffix(
+        rawSnapshot: String,
+        display: String,
+    ): Boolean {
+        val displayNfc = nfc(display)
+        if (displayNfc.isEmpty() ||
+            !hasDecomposable(displayNfc)
+        ) {
+            return false
+        }
+        val rawLength = suffixActualLength(
+            rawSnapshot, displayNfc,
+        ) ?: return false
+        val rawSuffix = rawSnapshot.takeLast(rawLength)
+        val segments = alignRawSegments(rawSuffix, displayNfc)
+            ?: return false
+        var modifierEvidence: Boolean? = null
+        var toneEvidence: Boolean? = null
+        for ((cp, segment) in segments) {
+            if (hasModifierMark(cp)) {
+                modifierEvidence = segment.any {
+                    it.code in MODIFIER_MARKS
+                }
+            }
+            if (hasToneMark(cp)) {
+                toneEvidence = segment.any {
+                    it.code in TONE_MARKS
+                }
+            }
+        }
+        // Correction chi cho phan lech khoi quy luat thanh
+        // phan sau khi hoc: phan extra do thanh phan moi
+        // hoc da duoc applyLearnedComponents dich theo
+        // extra gia dinh, khong cong trung o day.
+        var correction = 0
+        val tail = committedTail
+        val occurrenceText = if (tail != null &&
+            tail.endsWith(displayNfc)
+        ) {
+            tail
+        } else {
+            displayNfc
+        }
+        for ((cp, segment) in segments) {
+            if (learnedCharForm.containsKey(cp)) continue
+            val expectedLength = cp.length +
+                (if (hasModifierMark(cp) &&
+                    (modifierEvidence ?: modifierDecomposes) ==
+                    true
+                ) 1 else 0) +
+                (if (hasToneMark(cp) &&
+                    (toneEvidence ?: toneDecomposes) == true
+                ) 1 else 0)
+            val delta = segment.length - expectedLength
+            if (delta != 0) {
+                val occurrences = codePoints(occurrenceText)
+                    .count { it == cp }
+                correction += delta * maxOf(1, occurrences)
+            }
+        }
+        for ((cp, segment) in segments) {
+            learnedCharForm[cp] = segment
+        }
+        learnComponentEvidence(
+            modifierEvidence, toneEvidence,
+        )
+        applyActualExtraCorrection(correction)
+        return true
+    }
+
+    /** Bang chung ca hai thanh phan deu phan ra (full-NFD). */
+    fun noteEditorDecomposes() {
+        learnComponentEvidence(true, true)
+    }
+
+    /** Bang chung ca hai thanh phan deu gop (NFC). */
+    fun noteEditorKeepsNfc() {
+        learnComponentEvidence(false, false)
+    }
+
+    /**
+     * Extra gia dinh sau mot sua doi theo delta thanh
+     * phan chua biet, khong am.
+     */
+    private fun extraAfter(
+        delta: ExtraParts,
+    ): ExtraParts =
+        (unaccountedExtra + delta).coerceNonNegative()
+
+    /** Gan extra da xoa vao thanh phan chua biet. */
+    private fun partsFromDeletedExtra(extra: Int): ExtraParts {
+        if (extra <= 0) return ExtraParts()
+        var remaining = extra
+        val modifier = if (modifierDecomposes == null) {
+            minOf(remaining, 1).also { remaining -= it }
+        } else {
+            0
+        }
+        val tone = if (toneDecomposes == null) {
+            remaining
+        } else {
+            0
+        }
+        return ExtraParts(modifier, tone)
+    }
+
+    /** Batch-id cua sua doi gan nhat da ghi ky vong echo. */
+    fun lastCreatedBatchId(): Int = batchIdCounter
+
+    /** Con extra thanh phan chua biet trong vi tri du doan. */
+    fun hasUnaccountedExtra(): Boolean =
+        !unaccountedExtra.isZero
 
     /**
      * Hoc diem bat dau tuyet doi [base] cua goc [baseId] tu
@@ -582,7 +985,7 @@ class DeterministicEditor {
         selectionEnd = end
         expectedCursor = if (start == end) start else -1
         autocompleteTail = false
-        unaccountedExtra = 0
+        unaccountedExtra = ExtraParts()
         newUnknownBase()
     }
 
@@ -851,11 +1254,12 @@ class DeterministicEditor {
         // Extra gia dinh NFD tai diem dau/cuoi va tung diem
         // trung gian (cap extraStart/extraEnd cung thu tu
         // intermediateSteps).
-        extraFromStart: Int = 0,
-        extraFromEnd: Int = extraFromStart,
-        extraToStart: Int = 0,
-        extraToEnd: Int = extraToStart,
-        intermediateExtras: List<Pair<Int, Int>> = emptyList(),
+        extraFromStart: ExtraParts = ExtraParts(),
+        extraFromEnd: ExtraParts = extraFromStart,
+        extraToStart: ExtraParts = ExtraParts(),
+        extraToEnd: ExtraParts = extraToStart,
+        intermediateExtras: List<Pair<ExtraParts, ExtraParts>> =
+            emptyList(),
     ) {
         // Op moi = da go tiep: clear echo cua lan gui truoc den
         // sau day la stale, khong phai clear cua tin hien tai.
@@ -869,7 +1273,7 @@ class DeterministicEditor {
         ) + intermediateExtras + listOf(
             extraToStart to extraToEnd,
         )
-        fun extraAt(index: Int): Pair<Int, Int> =
+        fun extraAt(index: Int): Pair<ExtraParts, ExtraParts> =
             pointExtras.getOrElse(index) {
                 extraToStart to extraToEnd
             }
@@ -990,16 +1394,20 @@ class DeterministicEditor {
         val tailText = newDisplay.substring(prefix)
         val extraBefore = unaccountedExtra
         val extraAfterSync = extraAfter(
-            decomposedExtra(newDisplay) - decomposedExtra(old),
+            unaccountedPartsOf(newDisplay) -
+                unaccountedPartsOf(old),
         )
-        val extraPrefix = if (editorDecomposes) {
-            0
-        } else {
-            extraBefore - decomposedExtra(deletedSuffix)
-        }
+        val extraPrefix = (extraBefore -
+            unaccountedPartsOf(deletedSuffix))
+            .coerceNonNegative()
         // Range tuyet doi cho replaceText API34 chi khi con tro
         // biet chac dang o cuoi display (thu gon tai
         // expectedCursor hoac duoi autocomplete bat dau tai do).
+        // Range tuyet doi tam tinh theo con tro du doan:
+        // Service chi dung replaceText khi anh chup hau
+        // to + vung chon extracted chung minh range con
+        // dung (extra thanh phan chua biet ma extracted
+        // khong doc duoc thi delete+commit tuong doi).
         val rangeKnown = expectedCursor >= 0 &&
             selectionStart == expectedCursor &&
             expectedCursor - deleteCount >= 0
@@ -1008,6 +1416,7 @@ class DeterministicEditor {
             // clear tre cua nut gui app (B3).
             segmentStartCursor = fromStart
             segmentStartExtra = extraBefore
+            addSegmentCandidate(fromStart, extraBefore)
         }
         lastOpWasBoundary = false
         val ops: List<Op> = if (deleteCount == 0) {
@@ -1158,10 +1567,10 @@ class DeterministicEditor {
         val (fromStart, fromEnd) = predictedFrom()
         val extraBefore = unaccountedExtra
         val replacingRange = hasSelectionRange
-        val extraAfterBoundary = when {
-            editorDecomposes -> 0
-            replacingRange -> decomposedExtra(text)
-            else -> extraBefore + decomposedExtra(text)
+        val extraAfterBoundary = if (replacingRange) {
+            unaccountedPartsOf(text)
+        } else {
+            extraBefore + unaccountedPartsOf(text)
         }
         if (!lastOpWasBoundary && sentDisplay.isEmpty() &&
             text.any { it.isLetterOrDigit() }
@@ -1171,10 +1580,14 @@ class DeterministicEditor {
             // newline/dau cau la separator tiep tuc tin cu,
             // khong ghi moc (tap ve moc do khong phai clear).
             segmentStartCursor = fromStart
-            segmentStartExtra =
-                if (replacingRange) 0 else extraBefore
+            segmentStartExtra = if (replacingRange) {
+                ExtraParts()
+            } else {
+                extraBefore
+            }
         }
         lastOpWasBoundary = true
+        addSegmentCandidate(fromStart, extraBefore)
         val unknownFrom = unknownCursorOffset
         expectedCursor = when {
             hasSelectionRange ->
@@ -1195,6 +1608,7 @@ class DeterministicEditor {
         selectionStart = expectedCursor
         selectionEnd = expectedCursor
         autocompleteTail = false
+        addSegmentCandidate(expectedCursor, extraAfterBoundary)
         recordEcho(
             fromStart, fromEnd, expectedCursor, expectedCursor,
             unknownFromStart = unknownFrom,
@@ -1203,10 +1617,16 @@ class DeterministicEditor {
                 unknownFrom + editorTextLength(text),
             unknownToEnd =
                 unknownFrom + editorTextLength(text),
-            extraFromStart =
-                if (replacingRange) 0 else extraBefore,
-            extraFromEnd =
-                if (replacingRange) 0 else extraBefore,
+            extraFromStart = if (replacingRange) {
+                ExtraParts()
+            } else {
+                extraBefore
+            },
+            extraFromEnd = if (replacingRange) {
+                ExtraParts()
+            } else {
+                extraBefore
+            },
             extraToStart = extraAfterBoundary,
             extraToEnd = extraAfterBoundary,
         )
@@ -1228,7 +1648,8 @@ class DeterministicEditor {
         val selLen = knownSelectionLength
         val (fromStart, fromEnd) = predictedFrom()
         segmentStartCursor = start
-        segmentStartExtra = 0
+        segmentStartExtra = ExtraParts()
+        addSegmentCandidate(start, ExtraParts())
         lastOpWasBoundary = false
         moveQueueToStale()
         sentDisplay = display
@@ -1237,11 +1658,7 @@ class DeterministicEditor {
         } else {
             -1
         }
-        unaccountedExtra = if (editorDecomposes) {
-            0
-        } else {
-            decomposedExtra(display)
-        }
+        unaccountedExtra = unaccountedPartsOf(display)
         selectionStart = expectedCursor
         selectionEnd = expectedCursor
         autocompleteTail = false
@@ -1255,8 +1672,8 @@ class DeterministicEditor {
                 unknownFromEnd = -1,
                 unknownToStart = editorTextLength(display),
                 unknownToEnd = editorTextLength(display),
-                extraFromStart = 0,
-                extraFromEnd = 0,
+                extraFromStart = ExtraParts(),
+                extraFromEnd = ExtraParts(),
                 extraToStart = unaccountedExtra,
                 extraToEnd = unaccountedExtra,
             )
@@ -1264,8 +1681,8 @@ class DeterministicEditor {
             recordEcho(
                 fromStart, fromEnd,
                 expectedCursor, expectedCursor,
-                extraFromStart = 0,
-                extraFromEnd = 0,
+                extraFromStart = ExtraParts(),
+                extraFromEnd = ExtraParts(),
                 extraToStart = unaccountedExtra,
                 extraToEnd = unaccountedExtra,
             )
@@ -1289,7 +1706,7 @@ class DeterministicEditor {
         val selLen = knownSelectionLength
         val (fromStart, fromEnd) = predictedFrom()
         abandonToken()
-        unaccountedExtra = 0
+        unaccountedExtra = ExtraParts()
         expectedCursor = start
         selectionStart = start
         selectionEnd = start
@@ -1328,11 +1745,21 @@ class DeterministicEditor {
         val (fromStart, fromEnd) = predictedFrom()
         val unknownFrom = unknownCursorOffset
         val extraBefore = unaccountedExtra
-        val extraAfterDelete = extraAfter(
-            -(count - deletedDisplayLength),
-        )
+        val tailBefore = committedTail ?: ""
         val tailSuffix = committedTail
             ?.takeLast(deletedDisplayLength)
+        val deletedParts = if (tailSuffix != null &&
+            tailSuffix.length == deletedDisplayLength
+        ) {
+            unaccountedPartsOf(tailSuffix)
+        } else {
+            partsFromDeletedExtra(
+                count - deletedDisplayLength,
+            )
+        }
+        val extraAfterDelete =
+            (extraBefore - deletedParts).coerceNonNegative()
+        val cursorBefore = expectedCursor
         shiftSelectionBefore(count)
         dropTailDisplay(deletedDisplayLength)
         unaccountedExtra = extraAfterDelete
@@ -1357,6 +1784,16 @@ class DeterministicEditor {
                 } else {
                     deletedDisplayLength
                 },
+                deletedText = if (tailSuffix != null &&
+                    tailSuffix.length == deletedDisplayLength
+                ) {
+                    tailSuffix
+                } else {
+                    ""
+                },
+                tailBefore = tailBefore,
+                cursorBefore = cursorBefore,
+                cursorAfter = selectionStart,
             ),
         )
     }
@@ -1403,13 +1840,20 @@ class DeterministicEditor {
         // Do dai NFC cua chu da xoa khi chu trong editor o
         // dang phan ra (co^ that 3 don vi, display 2).
         wordDisplayLength: Int = wordLength,
+        // Chu NFC da xoa de tru extra dung thanh phan.
+        wordText: String = "",
     ) {
         val (fromStart, fromEnd) = predictedFrom()
         val unknownFrom = unknownCursorOffset
         val extraBefore = unaccountedExtra
-        val extraAfterReadopt = extraAfter(
-            -(wordLength - wordDisplayLength),
-        )
+        val extraAfterReadopt = (extraBefore -
+            if (wordText.isNotEmpty()) {
+                unaccountedPartsOf(wordText)
+            } else {
+                partsFromDeletedExtra(
+                    wordLength - wordDisplayLength,
+                )
+            }).coerceNonNegative()
         shiftSelectionBefore(wordLength)
         dropTailDisplay(wordDisplayLength)
         sentDisplay = ""
@@ -1440,11 +1884,12 @@ class DeterministicEditor {
         val (fromStart, fromEnd) = predictedFrom()
         val unknownFrom = unknownCursorOffset
         val extraBefore = unaccountedExtra
-        val extraAfterExternal = when {
-            editorDecomposes -> 0
-            replacingRange -> decomposedExtra(text)
-            else -> extraBefore + decomposedExtra(text)
+        val extraAfterExternal = if (replacingRange) {
+            unaccountedPartsOf(text)
+        } else {
+            extraBefore + unaccountedPartsOf(text)
         }
+        addSegmentCandidate(fromStart, extraBefore)
         sentDisplay = ""
         autocompleteTail = false
         expectedCursor = when {
@@ -1473,9 +1918,9 @@ class DeterministicEditor {
             unknownToEnd =
                 unknownFrom + editorTextLength(text),
             extraFromStart =
-                if (replacingRange) 0 else extraBefore,
+                if (replacingRange) ExtraParts() else extraBefore,
             extraFromEnd =
-                if (replacingRange) 0 else extraBefore,
+                if (replacingRange) ExtraParts() else extraBefore,
             extraToStart = extraAfterExternal,
             extraToEnd = extraAfterExternal,
         )
@@ -1490,9 +1935,10 @@ class DeterministicEditor {
         val (fromStart, fromEnd) = predictedFrom()
         val unknownFrom = unknownCursorOffset
         val extraBefore = unaccountedExtra
-        val extraAfterDelete = extraAfter(
-            -(count - deletedDisplayLength),
-        )
+        val extraAfterDelete = (extraBefore -
+            partsFromDeletedExtra(
+                count - deletedDisplayLength,
+            )).coerceNonNegative()
         shiftSelectionBefore(count)
         dropTailDisplay(deletedDisplayLength)
         unaccountedExtra = extraAfterDelete
@@ -1534,14 +1980,16 @@ class DeterministicEditor {
         possibleClearBaseId = unknownBaseId
         possibleClearExtra = unaccountedExtra
         segmentStartCursor = -1
-        segmentStartExtra = 0
+        segmentStartExtra = ExtraParts()
+        segmentStartCandidates.clear()
+        lastStaleClearOldStart = -1
         lastOpWasBoundary = false
         sentDisplay = ""
         autocompleteTail = false
         expectedCursor = -1
         selectionStart = -1
         selectionEnd = -1
-        unaccountedExtra = 0
+        unaccountedExtra = ExtraParts()
         moveQueueToStale()
         val sentMs = nowMsProvider()
         lastBatchSentMs = sentMs
@@ -1646,7 +2094,7 @@ class DeterministicEditor {
         possibleClearFrom = -1
         possibleClearUnknownOffset = -1
         possibleClearBaseId = -1
-        possibleClearExtra = 0
+        possibleClearExtra = ExtraParts()
     }
 
     enum class ReadbackVerdict {
@@ -1655,55 +2103,118 @@ class DeterministicEditor {
         COMMIT_SWALLOWED,
 
         /**
-         * Lenh tra false va anh chup chung minh chua lam gi:
-         * con display cu + con tro cu. Caller fallback
-         * delete+commit dung 1 lan. False-sau-khi-da-lam la
-         * OK, khong gui lai nhan doi.
+         * Lenh tra false/throw va anh chup chung minh chua
+         * lam gi: con display cu + con tro cu. Caller
+         * fallback delete+commit dung 1 lan.
+         * False/throw-sau-khi-da-lam la OK, khong gui lai
+         * nhan doi.
          */
         NOT_DONE,
+
+        /** Lam mot phan chung minh duoc, repair theo plan. */
+        PARTIAL,
         UNKNOWN,
     }
 
     enum class AppendReadbackVerdict {
         OK,
         NOT_DONE,
+        PARTIAL,
+        UNKNOWN,
+    }
+
+    enum class DeleteReadbackVerdict {
+        OK,
+        NOT_DONE,
+        PARTIAL,
         UNKNOWN,
     }
 
     /**
-     * Hoc dang editor tu hau to anh chup tuong duong [display]:
-     * hau to phan ra (dai hon NFC) la bang chung NFD, hau to
-     * dung NFC kem bang chung con tro la bang chung giu NFC.
-     * Chi goi khi hau to da chung minh la chu cua minh (verdict
-     * OK/NOT_DONE/PARTIAL), khong hoc tu van ban co san la.
+     * Ke hoach repair partial da chung minh bang anh chup:
+     * xoa [deleteCount] don vi that truoc con tro roi
+     * commit [text] de display thuc te [actualDisplay]
+     * thanh display ky vong. [oldCursor]/[actualCursor]/
+     * [expectedCursor] la vi tri du doan de ghi ky vong
+     * echo repair, -1 khi chua biet vi tri tuyet doi.
+     */
+    data class RepairPlan(
+        val deleteCount: Int,
+        val text: String,
+        val actualDisplay: String,
+        val oldCursor: Int = -1,
+        val actualCursor: Int = -1,
+        val expectedCursor: Int = -1,
+    )
+
+    /**
+     * Hoc dang editor tu hau to anh chup tuong duong
+     * [display] theo tung ky tu/thanh phan. Chi goi khi
+     * hau to da chung minh la chu cua minh (verdict
+     * OK/NOT_DONE/PARTIAL), khong hoc tu van ban la.
      */
     private fun learnFormFromSuffix(
         snapshot: String,
         display: String,
-        cursorProvesNfc: Boolean,
+        cursorProvesNfc: Boolean = false,
     ) {
-        if (display.isEmpty() || !hasDecomposable(display)) {
+        learnFormFromRawSuffix(snapshot, display)
+    }
+
+    /**
+     * Con tro thuc te gan vi tri du doan trong bien extra
+     * chua biet + lech dang tung ky tu: vi tri du doan da
+     * tinh dang da hoc, extra thanh phan chua biet chi
+     * cong them, ky tu lech quy luat co the tru toi da
+     * extra toi da cua display.
+     */
+    private fun cursorNear(
+        actualCursor: Int,
+        predicted: Int,
+        display: String,
+    ): Boolean {
+        if (actualCursor < 0 || predicted < 0) return false
+        val tolerance = unaccountedExtra.maxExtra +
+            fullDecomposedExtra(display)
+        return actualCursor in
+            (predicted - tolerance)..(predicted + tolerance)
+    }
+
+    /**
+     * Anh chup chung minh display dung o con tro thuc te
+     * ma con tro du doan con lech nho (extra tung ky tu/
+     * ky tu thua truoc display): dich con tro + dich
+     * batch cuoi theo con tro thuc te, khong sua text.
+     * Chi khi expectedCursorPos la con tro hien tai (khong
+     * phai op pending cu da co op moi chong len).
+     */
+    private fun noteVerifiedCursorDelta(
+        actualCursor: Int,
+        wasCurrentExpected: Boolean,
+        display: String,
+    ) {
+        if (!wasCurrentExpected || actualCursor < 0 ||
+            expectedCursor < 0
+        ) {
             return
         }
-        val actualLen = suffixActualLength(snapshot, display)
-            ?: return
-        when {
-            actualLen > display.length -> noteEditorDecomposes()
-            actualLen == display.length &&
-                snapshot.endsWith(display) && cursorProvesNfc ->
-                noteEditorKeepsNfc()
+        val delta = actualCursor - expectedCursor
+        val tolerance = unaccountedExtra.maxExtra +
+            fullDecomposedExtra(display) + 1
+        if (delta != 0 && kotlin.math.abs(delta) <= tolerance) {
+            applyActualExtraCorrection(delta)
         }
     }
 
     /**
      * Phan tich anh chup truoc con tro TRUOC khi thuc thi
-     * Replace: hau to display cu o dang phan ra thi hoc dang
-     * NFD ngay va tra op tuong doi voi deleteCount that
-     * (khong dung range tuyet doi tinh theo NFC, range do
-     * thay nham ky tu truoc). Hau to NFC dung deleteCount
-     * thi ghi dang NFC. Anh chup khong khop display cu
-     * (clear/tap/bat dong bo) giu nguyen op, duong range
-     * ngoai bien/fallback cu xu ly.
+     * Replace: hoc dang tung ky tu cua display cu ngay,
+     * deleteCount theo do dai that cua hau to sap xoa
+     * (o^ phan ra xoa 2, co sac tone-only xoa 2 gom co^ +
+     * dau sac, khong xoa rieng dau ket hop). Hoc dang lam
+     * dich con tro thi bo range tuyet doi tinh truoc khi
+     * hoc, dung delete+commit tuong doi. Anh chup khong
+     * khop display cu giu nguyen op.
      */
     fun analyzeReplaceBefore(
         snapshot: String?,
@@ -1713,6 +2224,8 @@ class DeterministicEditor {
             return op
         }
         if (!nfc(snapshot).endsWith(op.oldDisplay)) return op
+        val cursorBeforeLearn = expectedCursor
+        learnFormFromRawSuffix(snapshot, op.oldDisplay)
         val prefixLength =
             (op.newDisplay.length - op.text.length)
                 .coerceIn(0, op.oldDisplay.length)
@@ -1721,15 +2234,9 @@ class DeterministicEditor {
         val actualDelete =
             suffixActualLength(snapshot, deletedSuffix)
                 ?: return op
-        if (actualDelete > deletedSuffix.length) {
-            noteEditorDecomposes()
-        } else if (actualDelete == deletedSuffix.length &&
-            hasDecomposable(op.oldDisplay) &&
-            snapshot.endsWith(op.oldDisplay)
+        return if (actualDelete != op.deleteCount ||
+            expectedCursor != cursorBeforeLearn
         ) {
-            noteEditorKeepsNfc()
-        }
-        return if (actualDelete != op.deleteCount) {
             op.copy(
                 deleteCount = actualDelete,
                 replaceStart = -1,
@@ -1740,152 +2247,483 @@ class DeterministicEditor {
         }
     }
 
+    /** Cac dang chen mot phan cua [text] co the xay ra. */
+    private fun insertedVariants(text: String): Set<String> {
+        val variants = mutableSetOf<String>()
+        for (i in 0..text.length) {
+            variants.add(text.take(i))
+        }
+        val decomposed = nfd(text)
+        for (j in 0..decomposed.length) {
+            variants.add(nfc(decomposed.take(j)))
+        }
+        // Chen chi phan cuoi (insert-only co^ + k): replace
+        // partial chi ap dung ky tu cuoi cua duoi moi.
+        for (i in 1 until text.length) {
+            variants.add(text.takeLast(i))
+        }
+        return variants
+    }
+
+    /**
+     * Ung vien display thuc te sau Replace partial: xoa
+     * mot phan hau to cu (theo NFC hoac tung don vi phan
+     * ra, vd xoa 1 don vi cua o^ phan ra con o) roi chen
+     * mot phan duoi moi (truncated/insert-only). Loai
+     * display cu/moi/corrupted/tien to chung vi cac dang
+     * do da co verdict rieng.
+     */
+    private fun replacePartialCandidates(
+        op: Op.Replace,
+    ): Set<String> {
+        val prefixLength =
+            (op.newDisplay.length - op.text.length)
+                .coerceIn(0, op.oldDisplay.length)
+        val prefix = op.oldDisplay.substring(0, prefixLength)
+        val deletedSuffix =
+            op.oldDisplay.substring(prefixLength)
+        val remaining = mutableSetOf<String>()
+        for (j in 0..deletedSuffix.length) {
+            remaining.add(prefix + deletedSuffix.dropLast(j))
+        }
+        val decomposedDeleted = nfd(deletedSuffix)
+        for (j in 1..decomposedDeleted.length) {
+            remaining.add(
+                prefix + nfc(decomposedDeleted.dropLast(j)),
+            )
+        }
+        val decomposedOld = nfd(op.oldDisplay)
+        for (j in 1..decomposedOld.length) {
+            remaining.add(nfc(decomposedOld.dropLast(j)))
+        }
+        val candidates = mutableSetOf<String>()
+        for (base in remaining) {
+            for (inserted in insertedVariants(op.text)) {
+                candidates.add(base + inserted)
+            }
+        }
+        candidates.remove(op.oldDisplay)
+        candidates.remove(op.newDisplay)
+        candidates.remove(op.oldDisplay + op.text)
+        candidates.remove(prefix)
+        candidates.remove("")
+        return candidates
+    }
+
+    /** Plan bien display thuc te thanh display ky vong. */
+    private fun repairPlanFromCandidate(
+        candidate: String,
+        rawSnapshot: String,
+        oldDisplay: String,
+        newDisplay: String,
+        expectedCursorPos: Int,
+    ): RepairPlan {
+        var prefix = 0
+        val maxPrefix = minOf(candidate.length, newDisplay.length)
+        while (prefix < maxPrefix &&
+            candidate[prefix] == newDisplay[prefix]
+        ) {
+            prefix++
+        }
+        if (prefix > 0 && prefix < candidate.length &&
+            Character.isHighSurrogate(candidate[prefix - 1])
+        ) {
+            prefix--
+        }
+        while (prefix > 0 && prefix < candidate.length &&
+            (Character.getType(candidate[prefix]) ==
+                Character.NON_SPACING_MARK.toInt() ||
+                Character.getType(candidate[prefix]) ==
+                Character.ENCLOSING_MARK.toInt())
+        ) {
+            prefix--
+        }
+        val deleteSuffix = candidate.substring(prefix)
+        val deleteCount = if (deleteSuffix.isEmpty()) {
+            0
+        } else {
+            suffixActualLength(rawSnapshot, deleteSuffix)
+                ?: editorTextLength(deleteSuffix)
+        }
+        val candidateRawLength =
+            suffixActualLength(rawSnapshot, candidate)
+                ?: candidate.length
+        return RepairPlan(
+            deleteCount = deleteCount,
+            text = newDisplay.substring(prefix),
+            actualDisplay = candidate,
+            oldCursor = if (expectedCursorPos >= 0) {
+                expectedCursorPos -
+                    editorTextLength(newDisplay) +
+                    editorTextLength(oldDisplay)
+            } else {
+                -1
+            },
+            actualCursor = if (expectedCursorPos >= 0) {
+                expectedCursorPos -
+                    editorTextLength(newDisplay) +
+                    candidateRawLength
+            } else {
+                -1
+            },
+            expectedCursor = expectedCursorPos,
+        )
+    }
+
+    /**
+     * Chung minh partial Replace tu anh chup: hau to anh
+     * chup dung ung vien display thuc te va (con tro thuc
+     * te khop ung vien, hoac khong co con tro nhung ung
+     * vien du dac trung/lenh da false/throw). Con tro biet
+     * ma khong khop ung vien thi khong sua mu.
+     */
+    fun partialReplaceRepair(
+        beforeCursor: String?,
+        op: Op.Replace,
+        actualCursor: Int = -1,
+        expectedCursorPos: Int = -1,
+        commandFailed: Boolean = false,
+    ): RepairPlan? {
+        if (beforeCursor == null) return null
+        val snapshot = nfc(beforeCursor)
+        val candidates = replacePartialCandidates(op)
+            .filter { snapshot.endsWith(it) }
+            .sortedByDescending { it.length }
+        for (candidate in candidates) {
+            val rawLength =
+                suffixActualLength(beforeCursor, candidate)
+                    ?: continue
+            if (actualCursor >= 0 && expectedCursorPos >= 0) {
+                val displayStart = expectedCursorPos -
+                    editorTextLength(op.newDisplay)
+                // Chi extra chua biet cua chu TRUOC display
+                // moi lam lech diem bat dau display; extra
+                // cua chinh display da nam trong rawLength
+                // ung vien, khong cong trung vao tolerance
+                // keo ung vien ngan hon display that (c trong
+                // anh chup co) cung khop con tro.
+                val tolerance = (unaccountedExtra -
+                    unaccountedPartsOf(op.newDisplay))
+                    .coerceNonNegative().maxExtra
+                val actualStart = actualCursor - rawLength
+                if (actualStart !in
+                    (displayStart - tolerance)..
+                    (displayStart + tolerance)
+                ) {
+                    continue
+                }
+            } else {
+                val distinctive = commandFailed ||
+                    candidate.startsWith(op.oldDisplay) ||
+                    candidate.length >= op.oldDisplay.length ||
+                    candidate.length > op.newDisplay.length
+                if (!distinctive) continue
+            }
+            return repairPlanFromCandidate(
+                candidate, beforeCursor,
+                op.oldDisplay, op.newDisplay,
+                expectedCursorPos,
+            )
+        }
+        return null
+    }
+
     /**
      * Phan loai anh chup truoc con tro sau mot Replace
-     * (replaceText API34 hoac delete+commit fallback).
-     * So sanh chuan hoa NFC hai phia, con tro xet ca dang
-     * NFC lan dang phan ra NFD (con tro that = ky vong NFC
-     * + extra phan ra chua hoc):
-     * - ket thuc display moi o con tro dich: OK (gom
-     *   false-sau-khi-da-lam, khong fallback nhan doi).
-     * - lenh tra false ([commandFailed]) ma con display cu
-     *   o con tro cu: NOT_DONE, fallback delete+commit 1 lan.
-     *   Lenh tra true ma anh chup cu la UNKNOWN (anh chup
-     *   bat dong bo chua ap dung, sua mu se nhan doi).
+     * (replaceText API34 hoac delete+commit fallback,
+     * false/throw deu vao day nhu nhau, khong fallback
+     * mu truoc hau kiem):
+     * - display moi o con tro dich: OK (gom false/throw
+     *   sau khi da lam, khong gui lai nhan doi).
+     * - display cu o con tro cu + lenh false/throw:
+     *   NOT_DONE, fallback delete+commit dung 1 lan.
+     *   Lenh true ma anh chup cu la UNKNOWN (anh chup bat
+     *   dong bo, sua mu se nhan doi).
      * - display cu + duoi moi: DELETE_SWALLOWED.
      * - chi tien to chung: COMMIT_SWALLOWED.
-     * Anh chup chung minh dang chu thi hoc dang editor ngay
-     * trong ham nay de op/repair tiep theo dung do dai that.
+     * - ung vien partial chung minh duoc: PARTIAL, repair
+     *   theo [partialReplaceRepair] dung 1 lan.
+     * Anh chup chung minh dang chu thi hoc dang tung ky
+     * tu ngay trong ham nay.
      */
     fun classifyReplaceReadback(
         beforeCursor: String?,
         op: Op.Replace,
-        // Vi tri con tro that doc duoc (do dai van ban truoc
-        // con tro khi cua so doc vuot dau van ban) va vi tri
-        // ky vong: bang chung vi tri thang hinh dang chu khi
-        // dang hong trung duoi dang dung (cac -> cacac van
-        // ket thuc bang cac). -1 = khong biet.
         actualCursor: Int = -1,
         expectedCursorPos: Int = -1,
-        // replaceText/delete/commit tra false (throw da
-        // fallback o caller, chi tinh false cua duong da chay).
         commandFailed: Boolean = false,
     ): ReadbackVerdict {
         if (beforeCursor == null) return ReadbackVerdict.UNKNOWN
+        val wasCurrentExpected =
+            expectedCursorPos >= 0 &&
+                expectedCursorPos == expectedCursor
         val snapshot = nfc(beforeCursor)
-        val prefix = op.newDisplay.dropLast(op.text.length)
+        val prefixLength =
+            (op.newDisplay.length - op.text.length)
+                .coerceIn(0, op.oldDisplay.length)
+        val prefix = op.oldDisplay.substring(0, prefixLength)
         val corrupted = op.oldDisplay + op.text
-        // Con tro dich/con tro cu theo hai dang. Da hoc NFD
-        // thi expectedCursorPos da la vi tri that; chua hoc
-        // thi vi tri that gia dinh lech unaccountedExtra.
-        val expectedDecomp = if (editorDecomposes) {
-            expectedCursorPos
-        } else {
-            expectedCursorPos + unaccountedExtra
-        }
-        val oldCursorNfc = expectedCursorPos -
-            (op.newDisplay.length - op.oldDisplay.length)
-        val oldCursorDecomp = expectedDecomp -
-            (nfdLength(op.newDisplay) - nfdLength(op.oldDisplay))
-        val textDecompLength = nfdLength(op.text)
-        val verdict: ReadbackVerdict
-        if (actualCursor >= 0 && expectedCursorPos >= 0) {
-            verdict = when {
-                // OK dang NFC: con tro dung ky vong NFC.
-                actualCursor == expectedCursorPos &&
-                    (op.newDisplay.isEmpty() ||
-                        snapshot.endsWith(op.newDisplay)) ->
-                    ReadbackVerdict.OK
-                // Delete bi nuot: con tro = con tro cu + duoi
-                // moi da commit (theo tung dang). Xet truoc
-                // OK dang phan ra gia dinh: d -> d- khong phan
-                // ra nhung extra tich luy cua chu truoc lam
-                // con tro hong (d + d-) trung dung con tro
-                // phan ra gia dinh, OK truoc se bo sot repair.
-                ((actualCursor ==
-                    oldCursorNfc + op.text.length) ||
-                    (actualCursor ==
-                        oldCursorDecomp + textDecompLength)) &&
-                    op.text.isNotEmpty() &&
-                    snapshot.endsWith(corrupted) ->
-                    ReadbackVerdict.DELETE_SWALLOWED
-                actualCursor == expectedDecomp &&
-                    (op.newDisplay.isEmpty() ||
-                        snapshot.endsWith(op.newDisplay)) ->
-                    ReadbackVerdict.OK
-                ((actualCursor ==
-                    expectedCursorPos - op.text.length) ||
-                    (actualCursor ==
-                        expectedDecomp - textDecompLength)) &&
-                    op.text.isNotEmpty() &&
-                    snapshot.endsWith(prefix) &&
-                    !snapshot.endsWith(op.oldDisplay) ->
-                    ReadbackVerdict.COMMIT_SWALLOWED
-                commandFailed &&
-                    (actualCursor == oldCursorNfc ||
-                        actualCursor == oldCursorDecomp) &&
-                    snapshot.endsWith(op.oldDisplay) &&
-                    !snapshot.endsWith(op.newDisplay) ->
-                    ReadbackVerdict.NOT_DONE
-                // Display moi rong (xoa token): con tro dich
-                // + khong con display cu la OK ke ca khi
-                // snapshot ket thuc bang tien to trung lap.
-                op.newDisplay.isEmpty() &&
-                    (actualCursor == expectedCursorPos ||
-                        actualCursor == expectedDecomp) &&
-                    !snapshot.endsWith(op.oldDisplay) ->
-                    ReadbackVerdict.OK
-                else -> ReadbackVerdict.UNKNOWN
-            }
-        } else {
-            verdict = when {
+        val oldCursorPredicted = expectedCursorPos -
+            editorTextLength(op.newDisplay) +
+            editorTextLength(op.oldDisplay)
+        val corruptedCursorPredicted = oldCursorPredicted +
+            editorTextLength(op.text)
+        val prefixCursorPredicted = expectedCursorPos -
+            editorTextLength(op.text)
+        val hasCursor = actualCursor >= 0 &&
+            expectedCursorPos >= 0
+        val verdict: ReadbackVerdict = when {
+            // Con tro cu + lenh false/throw la chung minh
+            // chua lam ke ca hau to trung display moi
+            // (chu lap lai), xet truoc OK.
+            commandFailed && hasCursor &&
+                cursorNear(
+                    actualCursor, oldCursorPredicted,
+                    op.oldDisplay,
+                ) && !cursorNear(
+                    actualCursor, expectedCursorPos,
+                    op.newDisplay,
+                ) && snapshot.endsWith(op.oldDisplay) ->
+                ReadbackVerdict.NOT_DONE
+            // Delete bi nuot xet truoc OK: dang hong co the
+            // trung hau to dang dung khi chu lap lai.
+            op.text.isNotEmpty() &&
+                snapshot.endsWith(corrupted) &&
+                (!hasCursor || cursorNear(
+                    actualCursor, corruptedCursorPredicted,
+                    corrupted,
+                )) ->
+                ReadbackVerdict.DELETE_SWALLOWED
+            op.newDisplay.isNotEmpty() &&
                 snapshot.endsWith(op.newDisplay) &&
-                    op.newDisplay.isNotEmpty() &&
-                    !(commandFailed &&
-                        snapshot.endsWith(op.oldDisplay) &&
-                        !snapshot.endsWith(corrupted)) ->
-                    ReadbackVerdict.OK
-                op.text.isNotEmpty() &&
-                    snapshot.endsWith(corrupted) ->
-                    ReadbackVerdict.DELETE_SWALLOWED
-                commandFailed &&
+                !(commandFailed &&
                     snapshot.endsWith(op.oldDisplay) &&
-                    !snapshot.endsWith(op.newDisplay) ->
-                    ReadbackVerdict.NOT_DONE
-                op.text.isNotEmpty() &&
-                    snapshot.endsWith(prefix) &&
-                    !snapshot.endsWith(op.oldDisplay) ->
-                    ReadbackVerdict.COMMIT_SWALLOWED
-                op.newDisplay.isEmpty() &&
-                    !snapshot.endsWith(op.oldDisplay) ->
-                    ReadbackVerdict.OK
-                else -> ReadbackVerdict.UNKNOWN
-            }
+                    !snapshot.endsWith(corrupted) &&
+                    hasCursor && cursorNear(
+                        actualCursor, oldCursorPredicted,
+                        op.oldDisplay,
+                    ) && !cursorNear(
+                        actualCursor, expectedCursorPos,
+                        op.newDisplay,
+                    )) &&
+                (!hasCursor || cursorNear(
+                    actualCursor, expectedCursorPos,
+                    op.newDisplay,
+                )) ->
+                ReadbackVerdict.OK
+            op.text.isNotEmpty() &&
+                snapshot.endsWith(prefix) &&
+                !snapshot.endsWith(op.oldDisplay) &&
+                (!hasCursor || cursorNear(
+                    actualCursor, prefixCursorPredicted,
+                    prefix,
+                )) ->
+                ReadbackVerdict.COMMIT_SWALLOWED
+            commandFailed &&
+                snapshot.endsWith(op.oldDisplay) &&
+                !snapshot.endsWith(op.newDisplay) &&
+                (!hasCursor || cursorNear(
+                    actualCursor, oldCursorPredicted,
+                    op.oldDisplay,
+                )) ->
+                ReadbackVerdict.NOT_DONE
+            op.newDisplay.isEmpty() &&
+                !snapshot.endsWith(op.oldDisplay) &&
+                partialReplaceRepair(
+                    beforeCursor, op, actualCursor,
+                    expectedCursorPos, commandFailed,
+                ) == null &&
+                (!hasCursor || cursorNear(
+                    actualCursor, expectedCursorPos,
+                    op.oldDisplay,
+                )) ->
+                ReadbackVerdict.OK
+            partialReplaceRepair(
+                beforeCursor, op, actualCursor,
+                expectedCursorPos, commandFailed,
+            ) != null ->
+                ReadbackVerdict.PARTIAL
+            else -> ReadbackVerdict.UNKNOWN
         }
         when (verdict) {
-            ReadbackVerdict.OK -> learnFormFromSuffix(
-                beforeCursor, op.newDisplay,
-                cursorProvesNfc =
-                    actualCursor == expectedCursorPos,
-            )
-            ReadbackVerdict.NOT_DONE,
-            ReadbackVerdict.DELETE_SWALLOWED ->
+            ReadbackVerdict.OK -> {
+                learnFormFromSuffix(
+                    beforeCursor, op.newDisplay,
+                )
+                noteVerifiedCursorDelta(
+                    actualCursor, wasCurrentExpected,
+                    op.newDisplay,
+                )
+            }
+            ReadbackVerdict.NOT_DONE ->
                 learnFormFromSuffix(
                     beforeCursor, op.oldDisplay,
-                    cursorProvesNfc =
-                        actualCursor == oldCursorNfc,
                 )
+            ReadbackVerdict.DELETE_SWALLOWED ->
+                // Hoc dang ca duoi moi da chen (o^ phan ra)
+                // de con tro/echo repair dung do dai that.
+                learnFormFromSuffix(
+                    beforeCursor, corrupted,
+                )
+            ReadbackVerdict.COMMIT_SWALLOWED ->
+                learnFormFromSuffix(
+                    beforeCursor, prefix,
+                )
+            ReadbackVerdict.PARTIAL -> {
+                val plan = partialReplaceRepair(
+                    beforeCursor, op, actualCursor,
+                    expectedCursorPos, commandFailed,
+                )
+                if (plan != null) {
+                    learnFormFromSuffix(
+                        beforeCursor, plan.actualDisplay,
+                    )
+                }
+            }
             else -> Unit
         }
         return verdict
     }
 
     /**
-     * Phan loai anh chup sau Append: OK khi duoi moi o con
-     * tro dich (ca dang phan ra), NOT_DONE khi lenh tra
-     * false va con tro con o vi tri cu (chua commit gi,
-     * commit lai 1 lan), con lai UNKNOWN khong sua mu.
-     * Hoc dang editor tu hau to chung minh nhu Replace.
+     * Do dai that cua hau to sap xoa trong anh chup
+     * NOT_DONE/DELETE_SWALLOWED: doc thang tu hau to raw
+     * thay vi du doan dang chua hoc (o^ chen vao dang
+     * phan ra dai 2 du du doan 1, repair xoa thieu se lap
+     * lai dang hong roi abandon token).
+     */
+    fun actualDeletedSuffixLength(
+        snapshot: String,
+        op: Op.Replace,
+    ): Int {
+        val prefixLength =
+            (op.newDisplay.length - op.text.length)
+                .coerceIn(0, op.oldDisplay.length)
+        val deletedSuffix =
+            op.oldDisplay.substring(prefixLength)
+        return suffixActualLength(snapshot, deletedSuffix)
+            ?: editorTextLength(deletedSuffix)
+    }
+
+    /**
+     * Plan repair DELETE_SWALLOWED: xoa tron hau to cu
+     * + duoi moi da chen theo do dai raw thuc te trong
+     * anh chup, roi commit lai duoi moi.
+     */
+    fun deleteSwallowedRepairPlan(
+        snapshot: String,
+        op: Op.Replace,
+        expectedCursorPos: Int,
+    ): RepairPlan {
+        val prefixLength =
+            (op.newDisplay.length - op.text.length)
+                .coerceIn(0, op.oldDisplay.length)
+        val deletedSuffix =
+            op.oldDisplay.substring(prefixLength)
+        val corruptedSuffix = deletedSuffix + op.text
+        val totalDelete =
+            suffixActualLength(snapshot, corruptedSuffix)
+                ?: (editorTextLength(deletedSuffix) +
+                    editorTextLength(op.text))
+        val tailActual =
+            suffixActualLength(snapshot, op.text)
+                ?: editorTextLength(op.text)
+        val oldCursor = if (expectedCursorPos >= 0) {
+            expectedCursorPos -
+                editorTextLength(op.newDisplay) +
+                editorTextLength(op.oldDisplay)
+        } else {
+            -1
+        }
+        return RepairPlan(
+            deleteCount = totalDelete,
+            text = op.text,
+            actualDisplay = op.oldDisplay + op.text,
+            oldCursor = oldCursor,
+            actualCursor = if (oldCursor >= 0) {
+                oldCursor + tailActual
+            } else {
+                -1
+            },
+            expectedCursor = expectedCursorPos,
+        )
+    }
+
+    /**
+     * Chung minh partial Append: hau to anh chup la
+     * display cu + mot phan text chen (truncated/chen
+     * phan cuoi), con tro khop ung vien hoac hau to du
+     * dac trung khi khong co con tro.
+     */
+    fun partialAppendRepair(
+        beforeCursor: String?,
+        op: Op.Append,
+        actualCursor: Int = -1,
+        expectedCursorPos: Int = -1,
+        commandFailed: Boolean = false,
+    ): RepairPlan? {
+        if (beforeCursor == null || op.text.isEmpty()) {
+            return null
+        }
+        val effectiveNew = if (op.newDisplay.isNotEmpty()) {
+            op.newDisplay
+        } else {
+            nfc(op.text)
+        }
+        val snapshot = nfc(beforeCursor)
+        val candidates = mutableSetOf<String>()
+        for (inserted in insertedVariants(op.text)) {
+            candidates.add(op.oldDisplay + inserted)
+            if (op.oldDisplay.isEmpty()) {
+                candidates.add(inserted)
+            }
+        }
+        candidates.remove(op.oldDisplay)
+        candidates.remove(effectiveNew)
+        candidates.remove("")
+        val matching = candidates
+            .filter { snapshot.endsWith(it) }
+            .sortedByDescending { it.length }
+        for (candidate in matching) {
+            val rawLength =
+                suffixActualLength(beforeCursor, candidate)
+                    ?: continue
+            if (actualCursor >= 0 && expectedCursorPos >= 0) {
+                val displayStart = expectedCursorPos -
+                    editorTextLength(effectiveNew)
+                val tolerance = (unaccountedExtra -
+                    unaccountedPartsOf(effectiveNew))
+                    .coerceNonNegative().maxExtra
+                val actualStart = actualCursor - rawLength
+                if (actualStart !in
+                    (displayStart - tolerance)..
+                    (displayStart + tolerance)
+                ) {
+                    continue
+                }
+            } else {
+                val distinctive = commandFailed ||
+                    op.oldDisplay.isNotEmpty() ||
+                    op.text.length > 1
+                if (!distinctive) continue
+            }
+            return repairPlanFromCandidate(
+                candidate, beforeCursor,
+                op.oldDisplay, effectiveNew,
+                expectedCursorPos,
+            )
+        }
+        return null
+    }
+
+    /**
+     * Phan loai anh chup sau Append, moi do dai van ban:
+     * OK khi display moi o con tro dich, NOT_DONE khi
+     * lenh false/throw va con tro con o vi tri cu hoac
+     * hau to con display cu chua co display moi (suffix
+     * chung minh khong can con tro tuyet doi, van ban dai
+     * hon cua so doc van repair duoc), PARTIAL khi chen
+     * mot phan chung minh duoc, con lai UNKNOWN.
      */
     fun classifyAppendReadback(
         beforeCursor: String?,
@@ -1897,45 +2735,227 @@ class DeterministicEditor {
         if (beforeCursor == null || op.text.isEmpty()) {
             return AppendReadbackVerdict.UNKNOWN
         }
-        val snapshot = nfc(beforeCursor)
-        val expectedDecomp = if (editorDecomposes) {
-            expectedCursorPos
+        val wasCurrentExpected =
+            expectedCursorPos >= 0 &&
+                expectedCursorPos == expectedCursor
+        val effectiveNew = if (op.newDisplay.isNotEmpty()) {
+            op.newDisplay
         } else {
-            expectedCursorPos + unaccountedExtra
+            nfc(op.text)
         }
-        val suffixOk = snapshot.endsWith(nfc(op.text)) ||
-            (op.newDisplay.isNotEmpty() &&
-                snapshot.endsWith(op.newDisplay))
-        val verdict = when {
-            suffixOk && (actualCursor < 0 ||
-                expectedCursorPos < 0 ||
-                actualCursor == expectedCursorPos ||
-                actualCursor == expectedDecomp) ->
-                AppendReadbackVerdict.OK
-            commandFailed && actualCursor >= 0 &&
-                expectedCursorPos >= 0 &&
-                (actualCursor ==
-                    expectedCursorPos - op.text.length ||
-                    actualCursor == expectedDecomp -
-                    nfdLength(op.text)) ->
+        val snapshot = nfc(beforeCursor)
+        val oldCursorPredicted = expectedCursorPos -
+            editorTextLength(op.text)
+        val hasCursor = actualCursor >= 0 &&
+            expectedCursorPos >= 0
+        val verdict: AppendReadbackVerdict = when {
+            commandFailed && hasCursor &&
+                cursorNear(
+                    actualCursor, oldCursorPredicted,
+                    op.oldDisplay,
+                ) && !cursorNear(
+                    actualCursor, expectedCursorPos,
+                    effectiveNew,
+                ) &&
+                (op.oldDisplay.isEmpty() ||
+                    snapshot.endsWith(op.oldDisplay)) ->
                 AppendReadbackVerdict.NOT_DONE
+            snapshot.endsWith(effectiveNew) &&
+                (!hasCursor || cursorNear(
+                    actualCursor, expectedCursorPos,
+                    effectiveNew,
+                )) ->
+                AppendReadbackVerdict.OK
+            commandFailed &&
+                !snapshot.endsWith(effectiveNew) &&
+                (op.oldDisplay.isEmpty() ||
+                    snapshot.endsWith(op.oldDisplay)) &&
+                (!hasCursor || cursorNear(
+                    actualCursor, oldCursorPredicted,
+                    op.oldDisplay,
+                )) ->
+                AppendReadbackVerdict.NOT_DONE
+            partialAppendRepair(
+                beforeCursor, op, actualCursor,
+                expectedCursorPos, commandFailed,
+            ) != null ->
+                AppendReadbackVerdict.PARTIAL
             else -> AppendReadbackVerdict.UNKNOWN
         }
-        if (verdict == AppendReadbackVerdict.OK) {
-            learnFormFromSuffix(
-                beforeCursor,
-                if (op.newDisplay.isNotEmpty() &&
-                    snapshot.endsWith(op.newDisplay)
-                ) {
-                    op.newDisplay
-                } else {
-                    nfc(op.text)
-                },
-                cursorProvesNfc =
-                    actualCursor == expectedCursorPos,
-            )
+        when (verdict) {
+            AppendReadbackVerdict.OK -> {
+                learnFormFromSuffix(
+                    beforeCursor, effectiveNew,
+                )
+                noteVerifiedCursorDelta(
+                    actualCursor, wasCurrentExpected,
+                    effectiveNew,
+                )
+            }
+            AppendReadbackVerdict.NOT_DONE ->
+                learnFormFromSuffix(
+                    beforeCursor, op.oldDisplay,
+                )
+            AppendReadbackVerdict.PARTIAL -> {
+                val plan = partialAppendRepair(
+                    beforeCursor, op, actualCursor,
+                    expectedCursorPos, commandFailed,
+                )
+                if (plan != null) {
+                    learnFormFromSuffix(
+                        beforeCursor, plan.actualDisplay,
+                    )
+                }
+            }
+            else -> Unit
         }
         return verdict
+    }
+
+    /**
+     * Phan loai anh chup sau DeleteBefore false/throw
+     * hoac chu xoa dang chua hoc: con tro + hau to duoi
+     * theo doi chung minh chua xoa (NOT_DONE), xoa mot
+     * phan (PARTIAL, con hau to cua chu sap xoa), da xoa
+     * (OK). Khong chung minh duoc thi UNKNOWN, khong
+     * DEL mu xoa thua.
+     */
+    fun classifyDeleteReadback(
+        beforeCursor: String?,
+        op: Op.DeleteBefore,
+        actualCursor: Int = -1,
+        commandFailed: Boolean = false,
+    ): DeleteReadbackVerdict {
+        if (beforeCursor == null) {
+            return DeleteReadbackVerdict.UNKNOWN
+        }
+        val snapshot = nfc(beforeCursor)
+        val tailBefore = nfc(op.tailBefore)
+        val deleted = nfc(op.deletedText)
+        val tailAfter = if (tailBefore.isNotEmpty() &&
+            deleted.isNotEmpty() &&
+            tailBefore.endsWith(deleted)
+        ) {
+            tailBefore.dropLast(deleted.length)
+        } else {
+            ""
+        }
+        val hasCursor = actualCursor >= 0 &&
+            op.cursorBefore >= 0 && op.cursorAfter >= 0
+        // Partial: con mot hau to cua chu sap xoa.
+        var partialRemaining: String? = null
+        if (deleted.isNotEmpty()) {
+            // Con lai sau xoa mot phan: hau to NFC cua chu
+            // sap xoa, hoac phan con lai sau khi xoa tung
+            // don vi phan ra (o^ phan ra xoa dau ket hop
+            // con o, co sac xoa dau sac con co^).
+            val prefix = if (tailBefore.endsWith(deleted)) {
+                tailBefore.dropLast(deleted.length)
+            } else {
+                ""
+            }
+            val remainingVariants = mutableSetOf<String>()
+            for (remainingLen in 1 until deleted.length) {
+                remainingVariants.add(
+                    deleted.takeLast(remainingLen),
+                )
+            }
+            val decomposedDeleted = nfd(deleted)
+            for (j in 1 until decomposedDeleted.length) {
+                remainingVariants.add(
+                    nfc(decomposedDeleted.dropLast(j)),
+                )
+            }
+            remainingVariants.remove(deleted)
+            remainingVariants.remove("")
+            for (remaining in remainingVariants
+                .sortedByDescending { it.length }
+            ) {
+                val tailPartial = prefix + remaining
+                if (snapshot.endsWith(tailPartial) &&
+                    !snapshot.endsWith(tailBefore)
+                ) {
+                    partialRemaining = remaining
+                    break
+                }
+            }
+        }
+        val verdict: DeleteReadbackVerdict = when {
+            hasCursor && cursorNear(
+                actualCursor, op.cursorAfter, tailAfter,
+            ) && !cursorNear(
+                actualCursor, op.cursorBefore, tailBefore,
+            ) && (tailBefore.isEmpty() ||
+                !snapshot.endsWith(tailBefore)) ->
+                DeleteReadbackVerdict.OK
+            hasCursor && cursorNear(
+                actualCursor, op.cursorBefore, tailBefore,
+            ) && !cursorNear(
+                actualCursor, op.cursorAfter, tailAfter,
+            ) && (deleted.isEmpty() ||
+                snapshot.endsWith(deleted) ||
+                snapshot.endsWith(tailBefore)) ->
+                DeleteReadbackVerdict.NOT_DONE
+            partialRemaining != null &&
+                (!hasCursor || actualCursor in
+                    (op.cursorAfter + 1) until op.cursorBefore ||
+                    cursorNear(
+                        actualCursor,
+                        op.cursorAfter +
+                            editorTextLength(partialRemaining),
+                        partialRemaining,
+                    )) &&
+                (commandFailed || hasCursor) ->
+                DeleteReadbackVerdict.PARTIAL
+            commandFailed && tailBefore.isNotEmpty() &&
+                snapshot.endsWith(tailBefore) ->
+                DeleteReadbackVerdict.NOT_DONE
+            commandFailed && deleted.isNotEmpty() &&
+                snapshot.endsWith(deleted) &&
+                tailBefore.isEmpty() ->
+                DeleteReadbackVerdict.NOT_DONE
+            tailAfter.isNotEmpty() &&
+                snapshot.endsWith(tailAfter) &&
+                !snapshot.endsWith(tailBefore) &&
+                (!hasCursor || cursorNear(
+                    actualCursor, op.cursorAfter, tailAfter,
+                )) ->
+                DeleteReadbackVerdict.OK
+            else -> DeleteReadbackVerdict.UNKNOWN
+        }
+        when (verdict) {
+            DeleteReadbackVerdict.NOT_DONE ->
+                learnFormFromSuffix(beforeCursor, tailBefore)
+            DeleteReadbackVerdict.PARTIAL -> {
+                if (partialRemaining != null) {
+                    learnFormFromSuffix(
+                        beforeCursor, partialRemaining,
+                    )
+                }
+            }
+            else -> Unit
+        }
+        return verdict
+    }
+
+    /** So don vi con phai xoa khi repair DeleteBefore. */
+    fun deleteRepairCount(
+        op: Op.DeleteBefore,
+        verdict: DeleteReadbackVerdict,
+        actualCursor: Int = -1,
+    ): Int = when (verdict) {
+        DeleteReadbackVerdict.NOT_DONE -> op.count
+        DeleteReadbackVerdict.PARTIAL ->
+            if (actualCursor >= 0 && op.cursorAfter >= 0) {
+                (actualCursor - op.cursorAfter)
+                    .coerceIn(1, op.count)
+            } else {
+                // Khong co con tro: xoa phan con lai theo
+                // hau to chu sap xoa da chung minh o classify
+                // la toi da count-1 don vi.
+                (op.count - 1).coerceAtLeast(1)
+            }
+        else -> 0
     }
 
     /**
@@ -1963,19 +2983,69 @@ class DeterministicEditor {
         fromStart: Int,
         tailLength: Int,
         deleteCount: Int,
+        batchId: Int? = null,
+        expectedCursorPos: Int = expectedCursor,
     ) {
-        val lastBatchId = expectedEchoes.lastOrNull()?.batchId
-        if (lastBatchId != null) {
-            expectedEchoes.removeAll { it.batchId == lastBatchId }
+        val targetBatchId = batchId
+            ?: expectedEchoes.lastOrNull()?.batchId
+        if (targetBatchId != null) {
+            expectedEchoes.removeAll {
+                it.batchId == targetBatchId
+            }
         }
-        if (fromStart < 0 || expectedCursor < 0) return
+        if (fromStart < 0 || expectedCursorPos < 0) return
         recordEcho(
-            fromStart, fromStart, expectedCursor, expectedCursor,
+            fromStart, fromStart,
+            expectedCursorPos, expectedCursorPos,
             intermediateSteps = listOf(
                 (fromStart + tailLength) to
                     (fromStart + tailLength),
                 (fromStart - deleteCount) to
                     (fromStart - deleteCount),
+            ),
+            extraFromStart = unaccountedExtra,
+            extraFromEnd = unaccountedExtra,
+            extraToStart = unaccountedExtra,
+            extraToEnd = unaccountedExtra,
+            intermediateExtras = listOf(
+                unaccountedExtra to unaccountedExtra,
+                unaccountedExtra to unaccountedExtra,
+            ),
+        )
+    }
+
+    /**
+     * Ghi ky vong echo repair partial: rut batch goc
+     * ([batchId] cua op partial, mac dinh batch cuoi) va
+     * ghi chuoi con tro cu -> con tro partial thuc te ->
+     * sau delete repair -> dich ky vong, de echo tung
+     * buoc/gop cua repair khong reset token sau khi text
+     * da sua dung. Op pending cu co batchId rieng, khong
+     * rut nham batch op moi chong len.
+     */
+    fun noteRepairEcho(
+        plan: RepairPlan,
+        batchId: Int? = null,
+    ) {
+        val targetBatchId = batchId
+            ?: expectedEchoes.lastOrNull()?.batchId
+        if (targetBatchId != null) {
+            expectedEchoes.removeAll {
+                it.batchId == targetBatchId
+            }
+        }
+        if (plan.oldCursor < 0 || plan.actualCursor < 0 ||
+            plan.expectedCursor < 0
+        ) {
+            return
+        }
+        recordEcho(
+            plan.oldCursor, plan.oldCursor,
+            plan.expectedCursor, plan.expectedCursor,
+            intermediateSteps = listOf(
+                plan.actualCursor to plan.actualCursor,
+                (plan.actualCursor - plan.deleteCount) to
+                    (plan.actualCursor - plan.deleteCount),
             ),
             extraFromStart = unaccountedExtra,
             extraFromEnd = unaccountedExtra,
@@ -1996,10 +3066,12 @@ class DeterministicEditor {
         expectedCursor = -1
         selectionStart = -1
         selectionEnd = -1
-        unaccountedExtra = 0
+        unaccountedExtra = ExtraParts()
         clearClearCandidate()
         segmentStartCursor = -1
-        segmentStartExtra = 0
+        segmentStartExtra = ExtraParts()
+        segmentStartCandidates.clear()
+        lastStaleClearOldStart = -1
         lastOpWasBoundary = false
         moveQueueToStale()
         newUnknownBase()
@@ -2032,10 +3104,13 @@ class DeterministicEditor {
         sendClearBeforeNewTyping = false
         clearClearCandidate()
         segmentStartCursor = -1
-        segmentStartExtra = 0
-        unaccountedExtra = 0
-        editorDecomposes = false
-        editorFormKnown = false
+        segmentStartExtra = ExtraParts()
+        segmentStartCandidates.clear()
+        unaccountedExtra = ExtraParts()
+        modifierDecomposes = null
+        toneDecomposes = null
+        learnedCharForm.clear()
+        lastStaleClearOldStart = -1
         lastOpWasBoundary = false
         lastConsumedOldStart = -1
         lastConsumedOldEnd = -1
@@ -2859,7 +3934,8 @@ class DeterministicEditor {
     }
 
     private fun shiftExpectation(
-        e: EchoExpectation, delta: Int, extraDelta: Int = 0,
+        e: EchoExpectation, delta: Int,
+        extraDelta: ExtraParts = ExtraParts(),
     ) {
         e.fromStart -= delta
         if (e.fromEnd >= 0) e.fromEnd -= delta
@@ -2906,18 +3982,34 @@ class DeterministicEditor {
         oldStart: Int, oldEnd: Int,
     ): Boolean {
         if (oldStart <= 0 || oldStart != oldEnd) return false
+        fun inExtraRange(
+            position: Int,
+            extra: ExtraParts,
+        ): Boolean = position >= 0 &&
+            oldStart in position..(position + extra.maxExtra)
         val staleClear = staleEchoes.any {
             it.clearToZero &&
-                ((!it.unknownBase && it.fromStart == oldStart) ||
+                ((!it.unknownBase &&
+                    inExtraRange(it.fromStart, it.extraFromStart)) ||
                     (it.unknownBase &&
                         oldStart - it.fromStart >= 0 &&
                         it.unknownBaseId == possibleClearBaseId))
         }
-        val candidateMatch = possibleClearFrom == oldStart ||
-            (possibleClearFrom < 0 &&
-                possibleClearBaseId >= 0 && staleClear)
-        val segmentMatch = segmentStartCursor == oldStart &&
-            expectedCursor > oldStart
+        val candidateMatch = inExtraRange(
+            possibleClearFrom, possibleClearExtra,
+        ) || (possibleClearFrom < 0 &&
+            possibleClearBaseId >= 0 && staleClear)
+        val segmentMatch = inExtraRange(
+            segmentStartCursor, segmentStartExtra,
+        ) && expectedCursor > oldStart
+        // Clear tre sau khi da go space + token moi: oldSel
+        // dung moc segment truoc space/dau token trong
+        // danh sach moc gan day, con tro da tien xa hon.
+        val segmentCandidateMatch =
+            expectedCursor > oldStart &&
+                segmentStartCandidates.any { (position, extra) ->
+                    inExtraRange(position, extra)
+                }
         val head = expectedEchoes.firstOrNull()
         // Live head chi cho doan boundary (so/dau cau) sau
         // gui khi token rong: buoc delete cua Replace ve 0
@@ -2928,7 +4020,7 @@ class DeterministicEditor {
             head.batchFromStart == oldStart &&
             expectedCursor > oldStart
         if (!staleClear && !candidateMatch && !segmentMatch &&
-            !liveHeadMatch
+            !segmentCandidateMatch && !liveHeadMatch
         ) return false
         // Chua go gi sau moc clear thi nhanh clear that o
         // onSelection xu ly; o day chi khi da go tin moi.
@@ -2957,7 +4049,9 @@ class DeterministicEditor {
                 when {
                     e.clearToZero &&
                         ((!e.unknownBase &&
-                            e.fromStart == oldStart) ||
+                            oldStart in e.fromStart..
+                            (e.fromStart +
+                                e.extraFromStart.maxExtra)) ||
                             (e.unknownBase &&
                                 e.unknownBaseId ==
                                 possibleClearBaseId)) ->
@@ -3036,9 +4130,13 @@ class DeterministicEditor {
         possibleExternalClear = false
         sendClearBeforeNewTyping = false
         // Extra gia dinh con lai chi cua doan go moi.
-        unaccountedExtra -= segmentStartExtra
-        segmentStartExtra = 0
+        unaccountedExtra = (unaccountedExtra -
+            segmentStartExtra).coerceNonNegative()
+        segmentStartExtra = ExtraParts()
         clearClearCandidate()
+        lastStaleClearOldStart = oldStart
+        segmentStartCandidates.clear()
+        addSegmentCandidate(0, ExtraParts())
         committedTail?.let { tail ->
             // newTypingLen la do dai that trong editor, duoi
             // luu NFC: lay hau to NFC co do dai editor tuong
@@ -3062,26 +4160,67 @@ class DeterministicEditor {
     }
 
     /**
-     * Chuyen doi echo chi khop ky vong khi cong extra phan
-     * ra NFD gia dinh vao tung diem: bang chung editor phan
-     * ra (echo settle co -> co^ bao 2 -> 3 thay vi 2 -> 2,
-     * echo tach buoc 1 -> 3, echo gop nhieu batch, echo
-     * clear oldSel that dai hon moc NFC, duoi autocomplete
-     * bat dau tai con tro that). Chuyen doi khop dang NFC
-     * thuong thi khong hoc NFD (uu tien echo thuong).
+     * Suy thanh phan modifier/tone tu extra thuc te tai
+     * cac diem echo: moi diem co extra gia dinh [ExtraParts]
+     * va extra thuc te quan sat duoc, thanh phan phan ra
+     * dong gop dung phan cua no, thanh phan gop dong gop
+     * 0. Liet ke to hop thanh phan khop moi diem + bang
+     * chung da biet, chon to hop dau tien khop (mo ho
+     * tong extra nhu co sac extra1 co the la modifier
+     * hoac tone: chon mot gia thuyet de vi tri echo khop,
+     * readback tung ky tu sau do sua correction neu gia
+     * thuyet sai, formKnownFor van bat hau kiem ky tu moi).
+     * Tra null khi khong to hop nao khop.
+     */
+    private fun inferComponents(
+        points: List<Pair<ExtraParts, Int>>,
+    ): Pair<Boolean?, Boolean?>? {
+        val combos = listOf(
+            false to false, false to true,
+            true to false, true to true,
+        ).filter { (modifier, tone) ->
+            (modifierDecomposes == null ||
+                modifierDecomposes == modifier) &&
+                (toneDecomposes == null ||
+                    toneDecomposes == tone) &&
+                points.all { (parts, actual) ->
+                    (if (modifier) parts.modifier else 0) +
+                        (if (tone) parts.tone else 0) == actual
+                }
+        }
+        if (combos.isEmpty()) return null
+        val chosen = combos.first()
+        return (if (modifierDecomposes == null &&
+            points.any { it.first.modifier > 0 }
+        ) {
+            chosen.first
+        } else {
+            null
+        }) to (if (toneDecomposes == null &&
+            points.any { it.first.tone > 0 }
+        ) {
+            chosen.second
+        } else {
+            null
+        })
+    }
+
+    /**
+     * Echo lech khoi vi tri du doan dung extra thuc te
+     * cua dang phan ra mot phan/full: hoc thanh phan
+     * modifier/tone tu extra quan sat tai diem dau/cuoi
+     * va dich moi vi tri/ky vong theo thanh phan do truoc
+     * khi phan loai, echo nay thanh echo thuong khop hang
+     * doi thay vi mismatch-reset (co sac tone-only echo
+     * 2 -> 3, extra thuc te 1 nam giua NFC 0 va full 2).
+     * Chuyen doi khop vi tri du doan thuong thi khong hoc
+     * o day (noteNormalEchoFormEvidence xu ly bang chung
+     * gop), tranh echo tung ky tu cuoi trung echo gop.
      */
     private fun matchesDecomposedEcho(
         oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int,
     ): Boolean {
-        // Da co bang chung dang NFC (hau kiem con tro dung
-        // vi tri NFC) thi khong hoc NFD tu echo trung hop:
-        // echo tung ky tu cuoi cua commit ook (3 -> 4) trung
-        // dung echo gop gia dinh NFD cua co^ -> cook.
-        if (editorDecomposes || editorFormKnown ||
-            oldStart < 0
-        ) {
-            return false
-        }
+        if (editorFormKnown || oldStart < 0) return false
         if (exactEchoIndex(oldStart, oldEnd, newStart, newEnd) >= 0 ||
             coalescedEchoMatch(
                 oldStart, oldEnd, newStart, newEnd,
@@ -3089,170 +4228,228 @@ class DeterministicEditor {
         ) {
             return false
         }
+        // Khop mot ky vong voi extra thuc te tai tung diem.
         fun shiftedMatch(e: EchoExpectation): Boolean {
+            if (e.extraFromStart.isZero &&
+                e.extraToStart.isZero
+            ) {
+                return false
+            }
+            val points = mutableListOf<Pair<ExtraParts, Int>>()
             if (e.unknownBase) {
-                val base = oldStart -
-                    (e.fromStart + e.extraFromStart)
-                if (base < 0) return false
-                if (e.fromEnd >= 0 &&
-                    oldEnd != base + e.fromEnd + e.extraFromEnd
+                // Base chua biet: chi biet chenh extra
+                // cuoi-dau, thu moi extra dau kha thi.
+                val delta = (newStart - e.toStart) -
+                    (oldStart - e.fromStart)
+                if (e.clearToZero) return false
+                for (fromExtra in 0..e.extraFromStart.maxExtra) {
+                    val base = oldStart - e.fromStart - fromExtra
+                    if (base < 0) continue
+                    val toExtra = fromExtra + delta
+                    if (toExtra !in 0..e.extraToStart.maxExtra) {
+                        continue
+                    }
+                    if (e.fromEnd >= 0 &&
+                        oldEnd != base + e.fromEnd +
+                        fromExtra
+                    ) {
+                        continue
+                    }
+                    if (newEnd != base + e.toEnd + toExtra) {
+                        continue
+                    }
+                    if (fromExtra + toExtra == 0) continue
+                    val inferred = inferComponents(
+                        listOf(
+                            e.extraFromStart to fromExtra,
+                            e.extraToStart to toExtra,
+                        ),
+                    ) ?: continue
+                    learnComponentEvidence(
+                        inferred.first, inferred.second,
+                    )
+                    return true
+                }
+                return false
+            }
+            val fromExtra = oldStart - e.fromStart
+            if (fromExtra !in 0..e.extraFromStart.maxExtra) {
+                return false
+            }
+            points.add(e.extraFromStart to fromExtra)
+            if (e.fromEnd >= 0) {
+                val fromEndExtra = oldEnd - e.fromEnd
+                if (fromEndExtra !in
+                    0..e.extraFromEnd.maxExtra
                 ) {
                     return false
                 }
-                val toStart = if (e.clearToZero) {
-                    0
-                } else {
-                    base + e.toStart + e.extraToStart
-                }
-                val toEnd = if (e.clearToZero) {
-                    0
-                } else {
-                    base + e.toEnd + e.extraToEnd
-                }
-                return newStart == toStart && newEnd == toEnd &&
-                    (e.extraFromStart != 0 ||
-                        e.extraToStart != 0)
+                points.add(e.extraFromEnd to fromEndExtra)
             }
-            return oldStart == e.fromStart + e.extraFromStart &&
-                (e.fromEnd < 0 ||
-                    oldEnd == e.fromEnd + e.extraFromEnd) &&
-                newStart == (if (e.clearToZero) {
-                    0
-                } else {
-                    e.toStart + e.extraToStart
-                }) &&
-                newEnd == (if (e.clearToZero) {
-                    0
-                } else {
-                    e.toEnd + e.extraToEnd
-                }) &&
-                (e.extraFromStart != 0 || e.extraToStart != 0)
+            if (e.clearToZero) {
+                if (newStart != 0 || newEnd != 0 ||
+                    fromExtra == 0
+                ) {
+                    return false
+                }
+            } else {
+                val toExtra = newStart - e.toStart
+                val toEndExtra = newEnd - e.toEnd
+                if (toExtra !in 0..e.extraToStart.maxExtra ||
+                    toEndExtra !in 0..e.extraToEnd.maxExtra
+                ) {
+                    return false
+                }
+                if (fromExtra + toExtra == 0) return false
+                points.add(e.extraToStart to toExtra)
+                points.add(e.extraToEnd to toEndExtra)
+            }
+            val inferred = inferComponents(points)
+                ?: return false
+            learnComponentEvidence(
+                inferred.first, inferred.second,
+            )
+            return true
         }
         val live = expectedEchoes.toList()
         for ((index, e) in live.withIndex()) {
-            if (shiftedMatch(e) && canSkipBefore(live, index)) {
+            if (canSkipBefore(live, index) && shiftedMatch(e)) {
                 return true
             }
         }
-        // Echo gop: oldSel la dau batch dau hang doi (da cong
-        // extra), newSel la dich mot buoc sau trong chuoi.
+        // Echo gop: oldSel la dau batch dau hang doi, newSel
+        // la dich mot buoc sau, extra thuc te tai hai diem.
         val head = live.firstOrNull()
         if (head != null && !head.unknownBase &&
-            oldStart == head.batchFromStart +
-            head.batchExtraFromStart &&
-            (head.batchFromEnd < 0 ||
-                oldEnd == head.batchFromEnd +
-                head.batchExtraFromEnd)
+            (!head.batchExtraFromStart.isZero ||
+                live.any { !it.extraToStart.isZero })
         ) {
-            for (e in live) {
-                val toStart = if (e.clearToZero) {
-                    0
-                } else {
-                    e.toStart + e.extraToStart
-                }
-                val toEnd = if (e.clearToZero) {
-                    0
-                } else {
-                    e.toEnd + e.extraToEnd
-                }
-                if (newStart == toStart && newEnd == toEnd &&
-                    (head.batchExtraFromStart != 0 ||
-                        e.extraToStart != 0)
-                ) {
+            val fromExtra = oldStart - head.batchFromStart
+            if (fromExtra in
+                0..head.batchExtraFromStart.maxExtra &&
+                (head.batchFromEnd < 0 ||
+                    oldEnd - head.batchFromEnd in
+                    0..head.batchExtraFromEnd.maxExtra)
+            ) {
+                for (e in live) {
+                    if (e.clearToZero) continue
+                    val toExtra = newStart - e.toStart
+                    if (toExtra !in
+                        0..e.extraToStart.maxExtra ||
+                        newEnd - e.toEnd !in
+                        0..e.extraToEnd.maxExtra ||
+                        fromExtra + toExtra == 0
+                    ) {
+                        continue
+                    }
+                    val inferred = inferComponents(
+                        listOf(
+                            head.batchExtraFromStart to
+                                fromExtra,
+                            e.extraToStart to toExtra,
+                        ),
+                    ) ?: continue
+                    learnComponentEvidence(
+                        inferred.first, inferred.second,
+                    )
                     return true
                 }
             }
         }
-        // Echo stale gop tu dau mot batch stale.
+        // Echo stale tung buoc/gop trong batch stale.
         val stale = staleEchoes.toList()
-        for (i in stale.indices) {
-            if (i > 0 && stale[i - 1].batchId == stale[i].batchId) {
+        for ((index, e) in stale.withIndex()) {
+            if (shiftedMatch(e)) return true
+            if (index > 0 &&
+                stale[index - 1].batchId == e.batchId
+            ) {
                 continue
             }
-            val first = stale[i]
-            val fromMatches = if (first.unknownBase) {
-                oldStart - (first.fromStart +
-                    first.extraFromStart) >= 0 &&
-                    (first.fromEnd < 0 ||
-                        oldEnd == oldStart - first.fromStart -
-                        first.extraFromStart + first.fromEnd +
-                        first.extraFromEnd)
-            } else {
-                oldStart == first.fromStart +
-                    first.extraFromStart &&
-                    (first.fromEnd < 0 ||
-                        oldEnd == first.fromEnd +
-                        first.extraFromEnd)
+            if (e.unknownBase || e.clearToZero) continue
+            val fromExtra = oldStart - e.batchFromStart
+            if (fromExtra !in
+                0..e.batchExtraFromStart.maxExtra
+            ) {
+                continue
             }
-            if (!fromMatches) continue
-            for (j in i until stale.size) {
-                val e = stale[j]
-                if (shiftedMatch(e) ||
-                    (e.batchId == first.batchId &&
-                        newStart == (if (e.clearToZero) {
-                            0
-                        } else if (e.unknownBase) {
-                            oldStart - first.fromStart -
-                                first.extraFromStart +
-                                e.toStart + e.extraToStart
-                        } else {
-                            e.toStart + e.extraToStart
-                        }) &&
-                        newEnd == (if (e.clearToZero) {
-                            0
-                        } else if (e.unknownBase) {
-                            oldStart - first.fromStart -
-                                first.extraFromStart +
-                                e.toEnd + e.extraToEnd
-                        } else {
-                            e.toEnd + e.extraToEnd
-                        }) &&
-                        (first.extraFromStart != 0 ||
-                            e.extraToStart != 0))
+            for (later in stale.drop(index)) {
+                if (later.batchId != e.batchId) break
+                val toExtra = newStart - later.toStart
+                if (toExtra !in
+                    0..later.extraToStart.maxExtra ||
+                    fromExtra + toExtra == 0
                 ) {
-                    return true
+                    continue
                 }
-                if (e.batchId != first.batchId) break
+                val inferred = inferComponents(
+                    listOf(
+                        e.batchExtraFromStart to fromExtra,
+                        later.extraToStart to toExtra,
+                    ),
+                ) ?: continue
+                learnComponentEvidence(
+                    inferred.first, inferred.second,
+                )
+                return true
             }
         }
-        // Clear that/tre: oldSel that dai hon moc NFC da ghi.
-        if (newStart == 0 && newEnd == 0 && oldStart > 0 &&
-            ((possibleClearExtra != 0 &&
-                oldStart == possibleClearFrom +
-                possibleClearExtra) ||
-                (segmentStartExtra != 0 &&
-                    oldStart == segmentStartCursor +
-                    segmentStartExtra) ||
-                (unaccountedExtra != 0 &&
-                    oldStart == expectedCursor +
-                    unaccountedExtra))
-        ) {
-            return true
+        // Clear that/tre: oldSel thuc te lech moc du doan
+        // dung extra cua chu truoc clear.
+        if (newStart == 0 && newEnd == 0 && oldStart > 0) {
+            val clearPoints = listOf(
+                possibleClearFrom to possibleClearExtra,
+                segmentStartCursor to segmentStartExtra,
+                expectedCursor to unaccountedExtra,
+            )
+            for ((from, parts) in clearPoints) {
+                if (from < 0 || parts.isZero) continue
+                val actualExtra = oldStart - from
+                if (actualExtra !in 1..parts.maxExtra) continue
+                val inferred = inferComponents(
+                    listOf(parts to actualExtra),
+                ) ?: continue
+                learnComponentEvidence(
+                    inferred.first, inferred.second,
+                )
+                return true
+            }
         }
-        // Duoi autocomplete bat dau tai con tro that, hoac
-        // echo/tap settled tu con tro that khi hang doi rong.
-        if (unaccountedExtra != 0 && expectedCursor >= 0 &&
-            oldStart == expectedCursor + unaccountedExtra &&
+        // Duoi autocomplete/echo settled tu con tro thuc te
+        // khi hang doi rong: oldSel lech con tro du doan
+        // dung extra thuc te cua chu da go.
+        if (!unaccountedExtra.isZero && expectedCursor >= 0 &&
             (expectedEchoes.isEmpty() ||
                 (newStart == oldStart && newEnd > newStart))
         ) {
-            return true
+            val actualExtra = oldStart - expectedCursor
+            if (actualExtra in 1..unaccountedExtra.maxExtra) {
+                val inferred = inferComponents(
+                    listOf(unaccountedExtra to actualExtra),
+                )
+                if (inferred != null) {
+                    learnComponentEvidence(
+                        inferred.first, inferred.second,
+                    )
+                    return true
+                }
+            }
         }
         return false
     }
 
     /**
-     * Echo khop dung vi tri NFC cua mot ky vong co extra
-     * phan ra khac 0: con tro that o vi tri NFC, editor giu
-     * NFC. Ghi bang chung nay truoc khi xet echo phan ra de
-     * echo tung ky tu cuoi (3 -> 4 khi commit ook) khong bi
-     * hieu nham thanh echo gop NFD cua co^ -> cook khi hau
-     * kiem doc lai khong kha dung.
+     * Echo khop dung vi tri du doan cua ky vong co extra
+     * gia dinh: extra thuc te tai diem do bang 0, thanh
+     * phan co mat trong extra gia dinh la thanh phan gop
+     * (o^ echo 2 -> 2 chi chung minh modifier gop, tone
+     * van chua biet de co sac sau do hoc tiep, khong ep
+     * NFC ca hai thanh phan). Ghi truoc khi xet echo phan
+     * ra de echo tung ky tu cuoi khong bi hieu nham.
      */
     private fun noteNormalEchoFormEvidence(
         oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int,
     ) {
-        if (editorFormKnown || editorDecomposes) return
+        if (editorFormKnown) return
         for (queue in listOf(expectedEchoes, staleEchoes)) {
             for (e in queue) {
                 if (e.unknownBase) continue
@@ -3260,18 +4457,27 @@ class DeterministicEditor {
                     (e.fromEnd < 0 || oldEnd == e.fromEnd) &&
                     newStart == e.toStart &&
                     newEnd == e.toEnd &&
-                    (e.extraFromStart != 0 ||
-                        e.extraToStart != 0)
+                    (!e.extraFromStart.isZero ||
+                        !e.extraToStart.isZero)
                 val batchMatches =
                     oldStart == e.batchFromStart &&
                         (e.batchFromEnd < 0 ||
                             oldEnd == e.batchFromEnd) &&
                         newStart == e.batchToStart &&
                         newEnd == e.batchToEnd &&
-                        (e.batchExtraFromStart != 0 ||
-                            e.batchExtraToStart != 0)
+                        (!e.batchExtraFromStart.isZero ||
+                            !e.batchExtraToStart.isZero)
                 if (stepMatches || batchMatches) {
-                    noteEditorKeepsNfc()
+                    val parts = if (stepMatches) {
+                        e.extraFromStart + e.extraToStart
+                    } else {
+                        e.batchExtraFromStart +
+                            e.batchExtraToStart
+                    }
+                    learnComponentEvidence(
+                        if (parts.modifier > 0) false else null,
+                        if (parts.tone > 0) false else null,
+                    )
                     return
                 }
             }
@@ -3279,12 +4485,22 @@ class DeterministicEditor {
         val head = expectedEchoes.firstOrNull()
         if (head != null && !head.unknownBase &&
             oldStart == head.batchFromStart &&
-            head.batchExtraFromStart != 0
+            !head.batchExtraFromStart.isZero
         ) {
-            // Echo dau tien cua batch bat dau dung con tro
-            // NFC truoc sua doi (delete co^ bao oldSel=2,
-            // khong phai 3 phan ra).
-            noteEditorKeepsNfc()
+            // Echo dau tien bat dau dung con tro du doan
+            // truoc sua doi: extra thuc te tai moc do bang 0.
+            learnComponentEvidence(
+                if (head.batchExtraFromStart.modifier > 0) {
+                    false
+                } else {
+                    null
+                },
+                if (head.batchExtraFromStart.tone > 0) {
+                    false
+                } else {
+                    null
+                },
+            )
         }
     }
 
@@ -3311,12 +4527,11 @@ class DeterministicEditor {
         noteNormalEchoFormEvidence(
             oldStart, oldEnd, newStart, newEnd,
         )
-        if (matchesDecomposedEcho(
-                oldStart, oldEnd, newStart, newEnd,
-            )
-        ) {
-            noteEditorDecomposes()
-        }
+        // matchesDecomposedEcho tu hoc thanh phan
+        // modifier/tone tu extra thuc te va dich vi tri.
+        matchesDecomposedEcho(
+            oldStart, oldEnd, newStart, newEnd,
+        )
         // v7.1 khong con ambiguous buffer/timeout: transition
         // trung buoc cua op dang cho la echo cua minh (giu
         // token, phim user khong bi giu lai), chi lech ro khong
@@ -3333,8 +4548,8 @@ class DeterministicEditor {
             sendClearBeforeNewTyping = false
             clearClearCandidate()
             segmentStartCursor = 0
-            segmentStartExtra = 0
-            unaccountedExtra = 0
+            segmentStartExtra = ExtraParts()
+            unaccountedExtra = ExtraParts()
             lastOpWasBoundary = false
             moveQueueToStale()
             // Rut ky vong clear stale neu con, de tap ve 0 sau
@@ -3354,6 +4569,15 @@ class DeterministicEditor {
         // gui) giu token moi + shift ve goc 0.
         if (newStart == 0 && newEnd == 0 &&
             handleStaleClearEcho(oldStart, oldEnd)
+        ) {
+            return SelectionVerdict.OWN_ECHO
+        }
+        // Replay clear tre vua xu ly (editor bao trung lap
+        // sau khi token moi da shift ve goc 0): echo trung
+        // lap, khong reset token moi gay nhan doi chu.
+        if (newStart == 0 && newEnd == 0 &&
+            oldStart == lastStaleClearOldStart &&
+            segmentStartCursor == 0 && expectedCursor > 0
         ) {
             return SelectionVerdict.OWN_ECHO
         }
@@ -3413,11 +4637,23 @@ class DeterministicEditor {
             // ben duoi reset token + cap nhat con tro moi.
             // Echo tre that co oldSel la vi tri qua khu,
             // khac con tro ky vong settled.
+            // Buoc con lai cua batch repair vua bi echo gop
+            // tieu thu tron (3 -> 4) van den tung buoc sau
+            // do (4 -> 1 -> 4): khong phai tap settled du
+            // oldSel dung con tro ky vong va hang doi rong.
+            val chainHead = consumedBatchStepChain.firstOrNull()
+            val chainStep = chainHead != null &&
+                oldStart == chainHead.fromStart &&
+                (chainHead.fromEnd < 0 ||
+                    oldEnd == chainHead.fromEnd) &&
+                newStart == chainHead.toStart &&
+                newEnd == chainHead.toEnd
             val settledTap = expectedEchoes.isEmpty() &&
                 expectedCursor >= 0 &&
                 oldStart == expectedCursor &&
                 oldEnd == expectedCursor &&
-                (newStart != oldStart || newEnd != oldEnd)
+                (newStart != oldStart || newEnd != oldEnd) &&
+                !chainStep
             if (!settledTap &&
                 consumeStaleEcho(oldStart, oldEnd, newStart, newEnd)
             ) {
@@ -3600,7 +4836,7 @@ class DeterministicEditor {
                     selectionStart = newStart
                     selectionEnd = newEnd
                     autocompleteTail = false
-                    unaccountedExtra = 0
+                    unaccountedExtra = ExtraParts()
                     newUnknownBase()
                     SelectionVerdict.LEARNED
                 }
@@ -3614,8 +4850,9 @@ class DeterministicEditor {
                     sendClearBeforeNewTyping = false
                     clearClearCandidate()
                     segmentStartCursor = -1
-                    segmentStartExtra = 0
-                    unaccountedExtra = 0
+                    segmentStartExtra = ExtraParts()
+                    segmentStartCandidates.clear()
+                    unaccountedExtra = ExtraParts()
                     lastOpWasBoundary = false
                     sentDisplay = ""
                     autocompleteTail = false
@@ -3653,12 +4890,21 @@ class DeterministicEditor {
                 selectionStart = newStart
                 selectionEnd = newEnd
                 autocompleteTail = true
-                // Con tro that dung vi tri NFC: display co dau
-                // ma khong phan ra thi editor giu NFC.
-                if (hasDecomposable(sentDisplay)) {
-                    noteEditorKeepsNfc()
-                }
-                unaccountedExtra = 0
+                // Duoi autocomplete bat dau dung con tro du
+                // doan: extra thuc te cua thanh phan chua
+                // biet bang 0, thanh phan do gop.
+                learnComponentEvidence(
+                    if (unaccountedExtra.modifier > 0) {
+                        false
+                    } else {
+                        null
+                    },
+                    if (unaccountedExtra.tone > 0) {
+                        false
+                    } else {
+                        null
+                    },
+                )
                 SelectionVerdict.AUTOCOMPLETE_TAIL
             }
             expectedCursor < 0 && sentDisplay.isNotEmpty() &&
@@ -3681,8 +4927,9 @@ class DeterministicEditor {
                 moveQueueToStale()
                 clearClearCandidate()
                 segmentStartCursor = -1
-                segmentStartExtra = 0
-                unaccountedExtra = 0
+                segmentStartExtra = ExtraParts()
+                segmentStartCandidates.clear()
+                unaccountedExtra = ExtraParts()
                 lastOpWasBoundary = false
                 expectedCursor = -1
                 selectionStart = newStart
@@ -3696,8 +4943,9 @@ class DeterministicEditor {
                 moveQueueToStale()
                 clearClearCandidate()
                 segmentStartCursor = -1
-                segmentStartExtra = 0
-                unaccountedExtra = 0
+                segmentStartExtra = ExtraParts()
+                segmentStartCandidates.clear()
+                unaccountedExtra = ExtraParts()
                 lastOpWasBoundary = false
                 sentDisplay = ""
                 expectedCursor = -1
@@ -3712,6 +4960,13 @@ class DeterministicEditor {
     }
 
     companion object {
+        // Dau modifier: mu 0302, breve 0306, horn 031B.
+        private val MODIFIER_MARKS = setOf(0x0302, 0x0306, 0x031B)
+        // Dau thanh: huyen 0300, sac 0301, nga 0303,
+        // hoi 0309, nang 0323.
+        private val TONE_MARKS = setOf(
+            0x0300, 0x0301, 0x0303, 0x0309, 0x0323,
+        )
         private const val TAIL_MAX = 64
         private const val MAX_ECHO_BATCHES = 64
 

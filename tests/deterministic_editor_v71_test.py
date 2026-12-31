@@ -76,7 +76,7 @@ check("app clear huy pending FIFO",
 check("replaceText API34 khi biet range",
       "ic.replaceText(" in service
       and "SDK_INT >= 34" in service
-      and "op.replaceStart" in service)
+      and "effectiveOp.replaceStart" in service)
 # executeDetOps: false khong fallback phim cung o editor thuong
 exec_block = service[service.index("    private fun executeDetOps"):
                      service.index("private fun verifyAndRepairReplace")]

@@ -261,6 +261,7 @@ private class Sim(val mode: Mode) {
             )
         when (classify()) {
             DeterministicEditor.ReadbackVerdict.OK,
+            DeterministicEditor.ReadbackVerdict.PARTIAL,
             DeterministicEditor.ReadbackVerdict.UNKNOWN -> Unit
             DeterministicEditor.ReadbackVerdict
                 .DELETE_SWALLOWED -> {
@@ -664,8 +665,11 @@ fun main() {
         val sim = Sim(Mode("tap"))
         sim.typeSentence("xin chaof")
         val before = sim.text.toString()
+        // Con tro thuc te truoc tap gom space cuoi cau
+        // (typeSentence chi cat space o text mo phong).
         val v = sim.det.onSelection(
-            sim.selStart, sim.selEnd, 0, 0,
+            sim.det.expectedCursor, sim.det.expectedCursor,
+            0, 0,
         )
         check(
             "tap ve 0 lech ro reset",

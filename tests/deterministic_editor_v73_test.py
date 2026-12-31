@@ -91,20 +91,20 @@ check("readback chuan hoa NFC",
       "val snapshot = nfc(beforeCursor)" in det)
 
 exec_block = service[service.index("    private fun executeDetOps"):
-                     service.index("private fun verifyAndRepairReplace")]
+                     service.index("    /** Anh chup hau kiem")]
 check("replaceText false hau kiem fallback NOT_DONE",
       "commandFailed = true" in exec_block
       and "verifyAndRepairReplace(ic, op, commandFailed)" in service
       and "ReadbackVerdict.NOT_DONE" in service)
 check("append co dau hau kiem hoc dang",
-      "hasDecomposable(op.text)" in exec_block
-      and "editorFormKnown" in exec_block)
+      "hasDecomposable(" in exec_block
+      and "formKnownFor(op.text)" in exec_block)
 check("keyDelete grapheme khong UTF-16",
       "op.keyDeletePresses" in exec_block
       and "keyDeletePresses" in det)
 check("readopt chu phan ra do dai that",
       "suffixActualLength(beforeRaw, word)" in service
-      and "noteReadopted(actualWordLength, word.length)" in service)
+      and "noteReadopted(actualWordLength, word.length, word)" in service)
 check("displayedStillInEditor chuan hoa",
       "detEditor.nfdLength(displayed)" in service
       and "detEditor.nfc(before)" in service)

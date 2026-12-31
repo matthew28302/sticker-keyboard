@@ -316,6 +316,7 @@ private class Sim(
         val oldE = selEnd
         when (classify(commandFailed)) {
             DeterministicEditor.ReadbackVerdict.OK,
+            DeterministicEditor.ReadbackVerdict.PARTIAL,
             DeterministicEditor.ReadbackVerdict.UNKNOWN -> Unit
             DeterministicEditor.ReadbackVerdict.NOT_DONE -> {
                 deleteBeforeSelection(correctedDelete())
