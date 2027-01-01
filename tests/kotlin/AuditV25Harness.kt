@@ -136,7 +136,7 @@ fun main() {
         "ee" to "ê", "ef" to "è", "enR4" to "ẻn4", "enR4Bad" to "ẻn4Bad",
         "enR5" to "ẻn5", "enR5Bad" to "ẻn5Bad", "enR6" to "ẻn6", "enR6Bad" to "ẻn6Bad",
         "enR7" to "ẻn7", "enR7Bad" to "ẻn7Bad", "er" to "ẻ", "err" to "er",
-        "es" to "é", "esc" to "éc", "eso" to "éo", "estee" to "étee",
+        "es" to "é", "esc" to "éc", "eso" to "éo", "estee" to "estee",
         "ex" to "ẽ", "exec" to "ễc", "exo" to "ẽo", "exp" to "ẽp",
         "expo" to "ẽpo", "ext" to "ẽt", "faff" to "faf", "fair" to "fải",
         "far" to "fả", "farm" to "fảm", "fast" to "fát", "fax" to "fã",

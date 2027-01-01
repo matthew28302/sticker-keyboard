@@ -91,9 +91,9 @@ fun main() {
         Triple("cafau", "cầu", "cầu"),
         Triple("duowcdj", "được", "được"),
         Triple("chusis", "chusis", "chusis"),
-        Triple("dataa", "data", "data"),
+        Triple("dataa", "dataa", "dataa"),
         Triple("canww", "canw", "canw"),
-        Triple("dadd", "dad", "dad"),
+        Triple("dadd", "dadd", "dadd"),
         // vong 2 r58: ba phim escape cuoi am tiet Viet
         Triple("asss", "ass", "ass"),
         Triple("tasss", "tass", "tass"),

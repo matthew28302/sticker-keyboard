@@ -217,8 +217,8 @@ print(f"perf compose 14 lenh median {median_ms:.3f}ms")
 
 # 7. Version + mirror Kotlin source.
 gradle = (ROOT / "app/build.gradle.kts").read_text()
-check("versionCode 66", "versionCode = 66" in gradle)
-check("versionName 7.10", 'versionName = "7.10"' in gradle)
+check("versionCode 67", "versionCode = 67" in gradle)
+check("versionName 7.11", 'versionName = "7.11"' in gradle)
 engine = (ROOT / "app/src/main/java/com/meowlish/stickerkeyboard/"
           "telex/TelexEngine.kt").read_text()
 check("kotlin onset-order rule", "toneAfterOnset" in engine)

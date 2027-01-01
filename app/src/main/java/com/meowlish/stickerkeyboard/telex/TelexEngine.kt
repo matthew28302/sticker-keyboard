@@ -1,7 +1,7 @@
 package com.meowlish.stickerkeyboard.telex
 
 /**
- * Meowlish Keyboard v7.10 — nguyen tac user sau video
+ * Meowlish Keyboard v7.11 — nguyen tac user sau video
  * chr/chrra/chrac: khong chu dong sua/dao/nhan doi/xoa
  * chu noi dung, go sai giu nguyen sai de user xoa. Chi
  * bien doi tai cho dung Telex: nguyen am da co truoc +
@@ -339,7 +339,7 @@ object TelexEngine {
             // nhau o dau am tiet (dda=đa). d...d tha tu do
             // (dad/dadu/dodori/duowngd) khong con hoi to
             // thanh đ, chu giu nguyen; muon đ go dd dau am
-            // tiet. Escape dadd=dad giu o escapeParse.
+            // tiet. dadd/daddy identity (v7.11 bo escape echo).
             if (dPositions == listOf(0, 1) &&
                 restRaw[1] == restRaw[0] + 1
             ) {
@@ -459,6 +459,19 @@ object TelexEngine {
         )
     }
 
+    // v7.11 ra loi ngam: escape modifier chi khi cap ke
+    // nhau da that su bien doi tai cho — ba phim lap
+    // (aaa=aa, seee=see, ddd=dd) hoac ww sau nguyen am da
+    // moc (aww=aw, canww=canw). Bo hai nhanh echo cu:
+    // nguyen am doi cuoi token + cung nguyen am xuat hien
+    // o xa truoc do (dataa/degree/voodoo/estee) va d...dd
+    // (dadd/daddy) la du am cua echo-modifier/d...d tha tu
+    // do da bo o v7.10: cap doi khong he render mu/đ tren
+    // man hinh (data/degree/dad identity tung phim) nen
+    // phim cuoi khong thoat cai gi, tha no la mat chu tu
+    // sua (degree=degre, daddy=dady). Gio giu nguyen chu
+    // go thua de user xoa: dataa/degree/voodoo/estee/
+    // dadd/daddy identity, muon escape that go ba phim.
     private fun escapeParse(s: String): String? {
         if (s.length >= 2 && s.last() == s[s.length - 2] &&
             s.last() in "aeowd"
@@ -468,10 +481,6 @@ object TelexEngine {
             if (c == 'w' && s.length >= 3 && s[s.length - 3] in VOWELS) {
                 return s.dropLast(1)
             }
-            if (c in "aeo" && s.length >= 4 &&
-                s[s.length - 3] !in VOWELS && c in s.dropLast(3)
-            ) return s.dropLast(1)
-            if (c == 'd' && 'd' in s.dropLast(2)) return s.dropLast(1)
         }
         if (s == "ww") return "w"
         return null
@@ -538,6 +547,12 @@ object TelexEngine {
     private fun restoreDouble(s: String, i: Int): Boolean {
         if (i == 0 || s[i - 1] !in VOWELS) return false
         val rest = s.substring(i + 2)
+        // v7.11: doi marker + s so nhieu cuoi token la chu
+        // doi that (staffs/cliffs/stuffs/bluffs, errs/
+        // purrs): rest khong nguyen am truoc day tra false
+        // lam mat mot chu doi (stafs/clifs/ers). Chi s don
+        // sau ff/rr/zz; cassn/assn (ss+phu am) van escape.
+        if (rest == "s" && s[i] in "frz") return true
         var k = 0
         while (k < rest.length && rest[k] !in VOWELS) k++
         if (k >= rest.length) return false
@@ -617,16 +632,23 @@ object TelexEngine {
             setOf("ng", "nh", "ch", "ss", "ff", "rr", "xx", "jj") &&
             s.substring(0, i).any { it !in VOWELS }
         ) return false
-        if (i >= 2 && s[i - 2] in VOWELS &&
+        // v7.11: cum nguyen am truoc doi chi escape voi ss
+        // (rea+ss+on); rr/ff/zz sau cum la chu doi that
+        // (quarrel/squirrel/bouffant/coiffure giu doi).
+        if (s[i] == 's' && i >= 2 && s[i - 2] in VOWELS &&
             !silentESuffix(rest) && rest != "ing" &&
             !(k == 0 && rest[0] == s[i - 1] &&
                 chunk.startsWith("ng"))
         ) return false
         if (silentESuffix(rest)) {
-            // x/j/z doi truoc e cam khong co chinh ta Anh that
-            // (ajje/cajje/mazze/axxe, ke ca +s/d/ly/digit):
-            // doi luon la escape huy dau.
-            if (s[i] in "xjz") return false
+            // x/j doi truoc e cam khong co chinh ta Anh that
+            // (ajje/cajje/axxe, ke ca +s/d/ly/digit): escape.
+            // zz + e + hau to bien to la chinh ta Anh that
+            // (buzzed/buzzes/jazzed/fizzed giu doi, v7.11);
+            // zz + e cam don cuoi token van escape
+            // (mazze=maze, buzze=buze danh doi cu).
+            if (s[i] in "xj") return false
+            if (s[i] == 'z' && rest == "e") return false
             // v7.5 oracle casse/caffe: dang hep ca+ss/ff+e
             // cam cuoi token la escape huy dau user go that
             // (ca+s=cá, s nua huy thanh cas, +e=case; ca+f=
@@ -1045,15 +1067,16 @@ object TelexEngine {
 
     // v7.1 vong 2 (B2): huy modifier roi go coda khong hoi
     // chu da huy. Dang huy ke nhau (caaa=caa, caww=caw,
-    // coww=cow, cuww=cuw, dadd=dad, hoaww=hoaw) la khoa
+    // coww=cow, cuww=cuw, hoaww=hoaw) la khoa
     // literal cua segment: coda/phu am ngan sau do noi thang
-    // vao dang da huy (caaac=caac, cawwn=cawn, daddn=dadn,
+    // vao dang da huy (caaac=caac, cawwn=cawn,
     // hoawwc=hoawc, caaacs=caacs), moi onset/aa/ee/oo/aw/
-    // ow/uw/dd, ke ca onset khong hop le voi mu (ceee=cee
+    // ow/uw, ke ca onset khong hop le voi mu (ceee=cee
     // thi ceeec=ceec). Truoc day DP segment chi mo khi duoi
     // dai co nguyen am (caaacbase dung) nen coda ngan roi
     // ve identity, chu huy hoi lai o phim coda. Duoi nguyen
-    // am/y/w khong vao rule: daddy=dady, powwow, keo dai va
+    // am/y/w khong vao rule: daddy identity (v7.11), powwow,
+    // keo dai va
     // echo aa/ee/oo sau coda (caaca=cac mu) giu oracle cu.
     // Repeat w/d sau coda cua am tiet da co modifier do
     // (cawn+w, hoawc+w, dadn+d) cung la phim huy chuc nang
@@ -1078,7 +1101,8 @@ object TelexEngine {
             if (prefix.none { it in VOWELS }) continue
             val esc = escapeParse(prefix) ?: continue
             // Chi dang huy modifier that: aa/ee/oo lap ba,
-            // aw/ow/uw (nguyen am + ww), dd sau nguyen am.
+            // aw/ow/uw (nguyen am + ww). dd sau nguyen am
+            // khong phai huy (v7.11: daddn/daddy identity).
             val family = when {
                 prefix.length >= 3 &&
                     prefix.last() in "aeo" &&
@@ -1088,10 +1112,6 @@ object TelexEngine {
                 prefix.endsWith("ww") &&
                     prefix.length >= 3 &&
                     prefix[prefix.length - 3] in VOWELS -> true
-                prefix.endsWith("dd") &&
-                    prefix.dropLast(2).any { it == 'd' } &&
-                    prefix.dropLast(2).any { it in VOWELS } ->
-                    true
                 else -> false
             }
             if (!family) continue
@@ -1128,9 +1148,23 @@ object TelexEngine {
         if (esc != null) {
             val (i, j, c) = esc
             if (!hasExplicitMarker(s)) return literalChunk(s, commit)
+            // v7.11: duoi sau run ba marker la cap modifier
+            // don le cuoi token (cofffee/asssee) khong bien
+            // doi nhu segment trong token dai (coffee ee
+            // giu nguyen), khong compose doc lap thanh ê
+            // lam mat chu (coffê). Duoi am tiet phuc
+            // (asssvieets) van compose segment nhu cu.
+            val tail = s.substring(j)
+            val tailOut = if (tail in setOf(
+                    "aa", "ee", "oo", "aw", "ow", "uw",
+                )
+            ) {
+                tail
+            } else {
+                composeLower(tail, commit)
+            }
             return composeLower(s.substring(0, i), commit) +
-                c.toString().repeat(j - i - 1) +
-                composeLower(s.substring(j), commit)
+                c.toString().repeat(j - i - 1) + tailOut
         }
         val cand = candidates(s)
         val n = s.length

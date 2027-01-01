@@ -43,7 +43,7 @@ fun main() {
         "thusyyy" to "thuýyy", "gisuuu" to "giúuu",
         "gisyyy" to "giýyy", "uasaaa" to "úaaaa",
         "ieseee" to "iếeee",
-        "ascii" to "ascii", "estee" to "este",
+        "ascii" to "ascii", "estee" to "estee",
         "tansaa" to "tansa", "nguyeenxee" to "nguyeenxe",
         "tieengsaa" to "tiêngsaa",
         "duowngsoo" to "duowngso",

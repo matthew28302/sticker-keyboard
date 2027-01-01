@@ -239,7 +239,7 @@ fun main() {
         matrix++
         checkEq(
             "B2 dadd$coda",
-            TelexEngine.compose("dadd$coda"), "dad$coda",
+            TelexEngine.compose("dadd$coda"), "dadd$coda",
         )
     }
     println("B2 matrix cases=$matrix")
@@ -247,7 +247,7 @@ fun main() {
     for ((rawWord, expected) in mapOf(
         "caaac" to "caac", "cawwn" to "cawn",
         "cowwn" to "cown", "cuwwn" to "cuwn",
-        "daddn" to "dadn", "hoawwc" to "hoawc",
+        "daddn" to "daddn", "hoawwc" to "hoawc",
         "caaacs" to "caacs", "caaas" to "caas",
         "cawnw" to "cawn", "hoawcw" to "hoawc",
         "dadnd" to "dadn", "cuwnw" to "cuwn",
@@ -257,7 +257,7 @@ fun main() {
     // Ho da chot giu nguyen
     for ((rawWord, expected) in mapOf(
         "cook" to "cook", "database" to "database",
-        "daddy" to "dady", "powwow" to "powow",
+        "daddy" to "daddy", "powwow" to "powow",
         "caaca" to "câc", "cassc" to "casc",
         "canssn" to "cansn", "chaof" to "chào",
         "tieengs" to "tiếng", "hoawjc" to "hoặc",

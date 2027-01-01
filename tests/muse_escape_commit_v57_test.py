@@ -210,10 +210,10 @@ for raw, disp, commit in [
 # 3b. Escape modifier aa/ee/oo/aw/ow/uw/dd: phim thoat da
 # tieu thu khong hoi sinh o moi separator.
 for raw, want in [
-        ("dataa", "data"), ("aaa", "aa"), ("seee", "see"),
+        ("dataa", "dataa"), ("aaa", "aa"), ("seee", "see"),
         ("gooo", "goo"), ("aww", "aw"), ("canww", "canw"),
         ("oww", "ow"), ("coww", "cow"), ("uww", "uw"),
-        ("muww", "muw"), ("ddd", "dd"), ("dadd", "dad"),
+        ("muww", "muw"), ("ddd", "dd"), ("dadd", "dadd"),
 ]:
     for end in [" ", ".", "\n"]:
         check(f"modifier escape {raw} chot {end!r}",

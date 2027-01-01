@@ -62,11 +62,11 @@ gradle = (ROOT / "app/build.gradle.kts").read_text()
 update = (ROOT / "update.json").read_text()
 layout = (ROOT / "app/src/main/res/layout/activity_main.xml").read_text()
 
-check("versionCode 66", "versionCode = 66" in gradle)
-check("versionName 7.10", 'versionName = "7.10"' in gradle)
-check("update.json van v7.9/65 (OTA rieng)",
-      '"versionCode": 65' in update
-      and '"versionName": "7.9"' in update)
+check("versionCode 67", "versionCode = 67" in gradle)
+check("versionName 7.11", 'versionName = "7.11"' in gradle)
+check("update.json van v7.10/66 (OTA rieng)",
+      '"versionCode": 66' in update
+      and '"versionName": "7.10"' in update)
 
 # Mot dang chot duy nhat moi bien.
 check("tokenCommitForm trong engine",

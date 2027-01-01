@@ -102,10 +102,10 @@ def zip_picker_is_multi():
 def source_contract():
     m_code = re.search(r"versionCode\s*=\s*(\d+)", GRADLE)
     m_name = re.search(r'versionName\s*=\s*"([^"]+)"', GRADLE)
-    check("versionCode 66 / versionName 7.10",
+    check("versionCode 67 / versionName 7.11",
           bool(m_code and m_name)
-          and m_code.group(1) == "66"
-          and m_name.group(1) == "7.10",
+          and m_code.group(1) == "67"
+          and m_name.group(1) == "7.11",
           f"hien tai code={m_code.group(1) if m_code else '?'} "
           f"name={m_name.group(1) if m_name else '?'}")
 

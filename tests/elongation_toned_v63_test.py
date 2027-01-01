@@ -9,7 +9,7 @@ Oracle chot:
 - Run cung mot nguyen am >= 2 sau am tiet co dau thanh =
   keo dai giu dau, moi modifier/coda/luot/vi tri phim dau,
   nguyen am keo dai bat ky (ddasiii=da iii sac, ddasee).
-- Vong 3: co coda run phai >= 3 (ascii=ascii, estee=este
+- Vong 3: co coda run phai >= 3 (ascii=ascii, estee=estee (v7.11 identity)
   cuu lai; tansaaa/nguyeenxeee/tieengsaaa giu, run 2 co
   coda khong reinterpret). Khong coda run >= 2 nhu cu
   (casaa=caaa sac).
@@ -109,7 +109,7 @@ NAMED = {
     "gisyyy": "giýyy", "uasaaa": "úaaaa",
     "ieseee": "iếeee",
     # vong 3: run 2 co coda khong reinterpret
-    "ascii": "ascii", "estee": "este",
+    "ascii": "ascii", "estee": "estee",
     "tansaa": "tansa", "nguyeenxee": "nguyeenxe",
     "tieengsaa": "tiêngsaa", "duowngsoo": "duowngso",
     "ddiscii": "đícii", "uscwuu": "ứcuu",

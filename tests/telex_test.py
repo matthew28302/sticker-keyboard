@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Meowlish Keyboard v7.10 — nguyen tac user sau video
+"""Meowlish Keyboard v7.11 — nguyen tac user sau video
 chr/chrra/chrac: khong chu dong sua/dao/nhan doi/xoa chu
 noi dung, go sai giu nguyen sai de user xoa. Chi bien doi
 tai cho dung Telex: nguyen am da co truoc + phim dau
@@ -302,7 +302,7 @@ def _parse_with_tones(s, des):
         # dau am tiet (dda=\u0111a). d...d tha tu do (dad/dadu/
         # dodori/duowngd) khong con hoi to thanh \u0111, chu
         # giu nguyen (dad, \u0111\u01b0\u01a1ngd); muon \u0111 go dd
-        # dau am tiet. Escape dadd=dad giu o _escape_parse.
+        # dau am tiet. dadd/daddy identity (v7.11 bo escape echo).
         if d_positions == [0, 1] and rest_raw[1] == rest_raw[0] + 1:
             k = 1
             variants.append((rest_str[:k] + rest_str[k+1:], True,
@@ -416,21 +416,21 @@ def _parse_body(body, tone, dd):
                   tone_idx=tone_idx)
 
 def _escape_parse(s):
-    """Phim thoat modifier lap: dataa=data, canww=canw, dadd=dad,
-    aaa=aa, seee=see, aww=aw, ww=w, ddd=dd. Tra output hoac None."""
+    """Phim thoat modifier lap: canww=canw, aaa=aa, seee=see,
+    aww=aw, ww=w, ddd=dd. Tra output hoac None.
+    v7.11 ra loi ngam: escape chi khi cap ke nhau da that su
+    bien doi tai cho (ba phim lap, ww sau nguyen am da moc).
+    Bo nhanh echo cu nguyen am doi cuoi + cung nguyen am o xa
+    (dataa/degree/voodoo/estee) va d...dd (dadd/daddy): cap
+    doi khong he render mu/đ (data/degree/dad identity tung
+    phim) nen tha phim cuoi la mat chu tu sua. Gio identity,
+    muon escape that go ba phim."""
     if len(s) >= 2 and s[-1] == s[-2] and s[-1] in "aeowd":
         c = s[-1]
         if len(s) >= 3 and s[-3] == c:
             return s[:-1]  # ba phim: aaa/eee/ooo/www/ddd
         if c == "w" and len(s) >= 3 and s[-3] in VOWELS:
             return s[:-1]  # canww/aww/uww/oww
-        if c in "aeo":
-            # dataa/canaa: nguyen am doi sau mot phu am, cung nguyen
-            # am da xuat hien truoc do (echo modifier bi huy)
-            if len(s) >= 4 and s[-3] not in VOWELS and c in s[:-3]:
-                return s[:-1]
-        if c == "d" and "d" in s[:-2]:
-            return s[:-1]  # dadd
     if s == "ww":
         return "w"
     return None
@@ -538,6 +538,10 @@ def _restore_double(s, i):
     if i == 0 or s[i - 1] not in VOWELS:
         return False
     rest = s[i + 2:]
+    # v7.11: doi marker + s so nhieu cuoi token la chu doi
+    # that (staffs/cliffs/stuffs, errs/purrs); cassn van escape.
+    if rest == "s" and s[i] in "frz":
+        return True
     # nguyen am dau tien phia sau
     k = 0
     while k < len(rest) and rest[k] not in VOWELS:
@@ -592,16 +596,20 @@ def _restore_double(s, i):
                                   "ff", "rr", "xx", "jj")
             and any(c not in VOWELS for c in s[:i])):
         return False
-    if (i >= 2 and s[i - 2] in VOWELS
+    # v7.11: cum nguyen am truoc doi chi escape voi ss
+    # (quarrel/squirrel/bouffant giu doi rr/ff).
+    if (s[i] == "s" and i >= 2 and s[i - 2] in VOWELS
             and not _silent_e_suffix(rest) and rest != "ing"
             and not (k == 0 and rest[0] == s[i - 1]
                      and chunk.startswith("ng"))):
         return False
     if _silent_e_suffix(rest):
-        # x/j/z doi truoc e cam khong co chinh ta Anh that
-        # (ajje/cajje/mazze/axxe, ke ca +s/d/ly/digit):
-        # doi luon la escape huy dau.
-        if s[i] in "xjz":
+        # x/j doi truoc e cam: escape. zz+e+hau to la Anh
+        # that (buzzed/jazzed giu doi v7.11); zz+e don van
+        # escape (mazze=maze).
+        if s[i] in "xj":
+            return False
+        if s[i] == "z" and rest == "e":
             return False
         # v7.5 oracle casse/caffe: dang hep ca+ss/ff+e cam
         # cuoi token la escape huy dau (ca+s=cá, s nua huy
@@ -1017,6 +1025,44 @@ def _elongation_parse(s):
         return p.output + v * r
     return None
 
+def _modifier_cancel_coda_parse(s):
+    """Mirror modifierCancelCodaParse (Kotlin): huy modifier
+    roi go coda khong hoi chu da huy (caaac=caac, cawwn=cawn,
+    hoawwc=hoawc, caaacs=caacs). v7.11: bo ho dd sau nguyen
+    am (daddn/daddy identity); chi aa/ee/oo lap ba va
+    aw/ow/uw (nguyen am + ww). Repeat w/d sau coda cua am
+    tiet da co modifier do (cawn+w, ddand+d) la phim huy."""
+    if len(s) >= 4 and s[-1] in "wd":
+        prefix = s[:-1]
+        p = _parse_syllable(prefix)
+        if p is not None and p.coda and (
+                (s[-1] == "w" and any(c in "ăơư" for c in p.rendered))
+                or (s[-1] == "d" and p.dd)):
+            return prefix
+    for i in range(3, len(s)):
+        suffix = s[i:]
+        if len(suffix) > 3 or any(c in VOWELS or c == "w"
+                                  for c in suffix):
+            continue
+        prefix = s[:i]
+        if not any(c in VOWELS for c in prefix):
+            continue
+        esc = _escape_parse(prefix)
+        if esc is None:
+            continue
+        family = (
+            (len(prefix) >= 3 and prefix[-1] in "aeo"
+             and prefix[-2] == prefix[-1]
+             and prefix[-3] == prefix[-1])
+            or (prefix.endswith("ww") and len(prefix) >= 3
+                and prefix[-3] in VOWELS))
+        if not family:
+            continue
+        if _compose_cached(prefix, False) != esc:
+            continue
+        return esc + suffix
+    return None
+
 def _compose_lower(s, commit):
     if not s:
         return s
@@ -1025,6 +1071,9 @@ def _compose_lower(s, commit):
     elong = _elongation_parse(s)
     if elong is not None:
         return elong
+    mcc = _modifier_cancel_coda_parse(s)
+    if mcc is not None:
+        return mcc
     # dd + phim dau cho nguyen am (ddxa=da~): onset dd da render
     # đ o phim truoc, phim dau chua co nguyen am de gan thi giu
     # đ + phim dau literal (đx), khong un-render thanh ddx roi
@@ -1048,8 +1097,14 @@ def _compose_lower(s, commit):
             return _literal_chunk(s, commit)
         # segment explicit truoc/sau run van doc Viet, run escape
         # ra run-1 chu literal (duowngsss=dươngss)
+        # v7.11: duoi cap modifier don le (cofffee/asssee)
+        # giu literal nhu segment token dai, khong thanh ê.
+        tail = s[j:]
+        tail_out = tail if tail in ("aa", "ee", "oo", "aw",
+                                    "ow", "uw") else \
+            _compose_lower(tail, commit)
         return (_compose_lower(s[:i], commit) + c * (j - i - 1)
-                + _compose_lower(s[j:], commit))
+                + tail_out)
     cand = _candidates(s)
     n = len(s)
     vow = [0] * (n + 1)
@@ -1317,8 +1372,8 @@ def collapse_literal_tail(raw, for_commit=False):
     if not raw:
         return raw
     s = raw.lower()
-    # bo phim thoat modifier trong duoi: dataabase->database,
-    # canww->canw, daddbase->dadbase, aaa->aa
+    # bo phim thoat modifier trong duoi: canww->canw, aaa->aa
+    # (v7.11: dataabase/daddbase identity, khong mat chu)
     out = []
     i = 0
     while i < len(s):

@@ -173,9 +173,8 @@ for word in ("server", "excellent", "username", "banana",
     check(f"token la {word} xoa lui nguyen van",
           ok and kb.display() == "")
     kb, out = run(word + "BeB" + word[-1])
-    # server: detour khoa literal cho servr o oracle hien
-    # hanh (v6.2 stale), cac token con lai nguyen van.
-    want_detour = "servr" if word == "server" else word
+    # v7.11: server detour cung nguyen van (bo escape echo).
+    want_detour = word
     check(f"token la {word} xoa/go nham/xoa/go lai",
           out[-1] == want_detour, str(out[-4:]))
 # casa v4.3 la am tiet Viet (ca sac mu): xoa/go lai khong
@@ -325,12 +324,12 @@ check("so khong coi khoa backspace la token dai",
 check("undo chup/khoi phuc co nguon khoa",
       SVC.count("LiteralTailFromBackspaceBefore") >= 9)
 GRADLE = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
-check("version 66/7.10",
-      "versionCode = 66" in GRADLE
-      and 'versionName = "7.10"' in GRADLE)
+check("version 67/7.11",
+      "versionCode = 67" in GRADLE
+      and 'versionName = "7.11"' in GRADLE)
 UPDATE = json.loads((ROOT / "update.json").read_text(encoding="utf-8"))
 check("update.json OTA hop le (giu ban da phat hanh)",
-      0 < UPDATE.get("versionCode", 0) <= 65
+      0 < UPDATE.get("versionCode", 0) <= 66
       and len(UPDATE.get("sha256", "")) == 64)
 MANIFEST = (ROOT / "make_manifest_v42.py").read_text(encoding="utf-8")
 check("manifest gom test + harness backspace retype, loai update.json",

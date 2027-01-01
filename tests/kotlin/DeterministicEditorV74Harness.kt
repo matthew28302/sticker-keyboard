@@ -1167,7 +1167,7 @@ fun main() {
         "caaac" to "caac", "meeen" to "meen",
         "cooon" to "coon", "cowwn" to "cown",
         "cuwwn" to "cuwn", "cawwn" to "cawn",
-        "daddn" to "dadn", "caasz" to "câ",
+        "daddn" to "daddn", "caasz" to "câ",
         "coosf" to "cồ", "cowsx" to "cỡ",
         "office" to "office", "coffee" to "coffee",
         "database" to "database", "cook" to "cook",

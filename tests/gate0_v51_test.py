@@ -120,8 +120,8 @@ for raw, disp, com in [
         ("arruck", "aruck", "aruck"), ("affudge", "afudge", "afudge"),
         ("stufff", "stuff", "stuff"), ("hasssle", "hassle", "hassle"),
         ("aaa", "aa", "aa"), ("seee", "see", "see"),
-        ("dataa", "data", "data"), ("canww", "canw", "canw"),
-        ("dadd", "dad", "dad")]:
+        ("dataa", "dataa", "dataa"), ("canww", "canw", "canw"),
+        ("dadd", "dadd", "dadd")]:
     final(P, raw, disp, com)
 for onset in ("", "t", "m"):
     for v in "aeiou":
@@ -239,7 +239,7 @@ for raw, disp, com in (
         ("lessonnguyeenx", "lesonnguyễn", "lessonnguyễn"),
         ("bluffpassmountainview", "blufpasmountainview",
          "bluffpassmountainview"),
-        ("dataabase", "database", "database")):
+        ("dataabase", "dataabase", "dataabase")):
     final(P, raw, disp, com)
 
 # I vong 2 r58: ba phim escape cuoi am tiet Viet, onset qu/gi,

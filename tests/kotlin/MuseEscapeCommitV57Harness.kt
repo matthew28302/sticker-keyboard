@@ -136,10 +136,10 @@ fun main() {
     )) expect(raw, disp, commit)
     // Escape modifier aa/ee/oo/aw/ow/uw/dd commit = display.
     for ((raw, want) in listOf(
-        "dataa" to "data", "aaa" to "aa", "seee" to "see",
+        "dataa" to "dataa", "aaa" to "aa", "seee" to "see",
         "gooo" to "goo", "aww" to "aw", "canww" to "canw",
         "oww" to "ow", "coww" to "cow", "uww" to "uw",
-        "muww" to "muw", "ddd" to "dd", "dadd" to "dad",
+        "muww" to "muw", "ddd" to "dd", "dadd" to "dadd",
     )) expect(raw, want)
     expect("shop", "shop")
     expect("pheej", "phệ")
