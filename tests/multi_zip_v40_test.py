@@ -102,10 +102,10 @@ def zip_picker_is_multi():
 def source_contract():
     m_code = re.search(r"versionCode\s*=\s*(\d+)", GRADLE)
     m_name = re.search(r'versionName\s*=\s*"([^"]+)"', GRADLE)
-    check("versionCode 63 / versionName 7.7",
+    check("versionCode 64 / versionName 7.8",
           bool(m_code and m_name)
-          and m_code.group(1) == "63"
-          and m_name.group(1) == "7.7",
+          and m_code.group(1) == "64"
+          and m_name.group(1) == "7.8",
           f"hien tai code={m_code.group(1) if m_code else '?'} "
           f"name={m_name.group(1) if m_name else '?'}")
 
@@ -474,7 +474,7 @@ def harness(asset_names, ai_count):
     sources = [
         BASE / "stickers/StickerImporter.kt",
         BASE / "stickers/StickerStore.kt",
-        BASE / "stickers/TelegramStickerLogic.kt",
+        BASE / "stickers/LegacyImportedManifest.kt",
         BASE / "stickers/AnimatedImage.kt",
         ROOT / "tests/kotlin/import-stubs/Context.kt",
         ROOT / "tests/kotlin/import-stubs/AndroidNet.kt",

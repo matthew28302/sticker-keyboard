@@ -137,9 +137,9 @@ check("DeleteBefore hau kiem",
 check("clear tre segment candidates + replay",
       "segmentStartCandidates" in det
       and "lastStaleClearOldStart" in det)
-check("version 63/7.7 chua phat hanh",
-      "versionCode = 63" in gradle
-      and 'versionName = "7.7"' in gradle)
+check("version 64/7.8 chua phat hanh",
+      "versionCode = 64" in gradle
+      and 'versionName = "7.8"' in gradle)
 check("update.json van v7.6/62",
       '"versionCode": 62' in update
       and '"versionName": "7.6"' in update)

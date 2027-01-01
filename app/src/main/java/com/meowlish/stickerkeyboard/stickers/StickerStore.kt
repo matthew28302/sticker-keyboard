@@ -364,15 +364,16 @@ object StickerStore {
                         dir.name
                     }
                 }
-                // v7.7: khối Telegram sắp theo MANIFEST (vị
-                // trí mới nhất của bộ), không theo vị trí ghi
-                // trong tên file — bộ đổi thứ tự nhập lại thì
-                // tên file cũ còn vị trí cũ. Trùng nội dung
-                // nhiều vị trí trỏ cùng file: panel hiện đủ
-                // từng vị trí, id thêm hậu tố lần xuất hiện để
-                // duy nhất, file trên đĩa vẫn một bản. File
+                // Bộ đã nhập từ trước (v7.5-v7.7) sắp theo
+                // MANIFEST cũ (vị trí mới nhất của bộ), không
+                // theo vị trí ghi trong tên file. Trùng nội
+                // dung nhiều vị trí trỏ cùng file: panel hiện
+                // đủ từng vị trí, id thêm hậu tố lần xuất hiện
+                // để duy nhất, file trên đĩa vẫn một bản. File
                 // nhập thường (ZIP/WhatsApp/ảnh lẻ) giữ mtime
-                // giảm dần như cũ, xếp sau khối Telegram.
+                // giảm dần như cũ, xếp sau khối manifest cũ.
+                // v7.8 bỏ import Telegram nhưng KHÔNG xóa
+                // sticker/manifest đã nhập trên máy.
                 val allFiles = dir.listFiles()?.toList()
                     ?: emptyList()
                 val files = allFiles.filter {
@@ -391,19 +392,19 @@ object StickerStore {
                             .removePrefix("_telegram_")
                             .removeSuffix(".json")
                         try {
-                            TelegramStickerLogic.parseManifestRefs(
+                            LegacyImportedManifest.parseManifestRefs(
                                 setHash, manifest.readText(),
                             )
                         } catch (e: Exception) {
                             emptyList()
                         }
                     }
-                val sequence = TelegramStickerLogic.panelSequence(
+                val sequence = LegacyImportedManifest.panelSequence(
                     byName.keys, refs,
                 )
                 val sequencedNames =
                     sequence.map { it.first }.toSet()
-                val telegramStickers = sequence.mapNotNull {
+                val legacyStickers = sequence.mapNotNull {
                     (fileName, occurrence) ->
                     byName[fileName]?.let { file ->
                         Sticker(
@@ -429,7 +430,7 @@ object StickerStore {
                             file = file, source = Source.MINE,
                         )
                     }
-                val stickers = telegramStickers + normalStickers
+                val stickers = legacyStickers + normalStickers
                 if (stickers.isEmpty()) {
                     null
                 } else {

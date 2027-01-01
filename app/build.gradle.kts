@@ -42,8 +42,8 @@ android {
         applicationId = "com.meowlish.stickerkeyboard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 63
-        versionName = "7.7"
+        versionCode = 64
+        versionName = "7.8"
     }
 
     signingConfigs {
@@ -132,9 +132,6 @@ dependencies {
     // Dịch trên máy (ML Kit Translate, không API key): gói ngôn
     // ngữ tải lần đầu khi user bấm Dịch, sau đó dịch offline.
     implementation("com.google.mlkit:translate:17.0.3")
-    // Render sticker dong Telegram .tgs (Lottie) thanh GIF
-    // trong app khi nhap bo Telegram (v7.5).
-    implementation("com.airbnb.android:lottie:6.7.1")
 }
 
 // Sticker có sẵn được lưu dạng base64 trong repo vì snapshot push GitHub

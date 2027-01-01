@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""v7.5: import Telegram mot cham + quet WhatsApp SAF +
-sua ho loi editor partial whatsapp->wwh.
+"""v7.5 (cap nhat v7.8): quet WhatsApp SAF + sua ho loi
+editor partial whatsapp->wwh. Import Telegram da go o v7.8
+(xem remove_telegram_import_v78_test.py).
 
 1. Harness Kotlin that (EditorPartialV75Harness): classify
    replace/append partial moi ho modifier/dau, NFC/NFD,
    co/khong con tro, false/throw, trung gian tung phim
    whatsapp/cook/drama/shop, doan Anh-Viet, corpus basic.
-2. Contract tinh: UI dan link Telegram + nut Quet WhatsApp
-   trong muc Nhap sticker, SAF OpenDocumentTree +
-   takePersistableUriPermission, khong quyen nguy hiem moi,
-   khong token/key tho trong code import, TGS->GIF qua
-   Lottie, ZIP import cu giu nguyen, versionCode 63/7.7,
-   update.json khong doi version (OTA rieng).
-Chay: python3 tests/telegram_whatsapp_editor_v75_test.py
+2. Contract tinh: nut Quet WhatsApp trong muc Nhap sticker,
+   SAF OpenDocumentTree + takePersistableUriPermission,
+   khong quyen nguy hiem moi, ZIP import cu giu nguyen,
+   versionCode 64/7.8, khong con UI/dependency Telegram.
+Chay: python3 tests/whatsapp_editor_v75_test.py
 """
 import os
 import pathlib
@@ -43,75 +42,32 @@ def check(name, cond, detail=""):
 main_kt = (BASE / "MainActivity.kt").read_text()
 det_kt = (BASE / "DeterministicEditor.kt").read_text()
 service_kt = (BASE / "StickerKeyboardService.kt").read_text()
-tg_kt = (BASE / "stickers/TelegramStickerImporter.kt").read_text()
-tgs_kt = (BASE / "stickers/TgsToGif.kt").read_text()
 wa_kt = (BASE / "stickers/WhatsAppStickerScanner.kt").read_text()
 layout = (ROOT / "app/src/main/res/layout/activity_main.xml").read_text()
 strings = (ROOT / "app/src/main/res/values/strings.xml").read_text()
 gradle = (ROOT / "app/build.gradle.kts").read_text()
 manifest = (ROOT / "app/src/main/AndroidManifest.xml").read_text()
 
-# Version + dependency TGS
-check("versionCode 63", "versionCode = 63" in gradle)
-check("versionName 7.7", 'versionName = "7.7"' in gradle)
-check("lottie dependency", "com.airbnb.android:lottie:" in gradle)
+# Version; Lottie (chi phuc vu TGS Telegram) da go o v7.8
+check("versionCode 64", "versionCode = 64" in gradle)
+check("versionName 7.8", 'versionName = "7.8"' in gradle)
+check("khong lottie dependency",
+      "com.airbnb.android:lottie:" not in gradle)
 
-# UI import Telegram/WhatsApp trong muc Nhap sticker
-for view_id in ("telegram_link_input", "btn_import_telegram",
-                "btn_scan_whatsapp", "btn_import_zip",
+# UI import WhatsApp/ZIP trong muc Nhap sticker; Telegram da go
+for view_id in ("btn_scan_whatsapp", "btn_import_zip",
                 "btn_import_files"):
     check(f"layout {view_id}", f"@+id/{view_id}" in layout)
-check("telegram button wired",
-      "R.id.btn_import_telegram" in main_kt
-      and "runTelegramImport" in main_kt)
+check("khong con UI telegram",
+      "telegram_link_input" not in layout
+      and "btn_import_telegram" not in layout
+      and "runTelegramImport" not in main_kt)
 check("whatsapp button wired",
       "R.id.btn_scan_whatsapp" in main_kt
       and "onScanWhatsAppClicked" in main_kt)
 check("zip import cu giu nguyen",
       "runImportZips" in main_kt
       and "importMultipleZips" in main_kt)
-
-# Telegram: parse link, API khong token, tuan tu + thu lai,
-# chi host API, TGS->GIF, video fallback tinh, khử trung SHA
-# qua StickerImporter.importStreams.
-check("parse addstickers", "addstickers" in tg_kt
-      and "parseSetName" in tg_kt)
-check("api stickerapi", "stickerapi.sbs" in tg_kt
-      and "/api/telegram/stickers/" in tg_kt)
-check("khong bot token trong code",
-      not re.search(r"bot\d+:[A-Za-z0-9_-]{20,}", tg_kt + main_kt)
-      and "api.telegram.org/bot" not in tg_kt)
-check("tai song song gioi han + thu lai 3 lan (v7.7)",
-      "downloadWithRetry" in tg_kt and "0 until 3" in tg_kt
-      and "newFixedThreadPool(3)" in tg_kt)
-check("chi host api", "resolveApiUrl" in tg_kt
-      and "API_HOST" in tg_kt)
-check("tgs doi gif", "TgsToGif.convert" in tg_kt
-      and "LottieCompositionFactory" in tgs_kt
-      and "encodeFrames" in tgs_kt)
-check("video doi gif, loi moi fallback tinh (v7.7)",
-      "WebmToGif.convert" in tg_kt
-      and "static-fallback" in tg_kt)
-check("khu trung SHA + validate cau truc (v7.7)",
-      "sha256Hex" in tg_kt
-      and "StickerImporter.validateImage" in tg_kt)
-check("loi telegram phan loai",
-      all(x in tg_kt for x in
-          ("INVALID_LINK", "NOT_FOUND", "NETWORK", "EMPTY")))
-check("duong thay the zip khi loi",
-      "import_telegram_open_download" in main_kt
-      and "importZipLauncher.launch" in main_kt)
-
-# parseSetName mirror (regex nhu Kotlin)
-pat = re.compile(
-    r"(?:t\.me|telegram\.me|telegram\.dog)"
-    r"/(?:addstickers|addemoji)/([A-Za-z0-9_]{1,64})", re.I)
-for text, expected in [
-        ("https://t.me/addstickers/MemePhuc", "MemePhuc"),
-        ("t.me/addstickers/HotCherry", "HotCherry"),
-        ("https://telegram.me/addemoji/EmojiPack", "EmojiPack")]:
-    m = pat.search(text)
-    check(f"parse {text}", bool(m) and m.group(1) == expected)
 
 # WhatsApp SAF
 check("OpenDocumentTree", "OpenDocumentTree" in main_kt)
@@ -169,8 +125,7 @@ check("commit khoi phuc doi literal, escape chot don",
       and "applyCase(raw, commit)" in telex_kt)
 
 # Strings tieng Viet ro rang
-for name in ("import_telegram_button", "import_whatsapp_button",
-             "import_telegram_fail_network",
+for name in ("import_whatsapp_button",
              "import_whatsapp_fail_folder"):
     check(f"string {name}", f'name="{name}"' in strings)
 
@@ -210,5 +165,5 @@ if java and embeddable.exists() and stdlib.exists():
 else:
     print("SKIP harness Kotlin: thieu JDK/kotlinc")
 
-print(f"telegram/whatsapp/editor v7.5: {passed} pass, {failed} fail")
+print(f"whatsapp/editor v7.5 (v7.8): {passed} pass, {failed} fail")
 sys.exit(1 if failed else 0)

@@ -324,9 +324,9 @@ check("so khong coi khoa backspace la token dai",
 check("undo chup/khoi phuc co nguon khoa",
       SVC.count("LiteralTailFromBackspaceBefore") >= 9)
 GRADLE = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
-check("version 63/7.7",
-      "versionCode = 63" in GRADLE
-      and 'versionName = "7.7"' in GRADLE)
+check("version 64/7.8",
+      "versionCode = 64" in GRADLE
+      and 'versionName = "7.8"' in GRADLE)
 UPDATE = json.loads((ROOT / "update.json").read_text(encoding="utf-8"))
 check("update.json OTA hop le (giu ban da phat hanh)",
       0 < UPDATE.get("versionCode", 0) <= 63
