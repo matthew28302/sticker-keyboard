@@ -197,9 +197,9 @@ check("khong sendDownUp truc tiep ngoai helper",
       service.count("sendDownUpKeyEvents(") == 1
       and service.count("safeSendDownUpKeyEvents(") >= 10)
 
-check("version 64/7.8 chua phat hanh",
-      "versionCode = 64" in gradle
-      and 'versionName = "7.8"' in gradle)
+check("version 65/7.9 chua phat hanh",
+      "versionCode = 65" in gradle
+      and 'versionName = "7.9"' in gradle)
 check("update.json van v7.6/62",
       '"versionCode": 62' in update
       and '"versionName": "7.6"' in update)

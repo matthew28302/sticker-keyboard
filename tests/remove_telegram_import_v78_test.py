@@ -6,7 +6,7 @@ Contract tinh: khong con UI dan link Telegram, importer,
 WebM/TGS conversion, Lottie; quet WhatsApp SAF + import ZIP
 con nguyen; sticker/manifest da nhap tu truoc van doc duoc
 (LegacyImportedManifest + tien to _telegram_ cua file
-manifest cu, harness Kotlin that); version 64/7.8.
+manifest cu, harness Kotlin that); version 65/7.9.
 Chay: python3 tests/remove_telegram_import_v78_test.py
 """
 import os
@@ -40,8 +40,8 @@ layout = (ROOT / "app/src/main/res/layout/activity_main.xml").read_text()
 strings = (ROOT / "app/src/main/res/values/strings.xml").read_text()
 gradle = (ROOT / "app/build.gradle.kts").read_text()
 
-check("versionCode 64", "versionCode = 64" in gradle)
-check("versionName 7.8", 'versionName = "7.8"' in gradle)
+check("versionCode 65", "versionCode = 65" in gradle)
+check("versionName 7.9", 'versionName = "7.9"' in gradle)
 
 # Khong con duong import Telegram
 for gone in ("TelegramStickerImporter.kt", "TelegramStickerLogic.kt",

@@ -651,6 +651,58 @@ object TelexEngine {
             rest.substring(1, 3) == "gn" && i >= 2 &&
             s[i - 2] !in VOWELS
         ) return false
+        // v7.9 escape marker doi (user may that go
+        // character dung tung phim: cha+r=cha hoi, r nua
+        // huy dau thanh char, go tiep acter hien character
+        // nhung space chot charracter). Doi marker la phim
+        // thoat huy dau, khong phai chu doi that, khi:
+        // 1. Marker x/j: chinh ta Anh khong co xx/jj giua
+        //    nguyen am (luxxury=luxury, oxxygen=oxygen,
+        //    exxample=example, ajjax=ajax, boxxes=boxes);
+        //    doi that go ba phim (exxxon). z giu khoi phuc
+        //    vi zz that co dazzle/puzzle.
+        // 2. Echo nguyen am + cum phu am dong am tiet sau
+        //    + stem co onset: cha+rr+acter (character),
+        //    pre+ss+ent (present). Giu doi that cung echo
+        //    ma cum la ng/nh/ch hoac doi marker
+        //    (messenger/arrange ng, embarrass/harassment/
+        //    assassin ss), cum don (narrative/barrage),
+        //    stem khong onset (essential/essence/arrange).
+        //    Danh doi: terrestrial chot terestrial, muon
+        //    doi that go ba phim marker.
+        // 3. Cum nguyen am ngay truoc doi marker, khong
+        //    phai e cam/ing/echo-ng: rea+ss+on (reason),
+        //    sea+ss+on (season), ea+ss+y (easy),
+        //    cou+ss+in (cousin), poi+ss+on (poison),
+        //    thou+ss+and (thousand). Giu doi that
+        //    earring (ing), rearrange (echo-ng), mousse
+        //    (e cam, nhanh duoi); e cam cum nguyen am
+        //    cause/house/noise/loose/please/cheese van
+        //    khoi phuc nhu cu (go don cuoi token da dung,
+        //    escape doi la danh doi da ghi o e cam).
+        // Ngoai ba ho nay doi marker giua nguyen am van
+        // la chu doi Anh that khoi phuc o commit
+        // (office/coffee/messenger/lesson/mission/
+        // different/possible/traffic/classic/carry/
+        // mirror/correct/current/narrative...), ke ca
+        // dang mo ho basic/music/direct/parent/server/
+        // discover/software ma ban don go thang cuoi
+        // token da ve dung (tru software) — khong tu dien
+        // Anh thi khong tach duoc hai y dinh cung chuoi
+        // phim, oracle giu doi that cho ho mo ho nay.
+        if (s[i] in "xj") return false
+        if (k == 0 && rest[0] == s[i - 1] &&
+            chunk.length >= 2 &&
+            chunk[0] !in VOWELS && chunk[1] !in VOWELS &&
+            chunk.substring(0, 2) !in
+            setOf("ng", "nh", "ch", "ss", "ff", "rr", "xx", "jj") &&
+            s.substring(0, i).any { it !in VOWELS }
+        ) return false
+        if (i >= 2 && s[i - 2] in VOWELS &&
+            !silentESuffix(rest) && rest != "ing" &&
+            !(k == 0 && rest[0] == s[i - 1] &&
+                chunk.startsWith("ng"))
+        ) return false
         if (silentESuffix(rest)) {
             // x/j/z doi truoc e cam khong co chinh ta Anh that
             // (ajje/cajje/mazze/axxe, ke ca +s/d/ly/digit):

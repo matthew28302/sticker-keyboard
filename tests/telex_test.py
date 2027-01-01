@@ -646,6 +646,41 @@ def _restore_double(s, i):
             and rest[1:3] == "gn" and i >= 2
             and s[i - 2] not in VOWELS):
         return False
+    # v7.9 escape marker doi (user may that character:
+    # cha+r=cha hoi, r nua huy dau thanh char, acter hien
+    # character nhung space chot charracter). Doi marker
+    # la phim thoat huy dau khi: (1) marker x/j, chinh ta
+    # Anh khong co xx/jj giua nguyen am (luxxury/oxygen/
+    # exxample/ajjax/boxxes), z giu khoi phuc (dazzle/
+    # puzzle); (2) echo nguyen am + cum phu am dong am
+    # tiet + stem co onset (cha+rr+acter, pre+ss+ent),
+    # giu doi that messenger/arrange (ng), embarrass/
+    # harassment/assassin (ss), narrative/barrage (cum
+    # don), essential/essence (stem khong onset), danh
+    # doi terrestrial chot terestrial; (3) cum nguyen am
+    # ngay truoc doi, khong e cam/ing/echo-ng (reason/
+    # season/easy/cousin/poison/thousand), giu doi that
+    # earring/rearrange/mousse. Ngoai ba ho nay doi
+    # marker giua nguyen am van khoi phuc doi that
+    # (office/coffee/messenger/lesson/mission/different/
+    # possible/traffic/classic/carry/mirror/correct/
+    # current/narrative), ke ca dang mo ho basic/music/
+    # direct/parent/server/discover/software ma khong
+    # tu dien Anh thi khong tach duoc hai y dinh.
+    if s[i] in "xj":
+        return False
+    if (k == 0 and rest[0] == s[i - 1] and len(chunk) >= 2
+            and chunk[0] not in VOWELS
+            and chunk[1] not in VOWELS
+            and chunk[:2] not in ("ng", "nh", "ch", "ss",
+                                  "ff", "rr", "xx", "jj")
+            and any(c not in VOWELS for c in s[:i])):
+        return False
+    if (i >= 2 and s[i - 2] in VOWELS
+            and not _silent_e_suffix(rest) and rest != "ing"
+            and not (k == 0 and rest[0] == s[i - 1]
+                     and chunk.startswith("ng"))):
+        return False
     if _silent_e_suffix(rest):
         # x/j/z doi truoc e cam khong co chinh ta Anh that
         # (ajje/cajje/mazze/axxe, ke ca +s/d/ly/digit):
