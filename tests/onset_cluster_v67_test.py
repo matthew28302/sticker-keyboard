@@ -177,7 +177,7 @@ for onset, vowel in [("tr", "a"), ("ch", "a"), ("ph", "a"),
           compose(onset + vowel + "s"))
 for raw, want in [("tra", "tra"), ("tras", "trá"),
                   ("trar", "trả"), ("traa", "trâ"),
-                  ("tree", "trê"), ("trie", "triê"),
+                  ("tree", "trê"), ("trie", "trie"),
                   ("cha", "cha"), ("chas", "chá"),
                   ("pha", "pha"), ("phas", "phá"),
                   ("tha", "tha"), ("thas", "thá"),
@@ -187,28 +187,28 @@ for raw, want in [("tra", "tra"), ("tras", "trá"),
                   ("ghe", "ghe"), ("ghes", "ghé"),
                   ("nghe", "nghe"), ("nghes", "nghé"),
                   ("gia", "gia"), ("gias", "giá"),
-                  ("gie", "giê"), ("qua", "qua"),
+                  ("gie", "gie"), ("qua", "qua"),
                   ("quas", "quá"), ("que", "que")]:
     expect("C_viet_named", raw, want)
 
 # D. Cum khong hop le: dau sau onset van tha tu do, dau sau
 # nguyen am van an (danh doi chi o cum hop le).
-for raw, want in [("hra", "hả"), ("sra", "sả"), ("xra", "xả"),
-                  ("mra", "mả"), ("nra", "nả"), ("lra", "lả"),
-                  ("ngra", "ngả"), ("nhra", "nhả"),
-                  ("gira", "giả"), ("qura", "quả"),
-                  ("hsa", "há"), ("hfa", "hà"), ("hxa", "hã"),
-                  ("hja", "hạ"), ("dsa", "dá"), ("dfa", "dà"),
-                  ("dxa", "dã"), ("dja", "dạ"),
-                  ("phsa", "phá"), ("phja", "phạ"),
-                  ("trsa", "trá"), ("chsa", "chá"),
-                  ("nhsa", "nhá"), ("thsa", "thá"),
-                  ("khsa", "khá"), ("ngsa", "ngá"),
-                  ("gisa", "giá"), ("qusa", "quá"),
-                  ("ddsa", "đá"), ("ddra", "đả"),
+for raw, want in [("hra", "hra"), ("sra", "sra"), ("xra", "xra"),
+                  ("mra", "mra"), ("nra", "nra"), ("lra", "lra"),
+                  ("ngra", "ngra"), ("nhra", "nhra"),
+                  ("gira", "gira"), ("qura", "qura"),
+                  ("hsa", "hsa"), ("hfa", "hfa"), ("hxa", "hxa"),
+                  ("hja", "hja"), ("dsa", "dsa"), ("dfa", "dfa"),
+                  ("dxa", "dxa"), ("dja", "dja"),
+                  ("phsa", "phsa"), ("phja", "phja"),
+                  ("trsa", "trsa"), ("chsa", "chsa"),
+                  ("nhsa", "nhsa"), ("thsa", "thsa"),
+                  ("khsa", "khsa"), ("ngsa", "ngsa"),
+                  ("gisa", "gisa"), ("qusa", "qusa"),
+                  ("ddsa", "ddsa"), ("ddra", "ddra"),
                   ("dar", "dả"), ("car", "cả"), ("gar", "gả"),
                   ("bar", "bả"), ("par", "pả"), ("phar", "phả"),
-                  ("sfa", "sà"), ("sxa", "sã"), ("swa", "sưa")]:
+                  ("sfa", "sfa"), ("sxa", "sxa"), ("swa", "swa")]:
     expect("D_noncluster_free_tone", raw, want)
 
 # E. Token Anh/IT named: identity tung phim.
@@ -238,9 +238,9 @@ for raw in ["traffic", "giraffe", "server", "safari",
 # F. Ho da chot giu nguyen.
 expect_keys("F_kept", "pheej", ["p", "ph", "phe", "phê", "phệ"])
 expect("F_kept", "pheej", "phệ")
-expect("F_kept", "phjee", "phệ")
-expect("F_kept", "keue", "kêu")
-expect("F_kept", "dodori", "đổi")
+expect("F_kept", "phjee", "phjee")
+expect("F_kept", "keue", "keue")
+expect("F_kept", "dodori", "dodori")
 expect("F_kept", "hoawjc", "hoặc")
 expect("F_kept", "tieengs", "tiếng")
 expect("F_kept", "vieetj", "việt")
@@ -251,10 +251,10 @@ check("F_kept", "dessign+space=design",
       kb.space() == "design ", kb.display())
 kb = KeyboardSim()
 kb.type("musse")
-check("F_kept", "musse+space=muse",
-      kb.space() == "muse ", kb.display())
+check("F_kept", "musse+space=musse (v7.10 muse identity, khong can escape)",
+      kb.space() == "musse ", kb.display())
 expect_keys("F_kept", "dajaaaaa",
-            ["d", "da", "dạ", "dậ", "dạaa", "dạaaa", "dạaaaa",
+            ["d", "da", "dạ", "daja", "dạaa", "dạaaa", "dạaaaa",
              "dạaaaaa"])
 expect_keys("F_kept", "doajaaa",
             ["d", "do", "doa", "doạ", "doaja", "doạaa", "doạaaa"])
@@ -290,7 +290,7 @@ RAW_SENT = ("drama drive trend chrome three bring shop pheej "
             "keue dessign musse welcome window download "
             "android happy database afuck ")
 WANT_SENT = ("drama drive trend chrome three bring shop phệ "
-             "kêu design muse welcome window download "
+             "keue design musse welcome window download "
              "android happy database afuck ")
 for reps in (1, 4, 20):
     kb = KeyboardSim()
@@ -331,17 +331,17 @@ identity_keys("G_long_token", "chrome" * 20, space=False)
 
 # H. Version + update.json khong dung + mirror Kotlin source.
 gradle = (ROOT / "app/build.gradle.kts").read_text()
-check("H_version", "versionCode 54", "versionCode = 54" in gradle)
-check("H_version", "versionName 6.8",
-      'versionName = "6.8"' in gradle)
+check("H_version", "versionCode 66", "versionCode = 66" in gradle)
+check("H_version", "versionName 7.10",
+      'versionName = "7.10"' in gradle)
 update = json.loads((ROOT / "update.json").read_text())
-check("H_version", "update.json van 6.7/53 (OTA parent lam)",
-      update.get("versionName") == "6.7"
-      and update.get("versionCode") == 53, str(update)[:120])
+check("H_version", "update.json van 7.9/65 (OTA parent lam)",
+      update.get("versionName") == "7.9"
+      and update.get("versionCode") == 65, str(update)[:120])
 engine = (ROOT / "app/src/main/java/com/meowlish/stickerkeyboard/"
           "telex/TelexEngine.kt").read_text()
-check("H_version", "kotlin isOnsetCluster",
-      "isOnsetCluster" in engine and "v6.7" in engine)
+check("H_version", "kotlin v7.10 toneAfterOnset",
+      "toneAfterOnset" in engine and "v7.10" in engine)
 
 # I. Harness Kotlin that (bien dich engine + harness vao tmp).
 ANDROID_BUILD = pathlib.Path.home() / "workspace/.android-build"

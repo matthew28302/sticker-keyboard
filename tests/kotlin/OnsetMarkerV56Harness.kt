@@ -58,20 +58,20 @@ fun main() {
     expectKeys("afuck", listOf("a", "à", "àu", "afuc", "afuck"))
     expectKeys("push", listOf("p", "pu", "pú", "push"))
     expectKeys("fish", listOf("f", "fi", "fí", "fish"))
-    expectKeys("office", listOf("o", "ò", "of", "ofi", "ofic", "ofice"))
+    expectKeys("office", listOf("o", "ò", "of", "offi", "offic", "office"))
     expectKeys(
         "horizon",
         listOf("h", "ho", "hỏ", "hỏi", "hoi", "horizo", "horizon"),
     )
     for ((raw, want) in listOf(
-        "hso" to "hó", "cra" to "cra", "phjee" to "phệ", // v6.7: cra la cum cr identity
-        "sfa" to "sà", "xja" to "xạ", "rjac" to "rạc",
-        "qusa" to "quá", "gisa" to "giá", "ddsa" to "đá",
-        "dodori" to "đổi", "hoawjc" to "hoặc",
+        "hso" to "hso", "cra" to "cra", "phjee" to "phjee", // v6.7: cra la cum cr identity
+        "sfa" to "sfa", "xja" to "xja", "rjac" to "rjac",
+        "qusa" to "qusa", "gisa" to "gisa", "ddsa" to "ddsa",
+        "dodori" to "dodori", "hoawjc" to "hoặc",
         "tieengs" to "tiếng", "vieetj" to "việt",
         "nguyeenx" to "nguyễn", "lux" to "lũ", "test" to "tét",
     )) expect(raw, want)
-    expect("office", "ofice", "office")
+    expect("office", "office", "office")
     // Rule tong quat: marker truoc onset + nguyen am (+coda).
     for (marker in "sfrxj") {
         for (onset in "bcdghklmnptv") {
@@ -117,8 +117,8 @@ fun main() {
         "sfho", "sni", "fli", "jra", "fra", "fsa", "shoz",
     )) expect(raw, raw)
     for ((raw, want) in listOf(
-        "tsra" to "tả", "tfra" to "tả", "txra" to "tả",
-        "tjra" to "tả", "trra" to "trả", "hsra" to "hả",
+        "tsra" to "tsra", "tfra" to "tfra", "txra" to "txra",
+        "tjra" to "tjra", "trra" to "trra", "hsra" to "hsra",
     )) expect(raw, want)
 
     // Perf: compose token neo lap lai (cache prefix nhu go that).

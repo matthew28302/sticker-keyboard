@@ -7977,18 +7977,19 @@ class StickerKeyboardService : InputMethodService() {
         literalTailFromBackspace: Boolean,
         session: ToneCancelSession,
     ): TelexBackspaceResult {
+        // v7.10: display = commit o moi trang thai token
+        // (office hien du doi, casse hien case), backspace
+        // xoa dung 1 ky tu dang hien thi do.
         fun displayOf(
             raw: String,
             tail: Boolean,
             fromBackspace: Boolean,
-        ): String = when {
-            raw.isEmpty() -> ""
-            tail && !fromBackspace ->
-                TelexEngine.collapseLiteralTail(raw)
-            tail -> literalDisplay(
-                StringBuilder(raw), session, false,
+        ): String = if (raw.isEmpty()) {
+            ""
+        } else {
+            TelexEngine.tokenDisplayForm(
+                raw, tokenState(tail, fromBackspace, session),
             )
-            else -> TelexEngine.compose(raw)
         }
         val before = displayOf(
             buffer.toString(), literalTail,
@@ -8063,7 +8064,10 @@ class StickerKeyboardService : InputMethodService() {
             val commitFull = commitWord(
                 buffer, false, false, session,
             )
-            val displayFull = TelexEngine.compose(raw)
+            val displayFull = TelexEngine.tokenDisplayForm(
+                raw,
+                tokenState(literalTail, literalTailFromBackspace, session),
+            )
             val next = displayFull.dropLast(1)
             session.literalBoundary = if (next.isNotEmpty()) {
                 next.length
@@ -8094,8 +8098,10 @@ class StickerKeyboardService : InputMethodService() {
                 buffer, literalTail, literalTailFromBackspace,
                 session,
             )
-            val displayFull =
-                TelexEngine.collapseLiteralTail(raw)
+            val displayFull = TelexEngine.tokenDisplayForm(
+                raw,
+                tokenState(literalTail, literalTailFromBackspace, session),
+            )
             val next = displayFull.dropLast(1)
             session.literalBoundary = next.length
             session.literalPrefixCommit =
@@ -8120,7 +8126,10 @@ class StickerKeyboardService : InputMethodService() {
                 buffer, literalTail, literalTailFromBackspace,
                 session,
             )
-            val displayFull = TelexEngine.compose(raw)
+            val displayFull = TelexEngine.tokenDisplayForm(
+                raw,
+                tokenState(literalTail, literalTailFromBackspace, session),
+            )
             val next = displayFull.dropLast(1)
             session.literalBoundary = next.length
             session.literalPrefixCommit =
@@ -8132,12 +8141,10 @@ class StickerKeyboardService : InputMethodService() {
             session.prune(next.length)
             return TelexBackspaceResult(next, true, true)
         }
-        val displayFull = when {
-            literalTail && !literalTailFromBackspace ->
-                TelexEngine.collapseLiteralTail(raw)
-            literalTail -> literalDisplay(buffer, session, false)
-            else -> TelexEngine.compose(raw)
-        }
+        val displayFull = TelexEngine.tokenDisplayForm(
+            raw,
+            tokenState(literalTail, literalTailFromBackspace, session),
+        )
         val commitFull = commitWord(
             buffer, literalTail, literalTailFromBackspace,
             session,

@@ -7,9 +7,9 @@ User bao v5.5: go s->h->o thanh "ho" co dau sac, them p thanh
 sua chu, khong dao thu tu: phim dau s/f/r/x/j dung truoc/trong
 onset (sho, spa, snow, squa, csha, qsua, gsia, dsda) la chu
 literal cua onset, khong phai dau thanh cua nguyen am phia sau.
-Dau chi an khi dung sau toan bo onset (hso=ho sac, cra=cum cr identity tu v6.7,
-phjee=phe nang, sfa=sa huyen, qusa/gisa/ddsa) hoac sau nguyen
-am/coda nhu cu (has=ha sac, pheej=phe nang, dodori, hoawjc).
+v7.10: dau chi an khi bam sau nguyen am dich/coda (has, pheej,
+hoawjc); marker truoc nguyen am (hso/phjee/sfa/qusa/gisa/ddsa)
+la chu literal identity, khong pending/reorder.
 Onset ngoai lai f/j khong nhan dau truoc nguyen am (fre/fresh/
 from/jra identity tung phim), dau sau nguyen am van an
 (fas=fa sac, jas=ja sac). Phan biet sa (s onset) vs has (s dau).
@@ -101,19 +101,19 @@ expect_keys("pheej", ["p", "ph", "phe", "phê", "phệ"])
 expect_keys("afuck", ["a", "à", "àu", "afuc", "afuck"])
 expect_keys("push", ["p", "pu", "pú", "push"])
 expect_keys("fish", ["f", "fi", "fí", "fish"])
-expect_keys("office", ["o", "ò", "of", "ofi", "ofic", "ofice"])
-expect("office", "ofice", "office")
+expect_keys("office", ["o", "ò", "of", "offi", "offic", "office"])
+expect("office", "office", "office")
 expect_keys("horizon",
             ["h", "ho", "hỏ", "hỏi", "hoi", "horizo", "horizon"])
 
 # 4. Am tiet Viet that: dau sau onset / trong nucleus / sau coda.
 for raw, want in [
-        ("hso", "hó"), ("cra", "cra"), ("phjee", "phệ"),  # v6.7 cum cr
-        ("sfa", "sà"), ("xja", "xạ"), ("rjac", "rạc"),
-        ("qusa", "quá"), ("gisa", "giá"), ("ddsa", "đá"),
-        ("dasd", "đá"), ("dads", "đá"),
-        ("trsa", "trá"), ("chsa", "chá"), ("ngsa", "ngá"),
-        ("dodori", "đổi"), ("hoawjc", "hoặc"),
+        ("hso", "hso"), ("cra", "cra"), ("phjee", "phjee"),  # v6.7 cum cr
+        ("sfa", "sfa"), ("xja", "xja"), ("rjac", "rjac"),
+        ("qusa", "qusa"), ("gisa", "gisa"), ("ddsa", "ddsa"),
+        ("dasd", "dasd"), ("dads", "dads"),
+        ("trsa", "trsa"), ("chsa", "chsa"), ("ngsa", "ngsa"),
+        ("dodori", "dodori"), ("hoawjc", "hoặc"),
         ("tieengs", "tiếng"), ("vieetj", "việt"),
         ("nguyeenx", "nguyễn"), ("lux", "lũ"), ("test", "tét"),
         ("chaof", "chào"), ("camr", "cảm"), ("own", "ơn")]:
@@ -167,8 +167,8 @@ for raw in ("sho", "shop", "show", "spa", "snow", "stop", "fly",
             "shoz"):
     expect(raw, raw)
 # Onset tr mo ho: r doc la dau hoi sau onset t/tr (tha dau tu do).
-for raw, want in [("tsra", "tả"), ("tfra", "tả"), ("txra", "tả"),
-                  ("tjra", "tả"), ("trra", "trả"), ("hsra", "hả")]:
+for raw, want in [("tsra", "tsra"), ("tfra", "tfra"), ("txra", "txra"),
+                  ("tjra", "tjra"), ("trra", "trra"), ("hsra", "hsra")]:
     expect(raw, want)
 
 # 6. Bai dai go nhanh: tron Anh literal + Viet that, chot bang
@@ -177,7 +177,7 @@ RAW_PARA = ("shop show shoes fish happy database push office "
             "horizon afuck pheej tieengs vieetj dodori hoawjc "
             "has sa fresh from fly spa snow stop ")
 WANT_PARA = ("shop show shoes fish happy database push office "
-             "horizon afuck phệ tiếng việt đổi hoặc "
+             "horizon afuck phệ tiếng việt dodori hoặc "
              "há sa fresh from fly spa snow stop ")
 kb = KeyboardSim()
 for ch in RAW_PARA:
@@ -217,12 +217,12 @@ print(f"perf compose 14 lenh median {median_ms:.3f}ms")
 
 # 7. Version + mirror Kotlin source.
 gradle = (ROOT / "app/build.gradle.kts").read_text()
-check("versionCode 54", "versionCode = 54" in gradle)
-check("versionName 6.8", 'versionName = "6.8"' in gradle)
+check("versionCode 66", "versionCode = 66" in gradle)
+check("versionName 7.10", 'versionName = "7.10"' in gradle)
 engine = (ROOT / "app/src/main/java/com/meowlish/stickerkeyboard/"
           "telex/TelexEngine.kt").read_text()
 check("kotlin onset-order rule", "toneAfterOnset" in engine)
-check("kotlin v5.6 header", "v5.6" in engine)
+check("kotlin v7.10 header", "v7.10" in engine)
 
 # 8. Harness Kotlin that (chi bien dich engine + harness vao tmp,
 #    khong build APK/release).

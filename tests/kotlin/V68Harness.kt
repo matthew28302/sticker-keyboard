@@ -1947,18 +1947,18 @@ fun main() {
         "seed" to "seed", "feel" to "feel",
         "drama" to "drama", "drive" to "drive",
         "trend" to "trend", "shop" to "shop",
-        "pheej" to "phệ", "keue" to "kêu",
-        "dessign" to "design", "musse" to "muse",
+        "pheej" to "phệ", "keue" to "keue",
+        "dessign" to "design", "musse" to "musse",
         "dajaaaaa" to "dạaaaaa", "doajaaa" to "doạaaa",
         "welcome" to "welcome", "happy" to "happy",
         "database" to "database", "afuck" to "afuck",
         "chaack" to "chaack", "phaack" to "phaack",
         "gieeck" to "gieeck", "daad" to "daad",
         "deed" to "deed", "dood" to "dood",
-        "dad" to "đa", "ddaa" to "đâ", "daads" to "daads",
+        "dad" to "dad", "ddaa" to "đâ", "daads" to "daads",
         "indeed" to "indeed", "week" to "week", "we" to "we",
         "way" to "way", "wey" to "wey",
-        "office" to "ofice", "coffee" to "cofee",
+        "office" to "office", "coffee" to "coffee",
     )
     for ((raw, expected) in engineCases) {
         check(
@@ -1988,7 +1988,7 @@ fun main() {
     check(
         "week-keys",
         (1..4).map { TelexEngine.compose("week".take(it)) } ==
-            listOf("ư", "we", "wee", "week"),
+            listOf("w", "we", "wee", "week"),
     )
     // F6 token >48: tong chu display/commit tang dung 1/phim.
     val longRaw = "tieengs" + "a".repeat(53)

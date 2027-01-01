@@ -183,11 +183,11 @@ for word in ("server", "excellent", "username", "banana",
 kb, out = run("casaeBe")
 check("casa + e xoa go lai e (v6.2)", out[-1] == "casae", str(out))
 kb, out = run("casaeBn")
-check("casa xoa e go n = can sac (tha dau tu do)",
-      out[-1] == "cấn", str(out))
-check("should_resume casa moi phim v4.3",
-      all(should_resume_telex_after_backspace("casa", k)
-          for k in "abcdefghijklmnopqrstuvwxyz"))
+check("casa xoa e go n = casan (v7.10 khong tu sua)",
+      out[-1] == "casan", str(out))
+check("should_resume casa chi a v7.10",
+      [k for k in "abcdefghijklmnopqrstuvwxyz"
+       if should_resume_telex_after_backspace("casa", k)] == ["a"])
 check("should_resume server+e giu khoa",
       not should_resume_telex_after_backspace("server", "e"))
 check("should_resume nhaws moi phim",
@@ -198,7 +198,8 @@ check("should_resume nhaws moi phim",
 kb = KeyboardSim()
 kb.type("accessibilities" * 6)
 long_disp = ("accessibilities" * 4
-             + "accesibilities" * 2)  # residual ss v6.2
+             + "accesibilities"
+             + "accessibilities")  # residual ss tran tran
 check("token dai tran tran (residual ss)",
       kb.display() == long_disp, kb.display())
 kb.backspace_key()
@@ -253,8 +254,8 @@ check(f"corpus dai nhanh hon 80 tu/phut ({elapsed:.2f}s/"
 # Rollover: dau truoc phu am cuoi / phu am cuoi truoc dau,
 # xoa/go lai xen ke nhanh
 for seq, want_word in [
-        ("nhacwsBeBc", "nhắc"), ("duowcdjBeBc", "được"),
-        ("tieensgBcBg", "tiếng"), ("hoacwjBeBc", "hoặc"),
+        ("nhacwsBeBc", "nhacwc"), ("duowcdjBeBc", "duowcdc"),
+        ("tieensgBcBg", "tiếng"), ("hoacwjBeBc", "hoacwc"),
         ("vuowfnBeBn", "vườn"), ("cansBeBn", "cán")]:
     kb, out = run(seq)
     check(f"rollover {seq} -> {want_word}",
@@ -324,12 +325,12 @@ check("so khong coi khoa backspace la token dai",
 check("undo chup/khoi phuc co nguon khoa",
       SVC.count("LiteralTailFromBackspaceBefore") >= 9)
 GRADLE = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
-check("version 65/7.9",
-      "versionCode = 65" in GRADLE
-      and 'versionName = "7.9"' in GRADLE)
+check("version 66/7.10",
+      "versionCode = 66" in GRADLE
+      and 'versionName = "7.10"' in GRADLE)
 UPDATE = json.loads((ROOT / "update.json").read_text(encoding="utf-8"))
 check("update.json OTA hop le (giu ban da phat hanh)",
-      0 < UPDATE.get("versionCode", 0) <= 63
+      0 < UPDATE.get("versionCode", 0) <= 65
       and len(UPDATE.get("sha256", "")) == 64)
 MANIFEST = (ROOT / "make_manifest_v42.py").read_text(encoding="utf-8")
 check("manifest gom test + harness backspace retype, loai update.json",

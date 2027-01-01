@@ -4033,7 +4033,7 @@ val V69_PARA_EXPECTED = "chào anh, em đã kiểm tra server mail " +
     "rồi. database của shop và drama đều ổn, cook và welcome " +
     "không lỗi. tiếng việt gõ được, đặt mật khẩu mới cho " +
     "office, giá hàng 150.000đ. anh xem giúp em ticket này " +
-    "nhé, cần gấp trước 9h30 ngày mai. design muse phệ kêu " +
+    "nhé, cần gấp trước 9h30 ngày mai. design musse phệ keue " +
     "dạaaaaa doạaaa happy afuck "
 
 fun main() {
@@ -4049,8 +4049,8 @@ fun main() {
     // Engine ho da chot, tung phim trung gian
     val families = mapOf(
         "cook" to "cook", "shop" to "shop", "drama" to "drama",
-        "pheej" to "phệ", "keue" to "kêu",
-        "dessign" to "design", "musse" to "muse",
+        "pheej" to "phệ", "keue" to "keue",
+        "dessign" to "design", "musse" to "musse",
         "dajaaaaa" to "dạaaaaa", "doajaaa" to "doạaaa",
         "welcome" to "welcome", "happy" to "happy",
         "database" to "database", "afuck" to "afuck",
@@ -4276,7 +4276,7 @@ fun main() {
         "em ddax kieemr tra, database office ticket " to
             "em đã kiểm tra, database office ticket ",
         "tieengs vieetj gox dduowjc, pheej keue dessign " to
-            "tiếng việt gõ được, phệ kêu design ",
+            "tiếng việt gõ được, phệ keue design ",
     )
     for ((rawCase, expCase) in provenCases) {
         for (kind in listOf(
@@ -4377,7 +4377,7 @@ fun main() {
             "pheej keue dessign musse happy afuck. " +
             "dajaaaaa doajaaa, server server mail ") to
             ("chào chào, tiếng việt gõ được, " +
-                "phệ kêu design muse happy afuck. " +
+                "phệ keue design musse happy afuck. " +
                 "dạaaaaa doạaaa, server server mail "),
     )
     var extraTotal = 0

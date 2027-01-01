@@ -25,7 +25,7 @@ escape e cam/gn giu don (casse/caffe/musse/dessign),
 modifier aa/ee/oo/dd/uw/ow/aw + escape ba phim, w/o
 don giu nguyen chi uw/ow/aw/oo bien doi, khong gach
 chan, import WhatsApp/ZIP giu, Telegram da bo.
-Version 65/7.9, update.json giu v7.8/64 (OTA rieng).
+Version 66/7.10, update.json giu v7.9/65 (OTA rieng).
 Bang ca nhan doi sai tiem an + danh doi ghi trong
 harness DoubleMarkerV79Harness.
 Chay: python3 tests/double_marker_v79_test.py
@@ -62,11 +62,11 @@ gradle = (ROOT / "app/build.gradle.kts").read_text()
 update = (ROOT / "update.json").read_text()
 layout = (ROOT / "app/src/main/res/layout/activity_main.xml").read_text()
 
-check("versionCode 65", "versionCode = 65" in gradle)
-check("versionName 7.9", 'versionName = "7.9"' in gradle)
-check("update.json van v7.8/64 (OTA rieng)",
-      '"versionCode": 64' in update
-      and '"versionName": "7.8"' in update)
+check("versionCode 66", "versionCode = 66" in gradle)
+check("versionName 7.10", 'versionName = "7.10"' in gradle)
+check("update.json van v7.9/65 (OTA rieng)",
+      '"versionCode": 65' in update
+      and '"versionName": "7.9"' in update)
 
 # Mot dang chot duy nhat moi bien.
 check("tokenCommitForm trong engine",

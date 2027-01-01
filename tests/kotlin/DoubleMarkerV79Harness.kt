@@ -226,15 +226,15 @@ fun main() {
         Triple(
             "charracter",
             listOf(
-                "c", "ch", "cha", "chả", "char", "chara",
-                "charac", "charact", "characte", "character",
+                "c", "ch", "cha", "chả", "char", "charra",
+                "charrac", "charact", "characte", "character",
             ),
             "character",
         ),
         Triple(
             "character",
             listOf(
-                "c", "ch", "cha", "chả", "chẩ", "chẩc",
+                "c", "ch", "cha", "chả", "chara", "charac",
                 "charact", "characte", "character",
             ),
             "character",
@@ -242,8 +242,8 @@ fun main() {
         Triple(
             "pressent",
             listOf(
-                "p", "pr", "pre", "pres", "pres", "prese",
-                "presen", "present",
+                "p", "pr", "pre", "pres", "pres", "presse",
+                "pressen", "present",
             ),
             "present",
         ),
@@ -269,12 +269,12 @@ fun main() {
         ),
         Triple(
             "office",
-            listOf("o", "ò", "of", "ofi", "ofic", "ofice"),
+            listOf("o", "ò", "of", "offi", "offic", "office"),
             "office",
         ),
         Triple(
             "coffee",
-            listOf("c", "co", "cò", "cof", "cofe", "cofee"),
+            listOf("c", "co", "cò", "cof", "coffe", "coffee"),
             "coffee",
         ),
         Triple(
@@ -447,7 +447,7 @@ fun main() {
         "ajjax" to "ajax", "boxxes" to "boxes",
         "choxxo" to "choxo", "nexxt" to "next",
         "casse" to "case", "caffe" to "cafe",
-        "musse" to "muse", "liffe" to "life",
+        "musse" to "musse", "liffe" to "liffe", // v7.10 muse/life identity, khong can escape
         "dessign" to "design", "ressign" to "resign",
         "pussh" to "push", "tassk" to "task",
         "worrk" to "work", "hass" to "has",
@@ -538,7 +538,7 @@ fun main() {
         "push" to "push", "pheej" to "phệ",
         "tieengs" to "tiếng", "chaof" to "chào",
         "duowng" to "dương", "nguyeenx" to "nguyễn",
-        "dodori" to "đổi", "hoawjc" to "hoặc",
+        "dodori" to "dodori", "hoawjc" to "hoặc",
         "Vieetj" to "Việt", "ddang" to "đang",
     )
     for ((raw, expected) in modifiers) {

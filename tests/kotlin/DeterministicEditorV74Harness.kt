@@ -1169,7 +1169,7 @@ fun main() {
         "cuwwn" to "cuwn", "cawwn" to "cawn",
         "daddn" to "dadn", "caasz" to "câ",
         "coosf" to "cồ", "cowsx" to "cỡ",
-        "office" to "ofice", "coffee" to "cofee",
+        "office" to "office", "coffee" to "coffee",
         "database" to "database", "cook" to "cook",
     )
     for (form in Form.values()) {

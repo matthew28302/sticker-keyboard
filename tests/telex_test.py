@@ -1,88 +1,21 @@
 #!/usr/bin/env python3
-"""Meowlish Keyboard v6.7 (cum onset: phim dau la thanh vien cum
-phu am dau hop le thi la chu noi dung, khong tai dien giai thanh
-dau khi nguyen am toi — drama/drive/bring/three/chrome identity
-tung phim; user chot: tha dau tu do la go them phim dau moi,
-khong lay chu cu thuoc onset lam dau, tru escape doi marker da
-chot musse/dessign. Danh doi oracle: duong phim dau ngay sau
-onset ma onset+phim dau tao cum (cra/dra/gra/phra/thra...) khong
-con doc thanh dau hoi; muon dau hoi go phim dau sau nguyen am
-(car/dar/gar) hoac sau toan bo onset khong tao cum (hsa/phsa).
-v5.9 (audit segment yeu: ho oo/ow/uw/w
-+ dd khong ke khong pha token dai — welcome/window/download/
-afternoon/android identity, segment Viet manh giu nguyen;
-chi tiet _weak_segment_blocked). v5.6 — parser Telex xác định (oracle đồng nhất r58,
-sửa onset v5.6: phím dấu đứng trước/trong onset là chữ literal,
-không thành dấu thanh nguyên âm phía sau — sho/shop/show/spa/
-snow/fly identity từng phím, dấu chỉ ăn khi đứng sau toàn bộ
-onset (hso=hó, phjee=phệ; cra từ v6.7 là cụm cr identity) hoặc sau nguyên âm/coda
-(has=há); onset ngoại lai f/j không nhận dấu trước nguyên âm
-(fre/fresh/from identity, fas=fá vẫn ăn); sa vs has phân biệt.
-Sửa basic v5.2: ee+dấu không coda đọc tiếng Việt pheej=phệ;
-v5.4: z cuối token gỡ dấu trong compose, z giữa token là chữ
-literal nên horizon/freeze/crazy identity khi gõ thật, Service
-không removeTone lúc append z nữa; sim DEL xóa đúng 1 ký tự
-hiển thị như Service, không còn DEL no-op ở office/mission).
-
-Một hàm duy nhất của chuỗi phím, không từ điển Anh, không trọng số:
-- Đôi chữ không-marker (pp/ll/mm/tt/...) identity từng phím, khóa literal.
-- Token trùng một âm tiết Việt đọc tiếng Việt (lux=lũ, test=tét);
-  thả dấu/mũ/móc/đ tự do trong âm tiết (dodori=đổi, hoawjc=hoặc).
-- Token nhiều nhóm nguyên âm không marker tường minh identity
-  (database/forest/safari, bác data=dât).
-- Đôi marker ss/ff/rr/xx/jj/zz: hủy dấu, display đơn không hồi chữ;
-  commit khôi phục đôi chỉ khi ngay sau nguyên âm + còn nguyên âm
-  phía sau trong segment + chunk sau nguyên âm đó không kết thúc
-  ck/tch/dge. Ba phím marker escape ra đôi literal (stufff=stuff).
-  Ngoại lệ v5.7 (muse→musse): đôi marker + e câm (cuối chunk
-  hoặc + hậu tố biến tố s/d/ly/ful/less/ness/ment/.../
-  digit) mà bản đơn của stem tới e câm bị đọc dấu Việt thì
-  đôi là escape, commit giữ đơn (musse=muse/musses=muses/
-  mussed=mused/mussely=musely/musse2=muse2/liffe=life);
-  bản đơn đã literal (giraffe/masse/finesse/mousse, kể cả
-  +s/d) vẫn khôi phục đôi. Đánh đổi: pierre/terre (và
-  pierres/terres/pierre2, posse/posses) chốt đơn piere/tere/
-  pose vì stem đơn bị đọc dấu; muốn đôi thật gõ ba phím
-  marker (pierrre/terrres/possses). Hậu tố không biến tố
-  (mussel/russell/possess/possession/terrestrial/coffees/
-  surreal) và er/est so sánh (lesser, stem lese đọc lế)
-  không vào ngoại lệ, vẫn khôi phục đôi; musser/fixxer gõ
-  thẳng bản đơn identity.
-- Segment Việt chỉ mở khi có marker tường minh (aa/ee/oo/aw/ow/uw/dd)
-  phức (có dấu/coda/lướt) trong token dài (nguyeenxlesson,
-  duowngsupport); còn lại literal. Concat expected là hàm của
-  chuỗi phím, không ghép expected segment.
-- Ba phím marker (run >= 3 sau nguyên âm) là escape thắng mọi parse
-  Việt, kể cả cuối âm tiết Việt hợp lệ (asss=ass, tasss=tass,
-  offf=off); bốn phím ra ba (run-1). Segment explicit trước run vẫn
-  đọc Việt (duowngsss=dươngss).
-- Onset qu/gi tách khỏi cluster trước khi kiểm onset (quas=quá,
-  gias=giá, giowf=giờ, giuwowngf=giường).
-- Rule dd/ee đơn lẻ (r58 vòng 2): segment mà marker tường minh duy
-  nhất là dd hoặc ee không mở trong token còn nhóm nguyên âm ngoài
-  segment, trừ khi âm tiết phức: dấu+coda, dấu+lướt, coda ng/nh/ch,
-  nucleus phức (iê/uyê...), hoặc kèm loại marker khác (dodori
-  dd+oo). Nên middle/ladder/sudden/deerlesson/pheejlesson
-  identity ở segment, address thành addres (ss cuối theo rule
-  đôi marker, addresss=address), còn nguyeenxlesson/
-  tieenglesson/ddaanglesson/bieenlesson vẫn mở segment.
-  v5.3 chỉ tối ưu tốc độ/bỏ code chết, hành vi giữ nguyên v5.2
-  (differential fuzz so snapshot v5.2 lệch 0).
-  Toàn token một âm tiết Việt đọc tiếng Việt kể cả ee+dấu
-  không coda (pheej=phệ, deer=dể, bees=bế; v5.1 chặn họ này
-  thành identity là lỗi basic user báo), dee=dê, seen=sên.
-- Display = compose(prefix), commit = compose_for_commit(token);
-  khác nhau chỉ ở khôi phục đôi marker lúc chốt.
-- Flicker (user v5.6 "kết quả đúng nhưng quá trình gõ chữ loạn"):
-  display ổn định cho prefix còn hoàn thiện được thành âm tiết
-  Việt/segment (usu=úu rồi usuw=ứu, uwo=ưo rồi uwow=ươ,
-  thuwo=thưo, dduwso=đứo, nguyeenxl=nguyễnl rồi nguyễnle) thay
-  vì un-render về literal rồi render lại. Chỉ display, commit/
-  final oracle không đổi (corpus final display diff 0); token
-  không còn đường hoàn thiện Việt (push/wish/afuck/horizon:
-  prefix pus=pú là final corpus) giữ literal như cũ — flicker
-  đó bất khả kháng ở hàm thuần, muốn hết phải hysteresis ở
-  tầng Service. Đôi marker display đơn/commit đôi giữ nguyên.
+"""Meowlish Keyboard v7.10 — nguyen tac user sau video
+chr/chrra/chrac: khong chu dong sua/dao/nhan doi/xoa chu
+noi dung, go sai giu nguyen sai de user xoa. Chi bien doi
+tai cho dung Telex: nguyen am da co truoc + phim dau
+s/f/r/x/j moi bam (ke ca sau coda, vieets=viet co dau),
+cap modifier ke nhau aa/ee/oo/dd/aw/ow/uw tai cho.
+Marker/modifier truoc nguyen am la chu thuong giu nguyen
+vi tri moi phim trung gian (c/ch/chr/chra/chrac, chrrac
+giu ca hai r, drama/shop/trend identity), khong pending
+marker, khong reorder, khong echo nguyen am, khong hoan
+vi cluster, khong d...d tha tu do, khong w sau coda ap
+nguoc. Display = commit o moi bien (office/coffee hien
+du doi, casse hien case, character/whatsapp/phuo/cook
+giu oracle). Danh doi: tha dau tu do thu hep — phim dau
+bam truoc nguyen am khong con ap nguoc khi nguyen am toi
+sau; muon dau phai bam sau nguyen am dich/coda Telex
+chuan (has/pheej/dar/quas). Mirror 1:1 cua TelexEngine.kt.
 """
 from functools import lru_cache
 
@@ -131,7 +64,7 @@ for _c, _r, _t in [
         ("oo","ô",0),("ooi","ôi",0),("ow","ơ",0),("owi","ơi",0),
         ("oaw","oă",1),
         ("uw","ư",0),
-        ("uwa","ưa",0),("uaw","ưa",0),("uwi","ưi",0),
+        ("uwa","ưa",0),("uwi","ưi",0),
         ("uow","ươ",1),("uowi","ươi",1),("uoiw","ươi",1),
         ("uowu","ươu",1),
         ("uoo","uô",1),("uooi","uôi",1),("uee","uê",1),
@@ -144,21 +77,11 @@ for _c, _r, _t in [
 IMPLICIT = {"ie": ("iê",1), "ye": ("yê",1), "uo": ("uô",1),
             "ue": ("uê",1), "ieu": ("iêu",1), "yeu": ("yêu",1),
             "uoi": ("uôi",1), "uye": ("uyê",2)}
-# v6.0 tha modifier tu do: doi nguyen am mu (aa/ee/oo) bi tach
-# boi mot chu luot (keue = keeu = keu, modifier e tha sau u),
-# va moi hoan vi cua ewu (w la modifier mu). Chi dang tach
-# X-Y-X + hoan vi w cua eu, khong hoan vi tu do moi cluster
-# (eye/ya/yu giu literal). uee mo ho eu/ue: xu ly theo onset
-# trong _parse_body (kuee=keu vi k khong dung truoc ue,
-# huee=hue giu nguyen).
-FREE_CLUSTER_ALIASES = {
-    "eue": ("êu", 0),
-    "aua": ("âu", 0), "aya": ("ây", 0), "oio": ("ôi", 0),
-    "eie": ("iê", 1), "ieue": ("iêu", 1), "eieu": ("iêu", 1),
-    "ueye": ("uyê", 2), "ouo": ("uô", 1),
-    "ouoi": ("uôi", 1), "uoio": ("uôi", 1),
-    "auay": ("uây", 1), "uaya": ("uây", 1),
-}
+# v7.10 nguyen tac user: khong tu sua/dao/nhan doi/xoa chu.
+# Modifier chi bien doi tai cho theo cap ke nhau (aa/ee/oo/
+# aw/ow/uw/dd); hoan vi tu do eue/aua/oio... la dao chu nen
+# bo han (keue/aua/oio identity, muon êu go keeu).
+FREE_CLUSTER_ALIASES = {}
 GLIDE_NUCLEI = {"ai","ao","au","ay","eo","io","iu","oi","ui","âu","ây",
                 "êu","ôi","ơi","ươi","ươu","iêu","yêu","oai","oay",
                 "uai","uay","iao","oeo","ưi","uôi","uây","ưu","ơu"}
@@ -202,11 +125,11 @@ def _coda_ok(rendered, coda):
 class _Parse:
     __slots__ = ("output", "tone", "tone_positions", "explicit",
                  "complex", "kind", "onset", "coda", "dd", "rendered",
-                 "cluster")
+                 "cluster", "tone_idx")
     def __init__(self, output, tone="", tone_positions=(),
                  explicit=False, complex_=False, kind="viet",
                  onset="", coda="", dd=False, rendered="",
-                 cluster=""):
+                 cluster="", tone_idx=0):
         self.output = output
         self.tone = tone
         self.tone_positions = tone_positions
@@ -218,6 +141,7 @@ class _Parse:
         self.dd = dd
         self.rendered = rendered
         self.cluster = cluster
+        self.tone_idx = tone_idx
 
 @lru_cache(maxsize=32768)
 def _parse_syllable(s):
@@ -263,15 +187,8 @@ def _parse_syllable(s):
             best = (score, p)
     if best is not None:
         return best[1]
-    # nguyen am echo cuoi chi khi khong parse exact duoc:
-    # tiengse=tiengs+e (e echo cua ê); riee parse exact riê
-    # thang echo iể (r onset, khong bi cuop lam dau hoi)
-    if len(s) >= 4 and s[-1] in VOWELS:
-        p = _parse_syllable(s[:-1])
-        if p is not None and p.rendered:
-            base = {"â": "a", "ê": "e", "ô": "o"}
-            if any(base.get(c) == s[-1] for c in p.rendered):
-                return p
+    # v7.10: khong echo nguyen am cuoi (tieengse khong xoa e
+    # thanh tiếng; chu go thua giu nguyen de user xoa).
     return None
 
 # v6.7: cum phu am dau theo template am vi, khong danh sach
@@ -301,52 +218,44 @@ def _is_onset_cluster(seq):
     return False
 
 def _tone_after_onset(s, des, p, body_raw, removed_d_raw):
-    """v5.6: phim dau chi an khi dung sau toan bo onset trong
-    thu tu phim that. Dau truoc/trong onset (sho, spa, squa,
-    csha, qsua, gsia, tsra, dsda, sdda) la chu literal cua
-    onset, khong dao thu tu thanh dau cua nguyen am phia sau.
-    Dau sau onset (hso, phjee, sfa, qusa, gisa, ddsa) va
-    sau nguyen am/coda (has, pheej) giu nguyen tha dau tu do.
-    Onset ngoai lai f/j (khong phai onset Viet) khong nhan dau
-    truoc nguyen am (fre/fresh/from/jra identity), dau sau
-    nguyen am van an (fas, jas).
-    v6.7: phim dau la thanh vien cum onset hop le (r trong
-    dr/cr/gr/phr/thr/str...) la chu noi dung da go, khong tai
-    dien giai thanh dau khi nguyen am toi (dra/drama/bring/
-    three/chrome identity tung phim, ke ca cap thay dau
-    drsa/phrsa ma phim dau dau tien la thanh vien cum). Dau
-    go moi sau toan bo cum + nguyen am trong segment plain
-    nay cung khong an (dras/fras/stras identity nhu blas);
-    muon dau hoi cho am tiet Viet go sau nguyen am (dar)."""
-    onset_raw = body_raw[:len(p.onset)]
-    # Chu d thua cua đ chi thuoc onset khi dung truoc nguyen am
-    # (ddsa, dsda); d tha sau nguyen am la modifier tu do, dau
-    # dung truoc no van an (dasd=da sac co đ, dodori).
-    if removed_d_raw >= 0 and len(body_raw) > len(p.onset) \
-            and removed_d_raw < body_raw[len(p.onset)]:
-        onset_raw = onset_raw + [removed_d_raw]
-    if onset_raw and min(des) < max(onset_raw):
+    """v7.10 nguyen tac user: phim dau/huy dau chi an khi bam
+    SAU nguyen am dau tien cua cum (hoac sau coda cua am tiet
+    da co nguyen am truoc, vieets=vi\u1ebft). Marker s/f/r/x/j
+    dung truoc nguyen am hoac trong onset la chu thuong giu
+    nguyen vi tri moi phim trung gian, khong pending, khong
+    cho nguyen am sau de ap nguoc, khong dao thu tu:
+    c/ch/chr/chra/chrac, drama/shop/trend, hso/phjee/sfa/
+    hra/gira/qusa/gisa identity; doi marker truoc nguyen am
+    cung literal (chrrac giu ca hai r, khong huy dau chua
+    he an). Muon dau phai bam sau nguyen am/coda Telex chuan
+    (has, pheej, dar, quas, gias). Danh doi: tha dau tu do
+    thu hep, duong phim dau ngay sau onset khong con hop le.
+    body_raw[len(p.onset)] la vi tri raw cua chu cum dau tien
+    (onset qu/gi da gom u/i vao onset nen qusa/gisa bi chan).
+    """
+    if not des:
+        return True
+    cluster_start = len(p.onset)
+    if cluster_start >= len(body_raw):
         return False
-    # v6.7: phim dau chi dinh (ke ca phim dau tien cua cap
-    # thay dau) nam ngay sau cac chu phu am dau segment va
-    # cung chung tao cum onset hop le thi la chu noi dung,
-    # khong phai dau (dra, phra, drsa, three).
-    for pos in des:
-        prefix = s[:pos]
-        if 1 <= len(prefix) <= 2 and all(
-                c not in VOWELS and c != "w" for c in prefix) \
-                and _is_onset_cluster(prefix + s[pos]):
-            return False
-    if not p.onset and body_raw and min(des) < body_raw[0]:
-        # Dau (ke ca cap thay dau fre/fra) dung truoc nguyen am
-        # ma khong co onset dung truoc no: chu literal, khong
-        # thanh dau cua nguyen am sau (sa giu sa nho parse onset).
-        return False
-    if p.onset in ("f", "j") and len(body_raw) > len(p.onset):
-        # chu cluster dau tien (nguyen am/w) trong raw
-        if min(des) < body_raw[len(p.onset)]:
-            return False
-    return True
+    # Phim dau phai sau nguyen am dich cua cum (ie/oa/uye:
+    # vise/osa/uyse dau truoc nguyen am dich la chu literal,
+    # muon dau go vies/oas/uyes) va sau cap modifier hoan
+    # thien (oisw dau truoc w khong ap nguoc khi w toi,
+    # muon ới go oiws). Dau sau dich truoc luot/coda van
+    # tai cho (asi=ái, aasu=ấu, hoawjc=hoặc).
+    cluster = p.cluster
+    offset = p.tone_idx
+    pair_end = -1
+    for k in range(len(cluster) - 1):
+        if cluster[k:k + 2] in ("aa", "ee", "oo", "aw", "ow", "uw"):
+            pair_end = k + 1
+    if pair_end >= 0:
+        offset = max(offset, pair_end)
+    elif cluster.endswith("w") and len(cluster) > 1:
+        offset = len(cluster) - 1
+    offset = min(offset, len(cluster) - 1) if cluster else 0
+    return min(des) > body_raw[cluster_start + offset]
 
 def _parse_with_tones(s, des):
     tone = ""
@@ -374,32 +283,39 @@ def _parse_with_tones(s, des):
         rest_str = s[:des[0]] + s[des[0] + 1:des[1]] + s[des[1] + 1:]
     # d thua cho đ: hai chu d, mot la onset, mot thua
     d_positions = [k for k, c in enumerate(rest_str) if c == "d"]
-    # Vi tri raw cua tung chu trong rest/body de kiem thu tu dau
-    # so voi onset (v5.6); chi tinh khi co dau that, huy dau giu
-    # nguyen escape doi marker.
-    rest_raw = [i for i in range(len(s)) if i not in des] if tone else []
+    # Vi tri raw cua tung chu trong rest/body de kiem thu tu
+    # dau so voi nguyen am cum + cap modifier ke nhau (v7.10).
+    rest_raw = [i for i in range(len(s)) if i not in des]
+    # Cap modifier aa/ee/oo/aw/ow/uw trong rest phai ke nhau
+    # trong chuoi phim that: phim dau chen giua cap (asa/asw/
+    # ese/oso, echo nguyen am) khong tao mu/moc, chu giu
+    # nguyen (asa=\u00e1a, muon \u1ea5 go aas; asw=\u00e1w, muon
+    # \u1eaf go aws).
+    for k in range(len(rest_str) - 1):
+        pair = rest_str[k:k + 2]
+        if pair in ("aa", "ee", "oo", "aw", "ow", "uw") \
+                and rest_raw[k + 1] != rest_raw[k] + 1:
+            return None
     variants = [(rest_str, False, rest_raw, -1)]
     if len(d_positions) == 2:
-        for k in d_positions:
-            # v6.8 F8: d cuoi ngay sau doi nguyen am aa/ee/oo
-            # khong hoi to thanh dd (daad/deed/dood/indeed
-            # identity nhu cook); dd dau van la duong go
-            # da/e/o mu. Dad/ded/dod mot nguyen am giu cu.
-            if (k == len(rest_str) - 1 and k >= 2
-                    and rest_str[k - 2:k] in ("aa", "ee", "oo")
-                    and d_positions[0] < k - 2):
-                continue
+        # v7.10: dd chi bien doi tai cho khi hai d ke nhau o
+        # dau am tiet (dda=\u0111a). d...d tha tu do (dad/dadu/
+        # dodori/duowngd) khong con hoi to thanh \u0111, chu
+        # giu nguyen (dad, \u0111\u01b0\u01a1ngd); muon \u0111 go dd
+        # dau am tiet. Escape dadd=dad giu o _escape_parse.
+        if d_positions == [0, 1] and rest_raw[1] == rest_raw[0] + 1:
+            k = 1
             variants.append((rest_str[:k] + rest_str[k+1:], True,
                              rest_raw[:k] + rest_raw[k+1:],
-                             rest_raw[k] if tone else -1))
+                             rest_raw[k]))
     elif len(d_positions) > 2:
         return None
     for body, dd, body_raw, removed_d_raw in variants:
         p = _parse_body(body, tone, dd)
         if p is None:
             continue
-        if tone and not _tone_after_onset(s, des, p, body_raw,
-                                          removed_d_raw):
+        if des and not _tone_after_onset(s, des, p, body_raw,
+                                         removed_d_raw):
             continue
         if cancel:
             # Huy dau doi phim: bo phim dau dau, giu phim sau lam
@@ -424,11 +340,12 @@ def _parse_with_tones(s, des):
                           complex_=p.complex,
                           kind="cancel", onset=p.onset, coda=p.coda,
                           dd=dd, rendered=p.rendered,
-                          cluster=p.cluster)
+                          cluster=p.cluster, tone_idx=p.tone_idx)
         return _Parse(p.output, tone=tone, tone_positions=des,
                       explicit=p.explicit or dd, complex_=p.complex,
                       onset=p.onset, coda=p.coda, dd=dd,
-                      rendered=p.rendered, cluster=p.cluster)
+                      rendered=p.rendered, cluster=p.cluster,
+                      tone_idx=p.tone_idx)
     return None
 
 def _parse_body(body, tone, dd):
@@ -448,11 +365,12 @@ def _parse_body(body, tone, dd):
     onset = body[:i0]
     cluster = body[i0:i1]
     coda = body[i1:]
-    if "w" in coda:  # moc tha muon sau coda: vuonwf=vuonw+f
-        cluster += "w" * coda.count("w")
-        coda = coda.replace("w", "")
-    if not _VOWEL_SET.isdisjoint(coda):
-        return None  # w da gom vao cluster o tren
+    # v7.10: w sau coda khong ap nguoc len nguyen am truoc
+    # (hoacw/vuonw giu nguyen chu, muon moc go aw/ow/uw ke
+    # nguyen am: hoawc). w truoc nguyen am cung literal
+    # (wo/woi), chi uw/ow/aw sau nguyen am moi bien doi.
+    if "w" in coda or not _VOWEL_SET.isdisjoint(coda):
+        return None
     # onset qu/gi: chu u/i thuoc onset, cluster bat dau sau no.
     # Tach truoc khi kiem onset hop le (q/g don khong qua duoc
     # _onset_ok voi cluster bat dau u/i): qua=qu+a, gia=gi+a,
@@ -478,11 +396,8 @@ def _parse_body(body, tone, dd):
         info = (rendered, tone_idx, True)
     if info is None:
         return None
-    if cluster == "uee" and not _onset_ok(onset, info[0]) \
-            and _onset_ok(onset, "êu"):
-        # kuee/ghuee: onset khong dung truoc uê nhung dung
-        # truoc êu -> hoan vi thu ba cua êu (keeu/keue/kuee).
-        info = ("êu", 0, True)
+    # v7.10: kuee khong hoan vi thanh kêu; uee chi la uê khi
+    # onset dung truoc uê (huee=huê), con lai giu nguyen chu.
     rendered, tone_idx, explicit = info
     if not gi_i and not _onset_ok(onset, rendered):
         return None
@@ -497,7 +412,8 @@ def _parse_body(body, tone, dd):
                     or cluster == "w")
     return _Parse(out, tone=tone, explicit=explicit or dd,
                   complex_=complex_, onset=onset, coda=coda, dd=dd,
-                  rendered=rendered, cluster=cluster)
+                  rendered=rendered, cluster=cluster,
+                  tone_idx=tone_idx)
 
 def _escape_parse(s):
     """Phim thoat modifier lap: dataa=data, canww=canw, dadd=dad,
@@ -735,13 +651,15 @@ def _marker_sites(s):
 
 @lru_cache(maxsize=8192)
 def _has_explicit_marker(sub):
-    if "w" in sub or sub.count("d") >= 2:
+    # v7.10: marker tuong minh chi cap ke nhau aa/ee/oo/dd
+    # hoac w sau nguyen am (aw/ow/uw); echo a-dau-a va d...d
+    # khong ke khong con la marker.
+    if "dd" in sub:
         return True
     for i in range(len(sub) - 1):
         if sub[i] in "aeo" and sub[i + 1] == sub[i]:
             return True
-        if i + 2 < len(sub) and sub[i] in "aeo" \
-                and sub[i + 1] in TONE_KEYS and sub[i + 2] == sub[i]:
+        if sub[i] in VOWELS and sub[i + 1] == "w":
             return True
     return False
 
@@ -858,21 +776,17 @@ def _candidates(s):
     cand = {}
     # prefix counts: nguyen am, d, w, marker doi (span2/span3), khoa
     vow = [0] * (n + 1)
-    dcnt = [0] * (n + 1)
     wcnt = [0] * (n + 1)
-    dbl2 = [0] * (n + 1)
-    dbl3 = [0] * (n + 1)
+    expcnt = [0] * (n + 1)  # cap modifier ke nhau aa/ee/oo/dd/aw/ow/uw
     lockcnt = [0] * (n + 1)
     lock_start = [False] * n
     for i, c in enumerate(s):
         vow[i + 1] = vow[i] + (c in VOWELS)
-        dcnt[i + 1] = dcnt[i] + (c == "d")
         wcnt[i + 1] = wcnt[i] + (c == "w")
-        dbl2[i + 1] = dbl2[i] + (c in "aeo" and i + 1 < n
-                                 and s[i + 1] == c)
-        dbl3[i + 1] = dbl3[i] + (c in "aeo" and i + 2 < n
-                                 and s[i + 1] in TONE_KEYS
-                                 and s[i + 2] == c)
+        expcnt[i + 1] = expcnt[i] + (i + 1 < n and (
+            (c in "aeo" and s[i + 1] == c)
+            or (c == "d" and s[i + 1] == "d")
+            or (c in VOWELS and s[i + 1] == "w")))
         lock_start[i] = i + 1 < n and s[i + 1] == c and c in NONMARKER_DOUBLE_LETTERS
         lockcnt[i + 1] = lockcnt[i] + lock_start[i]
     for i in range(n):
@@ -898,9 +812,7 @@ def _candidates(s):
                 continue  # candidate bat dau trong doi khoa
             # marker tuong minh trong s[i:j] (tuong duong
             # _has_explicit_marker, O(1) bang prefix count)
-            if not (wcnt[j] > wcnt[i] or dcnt[j] - dcnt[i] >= 2
-                    or dbl2[j - 1] - dbl2[i] > 0
-                    or (j - i >= 3 and dbl3[j - 2] - dbl3[i] > 0)):
+            if not (j - i >= 2 and expcnt[j - 1] - expcnt[i] > 0):
                 continue
             if vow[j] == vow[i] and wcnt[j] == wcnt[i] \
                     and not (j - i == 2 and s[i] == "d"
@@ -1344,12 +1256,13 @@ def _stable_display_lower(s):
     return base
 
 def compose(raw):
-    if not raw:
-        return raw
-    try:
-        return _apply_case(raw, _stable_display_lower(raw.lower()))
-    except Exception:
-        return raw
+    """Dang hien thi tung phim = dang chot o bien (v7.10):
+    chu doi Anh that hien du doi ngay tren man hinh
+    (office/coffee), escape huy dau hien chu don da thoat
+    (casse=case), commit khong con khac display. Ham noi bo
+    _stable_display_lower/_compose_cached(commit=False) chi
+    la buoc trung gian cua compose_for_commit."""
+    return compose_for_commit(raw)
 
 
 def _restore_only_diff(commit, display):
@@ -1724,14 +1637,11 @@ class KeyboardSim:
         return self.committed + compose(self.buffer)
 
     def _commit_prefix(self, disp_len):
-        # Dang chot cua tien to hien thi dai disp_len: commit chi
-        # khac display o doi marker khoi phuc, moi site restore
-        # nam trong tien to cong 1 ky tu commit.
-        orig_buffer, orig_commit = self._del[0], self._del[1]
-        extra = sum(1 for _k, idx, restore, _c
-                    in tone_cancel_sessions(orig_buffer)
-                    if restore and idx < disp_len)
-        return orig_commit[:disp_len + extra]
+        # v7.10: dang chot = dang hien thi (office hien du
+        # doi, DEL ra offic chot offic), khong cong chu nao
+        # o bien commit.
+        typed = self._del[3] if self._del else ""
+        return ((self._locked or "") + typed)[:disp_len]
 
     def press(self, ch):
         if self._del is not None:

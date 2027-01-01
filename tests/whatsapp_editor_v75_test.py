@@ -11,7 +11,7 @@ editor partial whatsapp->wwh. Import Telegram da go o v7.8
 2. Contract tinh: nut Quet WhatsApp trong muc Nhap sticker,
    SAF OpenDocumentTree + takePersistableUriPermission,
    khong quyen nguy hiem moi, ZIP import cu giu nguyen,
-   versionCode 65/7.9, khong con UI/dependency Telegram.
+   versionCode 66/7.10, khong con UI/dependency Telegram.
 Chay: python3 tests/whatsapp_editor_v75_test.py
 """
 import os
@@ -49,8 +49,8 @@ gradle = (ROOT / "app/build.gradle.kts").read_text()
 manifest = (ROOT / "app/src/main/AndroidManifest.xml").read_text()
 
 # Version; Lottie (chi phuc vu TGS Telegram) da go o v7.8
-check("versionCode 65", "versionCode = 65" in gradle)
-check("versionName 7.9", 'versionName = "7.9"' in gradle)
+check("versionCode 66", "versionCode = 66" in gradle)
+check("versionName 7.10", 'versionName = "7.10"' in gradle)
 check("khong lottie dependency",
       "com.airbnb.android:lottie:" not in gradle)
 

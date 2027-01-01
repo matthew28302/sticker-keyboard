@@ -77,7 +77,7 @@ NUCLEI = [
     ("yê", ["yee"], 1, "m n p t"),
     ("uô", ["uoo"], 1, "c m n ng p t"),
     ("uê", ["uee"], 1, "ch nh"),
-    ("ưa", ["uwa", "uaw"], 0, ""),
+    ("ưa", ["uwa"], 0, ""),
     ("ươ", ["uow", "uwow"], 1, "c m n ng p t"),
     ("oă", ["oaw"], 1, "c n ng t"),
     ("uâ", ["uaa"], 1, "n t"),
@@ -134,54 +134,22 @@ def onset_ok(onset, rendered):
 
 
 def paths_for(onset, form, coda, tone_key):
-    """Moi duong phim hop le cho mot am tiet. Tra list chuoi phim."""
+    """Duong phim Telex chuan v7.10: nguyen am truoc marker.
+
+    Chi tone cuoi (sau coda) va tone truoc coda (sau cum
+    nguyen am hoan thien, hoawjc/vieets). Bo duong tha dau
+    tu do cu: tone sau onset/trong nucleus truoc nguyen am
+    dich, w sau coda/tone, d...d tha — marker truoc nguyen
+    am la chu literal, khong ap nguoc (user chot v7.10).
+    Onset đ chi dd dau am tiet ke nhau.
+    """
     tk = "" if tone_key == " " else tone_key
-    out = []
-    if onset == "đ":
-        # dd dau / d...d sau nucleus / d...d sau coda, tone moi vi tri
-        # v6.8 oracle: form ket thuc doi nguyen am aa/ee/oo va
-        # khong coda thi d cuoi khong con la dd (daad/deed/
-        # dood identity), chi con dd dau; co coda van d...d.
-        if not coda and form[-2:] in ("aa", "ee", "oo"):
-            bases = [("dd", form, coda)]
-        else:
-            bases = [("dd", form, coda), ("d", form + "d", coda),
-                     ("d", form, coda + "d")]
-    else:
-        bases = [(onset, form, coda)]
-    for head, cluster, tail in bases:
-        cands = [head + cluster + tail + tk]          # tone cuoi
-        if tk and tail:
-            cands.append(head + cluster + tk + tail)  # tone truoc coda
-        if tk and len(cluster) > 1:
-            # tone tha moi vi tri trong nucleus (modifier sau tone)
-            for k in range(1, len(cluster)):
-                cands.append(head + cluster[:k] + tk + cluster[k:]
-                             + tail)
-        if tk and head and head[-1] != tk \
-                and not is_onset_cluster(head + tk):
-            # tone sau onset; tru khi head+tone tao cum onset
-            # hop le (v6.7: tra/dra/cra/gra/phra/thra... la cum
-            # identity, khong the vua am tiet co dau hoi vua
-            # token cum ngang; dau hoi go sau nguyen am)
-            cands.append(head + tk + cluster + tail)
-        if cluster.endswith("w") and len(cluster) > 1 and tail \
-                and onset != "đ":
-            # w moc tha sau coda / sau tone (hoacwj, hoajwc)
-            stem = cluster[:-1]
-            cands.append(head + stem + tail + "w" + tk)
-            if tk:
-                cands.append(head + stem + tk + tail + "w")
-        for raw in cands:
-            if raw not in out:
-                out.append(raw)
-    if onset == "đ" and tk and not (
-            not coda and form[-2:] in ("aa", "ee", "oo")):
-        # d tha sau tone (dodori kieu, tone truoc d thu hai)
-        for raw in ("d" + form + tk + "d" + coda,
-                    "d" + form + coda + tk + "d"):
-            if raw not in out:
-                out.append(raw)
+    head = "dd" if onset == "đ" else onset
+    out = [head + form + coda + tk]
+    if tk and coda:
+        cand = head + form + tk + coda
+        if cand not in out:
+            out.append(cand)
     return out
 
 
@@ -307,7 +275,7 @@ def main():
     # khong hoi chu + identity khong-marker (khong tu dien Anh).
     named = {
         "pheej": "phệ", "phees": "phế", "pheef": "phề",
-        "pheer": "phể", "pheex": "phễ", "phjee": "phệ",
+        "pheer": "phể", "pheex": "phễ", "phjee": "phjee",  # v7.10 marker truoc nguyen am literal
         "phewj": "phewj", "w": "w", "uw": "ư",
         "phuo": "phuo", "phuoo": "phuô", "casse": "case",
         "caffe": "cafe", "whatsapp": "whatsapp",
@@ -317,7 +285,7 @@ def main():
         "riee": "riê", "siee": "siê", "triee": "triê",
         "happy": "happy", "database": "database", "push": "push",
         "pheejj": "pheej", "caass": "caas", "tass": "tas",
-        "tasss": "tass", "hassle": "hasle",
+        "tasss": "tass", "hassle": "hassle",  # v7.10 hien du doi
     }
     for raw, expected in named.items():
         n_paths += 1
@@ -325,10 +293,10 @@ def main():
         got = kb.type(raw)
         if got != expected or compose(raw) != expected:
             n_fail += fail("named", raw, expected, got)
-    # v7.5: commit khoi phuc doi marker literal (office
-    # hien ofice chot office), doi escape huy dau stem CV
-    # + e cam chot don (casse->case, caffe o named tren).
-    for raw, disp, commit in [("office", "ofice", "office"),
+    # v7.10: display = commit (office hien du doi chot
+    # office), doi escape huy dau stem CV + e cam chot don
+    # (casse->case, caffe o named tren).
+    for raw, disp, commit in [("office", "office", "office"),
                               ("casse", "case", "case"),
                               ("offfice", "office", "office"),
                               ("afuck", "afuck", "afuck")]:

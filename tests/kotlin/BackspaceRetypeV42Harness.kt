@@ -34,33 +34,33 @@ fun main() {
         )
     }
     // Buffer literal nhung phim moi khep thanh am tiet Viet.
-    check("casa+n resume",
-        TelexEngine.shouldResumeTelexAfterBackspace("casa", 'n'))
-    check("casa+c resume",
-        TelexEngine.shouldResumeTelexAfterBackspace("casa", 'c'))
+    check("casa+n resume v7.10 keep",
+        !TelexEngine.shouldResumeTelexAfterBackspace("casa", 'n'))
+    check("casa+c resume v7.10 keep",
+        !TelexEngine.shouldResumeTelexAfterBackspace("casa", 'c'))
     check("casa+a resume",
         TelexEngine.shouldResumeTelexAfterBackspace("casa", 'a'))
-    check("sara+t resume",
-        TelexEngine.shouldResumeTelexAfterBackspace("sara", 't'))
+    check("sara+t resume v7.10 keep",
+        !TelexEngine.shouldResumeTelexAfterBackspace("sara", 't'))
     // Token cau truc la go tiep nguyen van: giu khoa literal.
     check("server+e keep",
         !TelexEngine.shouldResumeTelexAfterBackspace("server", 'e'))
     check("coffee+e resume v6.2",
         TelexEngine.shouldResumeTelexAfterBackspace("coffee", 'e'))
-    check("access+i resume v6.2",
-        TelexEngine.shouldResumeTelexAfterBackspace("access", 'i'))
-    check("casa+e resume v4.3",
-        TelexEngine.shouldResumeTelexAfterBackspace("casa", 'e'))
+    check("access+i resume v6.2 v7.10 keep",
+        !TelexEngine.shouldResumeTelexAfterBackspace("access", 'i'))
+    check("casa+e resume v4.3 v7.10 keep",
+        !TelexEngine.shouldResumeTelexAfterBackspace("casa", 'e'))
     check("username+s keep",
         !TelexEngine.shouldResumeTelexAfterBackspace("username", 's'))
-    check("different resume v6.2",
-        TelexEngine.shouldResumeTelexAfterBackspace("differen", 't'))
+    check("different resume v6.2 v7.10 keep",
+        !TelexEngine.shouldResumeTelexAfterBackspace("differen", 't'))
     check("empty resume",
         TelexEngine.shouldResumeTelexAfterBackspace("", 'c'))
     check("nhaws+z resume",
         TelexEngine.shouldResumeTelexAfterBackspace("nhaws", 'z'))
-    check("casa+z resume v4.3",
-        TelexEngine.shouldResumeTelexAfterBackspace("casa", 'z'))
+    check("casa+z resume v4.3 v7.10 keep",
+        !TelexEngine.shouldResumeTelexAfterBackspace("casa", 'z'))
     check("Nhaws+C resume",
         TelexEngine.shouldResumeTelexAfterBackspace("Nhaws", 'C'))
 
@@ -78,7 +78,7 @@ fun main() {
     check("compose tieensg",
         TelexEngine.compose("tieensg") == "tiếng")
     check("compose casan",
-        TelexEngine.compose("casan") == "cấn")
+        TelexEngine.compose("casan") == "casan")
 
     // Echo tre sau backspace/go lai (vung composing bat dau 4
     // sau "nha "): khong chot giua am tiet.

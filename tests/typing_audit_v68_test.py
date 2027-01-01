@@ -245,13 +245,13 @@ def check(name, cond, extra=""):
         print("FAIL:", name, extra)
 
 
-check("version 54/6.8", "versionCode = 54" in GRADLE
-      and 'versionName = "6.8"' in GRADLE)
+check("version 66/7.10", "versionCode = 66" in GRADLE
+      and 'versionName = "7.10"' in GRADLE)
 import json  # noqa: E402
 update = json.loads((ROOT / "update.json").read_text())
-check("update.json van 6.7/53 (OTA parent lam)",
-      update.get("versionName") == "6.7"
-      and update.get("versionCode") == 53)
+check("update.json van 7.9/65 (OTA parent lam)",
+      update.get("versionName") == "7.9"
+      and update.get("versionCode") == 65)
 
 # --- Source contract F1-F4/snapshot ---
 check("stale alignment theo cua so",
@@ -364,22 +364,22 @@ check("cook tung phim",
       == ["c", "co", "cô", "cook"])
 check("week tung phim khong ue",
       [compose("week"[:i]) for i in range(1, 5)]
-      == ["ư", "we", "wee", "week"])
+      == ["w", "we", "wee", "week"])
 for raw, want in [
         ("cook", "cook"), ("book", "book"), ("good", "good"),
         ("seed", "seed"), ("feel", "feel"), ("drama", "drama"),
         ("drive", "drive"), ("trend", "trend"), ("shop", "shop"),
-        ("pheej", "phệ"), ("keue", "kêu"), ("welcome", "welcome"),
+        ("pheej", "phệ"), ("keue", "keue"), ("welcome", "welcome"),
         ("happy", "happy"), ("database", "database"),
         ("afuck", "afuck"), ("chaack", "chaack"),
         ("phaack", "phaack"), ("gieeck", "gieeck"),
         ("daad", "daad"), ("deed", "deed"), ("dood", "dood"),
-        ("dad", "đa"), ("ddaa", "đâ"), ("indeed", "indeed"),
+        ("dad", "dad"), ("ddaa", "đâ"), ("indeed", "indeed"),
         ("we", "we"), ("dajaaaaa", "dạaaaaa"),
         ("doajaaa", "doạaaa")]:
     check(f"engine {raw}", compose(raw) == want, compose(raw))
 check("dessign+space", compose_for_commit("dessign") == "design")
-check("musse+space", compose_for_commit("musse") == "muse")
+check("musse+space", compose_for_commit("musse") == "musse")
 check("office commit khoi phuc doi",
       compose_for_commit("office") == "office"
       and compose_for_commit("coffee") == "coffee")

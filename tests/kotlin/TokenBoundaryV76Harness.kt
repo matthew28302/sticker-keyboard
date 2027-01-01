@@ -408,42 +408,42 @@ fun main() {
         ),
         Triple(
             "office",
-            listOf("o", "ò", "of", "ofi", "ofic", "ofice"),
+            listOf("o", "ò", "of", "offi", "offic", "office"),
             "office",
         ),
         Triple(
             "coffee",
-            listOf("c", "co", "cò", "cof", "cofe", "cofee"),
+            listOf("c", "co", "cò", "cof", "coffe", "coffee"),
             "coffee",
         ),
         Triple(
             "messenger",
             listOf(
-                "m", "me", "mé", "mes", "mese", "mesen",
-                "meseng", "meseng", "mesenger",
+                "m", "me", "mé", "mes", "messe", "messen",
+                "messeng", "messenge", "messenger",
             ),
             "messenger",
         ),
         Triple(
             "different",
             listOf(
-                "d", "di", "dì", "dif", "dife", "difer",
-                "difere", "diferen", "diferent",
+                "d", "di", "dì", "dif", "diffe", "differ",
+                "differe", "differen", "different",
             ),
             "different",
         ),
         Triple(
             "musse",
-            listOf("m", "mu", "mú", "mus", "muse"), "muse",
+            listOf("m", "mu", "mú", "mus", "musse"), "musse",
         ),
         Triple(
             "liffe",
-            listOf("l", "li", "lì", "lif", "life"), "life",
+            listOf("l", "li", "lì", "lif", "liffe"), "liffe",
         ),
         Triple(
             "dessign",
             listOf(
-                "d", "de", "dé", "des", "desi", "desig",
+                "d", "de", "dé", "des", "dessi", "dessig",
                 "design",
             ),
             "design",
@@ -675,7 +675,7 @@ fun main() {
         "giraffe" to "giraffe", "finesse" to "finesse",
         "passes" to "passes", "classes" to "classes",
         "casse" to "case", "caffe" to "cafe",
-        "musse" to "muse", "liffe" to "life",
+        "musse" to "musse", "liffe" to "liffe",
         "dessign" to "design",
         "Casse" to "Case", "Caffe" to "Cafe",
         "Office" to "Office", "Coffee" to "Coffee",
@@ -706,10 +706,10 @@ fun main() {
     for ((raw, display, commit) in listOf(
         Triple("casse", "case", "case"),
         Triple("caffe", "cafe", "cafe"),
-        Triple("office", "ofice", "office"),
-        Triple("coffee", "cofee", "coffee"),
-        Triple("messenger", "mesenger", "messenger"),
-        Triple("different", "diferent", "different"),
+        Triple("office", "office", "office"),
+        Triple("coffee", "coffee", "coffee"),
+        Triple("messenger", "messenger", "messenger"),
+        Triple("different", "different", "different"),
         Triple("whatsapp", "whatsapp", "whatsapp"),
         Triple("phuo", "phuo", "phuo"),
     )) {
@@ -772,11 +772,11 @@ fun main() {
             "cafe",
         ),
         Triple(
-            "ofice",
+            "office",
             TelexEngine.TokenState(
                 literalTail = true,
                 literalTailFromBackspace = true,
-                literalBoundary = 5,
+                literalBoundary = 6,
                 literalPrefixCommit = "office",
                 sessionEntries = listOf(
                     TelexEngine.ToneCancelSiteState(
@@ -866,21 +866,21 @@ fun main() {
             listOf("chà", "cha", "ch", "f", "chàof", "chaof"),
         ),
         Triple(
-            "ofice", "office",
+            "office", "office",
             listOf("office", "ofice", "of", "offic", "oficefice"),
         ),
         Triple(
-            "cofee", "coffee",
+            "coffee", "coffee",
             listOf("coffee", "cofee", "cof", "coffe", "cofeefee"),
         ),
         Triple(
-            "mesenger", "messenger",
+            "messenger", "messenger",
             listOf(
                 "messenger", "mesenger", "mes", "messenge",
             ),
         ),
         Triple(
-            "diferent", "different",
+            "different", "different",
             listOf(
                 "different", "diferent", "dif", "differen",
             ),
@@ -897,6 +897,18 @@ fun main() {
         ),
     )
     for ((old, new, actuals) in replaceFamilies) {
+        if (old == new) {
+            // v7.10 display=commit: finalize khong phat
+            // replace nao, editor giu nguyen dang hien thi.
+            val det = DeterministicEditor()
+            det.seedInitialSelection(PREFIX.length, PREFIX.length)
+            det.syncTo(old)
+            check(
+                "replace no-op $old->$new",
+                det.syncTo(new).isEmpty(),
+            )
+            continue
+        }
         for (actual in actuals) {
             for (withCursor in listOf(true, false)) {
                 for (failedFlag in listOf(true, false)) {

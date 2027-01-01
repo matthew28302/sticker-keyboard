@@ -1,78 +1,32 @@
 package com.meowlish.stickerkeyboard.telex
 
 /**
- * Meowlish Keyboard v6.7 (cum onset: phim dau la thanh vien
- * cum phu am dau hop le thi la chu noi dung, khong tai dien
- * giai thanh dau khi nguyen am toi — drama/drive/bring/three/
- * chrome identity tung phim; user chot tha dau tu do la go
- * them phim dau moi, khong lay chu cu thuoc onset lam dau,
- * tru escape doi marker da chot musse/dessign. Danh doi
- * oracle: cra/dra/gra/phra/thra la cum identity, dau hoi go
- * sau nguyen am car/dar/gar). v5.9 (audit segment yeu ho oo/ow/uw/w +
-dd khong ke khong pha token dai: welcome/window/download/
-afternoon/android identity; chi tiet weakSegmentBlocked).
-v5.6 — parser Telex xac dinh (oracle dong nhat r58,
- * sua onset v5.6: phim dau dung truoc/trong onset la chu literal,
- * khong thanh dau thanh nguyen am phia sau — sho/shop/show/spa/
- * snow/fly identity tung phim, dau chi an khi dung sau toan bo
- * onset (hso, phjee; cra tu v6.7 la cum cr identity) hoac sau nguyen am/coda (has); onset
- * ngoai lai f/j khong nhan dau truoc nguyen am (fre/fresh/from
- * identity, fas van an); sa vs has phan biet.
- * Sua basic v5.2: ee+dau khong coda doc tieng Viet pheej=phe nang;
- * v5.4: z cuoi token go dau trong compose, z giua token la chu
- * literal nen horizon/freeze/crazy identity khi go that).
- * Mirror 1:1 cua tests/telex_test.py, mot ham duy nhat cua chuoi phim,
- * khong tu dien Anh, khong trong so:
- * - Doi khong-marker (pp/ll/mm/tt/...) identity tung phim, khoa literal.
- * - Token trung mot am tiet Viet doc tieng Viet (lux, test); tha
- *   dau/mu/moc/d tu do trong am tiet (dodori, hoawjc).
- * - Nhieu nhom nguyen am khong marker tuong minh identity
- *   (database/forest/safari, bac data thanh dat).
- * - Doi marker ss/ff/rr/xx/jj/zz: huy dau, display don khong hoi chu;
- *   commit khoi phuc doi chi khi ngay sau nguyen am + con nguyen am
- *   phia sau trong segment + khong ket thuc ck/tch/dge. Ba phim
- *   marker escape ra doi literal (stufff). Ngoai le v5.7
- *   (muse->musse): doi marker + e cam (cuoi chunk hoac + hau
- *   to bien to s/d/ly/ful/less/ness/ment/.../digit) ma ban don
- *   cua stem toi e cam bi doc dau Viet thi doi la escape,
- *   commit giu don (musse=muse/musses=muses/mussed=mused/
- *   mussely=musely/musse2=muse2); ban don da literal
- *   (giraffe/masse/finesse/mousse, ke ca +s/d) van khoi phuc
- *   doi. Danh doi: pierre/terre (va pierres/terres/pierre2,
- *   posse/posses) chot don piere/tere/pose; muon doi that go
- *   ba phim marker (pierrre/terrres/possses). Hau to khong
- *   bien to (mussel/russell/possess/possession/terrestrial/
- *   coffees/surreal) va er/est so sanh (lesser) khong vao
- *   ngoai le, van khoi phuc doi.
- * - Segment Viet chi mo khi marker tuong minh phuc trong token dai
- *   (nguyeenxlesson, duowngsupport); con lai literal. Concat la ham
- *   cua chuoi phim, khong ghep expected segment.
- * - Ba phim marker (run >= 3 sau nguyen am) escape thang moi parse
- *   Viet, ke ca cuoi am tiet Viet (asss=ass, tasss=tass, offf=off);
- *   bon phim ra ba (run-1). Segment explicit truoc run van doc Viet
- *   (duowngsss=duongss co dau).
- * - Onset qu/gi tach khoi cluster truoc khi kiem onset (quas, gias,
- *   giowf, giuwowngf doc dung dau).
- * - Rule dd/ee don le (r58 vong 2): segment marker tuong minh duy
- *   nhat la dd hoac ee khong mo trong token con nhom nguyen am
- *   ngoai segment, tru khi am tiet phuc: dau+coda, dau+luot, coda
- *   ng/nh/ch, nucleus phuc (ie/uye co mu), hoac kem loai marker
- *   khac (dodori dd+oo). address/middle/ladder/sudden/
- *   seenlesson/pheejlesson identity o segment (address con ss
- *   cuoi theo rule doi marker, addresss moi ra address);
- *   nguyeenx/tieeng/ddaang/bieen segment van mo. v5.3 chi toi
- *   uu toc do/bo code chet, hanh vi giu nguyen v5.2 (differential
- *   fuzz so snapshot v5.2 lech 0).
- *   Toan token mot am tiet Viet doc tieng Viet ke ca ee+dau
- *   khong coda (pheej=phe nang, deer=de hoi, bees=be sac).
- * - Flicker (user v5.6 "ket qua dung nhung qua trinh go chu
- *   loan"): display on dinh cho prefix con hoan thien duoc
- *   thanh am tiet Viet/segment (usu=uu co sac roi usuw=uu co
- *   moc sac, uwo=uo co moc roi uwow=uo moc, thuwo, dduwso,
- *   nguyeenxl=nguyenl co dau) thay vi un-render ve literal
- *   roi render lai. Chi display compose, commit/final oracle
- *   khong doi; token het duong Viet (push/wish/afuck/horizon)
- *   giu literal nhu cu. Doi marker display don/commit doi giu.
+ * Meowlish Keyboard v7.10 — nguyen tac user sau video
+ * chr/chrra/chrac: khong chu dong sua/dao/nhan doi/xoa
+ * chu noi dung, go sai giu nguyen sai de user xoa. Chi
+ * bien doi tai cho dung Telex: nguyen am da co truoc +
+ * phim dau s/f/r/x/j moi bam (ke ca sau coda,
+ * vieets=viet co dau), cap modifier ke nhau
+ * aa/ee/oo/dd/aw/ow/uw tai cho. Marker/modifier dung
+ * truoc nguyen am la chu thuong giu nguyen vi tri moi
+ * phim trung gian (c/ch/chr/chra/chrac, chrrac giu ca
+ * hai r, drama/shop/trend identity), khong pending
+ * marker, khong reorder, khong echo nguyen am, khong
+ * hoan vi cluster, khong d...d tha tu do, khong w sau
+ * coda ap nguoc. Display = commit o moi bien (office/
+ * coffee hien du doi, casse hien case, character/
+ * whatsapp/phuo/cook giu oracle). Danh doi: tha dau tu
+ * do thu hep — phim dau bam truoc nguyen am khong con
+ * ap nguoc khi nguyen am toi sau; muon dau phai bam sau
+ * nguyen am dich/coda Telex chuan (has/pheej/dar/quas).
+ * Mirror 1:1 cua tests/telex_test.py, mot ham duy nhat
+ * cua chuoi phim, khong tu dien Anh, khong trong so.
+ * Doi marker ss/ff/rr/xx/jj/zz sau nguyen am: huy dau
+ * escape (casse=case) hoac chu doi Anh that hien du doi
+ * ngay tren man hinh (office/coffee/messenger) theo
+ * restoreDouble; ba phim marker escape ra doi literal
+ * (stufff). Segment Viet chi mo khi marker tuong minh
+ * phuc trong token dai (nguyeenxlesson, duowngsupport).
  */
 object TelexEngine {
 
@@ -132,10 +86,10 @@ object TelexEngine {
                 Triple("ooi", "ôi", 0), Triple("ow", "ơ", 0),
                 Triple("owi", "ơi", 0), Triple("oaw", "oă", 1),
                 Triple("uw", "ư", 0), Triple("uwa", "ưa", 0),
-                Triple("uaw", "ưa", 0), Triple("uwi", "ưi", 0),
+                Triple("uwi", "ưi", 0),
                 Triple("uow", "ươ", 1), Triple("uowi", "ươi", 1),
-                Triple("uoiw", "ươi", 1), Triple("woi", "ươi", 1),
-                Triple("uowu", "ươu", 1), Triple("wou", "ươu", 1),
+                Triple("uoiw", "ươi", 1),
+                Triple("uowu", "ươu", 1),
                 Triple("uoo", "uô", 1), Triple("uooi", "uôi", 1),
                 Triple("uee", "uê", 1), Triple("uaa", "uâ", 1),
                 Triple("uyee", "uyê", 2), Triple("yee", "yê", 1),
@@ -147,19 +101,14 @@ object TelexEngine {
                 Triple("oiw", "ơi", 0), Triple("uiw", "ưi", 0),
             )) put(c, Triple(r, t, true))
         }
-    // v6.0 tha modifier tu do: doi nguyen am mu (aa/ee/oo) bi
-    // tach boi mot chu luot (keue = keeu = keu), moi hoan vi
-    // cua ewu. uee mo ho eu/ue xu ly theo onset o parseBody
-    // (kuee=keu, huee=hue). Khong hoan vi tu do moi cluster.
-    private val FREE_CLUSTER_ALIASES = mapOf(
-        "eue" to ("êu" to 0),
-        "aua" to ("âu" to 0), "aya" to ("ây" to 0),
-        "oio" to ("ôi" to 0), "eie" to ("iê" to 1),
-        "ieue" to ("iêu" to 1), "eieu" to ("iêu" to 1),
-        "ueye" to ("uyê" to 2), "ouo" to ("uô" to 1),
-        "ouoi" to ("uôi" to 1), "uoio" to ("uôi" to 1),
-        "auay" to ("uây" to 1), "uaya" to ("uây" to 1),
-    )
+    // v7.10 nguyen tac user: khong tu sua/dao/nhan doi/xoa
+    // chu. Modifier chi bien doi tai cho theo cap ke nhau
+    // (aa/ee/oo/aw/ow/uw/dd); hoan vi tu do eue/aua/oio la
+    // dao chu nen bo han (keue/aua/oio identity, muon êu
+    // go keeu). w truoc nguyen am literal (wo/woi), chi
+    // uw/ow/aw sau nguyen am moi bien doi.
+    private val FREE_CLUSTER_ALIASES =
+        emptyMap<String, Pair<String, Int>>()
     private val IMPLICIT = mapOf(
         "ie" to ("iê" to 1), "ye" to ("yê" to 1), "uo" to ("uô" to 1),
         "ue" to ("uê" to 1), "ieu" to ("iêu" to 1), "yeu" to ("yêu" to 1),
@@ -215,6 +164,7 @@ object TelexEngine {
         val dd: Boolean = false,
         val rendered: String = "",
         val cluster: String = "",
+        val toneIdx: Int = 0,
     )
 
     private val parseCache = HashMap<String, Parse?>()
@@ -274,15 +224,8 @@ object TelexEngine {
             }
         }
         if (best != null) return best
-        // Nguyen am echo cuoi chi khi khong parse exact duoc:
-        // tiengse=tiengs+e; riee parse exact rie thang echo ie hoi
-        if (s.length >= 4 && s.last() in VOWELS) {
-            val p = parseSyllable(s.dropLast(1))
-            if (p != null && p.rendered.isNotEmpty()) {
-                val base = mapOf('â' to 'a', 'ê' to 'e', 'ô' to 'o')
-                if (p.rendered.any { base[it] == s.last() }) return p
-            }
-        }
+        // v7.10: khong echo nguyen am cuoi (tieengse khong
+        // xoa e thanh tiếng; chu go thua giu nguyen).
         return null
     }
 
@@ -293,49 +236,22 @@ object TelexEngine {
         return 0
     }
 
-    // v6.7: cum phu am dau theo template am vi, khong danh
-    // sach token: obstruent + liquid (br/cr/dr/fr/gr/kr/pr/tr/
-    // vr/zr, bl/cl/dl/fl/gl/kl/pl/tl/vl/zl), s + obstruent +
-    // liquid (str/scr/spr/skr/spl/skl...), digraph fricative/
-    // affricate + liquid (chr/shr/thr/phr/khr/ghr, chl/shl/
-    // thl/phl...). Phim dau (chi r la liquid trong sfrxj) dung
-    // o vi tri liquid cua cum la chu noi dung cua onset, khong
-    // phai dau hoi cua nguyen am sau (drama, bring, three,
-    // chrome). Cum khong hop le (hr/sr/xr/mr/nr/lr, ng/nh/ngh
-    // + r, gi/qu + r) khong vao template: phim dau sau onset
-    // van tha tu do (hra, sra, gira).
-    private fun isOnsetCluster(seq: String): Boolean {
-        val obstruents = "bcdfgkptvz"
-        val liquids = "lr"
-        val digraphHeads = setOf("ch", "sh", "th", "ph", "kh", "gh")
-        return when (seq.length) {
-            2 -> seq[0] in obstruents && seq[1] in liquids
-            3 -> (seq[0] == 's' && seq[1] in obstruents &&
-                seq[2] in liquids) ||
-                (seq.substring(0, 2) in digraphHeads &&
-                    seq[2] in liquids)
-            else -> false
-        }
-    }
-
-    // v5.6: phim dau chi an khi dung sau toan bo onset trong thu
-    // tu phim that. Dau truoc/trong onset (sho, spa, squa, csha,
-    // qsua, gsia, tsra, dsda, sdda) la chu literal cua onset,
-    // khong dao thu tu thanh dau cua nguyen am phia sau. Dau sau
-    // onset (hso, phjee, sfa, qusa, gisa, ddsa) va sau
-    // nguyen am/coda (has, pheej) giu nguyen tha dau tu do.
-    // Onset ngoai lai f/j khong nhan dau truoc nguyen am
-    // (fre/fresh/from/jra identity), dau sau nguyen am van an
-    // (fas, jas). Dau truoc nguyen am khong onset dung truoc
-    // (ke ca cap thay dau fre/fra) cung la chu literal.
-    // v6.7: phim dau la thanh vien cum onset hop le (r trong
-    // dr/cr/gr/phr/thr/str...) la chu noi dung da go, khong tai
-    // dien giai thanh dau khi nguyen am toi (dra/drama/bring/
-    // three/chrome identity tung phim, ke ca cap thay dau
-    // drsa/phrsa ma phim dau dau tien la thanh vien cum). Dau
-    // go moi sau toan bo cum + nguyen am trong segment plain
-    // nay cung khong an (dras/fras/stras identity nhu blas);
-    // muon dau hoi cho am tiet Viet go sau nguyen am (dar).
+    // v7.10 nguyen tac user: phim dau/huy dau chi an khi
+    // bam SAU nguyen am dau tien cua cum (hoac sau coda cua
+    // am tiet da co nguyen am truoc, vieets=viết). Marker
+    // s/f/r/x/j dung truoc nguyen am hoac trong onset la
+    // chu thuong giu nguyen vi tri moi phim trung gian,
+    // khong pending, khong cho nguyen am sau de ap nguoc,
+    // khong dao thu tu: c/ch/chr/chra/chrac, drama/shop/
+    // trend, hso/phjee/sfa/hra/gira/qusa/gisa identity; doi
+    // marker truoc nguyen am cung literal (chrrac giu ca
+    // hai r, khong huy dau chua he an). Muon dau phai bam
+    // sau nguyen am/coda Telex chuan (has, pheej, dar,
+    // quas, gias). Danh doi: tha dau tu do thu hep, duong
+    // phim dau ngay sau onset khong con hop le.
+    // bodyRaw[p.onset.length] la vi tri raw cua chu cum
+    // dau tien (onset qu/gi da gom u/i vao onset nen
+    // qusa/gisa bi chan).
     private fun toneAfterOnset(
         s: String,
         des: List<Int>,
@@ -343,35 +259,35 @@ object TelexEngine {
         bodyRaw: List<Int>,
         removedDRaw: Int,
     ): Boolean {
-        val onsetRaw = bodyRaw.take(p.onset.length).toMutableList()
-        // Chu d thua cua đ chi thuoc onset khi dung truoc nguyen
-        // am (ddsa, dsda); d tha sau nguyen am la modifier tu do,
-        // dau dung truoc no van an (dasd, dodori).
-        if (removedDRaw >= 0 && bodyRaw.size > p.onset.length &&
-            removedDRaw < bodyRaw[p.onset.length]
-        ) onsetRaw.add(removedDRaw)
-        if (onsetRaw.isNotEmpty() && des.min() < onsetRaw.max()) {
-            return false
+        if (des.isEmpty()) return true
+        val clusterStart = p.onset.length
+        if (clusterStart >= bodyRaw.size) return false
+        // Phim dau phai sau nguyen am dich cua cum (ie/oa/
+        // uye: vise/osa/uyse dau truoc nguyen am dich la
+        // chu literal, muon dau go vies/oas/uyes) va sau
+        // cap modifier hoan thien (oisw dau truoc w khong
+        // ap nguoc khi w toi, muon ới go oiws). Dau sau
+        // dich truoc luot/coda van tai cho (asi=ái,
+        // aasu=ấu, hoawjc=hoặc).
+        val cluster = p.cluster
+        var offset = p.toneIdx
+        var pairEnd = -1
+        for (k in 0 until cluster.length - 1) {
+            if (cluster.substring(k, k + 2) in
+                setOf("aa", "ee", "oo", "aw", "ow", "uw")
+            ) pairEnd = k + 1
         }
-        // v6.7: phim dau chi dinh (ke ca phim dau tien cua cap
-        // thay dau) nam ngay sau cac chu phu am dau segment va
-        // cung chung tao cum onset hop le thi la chu noi dung,
-        // khong phai dau (dra, phra, drsa, three).
-        for (pos in des) {
-            val prefix = s.substring(0, pos)
-            if (prefix.length in 1..2 &&
-                prefix.all { it !in VOWELS && it != 'w' } &&
-                isOnsetCluster(prefix + s[pos])
-            ) return false
+        if (pairEnd >= 0) {
+            offset = maxOf(offset, pairEnd)
+        } else if (cluster.endsWith("w") && cluster.length > 1) {
+            offset = cluster.length - 1
         }
-        if (p.onset.isEmpty() && bodyRaw.isNotEmpty() &&
-            des.min() < bodyRaw[0]
-        ) return false
-        if ((p.onset == "f" || p.onset == "j") &&
-            bodyRaw.size > p.onset.length &&
-            des.min() < bodyRaw[p.onset.length]
-        ) return false
-        return true
+        if (cluster.isNotEmpty()) {
+            offset = minOf(offset, cluster.length - 1)
+        } else {
+            offset = 0
+        }
+        return des.min() > bodyRaw[clusterStart + offset]
     }
 
     private fun parseWithTones(s: String, des: List<Int>): Parse? {
@@ -397,13 +313,19 @@ object TelexEngine {
                 s.substring(des[1] + 1)
         }
         val dPositions = rest.indices.filter { rest[it] == 'd' }
-        // Vi tri raw cua tung chu trong rest/body de kiem thu tu
-        // dau so voi onset (v5.6); chi tinh khi co dau that, huy
-        // dau giu nguyen escape doi marker.
-        val restRaw = if (tone != '\u0000') {
-            s.indices.filter { it !in des }
-        } else {
-            emptyList()
+        // Vi tri raw tung chu rest/body de kiem thu tu dau
+        // so voi nguyen am cum + cap modifier ke nhau.
+        val restRaw = s.indices.filter { it !in des }
+        // Cap modifier aa/ee/oo/aw/ow/uw trong rest phai ke
+        // nhau trong chuoi phim that: phim dau chen giua
+        // cap (asa/asw/ese/oso, echo nguyen am) khong tao
+        // mu/moc, chu giu nguyen (asa=áa, muon ấ go aas;
+        // asw=áw, muon ắ go aws).
+        for (k in 0 until rest.length - 1) {
+            val pair = rest.substring(k, k + 2)
+            if (pair in setOf("aa", "ee", "oo", "aw", "ow", "uw") &&
+                restRaw[k + 1] != restRaw[k] + 1
+            ) return null
         }
         data class Variant(
             val body: String,
@@ -413,23 +335,21 @@ object TelexEngine {
         )
         val variants = mutableListOf(Variant(rest, false, restRaw, -1))
         if (dPositions.size == 2) {
-            for (k in dPositions) {
-                // v6.8 F8: d cuoi ngay sau doi nguyen am
-                // aa/ee/oo khong hoi to thanh dd (daad/deed/
-                // dood/indeed identity nhu cook); dd dau van
-                // la duong go da/e/o mu. Dad/ded/dod mot
-                // nguyen am giu oracle cu.
-                if (k == rest.length - 1 && k >= 2 &&
-                    rest.substring(k - 2, k) in
-                    setOf("aa", "ee", "oo") &&
-                    dPositions[0] < k - 2
-                ) continue
+            // v7.10: dd chi bien doi tai cho khi hai d ke
+            // nhau o dau am tiet (dda=đa). d...d tha tu do
+            // (dad/dadu/dodori/duowngd) khong con hoi to
+            // thanh đ, chu giu nguyen; muon đ go dd dau am
+            // tiet. Escape dadd=dad giu o escapeParse.
+            if (dPositions == listOf(0, 1) &&
+                restRaw[1] == restRaw[0] + 1
+            ) {
+                val k = 1
                 variants.add(
                     Variant(
                         rest.substring(0, k) + rest.substring(k + 1),
                         true,
                         restRaw.take(k) + restRaw.drop(k + 1),
-                        if (tone != '\u0000') restRaw[k] else -1,
+                        restRaw[k],
                     ),
                 )
             }
@@ -438,7 +358,7 @@ object TelexEngine {
         }
         for ((body, dd, bodyRaw, removedDRaw) in variants) {
             val p = parseBody(body, tone, dd) ?: continue
-            if (tone != '\u0000' &&
+            if (des.isNotEmpty() &&
                 !toneAfterOnset(s, des, p, bodyRaw, removedDRaw)
             ) continue
             if (cancel) {
@@ -466,6 +386,7 @@ object TelexEngine {
                     complex = p.complex, kind = "cancel",
                     onset = p.onset, coda = p.coda, dd = dd,
                     rendered = p.rendered, cluster = p.cluster,
+                    toneIdx = p.toneIdx,
                 )
             }
             return Parse(
@@ -473,6 +394,7 @@ object TelexEngine {
                 explicit = p.explicit || dd, complex = p.complex,
                 onset = p.onset, coda = p.coda, dd = dd,
                 rendered = p.rendered, cluster = p.cluster,
+                toneIdx = p.toneIdx,
             )
         }
         return null
@@ -487,10 +409,10 @@ object TelexEngine {
         var onset = body.substring(0, i0)
         var cluster = body.substring(i0, i1)
         var coda = body.substring(i1)
-        if ('w' in coda) {
-            cluster += "w".repeat(coda.count { it == 'w' })
-            coda = coda.replace("w", "")
-        }
+        // v7.10: w sau coda khong ap nguoc len nguyen am
+        // truoc (hoacw/vuonw giu nguyen chu, muon moc go
+        // aw/ow/uw ke nguyen am: hoawc). w truoc nguyen am
+        // cung literal (wo/woi).
         if (coda.any { it in VOWELS || it == 'w' }) return null
         // Onset qu/gi: chu u/i thuoc onset, cluster bat dau sau no.
         // Tach truoc khi kiem onset (qua=qu+a, gia=gi+a, giow=gi+ow).
@@ -520,12 +442,8 @@ object TelexEngine {
             info = Triple(rendered, toneIdx, true)
         }
         if (info == null) return null
-        if (cluster == "uee" && !onsetOk(onset, info.first) &&
-            onsetOk(onset, "êu")
-        ) {
-            // kuee: hoan vi thu ba cua êu (keeu/keue/kuee).
-            info = Triple("êu", 0, true)
-        }
+        // v7.10: kuee khong hoan vi thanh kêu; uee chi la
+        // uê khi onset dung truoc uê (huee=huê).
         val (rendered, toneIdx, explicit) = info
         if (!giI && !onsetOk(onset, rendered)) return null
         if (!codaOk(rendered, coda)) return null
@@ -537,6 +455,7 @@ object TelexEngine {
             out, tone = tone, explicit = explicit || dd,
             complex = complex, onset = onset, coda = coda, dd = dd,
             rendered = rendered, cluster = cluster,
+            toneIdx = toneIdx,
         )
     }
 
@@ -791,12 +710,13 @@ object TelexEngine {
     }
 
     private fun hasExplicitMarker(sub: String): Boolean {
-        if ('w' in sub || sub.count { it == 'd' } >= 2) return true
+        // v7.10: marker tuong minh chi cap ke nhau
+        // aa/ee/oo/dd hoac w sau nguyen am (aw/ow/uw);
+        // echo a-dau-a va d...d khong ke khong con marker.
+        if ("dd" in sub) return true
         for (i in 0 until sub.length - 1) {
             if (sub[i] in "aeo" && sub[i + 1] == sub[i]) return true
-            if (i + 2 < sub.length && sub[i] in "aeo" &&
-                sub[i + 1] in TONE_KEYS && sub[i + 2] == sub[i]
-            ) return true
+            if (sub[i] in VOWELS && sub[i + 1] == 'w') return true
         }
         return false
     }
@@ -913,22 +833,19 @@ object TelexEngine {
         val n = s.length
         val cand = HashMap<Int, MutableList<Cand>>()
         val vow = IntArray(n + 1)
-        val dcnt = IntArray(n + 1)
         val wcnt = IntArray(n + 1)
-        val dbl2 = IntArray(n + 1)
-        val dbl3 = IntArray(n + 1)
+        val expcnt = IntArray(n + 1)
         val lockcnt = IntArray(n + 1)
         val lockStart = BooleanArray(n)
         for (i in 0 until n) {
             val c = s[i]
             vow[i + 1] = vow[i] + if (c in VOWELS) 1 else 0
-            dcnt[i + 1] = dcnt[i] + if (c == 'd') 1 else 0
             wcnt[i + 1] = wcnt[i] + if (c == 'w') 1 else 0
-            dbl2[i + 1] = dbl2[i] + if (c in "aeo" && i + 1 < n &&
-                s[i + 1] == c
-            ) 1 else 0
-            dbl3[i + 1] = dbl3[i] + if (c in "aeo" && i + 2 < n &&
-                s[i + 1] in TONE_KEYS && s[i + 2] == c
+            // Cap modifier ke nhau aa/ee/oo/dd/aw/ow/uw
+            expcnt[i + 1] = expcnt[i] + if (i + 1 < n &&
+                ((c in "aeo" && s[i + 1] == c) ||
+                    (c == 'd' && s[i + 1] == 'd') ||
+                    (c in VOWELS && s[i + 1] == 'w'))
             ) 1 else 0
             lockStart[i] = i + 1 < n && s[i + 1] == c &&
                 c in NONMARKER_DOUBLE_LETTERS
@@ -956,9 +873,7 @@ object TelexEngine {
                 if (inLock) continue
                 // Marker tuong minh trong s[i:j] (tuong duong
                 // hasExplicitMarker, O(1) bang prefix count)
-                if (!(wcnt[j] > wcnt[i] || dcnt[j] - dcnt[i] >= 2 ||
-                        dbl2[j - 1] - dbl2[i] > 0 ||
-                        (j - i >= 3 && dbl3[j - 2] - dbl3[i] > 0))
+                if (!(j - i >= 2 && expcnt[j - 1] - expcnt[i] > 0)
                 ) continue
                 if (vow[j] == vow[i] && wcnt[j] == wcnt[i] &&
                     !(j - i == 2 && s[i] == 'd' && s[i + 1] == 'd')
@@ -1463,14 +1378,15 @@ object TelexEngine {
         return result
     }
 
-    fun compose(raw: String): String {
-        if (raw.isEmpty()) return raw
-        return try {
-            applyCase(raw, stableDisplayLower(raw.lowercase()))
-        } catch (e: RuntimeException) {
-            raw
-        }
-    }
+    /**
+     * Dang hien thi tung phim = dang chot o bien (v7.10):
+     * chu doi Anh that hien du doi ngay tren man hinh
+     * (office/coffee), escape huy dau hien chu don da
+     * thoat (casse=case), commit khong con khac display.
+     * stableDisplayLower/composeCached(commit=false) chi
+     * la buoc trung gian cua composeForCommit.
+     */
+    fun compose(raw: String): String = composeForCommit(raw)
 
     // commit -> display bang xoa chu thu hai cua cap marker
     // doi (office -> ofice), khong doi chu nao khac.
@@ -1712,15 +1628,7 @@ object TelexEngine {
     fun tokenDisplayForm(
         raw: String,
         state: TokenState = TokenState(),
-    ): String = when {
-        raw.isEmpty() -> raw
-        state.literalTail &&
-            !state.literalTailFromBackspace ->
-            collapseLiteralTail(raw)
-        state.literalTail ->
-            literalTokenForm(raw, state, false)
-        else -> compose(raw)
-    }
+    ): String = tokenCommitForm(raw, state)
 
     /**
      * Dang chot cua token o MOI bien commit: phien huy
