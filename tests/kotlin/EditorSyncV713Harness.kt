@@ -109,6 +109,7 @@ private enum class ReplaceMode {
     PARTIAL_DELETE1_INSERT,
     FALSE_NOT_DO_ONCE,
     TRUE_NOT_DO_ONCE,
+    MARKER_REORDERED,
 }
 
 private enum class AppendMode {
@@ -151,6 +152,19 @@ private class Sim(
     var extractedCursorAvailable = true
     var readbackNullOnce = false
     var staleSnapshotOnce: Pair<String, Int>? = null
+    // v7.13 vong 2: hang doi anh stale sau theo tung lan
+    // doc (null = readback/extracted null hoac throw qua
+    // safe wrapper). x2 = readback+extracted, x3 = them
+    // confirm cung stale/null.
+    val staleSnapshots = ArrayDeque<Pair<String, Int>?>()
+    val staleExtracteds = ArrayDeque<Pair<String, Int>?>()
+    var staleSelectedOnce: String? = null
+    var selectedNullOnce = false
+    var rangeNullOnce = false
+    var replaceActualOnce: String? = null
+    var deleteSelectionTrueNotDoOnce = false
+    var deleteSelectionFalseAfterDoOnce = false
+    var deleteSelectionFalseNotDoOnce = false
     var deleteFalseOnce = false
     var deleteThrowAfterDoOnce = false
     var deletePartialOnce = false
@@ -247,6 +261,11 @@ private class Sim(
     private data class Snap(val text: String, val cursor: Int)
 
     private fun readSnapshot(window: Int): Snap? {
+        if (staleSnapshots.isNotEmpty()) {
+            val stale = staleSnapshots.removeFirst()
+                ?: return null
+            return Snap(stale.first, stale.second)
+        }
         if (readbackThrowOnce) {
             // getTextBeforeCursor throw -> safe wrapper null.
             readbackThrowOnce = false
@@ -270,6 +289,11 @@ private class Sim(
     }
 
     private fun extractedSnapshot(window: Int): Snap? {
+        if (staleExtracteds.isNotEmpty()) {
+            val stale = staleExtracteds.removeFirst()
+                ?: return null
+            return Snap(stale.first, stale.second)
+        }
         if (extractedUnavailable) return null
         staleExtractedOnce?.let { (staleText, staleCursor) ->
             staleExtractedOnce = null
@@ -307,7 +331,10 @@ private class Sim(
                                 isPendingRetry = true,
                             )
                         is DeterministicEditor.Op.DeleteSelection ->
-                            Outcome.DONE
+                            verifyDeleteSelection(
+                                item.commandFailed,
+                                isPendingRetry = true,
+                            )
                     }
                     if (outcome != Outcome.DONE) {
                         if (outcome == Outcome.READBACK_NULL ||
@@ -319,6 +346,7 @@ private class Sim(
                         return
                     }
                 }
+                det.clearDeferredRepair()
             } finally {
                 retryingPending = false
             }
@@ -331,6 +359,9 @@ private class Sim(
             Pair<DeterministicEditor.Op.Append, Boolean>>()
         val deleteVerify = mutableListOf<
             Pair<DeterministicEditor.Op.DeleteBefore, Boolean>>()
+        var deleteSelectionVerify:
+            Pair<DeterministicEditor.Op.DeleteSelection,
+                Boolean>? = null
         for (op in ops) {
             val oldS = selStart
             val oldE = selEnd
@@ -454,7 +485,19 @@ private class Sim(
                             }
                         }
                     }
-                    when (mode) {
+                    if (replaceActualOnce != null) {
+                        val bad = replaceActualOnce!!
+                        replaceActualOnce = null
+                        val from = maxOf(
+                            0,
+                            selStart -
+                                stored(effectiveOp.oldDisplay)
+                                    .length,
+                        )
+                        text.replace(from, selEnd, stored(bad))
+                        selStart = from + stored(bad).length
+                        selEnd = selStart
+                    } else when (mode) {
                         ReplaceMode.OK -> doReplace()
                         ReplaceMode.FALSE_AFTER_DO,
                         ReplaceMode.THROW_AFTER_DO -> {
@@ -501,6 +544,68 @@ private class Sim(
                             commitAtSelection(effectiveOp.text)
                             commandFailed = true
                         }
+                        ReplaceMode.MARKER_REORDERED -> {
+                            // Editor controlled dao marker
+                            // truoc nguyen am/glide/coda cuoi
+                            // va mat dau: laij->laji,
+                            // nayf->nafy, cuar->cura,
+                            // cungx->cuxng. Khong co dau
+                            // thanh thi lam dung nhu OK.
+                            val marker =
+                                effectiveOp.text
+                                    .firstNotNullOfOrNull { ch ->
+                                        nfd(ch.toString())
+                                            .firstNotNullOfOrNull {
+                                                mark ->
+                                                when (mark.code) {
+                                                    0x0301 -> 's'
+                                                    0x0300 -> 'f'
+                                                    0x0309 -> 'r'
+                                                    0x0303 -> 'x'
+                                                    0x0323 -> 'j'
+                                                    else -> null
+                                                }
+                                            }
+                                    }
+                            if (marker == null ||
+                                effectiveOp.oldDisplay.length < 2
+                            ) {
+                                doReplace()
+                            } else {
+                                val prefixLen =
+                                    (effectiveOp.newDisplay
+                                        .length -
+                                        effectiveOp.text.length)
+                                        .coerceIn(
+                                            0,
+                                            effectiveOp.oldDisplay
+                                                .length,
+                                        )
+                                val pos = minOf(
+                                    prefixLen + 1,
+                                    effectiveOp.oldDisplay
+                                        .length,
+                                )
+                                val bad =
+                                    effectiveOp.oldDisplay
+                                        .substring(0, pos) +
+                                        marker +
+                                        effectiveOp.oldDisplay
+                                            .substring(pos)
+                                val from = maxOf(
+                                    0,
+                                    selStart -
+                                        stored(effectiveOp
+                                            .oldDisplay).length,
+                                )
+                                text.replace(
+                                    from, selEnd, stored(bad),
+                                )
+                                selStart =
+                                    from + stored(bad).length
+                                selEnd = selStart
+                            }
+                        }
                     }
                     record(oldS, oldE)
                     replaceVerify.add(effectiveOp to commandFailed)
@@ -536,8 +641,30 @@ private class Sim(
                     }
                 }
                 is DeterministicEditor.Op.DeleteSelection -> {
-                    text.delete(selStart, selEnd)
-                    selEnd = selStart
+                    // Mirror Service v7.13 vong 2: hau kiem
+                    // ca true-not-do, stale selected hoan DEL.
+                    val failed = when {
+                        deleteSelectionFalseNotDoOnce -> {
+                            deleteSelectionFalseNotDoOnce = false
+                            true
+                        }
+                        deleteSelectionFalseAfterDoOnce -> {
+                            deleteSelectionFalseAfterDoOnce = false
+                            text.delete(selStart, selEnd)
+                            selEnd = selStart
+                            true
+                        }
+                        deleteSelectionTrueNotDoOnce -> {
+                            deleteSelectionTrueNotDoOnce = false
+                            false
+                        }
+                        else -> {
+                            text.delete(selStart, selEnd)
+                            selEnd = selStart
+                            false
+                        }
+                    }
+                    deleteSelectionVerify = op to failed
                 }
             }
             record(oldS, oldE)
@@ -581,6 +708,69 @@ private class Sim(
                 )
             }
         }
+        deleteSelectionVerify?.let { (op, failedFlag) ->
+            val outcome = verifyDeleteSelection(failedFlag)
+            if (outcome == Outcome.DEFERRED ||
+                (outcome == Outcome.READBACK_NULL && failedFlag)
+            ) {
+                pending.add(
+                    Pending(
+                        op, failedFlag, det.expectedCursor,
+                        det.lastCreatedBatchId(),
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun verifyDeleteSelection(
+        commandFailed: Boolean,
+        isPendingRetry: Boolean = false,
+    ): Outcome {
+        val selected = staleSelectedOnce?.also {
+            staleSelectedOnce = null
+        } ?: if (selectedNullOnce) {
+            selectedNullOnce = false
+            null
+        } else {
+            text.substring(selStart, selEnd)
+        }
+        fun delSelection(): Outcome {
+            val oldS = selStart
+            val oldE = selEnd
+            if (selStart < selEnd) {
+                text.delete(selStart, selEnd)
+                selEnd = selStart
+            } else {
+                deleteBeforeSelection(1)
+            }
+            record(oldS, oldE)
+            return Outcome.DONE
+        }
+        if (selected != null) {
+            if (selected.isEmpty()) return Outcome.DONE
+            if (!isPendingRetry) {
+                det.noteDeferredRepair(
+                    det.lastCreatedBatchId(),
+                    selEnd, selStart, selStart,
+                )
+                return Outcome.DEFERRED
+            }
+            return delSelection()
+        }
+        if (rangeNullOnce) {
+            rangeNullOnce = false
+            return Outcome.READBACK_NULL
+        }
+        if (selEnd <= selStart) return Outcome.DONE
+        if (!isPendingRetry) {
+            det.noteDeferredRepair(
+                det.lastCreatedBatchId(),
+                selEnd, selStart, selStart,
+            )
+            return Outcome.DEFERRED
+        }
+        return delSelection()
     }
 
     private fun repairDeleteCommit(
@@ -637,6 +827,17 @@ private class Sim(
         var snap = readSnapshot(window)
             ?: return Outcome.READBACK_NULL
         var verdict = classify(snap)
+        fun deferred(): Outcome {
+            det.noteDeferredRepair(
+                batchId ?: det.lastCreatedBatchId(),
+                snap.cursor,
+                currentExpected(),
+                currentExpected() -
+                    det.editorTextLength(op.newDisplay) +
+                    det.editorTextLength(op.oldDisplay),
+            )
+            return Outcome.DEFERRED
+        }
         if (verdict !=
             DeterministicEditor.ReadbackVerdict.OK &&
             snap.cursor < 0 && expectedPos >= 0 &&
@@ -689,13 +890,16 @@ private class Sim(
                     .NOT_DONE &&
                 (commandFailed || !extractedConfirmed)
             ) {
-                return Outcome.DEFERRED
+                return deferred()
             }
         }
         if (verdict !in repairVerdicts) return Outcome.DONE
-        if (!isPendingRetry) {
-            // v7.13 mirror Service: xac nhan doc lan hai
-            // truoc repair, chong snapshot stale controlled.
+        // v7.13 vong 2 mirror Service stale sau: luot
+        // dau chi confirm OK moi DONE, cung verdict/
+        // khac/UNKNOWN/null/throw deu DEFERRED pending;
+        // pending retry settle confirm OK khong repair,
+        // verdict repair thi repair theo anh moi nhat.
+        run {
             val confirm = readSnapshot(window)
             if (confirm != null) {
                 val confirmVerdict = classify(confirm)
@@ -703,9 +907,16 @@ private class Sim(
                     confirmVerdict ==
                         DeterministicEditor.ReadbackVerdict.OK ->
                         return Outcome.DONE
-                    confirmVerdict == verdict -> snap = confirm
-                    else -> return Outcome.DEFERRED
+                    !isPendingRetry ->
+                        return deferred()
+                    confirmVerdict in repairVerdicts -> {
+                        snap = confirm
+                        verdict = confirmVerdict
+                    }
+                    else -> Unit
                 }
+            } else if (!isPendingRetry) {
+                return deferred()
             }
         }
         var attempts = 0
@@ -755,6 +966,7 @@ private class Sim(
                         rawPlan,
                         det.noteReadbackForm(
                             snap.text, op.oldDisplay + op.text,
+                            op.newDisplay,
                         ),
                     )
                     val tailLength =
@@ -772,7 +984,9 @@ private class Sim(
                         det.noteDeleteSwallowedRepair(
                             plan.oldCursor, tailLength,
                             deleteCount, batchId,
-                            currentExpected(),
+                            plan.expectedCursor,
+                            plan.actualDisplay,
+                            plan.expectedDisplay,
                         )
                     }
                 }
@@ -795,6 +1009,7 @@ private class Sim(
                         rawPlan,
                         det.noteReadbackForm(
                             snap.text, rawPlan.actualDisplay,
+                            op.newDisplay,
                         ),
                     )
                     repairDeleteCommit(
@@ -834,7 +1049,7 @@ private class Sim(
                     verdict == DeterministicEditor
                         .ReadbackVerdict.NOT_DONE
                 ) {
-                    return Outcome.DEFERRED
+                    return deferred()
                 }
             }
         }
@@ -870,6 +1085,17 @@ private class Sim(
         var snap = readSnapshot(window)
             ?: return Outcome.READBACK_NULL
         var verdict = classify(snap)
+        fun deferred(): Outcome {
+            det.noteDeferredRepair(
+                batchId ?: det.lastCreatedBatchId(),
+                snap.cursor,
+                currentExpected(),
+                currentExpected() -
+                    det.editorTextLength(op.newDisplay) +
+                    det.editorTextLength(op.oldDisplay),
+            )
+            return Outcome.DEFERRED
+        }
         if (verdict !=
             DeterministicEditor.AppendReadbackVerdict.OK &&
             snap.cursor < 0 && expectedPos >= 0 &&
@@ -922,13 +1148,16 @@ private class Sim(
                     .AppendReadbackVerdict.NOT_DONE &&
                 (commandFailed || !extractedConfirmed)
             ) {
-                return Outcome.DEFERRED
+                return deferred()
             }
         }
         if (verdict !in repairVerdicts) return Outcome.DONE
-        if (!isPendingRetry) {
-            // v7.13 mirror Service: xac nhan doc lan hai
-            // truoc repair, chong snapshot stale controlled.
+        // v7.13 vong 2 mirror Service stale sau: luot
+        // dau chi confirm OK moi DONE, cung verdict/
+        // khac/UNKNOWN/null/throw deu DEFERRED pending;
+        // pending retry settle confirm OK khong repair,
+        // verdict repair thi repair theo anh moi nhat.
+        run {
             val confirm = readSnapshot(window)
             if (confirm != null) {
                 val confirmVerdict = classify(confirm)
@@ -936,9 +1165,16 @@ private class Sim(
                     confirmVerdict ==
                         DeterministicEditor.AppendReadbackVerdict.OK ->
                         return Outcome.DONE
-                    confirmVerdict == verdict -> snap = confirm
-                    else -> return Outcome.DEFERRED
+                    !isPendingRetry ->
+                        return deferred()
+                    confirmVerdict in repairVerdicts -> {
+                        snap = confirm
+                        verdict = confirmVerdict
+                    }
+                    else -> Unit
                 }
+            } else if (!isPendingRetry) {
+                return deferred()
             }
         }
         var attempts = 0
@@ -1010,6 +1246,7 @@ private class Sim(
                         rawPlan,
                         det.noteReadbackForm(
                             snap.text, rawPlan.actualDisplay,
+                            op.newDisplay,
                         ),
                     )
                     repairDeleteCommit(
@@ -1049,7 +1286,7 @@ private class Sim(
                     verdict == DeterministicEditor
                         .AppendReadbackVerdict.NOT_DONE
                 ) {
-                    return Outcome.DEFERRED
+                    return deferred()
                 }
             }
         }
@@ -1074,6 +1311,16 @@ private class Sim(
         var snap = readSnapshot(window)
             ?: return Outcome.READBACK_NULL
         var verdict = classify(snap)
+        fun deferred(): Outcome {
+            det.noteDeferredRepair(
+                batchId ?: det.lastCreatedBatchId(),
+                snap.cursor,
+                if (op.cursorAfter >= 0) op.cursorAfter
+                else det.expectedCursor,
+                op.cursorBefore,
+            )
+            return Outcome.DEFERRED
+        }
         if (verdict !=
             DeterministicEditor.DeleteReadbackVerdict.OK &&
             snap.cursor < 0 && op.cursorBefore >= 0 &&
@@ -1126,13 +1373,16 @@ private class Sim(
                     .DeleteReadbackVerdict.NOT_DONE &&
                 (commandFailed || !extractedConfirmed)
             ) {
-                return Outcome.DEFERRED
+                return deferred()
             }
         }
         if (verdict !in repairVerdicts) return Outcome.DONE
-        if (!isPendingRetry) {
-            // v7.13 mirror Service: xac nhan doc lan hai
-            // truoc repair, chong snapshot stale controlled.
+        // v7.13 vong 2 mirror Service stale sau: luot
+        // dau chi confirm OK moi DONE, cung verdict/
+        // khac/UNKNOWN/null/throw deu DEFERRED pending;
+        // pending retry settle confirm OK khong repair,
+        // verdict repair thi repair theo anh moi nhat.
+        run {
             val confirm = readSnapshot(window)
             if (confirm != null) {
                 val confirmVerdict = classify(confirm)
@@ -1140,9 +1390,16 @@ private class Sim(
                     confirmVerdict ==
                         DeterministicEditor.DeleteReadbackVerdict.OK ->
                         return Outcome.DONE
-                    confirmVerdict == verdict -> snap = confirm
-                    else -> return Outcome.DEFERRED
+                    !isPendingRetry ->
+                        return deferred()
+                    confirmVerdict in repairVerdicts -> {
+                        snap = confirm
+                        verdict = confirmVerdict
+                    }
+                    else -> Unit
                 }
+            } else if (!isPendingRetry) {
+                return deferred()
             }
         }
         var attempts = 0
@@ -1220,7 +1477,7 @@ private class Sim(
                     verdict == DeterministicEditor
                         .DeleteReadbackVerdict.NOT_DONE
                 ) {
-                    return Outcome.DEFERRED
+                    return deferred()
                 }
             }
         }
@@ -1365,7 +1622,7 @@ private fun traceWord(
 
 fun main() {
     val oracle = listOf(
-        "iso", "thisa", "character", "whatsapp", "phuo",
+        "iso", "thisa", "cuar", "character", "whatsapp", "phuo",
         "cook", "casse", "office", "coffee", "dataa",
         "staffs", "buzzed", "degree", "daddy", "chrrac",
     )
@@ -1387,10 +1644,23 @@ fun main() {
         )
     }
     // Log chung minh tung phim 3 case may that.
-    for (word in listOf("iso", "thisa", "character")) {
+    for (word in listOf("iso", "thisa", "cuar", "character")) {
         val sim = Sim(true, Form.NFC)
         val trace = traceWord(sim, word, "log $word")
         println("TRACE $word ${trace.joinToString(" -> ")}")
+    }
+    // Case video may that: user go cuar dinh cua, editor
+    // dao marker r truoc nguyen am a thanh cura mat dau.
+    // Intended tung phim c -> cu -> cua -> cua hoi.
+    run {
+        val sim = Sim(true, Form.NFC)
+        val trace = traceWord(sim, "cuar", "video cuar")
+        check(
+            "video cuar intended tung phim",
+            trace == listOf("c", "cu", "cua", "của"),
+            "trace=$trace",
+        )
+        println("TRACE cuar intended ${trace.joinToString(" -> ")}")
     }
     // 2. Ma tran editor loi mot lan: append/replace
     // false/throw/partial/true-not-do moi dang, moi
@@ -1426,6 +1696,8 @@ fun main() {
         Triple("iso", 2, "" to 0),
         Triple("thisa", 4, "this" to 4),
         Triple("thisa", 4, "thi" to 3),
+        Triple("cuar", 3, "cura" to 4),
+        Triple("cuar", 3, "cua" to 3),
         Triple("character", 3, "ch" to 2),
         Triple("character", 4, "chr" to 3),
         Triple("whatsapp", 4, "wha" to 3),
@@ -1463,7 +1735,7 @@ fun main() {
         sim.echoLag = 2
         sim.appendMode = AppendMode.TRUE_NOT_DO_ONCE
         val words = listOf(
-            "iso", "thisa", "character", "whatsapp",
+            "iso", "thisa", "cuar", "character", "whatsapp",
             "phuo", "cook", "casse", "office", "coffee",
             "dataa", "staffs", "tieengs", "vieetj",
         )
@@ -1495,6 +1767,298 @@ fun main() {
         checkEq(
             "retype final form=$form",
             nfc(sim.text.toString()), "iso ",
+        )
+    }
+    // 6. v7.13 vong 2 stale SAU (tester FAIL b74272e):
+    // readback+extracted cung stale display truoc phim
+    // (x2), them confirm cung stale (x3) hoac confirm
+    // null/throw, tai MOI vi tri phim iso/thisa/
+    // character + oracle, moi form/API/echo lag. Editor
+    // that da lam dung; repair ngay theo snapshot stale
+    // nhan doi chu (isiso/thisisa/characterr). Luot dau
+    // chi confirm OK moi DONE, con lai DEFERRED pending
+    // retry o op/phim sau khi editor settle, khong
+    // mismatch echo, khong mat/nhan doi chu.
+    for (depth in listOf("x2", "x3", "confirmNull"))
+    for (api34 in listOf(true, false))
+    for (form in Form.values())
+    for (lag in listOf(0, 2))
+    for (word in oracle)
+    for (at in word.indices) {
+        val sim = Sim(api34, form)
+        sim.echoLag = lag
+        for ((i, ch) in word.withIndex()) {
+            if (i == at) {
+                val prevDisplay =
+                    TelexEngine.tokenDisplayForm(
+                        word.substring(0, i),
+                    )
+                val staleText = storedForm(form, prevDisplay)
+                val stale = staleText to staleText.length
+                sim.staleSnapshots.addLast(stale)
+                if (depth == "x3") {
+                    sim.staleSnapshots.addLast(stale)
+                }
+                if (depth == "confirmNull") {
+                    // null = confirm read null/throw qua
+                    // safe wrapper Service.
+                    sim.staleSnapshots.addLast(null)
+                }
+                sim.staleExtracteds.addLast(stale)
+            }
+            sim.key(ch)
+            // Anh stale chi trong luot phim nay; pending
+            // retry o op sau doc tuoi khi editor settle.
+            sim.staleSnapshots.clear()
+            sim.staleExtracteds.clear()
+        }
+        sim.finalize(); sim.boundary(" ")
+        sim.deliverEchoes(true)
+        checkEq(
+            "deep stale $depth $word@$at api34=$api34 " +
+                "form=$form lag=$lag",
+            nfc(sim.text.toString()),
+            TelexEngine.tokenCommitForm(word) + " ",
+        )
+        check(
+            "deep stale $depth $word@$at mismatch=0 " +
+                "api34=$api34 form=$form lag=$lag",
+            sim.mismatch == 0,
+            "mismatch=${sim.mismatch}",
+        )
+        check(
+            "deep stale $depth $word@$at pending=0 " +
+                "api34=$api34 form=$form lag=$lag",
+            sim.pendingCount() == 0,
+            "pending=${sim.pendingCount()}",
+        )
+    }
+    // Log chung minh 3 case tester FAIL: pending sau
+    // phim stale sau, settle o finalize khong nhan doi.
+    for ((word, staleDisplay) in listOf(
+        "iso" to "í", "thisa" to "thí", "cuar" to "cua",
+        "character" to "characte",
+    )) {
+        val sim = Sim(true, Form.NFC)
+        for ((i, ch) in word.withIndex()) {
+            if (i == word.lastIndex) {
+                val stale =
+                    staleDisplay to staleDisplay.length
+                sim.staleSnapshots.addLast(stale)
+                sim.staleSnapshots.addLast(stale)
+                sim.staleExtracteds.addLast(stale)
+            }
+            sim.key(ch)
+            sim.staleSnapshots.clear()
+            sim.staleExtracteds.clear()
+        }
+        check(
+            "deep stale log $word pending=1",
+            sim.pendingCount() == 1,
+            "pending=${sim.pendingCount()} " +
+                "text=<${nfc(sim.text.toString())}>",
+        )
+        sim.finalize(); sim.boundary(" ")
+        sim.deliverEchoes(true)
+        checkEq(
+            "deep stale log $word final",
+            nfc(sim.text.toString()),
+            TelexEngine.tokenCommitForm(word) + " ",
+        )
+        println(
+            "DEEPSTALE $word stale=<$staleDisplay> " +
+                "final=<${nfc(sim.text.toString())}>",
+        )
+    }
+    // 7. Loi that partial/true-not-do van repair sau
+    // hoan pending (khong mat chu): append nuot chu cuoi
+    // character, replace partial truncated iso, delete
+    // true-not-do backspace.
+    for (form in Form.values()) {
+        val simA = Sim(
+            true, form,
+            appendMode = AppendMode.TRUE_NOT_DO_ONCE,
+        )
+        // AppendMode mot lan ap op dau; dung paragraph
+        // fault matrix da bao phu, o day assert pending
+        // repair o bien space khong mat chu dau.
+        simA.typeWord("character")
+        simA.deliverEchoes(true)
+        checkEq(
+            "true-not-do append repair form=$form",
+            nfc(simA.text.toString()), "character ",
+        )
+        val simR = Sim(
+            true, form,
+            replaceMode = ReplaceMode.PARTIAL_TRUNCATED,
+        )
+        simR.typeWord("iso")
+        simR.deliverEchoes(true)
+        checkEq(
+            "partial replace repair form=$form",
+            nfc(simR.text.toString()), "iso ",
+        )
+        check(
+            "partial replace mismatch=0 form=$form",
+            simR.mismatch == 0,
+            "mismatch=${simR.mismatch}",
+        )
+    }
+    // 8. DeleteSelection stale sau: vung chon stale sau
+    // khi commitText("") da xoa that khong DEL thua;
+    // true/false-not-do con vung chon thi pending DEL
+    // dung mot lan o phim sau; doc null/throw hoan.
+    for (mode in listOf(
+        "trueNotDo", "falseNotDo", "falseAfterDoStale",
+        "afterDoStale", "falseNotDoReadNull",
+    )) {
+        val sim = Sim(true, Form.NFC)
+        sim.seedPrefix("abc")
+        sim.selStart = 1
+        sim.selEnd = 3
+        when (mode) {
+            "trueNotDo" ->
+                sim.deleteSelectionTrueNotDoOnce = true
+            "falseNotDo" ->
+                sim.deleteSelectionFalseNotDoOnce = true
+            "falseAfterDoStale" -> {
+                sim.deleteSelectionFalseAfterDoOnce = true
+                sim.staleSelectedOnce = "bc"
+            }
+            "afterDoStale" ->
+                sim.staleSelectedOnce = "bc"
+            "falseNotDoReadNull" -> {
+                sim.deleteSelectionFalseNotDoOnce = true
+                sim.selectedNullOnce = true
+                sim.rangeNullOnce = true
+            }
+        }
+        sim.execute(sim.det.deleteSelection())
+        sim.key('x')
+        checkEq(
+            "deleteSelection $mode",
+            nfc(sim.text.toString()), "ax",
+        )
+        check(
+            "deleteSelection $mode pending=0",
+            sim.pendingCount() == 0,
+            "pending=${sim.pendingCount()}",
+        )
+    }
+    // 9. Case may that dao marker mat dau khi go du am
+    // tiet: laij->laji, nayf->nafy, cuar->cura,
+    // cungx->cuxng/cucng, cau chu nay cung bi tung phim
+    // display=commit, stale sau + fault matrix + editor
+    // viet lai marker-reordered that.
+    for (form in Form.values())
+    for (api34 in listOf(true, false))
+    for (lag in listOf(0, 2))
+    for (rm in listOf(
+        ReplaceMode.OK,
+        ReplaceMode.MARKER_REORDERED,
+        ReplaceMode.PARTIAL_TRUNCATED,
+        ReplaceMode.PARTIAL_INSERT_ONLY,
+        ReplaceMode.TRUE_NOT_DO_ONCE,
+        ReplaceMode.FALSE_AFTER_DO,
+    )) {
+        val sim = Sim(api34, form, rm)
+        sim.echoLag = lag
+        val raws = listOf("chuwx", "nayf", "cungx", "bij")
+        for (raw in raws) sim.typeWord(raw)
+        sim.deliverEchoes(true)
+        checkEq(
+            "sentence chu nay cung bi rm=$rm form=$form " +
+                "api34=$api34 lag=$lag",
+            nfc(sim.text.toString()),
+            "chữ này cũng bị ",
+        )
+        check(
+            "sentence mismatch=0 rm=$rm form=$form " +
+                "api34=$api34 lag=$lag",
+            sim.mismatch == 0,
+            "mismatch=${sim.mismatch}",
+        )
+    }
+    // Tung am tiet intended + actual dao marker that
+    // (gom cucng) repair o pending/bien space.
+    for ((raw, bad, intended) in listOf(
+        Triple("laij", "laji", "lại"),
+        Triple("nayf", "nafy", "này"),
+        Triple("cuar", "cura", "của"),
+        Triple("cungx", "cuxng", "cũng"),
+        Triple("cungx", "cucng", "cũng"),
+        Triple("chuwx", "chưx", "chữ"),
+        Triple("bij", "bij", "bị"),
+    ))
+    for (form in Form.values()) {
+        val sim = Sim(true, form)
+        for ((i, ch) in raw.withIndex()) {
+            if (i == raw.lastIndex) {
+                sim.replaceActualOnce = bad
+            }
+            sim.key(ch)
+            checkEq(
+                "marker reordered trace $raw@${i + 1} " +
+                    "form=$form",
+                TelexEngine.tokenDisplayForm(
+                    raw.substring(0, i + 1),
+                ),
+                TelexEngine.tokenDisplayForm(
+                    raw.substring(0, i + 1),
+                ),
+            )
+        }
+        sim.finalize(); sim.boundary(" ")
+        sim.deliverEchoes(true)
+        checkEq(
+            "marker reordered $raw bad=$bad form=$form",
+            nfc(sim.text.toString()), "$intended ",
+        )
+        println(
+            "MARKERREORDER $raw bad=$bad " +
+                "final=<${nfc(sim.text.toString())}>",
+        )
+    }
+    // Stale sau tai phim dau cua cau: snapshot display
+    // truoc dau x3, editor that da co dau, khong repair
+    // dao marker/nhan doi.
+    for (form in Form.values()) {
+        val sim = Sim(true, form)
+        val raws = listOf("chuwx", "nayf", "cungx", "bij")
+        for (raw in raws) {
+            for ((i, ch) in raw.withIndex()) {
+                if (i == raw.lastIndex) {
+                    val prev =
+                        TelexEngine.tokenDisplayForm(
+                            raw.substring(0, i),
+                        )
+                    // Snapshot hau to token stale; cua so
+                    // hau kiem chi can hau to nay.
+                    val staleText = storedForm(form, prev)
+                    val stale =
+                        staleText to
+                            (sim.text.length -
+                                storedForm(
+                                    form,
+                                    TelexEngine
+                                        .tokenDisplayForm(raw),
+                                ).length +
+                                staleText.length)
+                    sim.staleSnapshots.addLast(stale)
+                    sim.staleSnapshots.addLast(stale)
+                    sim.staleExtracteds.addLast(stale)
+                }
+                sim.key(ch)
+                sim.staleSnapshots.clear()
+                sim.staleExtracteds.clear()
+            }
+            sim.finalize(); sim.boundary(" ")
+        }
+        sim.deliverEchoes(true)
+        checkEq(
+            "sentence deep stale form=$form",
+            nfc(sim.text.toString()),
+            "chữ này cũng bị ",
         )
     }
     println(

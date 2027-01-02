@@ -169,8 +169,8 @@ check("classify notDonePossible extracted gate",
 
 # Vong 5.3 stale ca hai hoan NOT_DONE sang op sau
 check("defer NOT_DONE false/throw sang pending",
-      verify_block.count("VerifyOutcome.DEFERRED") >= 6
-      and "Chi NOT_DONE moi hoan" in verify_block
+      verify_block.count("return deferred()") >= 6
+      and "NOT_DONE chua co extracted xac nhan" in verify_block
       and "outcome == VerifyOutcome.DEFERRED" in exec_block)
 
 # Vong 5.4 repair retry bounded chung minh

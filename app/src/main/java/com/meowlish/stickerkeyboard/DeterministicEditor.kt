@@ -494,6 +494,97 @@ class DeterministicEditor {
     private var batchIdCounter: Int = 0
 
     /**
+     * v7.13 vong 2: repair hoan pending (stale sau) chua
+     * sua, echo cua op goc co the ha dung con tro partial/
+     * stale thuc te ([pendingRepairActualCursor]) thay vi
+     * dich ky vong. Echo do la cua minh: giu token +
+     * pending toi pending retry o op sau, khong
+     * mismatch-reset huy pending lam mat repair (partial
+     * that) va khong cap nhat model selection theo con
+     * tro partial. Chi ap dung khi batch goc con trong
+     * hang doi song va echo nam trong pham vi batch.
+     */
+    private var pendingRepairBatchId: Int = -1
+    private var pendingRepairActualCursor: Int = -1
+    private var pendingRepairExpectedCursor: Int = -1
+    private var pendingRepairFromCursor: Int = -1
+
+    /** Ghi nhan repair hoan pending de echo partial/stale
+     *  cua batch goc khong reset token truoc khi sua. */
+    fun noteDeferredRepair(
+        batchId: Int,
+        actualCursor: Int,
+        expectedCursorPos: Int,
+        fromCursor: Int,
+    ) {
+        if (batchId < 0 || actualCursor < 0 ||
+            expectedCursorPos < 0
+        ) {
+            return
+        }
+        pendingRepairBatchId = batchId
+        pendingRepairActualCursor = actualCursor
+        pendingRepairExpectedCursor = expectedCursorPos
+        pendingRepairFromCursor = fromCursor
+    }
+
+    /** Pending repair da giai quyet/huy: bo dung sai echo. */
+    fun clearDeferredRepair() {
+        pendingRepairBatchId = -1
+        pendingRepairActualCursor = -1
+        pendingRepairExpectedCursor = -1
+        pendingRepairFromCursor = -1
+    }
+
+    private fun isDeferredRepairEcho(
+        oldStart: Int, oldEnd: Int,
+        newStart: Int, newEnd: Int,
+    ): Boolean {
+        if (pendingRepairBatchId < 0 ||
+            pendingRepairActualCursor < 0 ||
+            pendingRepairExpectedCursor < 0 ||
+            oldStart < 0
+        ) {
+            return false
+        }
+        if (expectedEchoes.none {
+                it.batchId == pendingRepairBatchId
+            }
+        ) {
+            return false
+        }
+        val lo = minOf(
+            pendingRepairActualCursor,
+            pendingRepairExpectedCursor,
+            if (pendingRepairFromCursor >= 0) {
+                pendingRepairFromCursor
+            } else {
+                pendingRepairExpectedCursor
+            },
+        )
+        val hi = maxOf(
+            pendingRepairActualCursor,
+            pendingRepairExpectedCursor,
+            if (pendingRepairFromCursor >= 0) {
+                pendingRepairFromCursor
+            } else {
+                pendingRepairExpectedCursor
+            },
+        )
+        if (oldStart !in lo..hi || oldEnd !in lo..hi) {
+            return false
+        }
+        // Echo thu gon ha dung con tro partial/stale, hoac
+        // echo vung chon con nguyen (DeleteSelection hoan
+        // DEL: start = dich xoa, end = con tro thuc te).
+        return (newStart == newEnd &&
+            newStart == pendingRepairActualCursor) ||
+            (newStart == pendingRepairExpectedCursor &&
+                newEnd == pendingRepairActualCursor &&
+                newEnd > newStart)
+    }
+
+    /**
      * Moc gui batch moi nhat theo [nowMsProvider], -1 khi chua
      * gui batch nao trong o hien tai. Cua tuoi tinh tu moc nay:
      * chuyen doi trung composite residue den trong cua tuoi la
@@ -784,20 +875,42 @@ class DeterministicEditor {
         unknownCursorOffset += correction
         val lastBatchId = expectedEchoes.lastOrNull()?.batchId
             ?: return
-        for (e in expectedEchoes) {
+        for ((index, e) in expectedEchoes.withIndex()) {
             if (e.batchId != lastBatchId) continue
+            // Chi buoc cuoi cung cua batch cuoi moi la dich
+            // batch: buoc trung gian repair cham dung
+            // batchTo du doan (actualCursor nafy = dich
+            // nay du doan) khong phai buoc cuoi, dich no
+            // theo correction lam echo actual mismatch.
             val finalStep = !e.clearToZero &&
+                index == expectedEchoes.lastIndex &&
                 e.toStart == e.batchToStart &&
                 e.toEnd == e.batchToEnd
-            if (!e.clearToZero) {
+            // Repair partial da hoc dang tu actualDisplay
+            // (na) truoc khi ghi echo: plan/echo dich da
+            // dich theo learnDelta (10 -> 9), model
+            // expectedCursor con 10. Classify OK sau repair
+            // thay con tro thuc 9 nen correction -1 chi
+            // duoc dua model ve 9, khong dich echo dich
+            // 8 -> 9 lan nua thanh 8 -> 8. Chi dich batch
+            // khi dich batch con trung con tro model truoc
+            // correction (marker-reordered nafy: dich echo
+            // 10 chua hoc dang, correction dua ve 9 dung).
+            if (!e.clearToZero &&
+                e.batchToStart == cursorBefore
+            ) {
                 e.batchToStart += correction
-                if (e.batchToEnd >= 0) {
+                if (e.batchToEnd >= 0 &&
+                    e.batchToEnd == cursorBefore
+                ) {
                     e.batchToEnd += correction
                 }
             }
-            if (finalStep) {
+            if (finalStep && e.toStart == cursorBefore) {
                 e.toStart += correction
-                e.toEnd += correction
+                if (e.toEnd == cursorBefore) {
+                    e.toEnd += correction
+                }
             }
         }
     }
@@ -1222,8 +1335,30 @@ class DeterministicEditor {
         }
     }
 
-    private fun pushEcho(expectation: EchoExpectation) {
-        expectedEchoes.addLast(expectation)
+    private fun pushEcho(
+        expectation: EchoExpectation,
+        insertBeforeBatchId: Int? = null,
+    ) {
+        if (insertBeforeBatchId == null) {
+            expectedEchoes.addLast(expectation)
+        } else {
+            // v7.13 vong 2: repair hoan sang op sau thay
+            // batch goc tai dung vi tri cua no trong hang
+            // doi, truoc moi batch ghi sau (op ke tiep da
+            // recordEcho truoc khi pending retry chay).
+            // Echo that den theo thu tu sua doi thuc te:
+            // batch goc/partial -> repair -> op sau, ky
+            // vong phai cung thu tu do, khong append cuoi
+            // hang doi pha FIFO echo batch.
+            val index = expectedEchoes.indexOfFirst {
+                it.batchId > insertBeforeBatchId
+            }
+            if (index < 0) {
+                expectedEchoes.addLast(expectation)
+            } else {
+                expectedEchoes.add(index, expectation)
+            }
+        }
         // Hang doi chi can chua echo chua khop; go dai khong echo
         // thi chuyen batch cu nhat sang stale nguyen batch: echo
         // tre hon the den sau se bi bo qua thay vi reset token.
@@ -1237,6 +1372,7 @@ class DeterministicEditor {
      * vi gay MISMATCH_RESET len token moi.
      */
     private fun moveQueueToStale() {
+        clearDeferredRepair()
         staleEchoes.addAll(expectedEchoes)
         expectedEchoes.clear()
         trimStale()
@@ -1295,14 +1431,27 @@ class DeterministicEditor {
         extraToEnd: ExtraParts = extraToStart,
         intermediateExtras: List<Pair<ExtraParts, ExtraParts>> =
             emptyList(),
+        // v7.13 vong 2: repair thay batch goc [replaceBatchId]
+        // tai dung vi tri + tai dung batch-id goc, khong cap
+        // id moi (lastCreatedBatchId van la batch op ke tiep
+        // da ghi truoc pending retry, pending cua op do
+        // khong bi gan nham batch repair).
+        replaceBatchId: Int? = null,
     ) {
         // Op moi = da go tiep: clear echo cua lan gui truoc den
         // sau day la stale, khong phai clear cua tin hien tai.
         sendClearBeforeNewTyping = false
         possibleExternalClear = false
-        val batchId = ++batchIdCounter
+        if (replaceBatchId != null) {
+            expectedEchoes.removeAll {
+                it.batchId == replaceBatchId
+            }
+        }
+        val batchId = replaceBatchId ?: ++batchIdCounter
         val sentMs = nowMsProvider()
-        lastBatchSentMs = sentMs
+        if (replaceBatchId == null) {
+            lastBatchSentMs = sentMs
+        }
         val pointExtras = listOf(
             extraFromStart to extraFromEnd,
         ) + intermediateExtras + listOf(
@@ -1335,6 +1484,7 @@ class DeterministicEditor {
                         batchExtraToStart = extraToStart,
                         batchExtraToEnd = extraToEnd,
                     ),
+                    insertBeforeBatchId = replaceBatchId,
                 )
             }
         } else {
@@ -1364,6 +1514,7 @@ class DeterministicEditor {
                         batchExtraToStart = extraToStart,
                         batchExtraToEnd = extraToEnd,
                     ),
+                    insertBeforeBatchId = replaceBatchId,
                 )
             }
             unknownCursorOffset = unknownToStart
@@ -2193,6 +2344,7 @@ class DeterministicEditor {
         val oldCursor: Int = -1,
         val actualCursor: Int = -1,
         val expectedCursor: Int = -1,
+        val expectedDisplay: String = "",
     )
 
     /**
@@ -2236,14 +2388,19 @@ class DeterministicEditor {
     fun noteReadbackForm(
         snapshot: String,
         display: String,
+        expectedDisplay: String = display,
     ): Int {
-        val before = expectedCursor
+        // v7.13 vong 2: delta tinh theo display dich cua
+        // op dang repair, khong theo expectedCursor hien
+        // tai. Repair hoan pending chay o op sau khi model
+        // da tien sang display ke tiep (extra khac display
+        // pending): delta theo expectedCursor = 0 lam plan
+        // repair/echo dich sai do dai dang phan ra (NFD
+        // í dich 1 thay vi 2, echo repair mismatch).
+        val beforeLength = editorTextLength(expectedDisplay)
         learnFormFromSuffix(snapshot, display)
-        return if (before >= 0 && expectedCursor >= 0) {
-            expectedCursor - before
-        } else {
-            0
-        }
+        return editorTextLength(expectedDisplay) -
+            beforeLength
     }
 
     /**
@@ -2407,6 +2564,51 @@ class DeterministicEditor {
                 candidates.add(base + inserted)
             }
         }
+        // v7.13 vong 2 case may that dao marker: editor
+        // controlled viet lai display thanh marker chen
+        // truoc nguyen am/glide/coda cuoi va mat dau
+        // (laij -> laji, nayf -> nafy, cuar -> cura,
+        // cungx -> cuxng/cucng). Anh chup dang nay truoc
+        // day UNKNOWN nen khong repair, chu sai o lai.
+        // Ung vien partial dac trung: display cu chen
+        // marker thanh (s/f/r/x/j dung dau cua display
+        // moi) hoac chu dau display cu (cucng) sau tien
+        // to chung; hau kiem hoan pending settle moi
+        // repair, snapshot stale dang nay ma editor that
+        // da dung thi pending doc OK khong sua nhan doi.
+        val toneMarker = op.text.firstNotNullOfOrNull { ch ->
+            nfd(ch.toString()).firstNotNullOfOrNull { mark ->
+                when (mark.code) {
+                    0x0301 -> 's'
+                    0x0300 -> 'f'
+                    0x0309 -> 'r'
+                    0x0303 -> 'x'
+                    0x0323 -> 'j'
+                    else -> null
+                }
+            }
+        }
+        if (toneMarker != null &&
+            op.oldDisplay.length >= 2 &&
+            op.newDisplay.length == op.oldDisplay.length
+        ) {
+            val insertedLetters = setOf(
+                toneMarker,
+                toneMarker.uppercaseChar(),
+                op.oldDisplay.first(),
+            )
+            for (letter in insertedLetters) {
+                for (pos in prefixLength + 1..
+                    op.oldDisplay.length
+                ) {
+                    candidates.add(
+                        op.oldDisplay.substring(0, pos) +
+                            letter +
+                            op.oldDisplay.substring(pos),
+                    )
+                }
+            }
+        }
         candidates.remove(op.oldDisplay)
         candidates.remove(op.newDisplay)
         candidates.remove(op.oldDisplay + op.text)
@@ -2472,6 +2674,7 @@ class DeterministicEditor {
                 -1
             },
             expectedCursor = expectedCursorPos,
+            expectedDisplay = newDisplay,
         )
     }
 
@@ -2783,6 +2986,7 @@ class DeterministicEditor {
                 -1
             },
             expectedCursor = expectedCursorPos,
+            expectedDisplay = op.newDisplay,
         )
     }
 
@@ -3107,15 +3311,49 @@ class DeterministicEditor {
         deleteCount: Int,
         batchId: Int? = null,
         expectedCursorPos: Int = expectedCursor,
+        actualDisplay: String = "",
+        expectedDisplay: String = "",
     ) {
         val targetBatchId = batchId
             ?: expectedEchoes.lastOrNull()?.batchId
-        if (targetBatchId != null) {
-            expectedEchoes.removeAll {
-                it.batchId == targetBatchId
+        if (fromStart < 0 || expectedCursorPos < 0) {
+            if (targetBatchId != null) {
+                expectedEchoes.removeAll {
+                    it.batchId == targetBatchId
+                }
             }
+            return
         }
-        if (fromStart < 0 || expectedCursorPos < 0) return
+        // Extra theo tung diem display, khong uniform
+        // unaccountedExtra cua model hien tai (op sau):
+        // hoc dang sau repair dich diem actual/delete
+        // theo extra khong co o diem do lam echo repair
+        // mismatch cascade sang tu sau.
+        val extraActual = if (actualDisplay.isNotEmpty()) {
+            unaccountedPartsOf(actualDisplay)
+        } else {
+            unaccountedExtra
+        }
+        val extraExpected =
+            if (expectedDisplay.isNotEmpty()) {
+                unaccountedPartsOf(expectedDisplay)
+            } else {
+                unaccountedExtra
+            }
+        val retainedDisplay =
+            if (expectedDisplay.isNotEmpty() &&
+                actualDisplay.length >
+                expectedDisplay.length
+            ) {
+                expectedDisplay.dropLast(
+                    actualDisplay.length -
+                        expectedDisplay.length,
+                )
+            } else {
+                expectedDisplay
+            }
+        val extraDelete =
+            unaccountedPartsOf(retainedDisplay)
         recordEcho(
             fromStart, fromStart,
             expectedCursorPos, expectedCursorPos,
@@ -3125,14 +3363,15 @@ class DeterministicEditor {
                 (fromStart - deleteCount) to
                     (fromStart - deleteCount),
             ),
-            extraFromStart = unaccountedExtra,
-            extraFromEnd = unaccountedExtra,
-            extraToStart = unaccountedExtra,
-            extraToEnd = unaccountedExtra,
+            extraFromStart = extraActual,
+            extraFromEnd = extraActual,
+            extraToStart = extraExpected,
+            extraToEnd = extraExpected,
             intermediateExtras = listOf(
-                unaccountedExtra to unaccountedExtra,
-                unaccountedExtra to unaccountedExtra,
+                extraActual to extraActual,
+                extraDelete to extraDelete,
             ),
+            replaceBatchId = targetBatchId,
         )
     }
 
@@ -3151,16 +3390,38 @@ class DeterministicEditor {
     ) {
         val targetBatchId = batchId
             ?: expectedEchoes.lastOrNull()?.batchId
-        if (targetBatchId != null) {
-            expectedEchoes.removeAll {
-                it.batchId == targetBatchId
-            }
-        }
         if (plan.oldCursor < 0 || plan.actualCursor < 0 ||
             plan.expectedCursor < 0
         ) {
+            if (targetBatchId != null) {
+                expectedEchoes.removeAll {
+                    it.batchId == targetBatchId
+                }
+            }
             return
         }
+        // Extra theo tung diem (xem noteDeleteSwallowed
+        // Repair): actual/delete khong co dau thanh cua
+        // display dich thi khong dich theo extra dau do
+        // khi hoc dang sau repair.
+        val extraActual =
+            unaccountedPartsOf(plan.actualDisplay)
+        val extraExpected =
+            if (plan.expectedDisplay.isNotEmpty()) {
+                unaccountedPartsOf(plan.expectedDisplay)
+            } else {
+                unaccountedExtra
+            }
+        val retainedDisplay =
+            if (plan.expectedDisplay.isNotEmpty()) {
+                plan.expectedDisplay.dropLast(
+                    plan.text.length,
+                )
+            } else {
+                ""
+            }
+        val extraDelete =
+            unaccountedPartsOf(retainedDisplay)
         recordEcho(
             plan.oldCursor, plan.oldCursor,
             plan.expectedCursor, plan.expectedCursor,
@@ -3169,14 +3430,15 @@ class DeterministicEditor {
                 (plan.actualCursor - plan.deleteCount) to
                     (plan.actualCursor - plan.deleteCount),
             ),
-            extraFromStart = unaccountedExtra,
-            extraFromEnd = unaccountedExtra,
-            extraToStart = unaccountedExtra,
-            extraToEnd = unaccountedExtra,
+            extraFromStart = extraActual,
+            extraFromEnd = extraActual,
+            extraToStart = extraExpected,
+            extraToEnd = extraExpected,
             intermediateExtras = listOf(
-                unaccountedExtra to unaccountedExtra,
-                unaccountedExtra to unaccountedExtra,
+                extraActual to extraActual,
+                extraDelete to extraDelete,
             ),
+            replaceBatchId = targetBatchId,
         )
     }
 
@@ -3209,6 +3471,7 @@ class DeterministicEditor {
         selectionEnd = -1
         expectedEchoes.clear()
         staleEchoes.clear()
+        clearDeferredRepair()
         consumedBatchStepChain.clear()
         staleChainExpectation = null
         staleChainStart = -1
@@ -4654,6 +4917,22 @@ class DeterministicEditor {
             // ket luan, giu nguyen trang thai.
             return SelectionVerdict.OWN_ECHO
         }
+        // v7.13 vong 2: echo ha dung con tro partial/stale
+        // cua op dang hoan repair khong phai bang chung
+        // dang editor (i -> ií insert-only trung echo NFD
+        // í dai 2): hoc dang o day dich expectedCursor/
+        // hang doi lech khoi model, op sau + repair echo
+        // mismatch cascade. Giu token + pending, khong hoc
+        // dang, khong cap nhat model selection; pending
+        // retry o op sau doc lai settle moi quyet dinh.
+        if (isDeferredRepairEcho(
+                oldStart, oldEnd, newStart, newEnd,
+            )
+        ) {
+            lastReportedStart = newStart
+            lastReportedEnd = newEnd
+            return SelectionVerdict.OWN_ECHO
+        }
         // Echo lech dung delta phan ra NFD: hoc dang editor
         // va dich moi vi tri/ky vong sang vi tri that truoc
         // khi phan loai, echo nay thanh echo thuong khop
@@ -4944,6 +5223,18 @@ class DeterministicEditor {
                     oldStart, oldEnd, newStart, newEnd,
                 )
             ) {
+                lastReportedStart = newStart
+                lastReportedEnd = newEnd
+                return SelectionVerdict.OWN_ECHO
+            }
+            if (isDeferredRepairEcho(
+                    oldStart, oldEnd, newStart, newEnd,
+                )
+            ) {
+                // Echo partial/stale cua op dang hoan
+                // repair: giu token + pending, model
+                // selection/expectedCursor giu nguyen dich
+                // ky vong, pending retry o op sau moi sua.
                 lastReportedStart = newStart
                 lastReportedEnd = newEnd
                 return SelectionVerdict.OWN_ECHO

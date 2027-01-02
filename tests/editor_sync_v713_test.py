@@ -18,8 +18,20 @@ chung tang editor, sua rule chung khong va tu:
    bo qua pending verify: verdict hoan tu phim truoc
    chua sua da gui/commit chu sai.
 Fix: hau kiem moi append + xac nhan doc lan hai doc
-lap truoc moi repair (OK=dung, cung verdict=loi that,
-khac=hoan op sau) + ops rong van retry pending.
+lap truoc moi repair + ops rong van retry pending.
+Vong 2 (tester FAIL b74272e stale sau): readback +
+extracted + confirm cung stale display truoc (iso
+stale i-sac -> isiso, thisa stale thi-sac, character
+stale characte) hoac confirm null/throw van repair
+nhan doi. Rule chung: luot dau chi confirm OK moi
+DONE, cung verdict/khac/UNKNOWN/null/throw deu
+DEFERRED pending retry o op/phim sau khi editor
+settle moi repair loi that partial/true-not-do;
+echo partial/stale cua op hoan khong mismatch-reset
+huy pending, repair echo chen dung vi tri batch goc
+(thu tu echo batch), delta hoc dang theo display op
+pending. DeleteSelection cung hoan DEL khi vung chon
+stale, hau kiem ca true-not-do.
 Giu oracle whatsapp/phuo/cook/casse/office/coffee/
 dataa/staffs/buzzed, w/o don literal, chi uw/ow/aw/oo
 bien doi, khong gach chan, import WhatsApp/ZIP giu,
@@ -88,10 +100,20 @@ check("hau kiem moi append ke ca chu don",
       and "op.text.length > 1" not in service[
           service.index("private fun executeDetOps"):
           service.index("is DeterministicEditor.Op.Replace ->")])
-check("xac nhan doc lan hai truoc repair x3",
-      service.count("v7.13 rule chung chong snapshot stale") == 3
+check("stale sau luot dau chi confirm OK moi DONE x3",
+      service.count("v7.13 vong 2 rule chung stale sau") == 3
       and service.count("val confirm = readVerifySnapshot") == 3
-      and service.count("confirmVerdict == verdict") == 3)
+      and service.count("!isPendingRetry ->") == 3
+      and "confirmVerdict == verdict" not in service)
+det = (BASE / "DeterministicEditor.kt").read_text()
+check("echo pending repair khong mismatch/hoc dang oan",
+      "fun noteDeferredRepair" in det
+      and "isDeferredRepairEcho" in det
+      and "replaceBatchId" in det
+      and "insertBeforeBatchId" in det)
+check("DeleteSelection hoan DEL stale + hau kiem true",
+      "hau kiem ca lenh" in service
+      and service.count("noteDeferredRepair") >= 5)
 check("ops rong van retry pending",
       "ops.isEmpty() && pendingVerifies.isEmpty()" in service)
 check("khong va rieng tu iso/thisa/character trong Service",
@@ -132,6 +154,13 @@ if harness.exists() and java and embeddable and stdlib:
                   "TRACE iso" in run.stdout
                   and "TRACE thisa" in run.stdout
                   and "TRACE character" in run.stdout)
+            check("deep stale iso/thisa/cura/character khong nhan doi",
+                  "DEEPSTALE iso" in run.stdout
+                  and "DEEPSTALE thisa" in run.stdout
+                  and "DEEPSTALE cuar" in run.stdout
+                  and "DEEPSTALE character" in run.stdout
+                  and "TRACE cuar intended c -> cu -> cua -> của"
+                  in run.stdout)
 else:
     check("co java/kotlinc de chay harness that", False,
           f"java={java} embeddable={embeddable} stdlib={stdlib}")

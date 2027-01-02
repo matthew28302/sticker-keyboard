@@ -319,6 +319,7 @@ class StickerKeyboardService : InputMethodService() {
     /** Huy pending hau kiem khi diverged (vong 5). */
     private fun cancelPendingVerifies() {
         pendingVerifies.clear()
+        detEditor.clearDeferredRepair()
     }
 
     /**
@@ -6021,7 +6022,10 @@ class StickerKeyboardService : InputMethodService() {
                                 isPendingRetry = true,
                             )
                         is DeterministicEditor.Op.DeleteSelection ->
-                            verifyDeleteSelection(ic, op)
+                            verifyDeleteSelection(
+                                ic, op,
+                                isPendingRetry = true,
+                            )
                     }
                     if (outcome != VerifyOutcome.DONE) {
                         if (outcome ==
@@ -6034,6 +6038,7 @@ class StickerKeyboardService : InputMethodService() {
                         return false
                     }
                 }
+                detEditor.clearDeferredRepair()
             } finally {
                 retryingPendingVerify = false
             }
@@ -6310,6 +6315,13 @@ class StickerKeyboardService : InputMethodService() {
                             if (!committed) {
                                 allOk = false
                                 deleteSelectionFailed = true
+                            }
+                            // v7.13 vong 2: hau kiem ca lenh
+                            // true (true-not-do con vung chon)
+                            // tru o mat khau readback che;
+                            // vung chon stale sau thi hoan DEL
+                            // sang pending, khong DEL thua.
+                            if (!committed || verifyTrueOps) {
                                 deleteSelectionOp = op
                             }
                         }
@@ -6373,19 +6385,19 @@ class StickerKeyboardService : InputMethodService() {
                 )
             }
         }
-        if (deleteSelectionFailed) {
-            val op = deleteSelectionOp
-            if (op != null) {
-                val outcome = verifyDeleteSelection(ic, op)
-                if (outcome == VerifyOutcome.READBACK_NULL) {
-                    pendingVerifies.add(
-                        PendingVerify(
-                            op, true,
-                            detEditor.expectedCursor,
-                            detEditor.lastCreatedBatchId(),
-                        ),
-                    )
-                }
+        deleteSelectionOp?.let { op ->
+            val outcome = verifyDeleteSelection(ic, op)
+            if (outcome == VerifyOutcome.DEFERRED ||
+                (outcome == VerifyOutcome.READBACK_NULL &&
+                    deleteSelectionFailed)
+            ) {
+                pendingVerifies.add(
+                    PendingVerify(
+                        op, deleteSelectionFailed,
+                        detEditor.expectedCursor,
+                        detEditor.lastCreatedBatchId(),
+                    ),
+                )
             }
         }
         return allOk
@@ -6488,8 +6500,10 @@ class StickerKeyboardService : InputMethodService() {
      *   extracted cung chung minh repair van HOAN sang op
      *   sau (DEFERRED/pending): ca hai duong doc co the cung
      *   stale sau false-after-do, repair ngay nhan doi
-     *   cooook. Lenh true chi repair ngay khi extracted tuoi
-     *   xac nhan repair; extracted null/UNKNOWN thi hoan.
+     *   cooook. v7.13 vong 2: moi verdict repair luot dau
+     *   (ke ca lenh true + extracted/confirm cung verdict,
+     *   confirm null/throw) deu HOAN pending; chi confirm
+     *   OK moi DONE, pending retry settle moi repair.
      * - Pending retry o op sau doc lai con loi moi repair,
      *   retry toi da [maxRepairAttempts] lan, moi lan anh
      *   chup tuoi chung minh con loi (+ extracted OK chan
@@ -6539,6 +6553,17 @@ class StickerKeyboardService : InputMethodService() {
         var snapshot = readVerifySnapshot(ic, window)
             ?: return VerifyOutcome.READBACK_NULL
         var verdict = classify(snapshot)
+        fun deferred(): VerifyOutcome {
+            detEditor.noteDeferredRepair(
+                batchId ?: detEditor.lastCreatedBatchId(),
+                snapshot.actualCursor,
+                currentExpected(),
+                currentExpected() -
+                    detEditor.editorTextLength(op.newDisplay) +
+                    detEditor.editorTextLength(op.oldDisplay),
+            )
+            return VerifyOutcome.DEFERRED
+        }
         // v7.5: mo rong cua so lay con tro that cho MOI
         // verdict chua OK khi chua biet con tro, khong chi
         // UNKNOWN: verdict repair dua hau to ngan (tien to
@@ -6609,12 +6634,14 @@ class StickerKeyboardService : InputMethodService() {
                     .NOT_DONE &&
                 (commandFailed || !extractedConfirmed)
             ) {
-                // Chi NOT_DONE moi hoan: anh chup cu trung
-                // stale false-after-do. PARTIAL/DELETE/
-                // COMMIT_SWALLOWED la dang hong dac trung,
-                // repair ngay nhu vong 4 (hoan partial sang
-                // op sau pha thu tu echo batch ke tiep).
-                return VerifyOutcome.DEFERRED
+                // NOT_DONE chua co extracted xac nhan (hoac
+                // lenh false/throw) hoan ngay, khong can
+                // confirm. Verdict con lai di qua confirm
+                // ben duoi: luot dau khong OK deu hoan
+                // pending (stale sau), repair echo chen
+                // dung vi tri batch goc nen thu tu echo
+                // batch ke tiep khong bi pha.
+                return deferred()
             }
         }
         if (verdict !in repairVerdicts) {
@@ -6646,21 +6673,21 @@ class StickerKeyboardService : InputMethodService() {
                 safeEndBatchEdit(ic)
             }
         }
-        if (!isPendingRetry) {
-            // v7.13 rule chung chong snapshot stale cua
-            // editor controlled: verdict repair tren anh
-            // chup dau (ke ca extracted cung stale) chua
-            // du de sua ngay, vi dang partial/stale cua
-            // trang thai dang on dinh (is/this/ch truoc
-            // khi nguyen am ap dung) repair ngay se chen
-            // lai phan thieu thanh nhan doi chu. Doc lai
-            // lan hai doc lap: OK thi lenh da lam that,
-            // cung verdict thi loi that moi repair theo
-            // anh chup moi, verdict khac/UNKNOWN thi
-            // trang thai chua on dinh, hoan hau kiem sang
-            // op sau doc lai thay vi sua theo anh cu.
-            // Pending retry da la lan doc sau o op ke
-            // tiep nen khong xac nhan them.
+        // v7.13 vong 2 rule chung stale sau: anh chup
+        // trong cung mot luot op (readback + extracted +
+        // confirm) co the cung stale theo thoi gian du
+        // cung verdict, confirm null/throw cung khong
+        // chung minh duoc loi that. Luot dau chi DONE khi
+        // confirm OK (editor da settle, lenh lam that);
+        // moi ket qua con lai (cung verdict/khac/UNKNOWN/
+        // null/throw) DEFERRED sang pending retry o
+        // op/phim sau, khong repair ngay nhan doi chu.
+        // Pending retry da qua ranh gioi op (editor
+        // settle): confirm OK thi khong repair, confirm
+        // verdict repair thi repair theo anh chup moi
+        // nhat, confirm null/khac thi repair theo
+        // snapshot+extracted o ranh gioi settle.
+        run {
             val confirm = readVerifySnapshot(ic, window)
             if (confirm != null) {
                 val confirmVerdict = classify(confirm)
@@ -6668,10 +6695,16 @@ class StickerKeyboardService : InputMethodService() {
                     confirmVerdict ==
                         DeterministicEditor.ReadbackVerdict.OK ->
                         return VerifyOutcome.DONE
-                    confirmVerdict == verdict ->
+                    !isPendingRetry ->
+                        return deferred()
+                    confirmVerdict in repairVerdicts -> {
                         snapshot = confirm
-                    else -> return VerifyOutcome.DEFERRED
+                        verdict = confirmVerdict
+                    }
+                    else -> Unit
                 }
+            } else if (!isPendingRetry) {
+                return deferred()
             }
         }
         var attempts = 0
@@ -6733,6 +6766,7 @@ class StickerKeyboardService : InputMethodService() {
                         detEditor.noteReadbackForm(
                             snapshot.text,
                             op.oldDisplay + op.text,
+                            op.newDisplay,
                         ),
                     )
                     val tailLength =
@@ -6749,7 +6783,9 @@ class StickerKeyboardService : InputMethodService() {
                         detEditor.noteDeleteSwallowedRepair(
                             plan.oldCursor, tailLength,
                             deleteCount, batchId,
-                            currentExpected(),
+                            plan.expectedCursor,
+                            plan.actualDisplay,
+                            plan.expectedDisplay,
                         )
                     }
                 }
@@ -6772,6 +6808,7 @@ class StickerKeyboardService : InputMethodService() {
                         rawPlan,
                         detEditor.noteReadbackForm(
                             snapshot.text, rawPlan.actualDisplay,
+                            op.newDisplay,
                         ),
                     )
                     repairDeleteCommit(
@@ -6821,7 +6858,7 @@ class StickerKeyboardService : InputMethodService() {
                     verdict == DeterministicEditor
                         .ReadbackVerdict.NOT_DONE
                 ) {
-                    return VerifyOutcome.DEFERRED
+                    return deferred()
                 }
             }
         }
@@ -6876,6 +6913,17 @@ class StickerKeyboardService : InputMethodService() {
         var snapshot = readVerifySnapshot(ic, window)
             ?: return VerifyOutcome.READBACK_NULL
         var verdict = classify(snapshot)
+        fun deferred(): VerifyOutcome {
+            detEditor.noteDeferredRepair(
+                batchId ?: detEditor.lastCreatedBatchId(),
+                snapshot.actualCursor,
+                currentExpected(),
+                currentExpected() -
+                    detEditor.editorTextLength(op.newDisplay) +
+                    detEditor.editorTextLength(op.oldDisplay),
+            )
+            return VerifyOutcome.DEFERRED
+        }
         if (verdict !=
             DeterministicEditor.AppendReadbackVerdict.OK &&
             snapshot.actualCursor < 0 &&
@@ -6930,32 +6978,34 @@ class StickerKeyboardService : InputMethodService() {
                     .AppendReadbackVerdict.NOT_DONE &&
                 (commandFailed || !extractedConfirmed)
             ) {
-                // Chi NOT_DONE moi hoan: anh chup cu trung
-                // stale false-after-do. PARTIAL/DELETE/
-                // COMMIT_SWALLOWED la dang hong dac trung,
-                // repair ngay nhu vong 4 (hoan partial sang
-                // op sau pha thu tu echo batch ke tiep).
-                return VerifyOutcome.DEFERRED
+                // NOT_DONE chua co extracted xac nhan (hoac
+                // lenh false/throw) hoan ngay, khong can
+                // confirm. Verdict con lai di qua confirm
+                // ben duoi: luot dau khong OK deu hoan
+                // pending (stale sau), repair echo chen
+                // dung vi tri batch goc nen thu tu echo
+                // batch ke tiep khong bi pha.
+                return deferred()
             }
         }
         if (verdict !in repairVerdicts) {
             return VerifyOutcome.DONE
         }
-        if (!isPendingRetry) {
-            // v7.13 rule chung chong snapshot stale cua
-            // editor controlled: verdict repair tren anh
-            // chup dau (ke ca extracted cung stale) chua
-            // du de sua ngay, vi dang partial/stale cua
-            // trang thai dang on dinh (is/this/ch truoc
-            // khi nguyen am ap dung) repair ngay se chen
-            // lai phan thieu thanh nhan doi chu. Doc lai
-            // lan hai doc lap: OK thi lenh da lam that,
-            // cung verdict thi loi that moi repair theo
-            // anh chup moi, verdict khac/UNKNOWN thi
-            // trang thai chua on dinh, hoan hau kiem sang
-            // op sau doc lai thay vi sua theo anh cu.
-            // Pending retry da la lan doc sau o op ke
-            // tiep nen khong xac nhan them.
+        // v7.13 vong 2 rule chung stale sau: anh chup
+        // trong cung mot luot op (readback + extracted +
+        // confirm) co the cung stale theo thoi gian du
+        // cung verdict, confirm null/throw cung khong
+        // chung minh duoc loi that. Luot dau chi DONE khi
+        // confirm OK (editor da settle, lenh lam that);
+        // moi ket qua con lai (cung verdict/khac/UNKNOWN/
+        // null/throw) DEFERRED sang pending retry o
+        // op/phim sau, khong repair ngay nhan doi chu.
+        // Pending retry da qua ranh gioi op (editor
+        // settle): confirm OK thi khong repair, confirm
+        // verdict repair thi repair theo anh chup moi
+        // nhat, confirm null/khac thi repair theo
+        // snapshot+extracted o ranh gioi settle.
+        run {
             val confirm = readVerifySnapshot(ic, window)
             if (confirm != null) {
                 val confirmVerdict = classify(confirm)
@@ -6963,10 +7013,16 @@ class StickerKeyboardService : InputMethodService() {
                     confirmVerdict ==
                         DeterministicEditor.AppendReadbackVerdict.OK ->
                         return VerifyOutcome.DONE
-                    confirmVerdict == verdict ->
+                    !isPendingRetry ->
+                        return deferred()
+                    confirmVerdict in repairVerdicts -> {
                         snapshot = confirm
-                    else -> return VerifyOutcome.DEFERRED
+                        verdict = confirmVerdict
+                    }
+                    else -> Unit
                 }
+            } else if (!isPendingRetry) {
+                return deferred()
             }
         }
         var attempts = 0
@@ -7042,6 +7098,7 @@ class StickerKeyboardService : InputMethodService() {
                         rawPlan,
                         detEditor.noteReadbackForm(
                             snapshot.text, rawPlan.actualDisplay,
+                            op.newDisplay,
                         ),
                     )
                     safeBeginBatchEdit(ic)
@@ -7104,7 +7161,7 @@ class StickerKeyboardService : InputMethodService() {
                     verdict == DeterministicEditor
                         .AppendReadbackVerdict.NOT_DONE
                 ) {
-                    return VerifyOutcome.DEFERRED
+                    return deferred()
                 }
             }
         }
@@ -7143,6 +7200,19 @@ class StickerKeyboardService : InputMethodService() {
         var snapshot = readVerifySnapshot(ic, window)
             ?: return VerifyOutcome.READBACK_NULL
         var verdict = classify(snapshot)
+        fun deferred(): VerifyOutcome {
+            detEditor.noteDeferredRepair(
+                batchId ?: detEditor.lastCreatedBatchId(),
+                snapshot.actualCursor,
+                if (op.cursorAfter >= 0) {
+                    op.cursorAfter
+                } else {
+                    detEditor.expectedCursor
+                },
+                op.cursorBefore,
+            )
+            return VerifyOutcome.DEFERRED
+        }
         if (verdict !=
             DeterministicEditor.DeleteReadbackVerdict.OK &&
             snapshot.actualCursor < 0 &&
@@ -7198,32 +7268,34 @@ class StickerKeyboardService : InputMethodService() {
                     .DeleteReadbackVerdict.NOT_DONE &&
                 (commandFailed || !extractedConfirmed)
             ) {
-                // Chi NOT_DONE moi hoan: anh chup cu trung
-                // stale false-after-do. PARTIAL/DELETE/
-                // COMMIT_SWALLOWED la dang hong dac trung,
-                // repair ngay nhu vong 4 (hoan partial sang
-                // op sau pha thu tu echo batch ke tiep).
-                return VerifyOutcome.DEFERRED
+                // NOT_DONE chua co extracted xac nhan (hoac
+                // lenh false/throw) hoan ngay, khong can
+                // confirm. Verdict con lai di qua confirm
+                // ben duoi: luot dau khong OK deu hoan
+                // pending (stale sau), repair echo chen
+                // dung vi tri batch goc nen thu tu echo
+                // batch ke tiep khong bi pha.
+                return deferred()
             }
         }
         if (verdict !in repairVerdicts) {
             return VerifyOutcome.DONE
         }
-        if (!isPendingRetry) {
-            // v7.13 rule chung chong snapshot stale cua
-            // editor controlled: verdict repair tren anh
-            // chup dau (ke ca extracted cung stale) chua
-            // du de sua ngay, vi dang partial/stale cua
-            // trang thai dang on dinh (is/this/ch truoc
-            // khi nguyen am ap dung) repair ngay se chen
-            // lai phan thieu thanh nhan doi chu. Doc lai
-            // lan hai doc lap: OK thi lenh da lam that,
-            // cung verdict thi loi that moi repair theo
-            // anh chup moi, verdict khac/UNKNOWN thi
-            // trang thai chua on dinh, hoan hau kiem sang
-            // op sau doc lai thay vi sua theo anh cu.
-            // Pending retry da la lan doc sau o op ke
-            // tiep nen khong xac nhan them.
+        // v7.13 vong 2 rule chung stale sau: anh chup
+        // trong cung mot luot op (readback + extracted +
+        // confirm) co the cung stale theo thoi gian du
+        // cung verdict, confirm null/throw cung khong
+        // chung minh duoc loi that. Luot dau chi DONE khi
+        // confirm OK (editor da settle, lenh lam that);
+        // moi ket qua con lai (cung verdict/khac/UNKNOWN/
+        // null/throw) DEFERRED sang pending retry o
+        // op/phim sau, khong repair ngay nhan doi chu.
+        // Pending retry da qua ranh gioi op (editor
+        // settle): confirm OK thi khong repair, confirm
+        // verdict repair thi repair theo anh chup moi
+        // nhat, confirm null/khac thi repair theo
+        // snapshot+extracted o ranh gioi settle.
+        run {
             val confirm = readVerifySnapshot(ic, window)
             if (confirm != null) {
                 val confirmVerdict = classify(confirm)
@@ -7231,10 +7303,16 @@ class StickerKeyboardService : InputMethodService() {
                     confirmVerdict ==
                         DeterministicEditor.DeleteReadbackVerdict.OK ->
                         return VerifyOutcome.DONE
-                    confirmVerdict == verdict ->
+                    !isPendingRetry ->
+                        return deferred()
+                    confirmVerdict in repairVerdicts -> {
                         snapshot = confirm
-                    else -> return VerifyOutcome.DEFERRED
+                        verdict = confirmVerdict
+                    }
+                    else -> Unit
                 }
+            } else if (!isPendingRetry) {
+                return deferred()
             }
         }
         var attempts = 0
@@ -7339,23 +7417,52 @@ class StickerKeyboardService : InputMethodService() {
     private fun verifyDeleteSelection(
         ic: android.view.inputmethod.InputConnection,
         op: DeterministicEditor.Op.DeleteSelection,
+        isPendingRetry: Boolean = false,
     ): VerifyOutcome {
+        // v7.13 vong 2 stale sau: vung chon doc duoc trong
+        // cung luot op co the la anh stale (commitText("")
+        // da xoa that), DEL ngay se xoa thua ky tu truoc.
+        // Luot dau con vung chon thi DEFERRED pending;
+        // pending retry o op sau editor settle con vung
+        // chon moi DEL dung mot lan. Doc null/throw tra
+        // READBACK_NULL, khong DEL mu.
         val selected = safeSelectedText(ic)
         if (selected != null) {
-            if (selected.isNotEmpty()) {
-                safeSendDownUpKeyEvents(
-                    android.view.KeyEvent.KEYCODE_DEL,
-                )
+            if (selected.isEmpty()) {
+                return VerifyOutcome.DONE
             }
+            if (!isPendingRetry) {
+                detEditor.noteDeferredRepair(
+                    detEditor.lastCreatedBatchId(),
+                    detEditor.expectedCursor +
+                        op.selectionLength,
+                    detEditor.expectedCursor,
+                    detEditor.expectedCursor,
+                )
+                return VerifyOutcome.DEFERRED
+            }
+            safeSendDownUpKeyEvents(
+                android.view.KeyEvent.KEYCODE_DEL,
+            )
             return VerifyOutcome.DONE
         }
         val range = readSelectionRange(ic)
             ?: return VerifyOutcome.READBACK_NULL
-        if (range.second > range.first) {
-            safeSendDownUpKeyEvents(
-                android.view.KeyEvent.KEYCODE_DEL,
-            )
+        if (range.second <= range.first) {
+            return VerifyOutcome.DONE
         }
+        if (!isPendingRetry) {
+            detEditor.noteDeferredRepair(
+                detEditor.lastCreatedBatchId(),
+                range.second,
+                range.first,
+                range.first,
+            )
+            return VerifyOutcome.DEFERRED
+        }
+        safeSendDownUpKeyEvents(
+            android.view.KeyEvent.KEYCODE_DEL,
+        )
         return VerifyOutcome.DONE
     }
 
