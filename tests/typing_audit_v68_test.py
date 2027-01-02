@@ -245,8 +245,8 @@ def check(name, cond, extra=""):
         print("FAIL:", name, extra)
 
 
-check("version 68/7.12", "versionCode = 68" in GRADLE
-      and 'versionName = "7.12"' in GRADLE)
+check("version 69/7.13", "versionCode = 69" in GRADLE
+      and 'versionName = "7.13"' in GRADLE)
 import json  # noqa: E402
 update = json.loads((ROOT / "update.json").read_text())
 check("update.json van 7.11/67 (OTA parent lam)",

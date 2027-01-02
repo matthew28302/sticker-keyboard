@@ -5973,7 +5973,15 @@ class StickerKeyboardService : InputMethodService() {
     private fun executeDetOps(
         ops: List<DeterministicEditor.Op>,
     ): Boolean {
-        if (ops.isEmpty()) return true
+        // v7.13: ops rong (finalize dang cuoi trung
+        // display) van phai retry pending verify truoc
+        // bien commit/Enter: verdict NOT_DONE/stale hoan
+        // tu phim truoc chua sua ma da gui thi chu sai
+        // (iso con i sac) bi gui di, pending bi huy theo
+        // clear. Chi bo qua khi khong con pending.
+        if (ops.isEmpty() && pendingVerifies.isEmpty()) {
+            return true
+        }
         val ic = currentInputConnection ?: run {
             cancelPendingVerifies()
             detEditor.noteCursorMoved()
@@ -6098,21 +6106,19 @@ class StickerKeyboardService : InputMethodService() {
                             if (!committed) {
                                 allOk = false
                                 appendOpsToVerify.add(op to true)
-                            } else if (verifyTrueOps && (
-                                op.verifyAlways ||
-                                (!detEditor.formKnownFor(op.text) &&
-                                    detEditor.hasDecomposable(
-                                        op.text,
-                                    )) ||
-                                op.text.length > 1 ||
-                                op.selectionLength > 0
-                            )) {
-                                // Hoc dang tung ky tu ngay sau
-                                // append co dau chua hoc, hau
-                                // kiem partial text nhieu ky
-                                // tu/thay vung chon, va vong 5
-                                // append boundary/verifyAlways
-                                // true-not-do (mat space/chu bien).
+                            } else if (verifyTrueOps) {
+                                // v7.13: hau kiem MOI append ke
+                                // ca chu don trong token. Editor
+                                // controlled nuot append chu don
+                                // tra true (true-not-do) truoc day
+                                // khong hau kiem nen mat chu vinh
+                                // vien, op sau xoa/commit theo
+                                // display gia dinh sai lam mat/
+                                // nhan doi chu (character mat a).
+                                // Anh chup stale thi verdict
+                                // NOT_DONE hoan sang op sau +
+                                // xac nhan doc lan hai truoc
+                                // repair, khong chen lai nhan doi.
                                 appendOpsToVerify.add(op to false)
                             }
                         }
@@ -6640,6 +6646,34 @@ class StickerKeyboardService : InputMethodService() {
                 safeEndBatchEdit(ic)
             }
         }
+        if (!isPendingRetry) {
+            // v7.13 rule chung chong snapshot stale cua
+            // editor controlled: verdict repair tren anh
+            // chup dau (ke ca extracted cung stale) chua
+            // du de sua ngay, vi dang partial/stale cua
+            // trang thai dang on dinh (is/this/ch truoc
+            // khi nguyen am ap dung) repair ngay se chen
+            // lai phan thieu thanh nhan doi chu. Doc lai
+            // lan hai doc lap: OK thi lenh da lam that,
+            // cung verdict thi loi that moi repair theo
+            // anh chup moi, verdict khac/UNKNOWN thi
+            // trang thai chua on dinh, hoan hau kiem sang
+            // op sau doc lai thay vi sua theo anh cu.
+            // Pending retry da la lan doc sau o op ke
+            // tiep nen khong xac nhan them.
+            val confirm = readVerifySnapshot(ic, window)
+            if (confirm != null) {
+                val confirmVerdict = classify(confirm)
+                when {
+                    confirmVerdict ==
+                        DeterministicEditor.ReadbackVerdict.OK ->
+                        return VerifyOutcome.DONE
+                    confirmVerdict == verdict ->
+                        snapshot = confirm
+                    else -> return VerifyOutcome.DEFERRED
+                }
+            }
+        }
         var attempts = 0
         var deleteSwallowedNoted = false
         var partialNoted = false
@@ -6907,6 +6941,34 @@ class StickerKeyboardService : InputMethodService() {
         if (verdict !in repairVerdicts) {
             return VerifyOutcome.DONE
         }
+        if (!isPendingRetry) {
+            // v7.13 rule chung chong snapshot stale cua
+            // editor controlled: verdict repair tren anh
+            // chup dau (ke ca extracted cung stale) chua
+            // du de sua ngay, vi dang partial/stale cua
+            // trang thai dang on dinh (is/this/ch truoc
+            // khi nguyen am ap dung) repair ngay se chen
+            // lai phan thieu thanh nhan doi chu. Doc lai
+            // lan hai doc lap: OK thi lenh da lam that,
+            // cung verdict thi loi that moi repair theo
+            // anh chup moi, verdict khac/UNKNOWN thi
+            // trang thai chua on dinh, hoan hau kiem sang
+            // op sau doc lai thay vi sua theo anh cu.
+            // Pending retry da la lan doc sau o op ke
+            // tiep nen khong xac nhan them.
+            val confirm = readVerifySnapshot(ic, window)
+            if (confirm != null) {
+                val confirmVerdict = classify(confirm)
+                when {
+                    confirmVerdict ==
+                        DeterministicEditor.AppendReadbackVerdict.OK ->
+                        return VerifyOutcome.DONE
+                    confirmVerdict == verdict ->
+                        snapshot = confirm
+                    else -> return VerifyOutcome.DEFERRED
+                }
+            }
+        }
         var attempts = 0
         var partialNoted = false
         while (verdict in repairVerdicts) {
@@ -7146,6 +7208,34 @@ class StickerKeyboardService : InputMethodService() {
         }
         if (verdict !in repairVerdicts) {
             return VerifyOutcome.DONE
+        }
+        if (!isPendingRetry) {
+            // v7.13 rule chung chong snapshot stale cua
+            // editor controlled: verdict repair tren anh
+            // chup dau (ke ca extracted cung stale) chua
+            // du de sua ngay, vi dang partial/stale cua
+            // trang thai dang on dinh (is/this/ch truoc
+            // khi nguyen am ap dung) repair ngay se chen
+            // lai phan thieu thanh nhan doi chu. Doc lai
+            // lan hai doc lap: OK thi lenh da lam that,
+            // cung verdict thi loi that moi repair theo
+            // anh chup moi, verdict khac/UNKNOWN thi
+            // trang thai chua on dinh, hoan hau kiem sang
+            // op sau doc lai thay vi sua theo anh cu.
+            // Pending retry da la lan doc sau o op ke
+            // tiep nen khong xac nhan them.
+            val confirm = readVerifySnapshot(ic, window)
+            if (confirm != null) {
+                val confirmVerdict = classify(confirm)
+                when {
+                    confirmVerdict ==
+                        DeterministicEditor.DeleteReadbackVerdict.OK ->
+                        return VerifyOutcome.DONE
+                    confirmVerdict == verdict ->
+                        snapshot = confirm
+                    else -> return VerifyOutcome.DEFERRED
+                }
+            }
         }
         var attempts = 0
         var partialNoted = false
@@ -9791,9 +9881,9 @@ class StickerKeyboardService : InputMethodService() {
                 // tra false/throw KHONG fallback phim Enter mu
                 // (false/throw-sau-khi-da-gui se gui trung/hoi
                 // chu). Vong 5: huy pending hau kiem TRUOC
-                // action (commitComposing o tren da retry
-                // pending neu finalize co op that = repair hop
-                // le; finalize no-op thi pending con lai ma
+                // action (v7.13 commitComposing o tren retry
+                // pending ke ca finalize no-op, repair hop le
+                // truoc khi gui; pending con lai sau do ma
                 // giu qua clear se commit lai chu cu o phim
                 // sau: ca thay vi a).
                 cancelPendingVerifies()

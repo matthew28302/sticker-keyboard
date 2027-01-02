@@ -155,9 +155,9 @@ check("repair hop le pending retry op sau",
       and "VerifyOutcome.DEFERRED" in service)
 
 # Vong 5.2 true-not-do boundary/delete count1
-check("append boundary verifyAlways",
+check("append hau kiem moi append v7.13",
       "verifyAlways" in det
-      and "op.verifyAlways" in exec_block
+      and "v7.13: hau kiem MOI append" in exec_block
       and "committedTailBeforeBoundary" in det)
 check("delete count1 hau kiem lenh true",
       "hau kiem moi count" in exec_block
@@ -197,12 +197,12 @@ check("khong sendDownUp truc tiep ngoai helper",
       service.count("sendDownUpKeyEvents(") == 1
       and service.count("safeSendDownUpKeyEvents(") >= 10)
 
-check("version 68/7.12 chua phat hanh",
-      "versionCode = 68" in gradle
-      and 'versionName = "7.12"' in gradle)
-check("update.json van v7.11/67 (OTA rieng)",
-      '"versionCode": 67' in update
-      and '"versionName": "7.11"' in update)
+check("version 69/7.13 chua phat hanh",
+      "versionCode = 69" in gradle
+      and 'versionName = "7.13"' in gradle)
+check("update.json van v7.12/68 (OTA rieng)",
+      '"versionCode": 68' in update
+      and '"versionName": "7.12"' in update)
 
 if harness.exists() and java and embeddable and stdlib:
     with tempfile.TemporaryDirectory() as tmp:

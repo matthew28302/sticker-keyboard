@@ -61,11 +61,11 @@ gradle = (ROOT / "app/build.gradle.kts").read_text()
 update = (ROOT / "update.json").read_text()
 telex = (BASE / "telex/TelexEngine.kt").read_text()
 det = (BASE / "DeterministicEditor.kt").read_text()
-check("versionCode 68", "versionCode = 68" in gradle)
-check("versionName 7.12", 'versionName = "7.12"' in gradle)
-check("update.json van v7.11/67 (OTA rieng)",
-      '"versionCode": 67' in update
-      and '"versionName": "7.11"' in update)
+check("versionCode 69", "versionCode = 69" in gradle)
+check("versionName 7.13", 'versionName = "7.13"' in gradle)
+check("update.json van v7.12/68 (OTA rieng)",
+      '"versionCode": 68' in update
+      and '"versionName": "7.12"' in update)
 check("khong setComposingText trong DeterministicEditor",
       "setComposingText" not in det)
 check("kotlin bo nhanh echo escape",

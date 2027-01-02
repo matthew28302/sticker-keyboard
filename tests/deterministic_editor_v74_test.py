@@ -137,12 +137,12 @@ check("DeleteBefore hau kiem",
 check("clear tre segment candidates + replay",
       "segmentStartCandidates" in det
       and "lastStaleClearOldStart" in det)
-check("version 68/7.12 chua phat hanh",
-      "versionCode = 68" in gradle
-      and 'versionName = "7.12"' in gradle)
-check("update.json van v7.11/67 (OTA rieng)",
-      '"versionCode": 67' in update
-      and '"versionName": "7.11"' in update)
+check("version 69/7.13 chua phat hanh",
+      "versionCode = 69" in gradle
+      and 'versionName = "7.13"' in gradle)
+check("update.json van v7.12/68 (OTA rieng)",
+      '"versionCode": 68' in update
+      and '"versionName": "7.12"' in update)
 
 if harness.exists() and java and embeddable and stdlib:
     with tempfile.TemporaryDirectory() as tmp:

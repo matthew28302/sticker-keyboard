@@ -331,9 +331,9 @@ identity_keys("G_long_token", "chrome" * 20, space=False)
 
 # H. Version + update.json khong dung + mirror Kotlin source.
 gradle = (ROOT / "app/build.gradle.kts").read_text()
-check("H_version", "versionCode 68", "versionCode = 68" in gradle)
+check("H_version", "versionCode 69", "versionCode = 69" in gradle)
 check("H_version", "versionName 7.12",
-      'versionName = "7.12"' in gradle)
+      'versionName = "7.13"' in gradle)
 update = json.loads((ROOT / "update.json").read_text())
 check("H_version", "update.json van 7.11/67 (OTA parent lam)",
       update.get("versionName") == "7.11"

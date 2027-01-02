@@ -210,8 +210,8 @@ def check(name, cond, extra=""):
         print("FAIL:", name, extra)
 
 
-check("version 68/7.12", "versionCode = 68" in GRADLE
-      and 'versionName = "7.12"' in GRADLE)
+check("version 69/7.13", "versionCode = 69" in GRADLE
+      and 'versionName = "7.13"' in GRADLE)
 # v7.7: editor da viet lai deterministic (v7.4) nen mot so
 # check wiring SVC cua co che guard v6.9 (duplicationProven/
 # measuredCommit/icJump/jumpAtKey/staleStageEcho/teleport/

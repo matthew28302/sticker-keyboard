@@ -40,8 +40,8 @@ layout = (ROOT / "app/src/main/res/layout/activity_main.xml").read_text()
 strings = (ROOT / "app/src/main/res/values/strings.xml").read_text()
 gradle = (ROOT / "app/build.gradle.kts").read_text()
 
-check("versionCode 68", "versionCode = 68" in gradle)
-check("versionName 7.12", 'versionName = "7.12"' in gradle)
+check("versionCode 69", "versionCode = 69" in gradle)
+check("versionName 7.13", 'versionName = "7.13"' in gradle)
 
 # Khong con duong import Telegram
 for gone in ("TelegramStickerImporter.kt", "TelegramStickerLogic.kt",
