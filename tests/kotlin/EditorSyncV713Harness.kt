@@ -3,21 +3,15 @@ import com.meowlish.stickerkeyboard.telex.TelexEngine
 import java.text.Normalizer
 
 /**
- * Harness v7.1 vong 5 (tester FAIL pending/stale/
- * true-not-do/repair transient/throw):
- * 1. Pending verify x Enter ACTION/KEY_ENTER/app-button
- *    clear khong hoi chu ca thay vi a moi dang editor;
- *    repair hop le o op sau khi chua diverged van giu.
- * 2. True-not-do append boundary + DeleteBefore count1
- *    hau kiem, extracted tuoi phan biet stale readback.
- * 3. Readback+extracted cung stale false-after-do hoan
- *    repair sang op sau, khong nhan doi cooook/cc.
- * 4. Repair lan1 fail transient retry toi da 3 lan chung
- *    minh bang anh chup tuoi.
- * 5. Throw getTextBeforeCursor/batch/performEditorAction/
- *    sendDownUpKeyEvents catch an toan (mirror + static).
- * Giu cook moi nhip/dang, corpus, Anh-Viet, B3 clear tre.
- * Sim mirror executeDetOps/verify Service vong 5.
+ * Harness v7.13 vong 3 (tester FAIL vong 2): loi that
+ * bi stale che o phim dau (marker dao laji/nafy/cura/
+ * cucng, partial truncated/insert-only) pending carry
+ * qua space/Enter, repair khi actual fresh chung minh
+ * sai (novel verdict/suffix proof/settle lan 2 khi dung
+ * go), khong nhan doi khi stale keo qua boundary, deep
+ * stale qua space roi go x, matrix partial x append
+ * fault x stale, cau chu nay cung bi. Sim mirror
+ * executeDetOps/retry/verify Service vong 3.
  */
 
 private var passed = 0
@@ -125,6 +119,7 @@ private enum class AppendMode {
 
 private enum class Outcome {
     DONE, READBACK_NULL, ABANDONED, DEFERRED,
+    DEFERRED_AFTER_REPAIR,
 }
 
 private data class Pending(
@@ -132,6 +127,12 @@ private data class Pending(
     val commandFailed: Boolean,
     val expectedCursor: Int,
     val batchId: Int,
+    var suffix: String = "",
+    var suffixKnown: Boolean = true,
+    var deferrals: Int = 0,
+    var repairAttempts: Int = 0,
+    var settleAttempts: Int = 0,
+    var lastRepairVerdict: String = "",
 )
 
 private class Sim(
@@ -181,6 +182,7 @@ private class Sim(
     private var appendModeUsed = false
     private val pending = mutableListOf<Pending>()
     private var retryingPending = false
+    private val maxRepairAttempts = 3
 
     init {
         det.seedInitialSelection(0, 0)
@@ -303,54 +305,12 @@ private class Sim(
     }
 
     fun execute(ops: List<DeterministicEditor.Op>) {
-        // v7.13 mirror Service: ops rong van retry pending.
+        // Mirror Service vong 3: ops rong van retry
+        // pending; pending ambiguous carry qua op sau,
+        // chi ABANDONED chan op moi.
         if (ops.isEmpty() && pending.isEmpty()) return
-        if (!retryingPending && pending.isNotEmpty()) {
-            val items = pending.toList()
-            pending.clear()
-            retryingPending = true
-            try {
-                for (item in items) {
-                    val outcome = when (val op = item.op) {
-                        is DeterministicEditor.Op.Replace ->
-                            verifyReplace(
-                                op, item.commandFailed,
-                                item.expectedCursor, item.batchId,
-                                isPendingRetry = true,
-                            )
-                        is DeterministicEditor.Op.Append ->
-                            verifyAppend(
-                                op, item.commandFailed,
-                                item.expectedCursor, item.batchId,
-                                isPendingRetry = true,
-                            )
-                        is DeterministicEditor.Op.DeleteBefore ->
-                            verifyDelete(
-                                op, item.commandFailed,
-                                item.batchId,
-                                isPendingRetry = true,
-                            )
-                        is DeterministicEditor.Op.DeleteSelection ->
-                            verifyDeleteSelection(
-                                item.commandFailed,
-                                isPendingRetry = true,
-                            )
-                    }
-                    if (outcome != Outcome.DONE) {
-                        if (outcome == Outcome.READBACK_NULL ||
-                            outcome == Outcome.DEFERRED
-                        ) {
-                            det.abandonToken()
-                            raw.clear()
-                        }
-                        return
-                    }
-                }
-                det.clearDeferredRepair()
-            } finally {
-                retryingPending = false
-            }
-        }
+        if (!retryPending()) return
+        val carriedPending = pending.toList()
         // safeBeginBatchEdit throw: chay khong batch.
         if (throwBatchOnce) throwBatchOnce = false
         val replaceVerify = mutableListOf<
@@ -672,7 +632,8 @@ private class Sim(
         for ((op, failedFlag) in replaceVerify) {
             val outcome = verifyReplace(op, failedFlag)
             if (outcome == Outcome.DEFERRED ||
-                (outcome == Outcome.READBACK_NULL && failedFlag)
+                outcome == Outcome.DEFERRED_AFTER_REPAIR ||
+                outcome == Outcome.READBACK_NULL
             ) {
                 pending.add(
                     Pending(
@@ -685,7 +646,8 @@ private class Sim(
         for ((op, failedFlag) in appendVerify) {
             val outcome = verifyAppend(op, failedFlag)
             if (outcome == Outcome.DEFERRED ||
-                (outcome == Outcome.READBACK_NULL && failedFlag)
+                outcome == Outcome.DEFERRED_AFTER_REPAIR ||
+                outcome == Outcome.READBACK_NULL
             ) {
                 pending.add(
                     Pending(
@@ -698,7 +660,8 @@ private class Sim(
         for ((op, failedFlag) in deleteVerify) {
             val outcome = verifyDelete(op, failedFlag)
             if (outcome == Outcome.DEFERRED ||
-                (outcome == Outcome.READBACK_NULL && failedFlag)
+                outcome == Outcome.DEFERRED_AFTER_REPAIR ||
+                outcome == Outcome.READBACK_NULL
             ) {
                 pending.add(
                     Pending(
@@ -709,9 +672,10 @@ private class Sim(
             }
         }
         deleteSelectionVerify?.let { (op, failedFlag) ->
-            val outcome = verifyDeleteSelection(failedFlag)
+            val outcome = verifyDeleteSelection(op)
             if (outcome == Outcome.DEFERRED ||
-                (outcome == Outcome.READBACK_NULL && failedFlag)
+                outcome == Outcome.DEFERRED_AFTER_REPAIR ||
+                outcome == Outcome.READBACK_NULL
             ) {
                 pending.add(
                     Pending(
@@ -721,57 +685,338 @@ private class Sim(
                 )
             }
         }
+        if (ops.isNotEmpty() && carriedPending.isNotEmpty()) {
+            for (item in carriedPending) {
+                if (!applyOpsToPendingSuffix(item, ops)) {
+                    pending.remove(item)
+                    det.removeDeferredRepair(item.batchId)
+                }
+            }
+            if (carriedPending.any {
+                    it in pending && it.suffixKnown &&
+                        (it.suffix.length >= 2 ||
+                            it.suffix.any { ch ->
+                                !ch.isLetterOrDigit()
+                            })
+                }
+            ) {
+                retryPending()
+            }
+        }
     }
 
-    private fun verifyDeleteSelection(
-        commandFailed: Boolean,
-        isPendingRetry: Boolean = false,
-    ): Outcome {
-        val selected = staleSelectedOnce?.also {
-            staleSelectedOnce = null
-        } ?: if (selectedNullOnce) {
-            selectedNullOnce = false
-            null
-        } else {
-            text.substring(selStart, selEnd)
+
+    // Mirror editor that cho repair inline cua Service:
+    // batch delete+commit ghi echo tung buoc, repair
+    // failure transient thi ca batch khong lam.
+    private var repairBlockFailed = false
+    inner class FakeIc {
+        fun deleteSurroundingText(
+            count: Int, after: Int,
+        ): Boolean {
+            if (!repairBlockFailed && count > 0) {
+                val oldS = selStart
+                val oldE = selEnd
+                deleteBeforeSelection(count)
+                record(oldS, oldE)
+            }
+            return true
         }
-        fun delSelection(): Outcome {
-            val oldS = selStart
-            val oldE = selEnd
-            if (selStart < selEnd) {
-                text.delete(selStart, selEnd)
-                selEnd = selStart
+        fun commitText(
+            textToCommit: CharSequence, cursor: Int,
+        ): Boolean {
+            if (!repairBlockFailed &&
+                textToCommit.isNotEmpty()
+            ) {
+                val oldS = selStart
+                val oldE = selEnd
+                commitAtSelection(textToCommit.toString())
+                record(oldS, oldE)
+            }
+            return true
+        }
+    }
+    private val ic = FakeIc()
+    private fun safeBeginBatchEdit(ic: FakeIc) {
+        repairAttempts++
+        repairBlockFailed = repairFailuresRemaining > 0
+        if (repairBlockFailed) repairFailuresRemaining--
+    }
+    private fun safeEndBatchEdit(ic: FakeIc) {
+        repairBlockFailed = false
+    }
+    private fun safeSelectedText(): String? =
+        staleSelectedOnce?.also { staleSelectedOnce = null }
+            ?: if (selectedNullOnce) {
+                selectedNullOnce = false
+                null
             } else {
-                deleteBeforeSelection(1)
+                text.substring(selStart, selEnd)
             }
-            record(oldS, oldE)
-            return Outcome.DONE
-        }
-        if (selected != null) {
-            if (selected.isEmpty()) return Outcome.DONE
-            if (!isPendingRetry) {
-                det.noteDeferredRepair(
-                    det.lastCreatedBatchId(),
-                    selEnd, selStart, selStart,
-                )
-                return Outcome.DEFERRED
-            }
-            return delSelection()
-        }
+    private fun readSelectionRange(): Pair<Int, Int>? =
         if (rangeNullOnce) {
             rangeNullOnce = false
-            return Outcome.READBACK_NULL
+            null
+        } else {
+            selStart to selEnd
         }
-        if (selEnd <= selStart) return Outcome.DONE
-        if (!isPendingRetry) {
-            det.noteDeferredRepair(
-                det.lastCreatedBatchId(),
-                selEnd, selStart, selStart,
-            )
-            return Outcome.DEFERRED
+    private fun sendDelKey() {
+        val oldS = selStart
+        val oldE = selEnd
+        if (selStart < selEnd) {
+            text.delete(selStart, selEnd)
+            selEnd = selStart
+        } else {
+            deleteBeforeSelection(1)
         }
-        return delSelection()
+        record(oldS, oldE)
     }
+    private fun abandonTokenSim() {
+        pending.clear()
+        det.clearDeferredRepair()
+        det.abandonToken()
+        raw.clear()
+    }
+    /** Mirror Handler settle sau khi dung go. */
+    fun settlePending() {
+        if (pending.isEmpty()) return
+        retryPending(settle = true)
+        if (pending.isNotEmpty() &&
+            pending.all { it.settleAttempts >= 4 }
+        ) {
+            pending.clear()
+            det.clearDeferredRepair()
+        }
+        deliverEchoes()
+    }
+    private fun settlePendingBeforeSend() {
+        retryPending(beforeSend = true)
+    }
+
+    private fun retryPending(
+        settle: Boolean = false,
+        beforeSend: Boolean = false,
+    ): Boolean {
+        if (retryingPending ||
+            pending.isEmpty()
+        ) {
+            return true
+        }
+        retryingPending = true
+        var blocked = false
+        try {
+            var passes = 0
+            while (pending.isNotEmpty() &&
+                passes < 2
+            ) {
+                passes++
+                val items = pending.toList()
+                pending.clear()
+                var resolvedAny = false
+                for (item in items) {
+                    if (settle) item.settleAttempts++
+                    val outcome = when (val op = item.op) {
+                        is DeterministicEditor.Op.Replace ->
+                            verifyReplace(op, item.commandFailed,
+                                item.expectedCursor,
+                                item.batchId,
+                                isPendingRetry = true,
+                                pendingItem = item,
+                                settleAttempt =
+                                if (settle) {
+                                    item.settleAttempts
+                                } else {
+                                    0
+                                },
+                                beforeSend = beforeSend,
+                            )
+                        is DeterministicEditor.Op.Append ->
+                            verifyAppend(op, item.commandFailed,
+                                item.expectedCursor,
+                                item.batchId,
+                                isPendingRetry = true,
+                                pendingItem = item,
+                                settleAttempt =
+                                if (settle) {
+                                    item.settleAttempts
+                                } else {
+                                    0
+                                },
+                                beforeSend = beforeSend,
+                            )
+                        is DeterministicEditor.Op.DeleteBefore ->
+                            verifyDelete(op, item.commandFailed,
+                                item.batchId,
+                                isPendingRetry = true,
+                                pendingItem = item,
+                                settleAttempt =
+                                if (settle) {
+                                    item.settleAttempts
+                                } else {
+                                    0
+                                },
+                                beforeSend = beforeSend,
+                            )
+                        is DeterministicEditor.Op.DeleteSelection ->
+                            verifyDeleteSelection(op,
+                                isPendingRetry = true,
+                                settleAttempt =
+                                if (settle) {
+                                    item.settleAttempts
+                                } else {
+                                    0
+                                },
+                                beforeSend = beforeSend,
+                            )
+                    }
+                    when (outcome) {
+                        Outcome.DONE -> {
+                            resolvedAny = true
+                            det.removeDeferredRepair(
+                                item.batchId,
+                            )
+                        }
+                        Outcome.DEFERRED,
+                        Outcome.READBACK_NULL -> {
+                            item.deferrals++
+                            if (item.deferrals <= 16 &&
+                                item.suffix.length <= 64
+                            ) {
+                                pending.add(item)
+                            } else {
+                                det
+                                    .removeDeferredRepair(
+                                        item.batchId,
+                                    )
+                            }
+                        }
+                        Outcome
+                            .DEFERRED_AFTER_REPAIR -> {
+                            item.repairAttempts++
+                            item.deferrals++
+                            pending.add(item)
+                        }
+                        Outcome.ABANDONED -> {
+                            blocked = true
+                            det.removeDeferredRepair(
+                                item.batchId,
+                            )
+                        }
+                    }
+                }
+                if (!resolvedAny) break
+            }
+            if (pending.isEmpty()) {
+                det.clearDeferredRepair()
+            }
+        } finally {
+            retryingPending = false
+        }
+        return !blocked
+    }
+
+    /**
+     * Handler settle khi user dung go: retry pending,
+     * con mo ho thi hen lai toi da 4 lan settle roi bo
+     * pending (khong repair mu vinh vien, khong chan
+     * phim). Diverged/gui+xoa thi huy, khong hoi chu.
+     */
+
+    private fun pendingIntendedDisplay(
+        op: DeterministicEditor.Op,
+    ): String = when (op) {
+        is DeterministicEditor.Op.Replace -> op.newDisplay
+        is DeterministicEditor.Op.Append -> op.newDisplay
+        is DeterministicEditor.Op.DeleteBefore ->
+            if (op.tailBefore.endsWith(op.deletedText) &&
+                op.deletedText.isNotEmpty()
+            ) {
+                op.tailBefore.dropLast(op.deletedText.length)
+            } else {
+                op.tailBefore
+            }
+        is DeterministicEditor.Op.DeleteSelection -> ""
+    }
+
+
+    private fun applyOpsToPendingSuffix(
+        item: Pending,
+        ops: List<DeterministicEditor.Op>,
+    ): Boolean {
+        val intended = pendingIntendedDisplay(item.op)
+        var tail = intended + item.suffix
+        for (op in ops) {
+            when (op) {
+                is DeterministicEditor.Op.Append -> {
+                    if (item.op is
+                        DeterministicEditor.Op.DeleteSelection
+                    ) {
+                        // Go tiep thay vung chon con lai
+                        // hoac chen tai con tro da xoa:
+                        // pending DEL bi supersede, DEL
+                        // sau se xoa nham ky tu moi.
+                        return false
+                    }
+                    if (op.selectionLength > 0) {
+                        item.suffixKnown = false
+                    } else {
+                        tail += op.text
+                    }
+                }
+                is DeterministicEditor.Op.Replace -> {
+                    when {
+                        op.oldDisplay.isNotEmpty() &&
+                            tail.endsWith(op.oldDisplay) -> {
+                            tail = tail.dropLast(
+                                op.oldDisplay.length,
+                            ) + op.newDisplay
+                            if (!tail.startsWith(intended)) {
+                                // Op sau bien doi/ghi de ca
+                                // vung pending (finalize/
+                                // tone tren token chua
+                                // pending): verify op sau
+                                // chiu dang cuoi.
+                                return false
+                            }
+                        }
+                        op.oldDisplay.isEmpty() ->
+                            tail += op.text
+                        else -> item.suffixKnown = false
+                    }
+                }
+                is DeterministicEditor.Op.DeleteBefore -> {
+                    if (tail.length >= op.count) {
+                        tail = tail.dropLast(op.count)
+                        if (tail.length < intended.length) {
+                            return false
+                        }
+                    } else {
+                        return false
+                    }
+                }
+                is DeterministicEditor.Op.DeleteSelection ->
+                    item.suffixKnown = false
+            }
+        }
+        item.suffix = if (tail.startsWith(intended)) {
+            tail.drop(intended.length)
+        } else {
+            item.suffixKnown = false
+            item.suffix
+        }
+        return item.suffix.length <= 64
+    }
+
+    /**
+     * Retry pending FIFO, toi da 2 pass khi mot pending
+     * giai quyet mo duong cho pending truoc (suffix cua
+     * pending truoc chua dang intended cua pending sau).
+     * DEFERRED/READBACK_NULL carry qua op ke, chi
+     * ABANDONED chan op moi. [settle] = Handler hen sau
+     * khi dung go, [beforeSend] = Enter gui: chi repair
+     * khi chung minh duoc, mo ho thi giu pending cho
+     * caller huy truoc action, khong nhan doi/resurrect.
+     */
 
     private fun repairDeleteCommit(
         deleteCount: Int,
@@ -799,58 +1044,263 @@ private class Sim(
 
     private fun verifyReplace(
         op: DeterministicEditor.Op.Replace,
-        commandFailed: Boolean,
-        expectedOverride: Int? = null,
+        commandFailed: Boolean = false,
+        expectedCursorOverride: Int? = null,
         batchId: Int? = null,
         isPendingRetry: Boolean = false,
+        pendingItem: Pending? = null,
+        settleAttempt: Int = 0,
+        beforeSend: Boolean = false,
     ): Outcome {
-        val expectedPos = expectedOverride ?: det.expectedCursor
-        val detAtStart = det.expectedCursor
+        // v7.13 vong 3 pending-retry settle tan goc:
+        // verdict novel (partial/marker dao/corrupted/
+        // commit-swallowed) la bang chung fresh repair
+        // ngay o retry; verdict mo ho NOT_DONE (snapshot
+        // = display truoc op) co the stale che loi that
+        // hoac loi that chua lam, chi repair khi suffix
+        // co dau phan cach chung minh fresh hoac settle
+        // lan 2 sau khi dung go. Chua chung minh thi
+        // carry pending qua space/Enter/phim ke.
+        val suffix = pendingItem?.suffix ?: ""
+        val suffixKnown = pendingItem?.suffixKnown ?: true
+        val expectedCursorPos = expectedCursorOverride
+            ?: det.expectedCursor
+        val detCursorAtStart = det.expectedCursor
         fun currentExpected(): Int =
-            if (detAtStart >= 0 && expectedPos >= 0) {
-                expectedPos + (det.expectedCursor - detAtStart)
+            if (suffix.isNotEmpty()) {
+                expectedCursorPos
+            } else if (detCursorAtStart >= 0 &&
+                expectedCursorPos >= 0
+            ) {
+                expectedCursorPos +
+                    (det.expectedCursor - detCursorAtStart)
             } else {
-                expectedPos
+                expectedCursorPos
             }
         val window = maxOf(
             det.nfdLength(op.newDisplay),
             det.nfdLength(op.oldDisplay) +
                 det.nfdLength(op.text),
-        ) + 2
+        ) + det.nfdLength(suffix) + 2
+        var suffixRawLen = 0
+        var suffixProven = false
+        var lastCore: Snap? = null
+        var lastFull: Snap? = null
         fun classify(
-            snap: Snap,
+            snapshot: Snap,
             failed: Boolean = commandFailed,
-        ) = det.classifyReplaceReadback(
-            snap.text, op, snap.cursor, currentExpected(),
-            failed, notDonePossible = true,
-        )
-        var snap = readSnapshot(window)
+        ): DeterministicEditor.ReadbackVerdict {
+            lastFull = snapshot
+            val core = if (suffix.isEmpty()) {
+                suffixRawLen = 0
+                suffixProven = false
+                snapshot
+            } else {
+                val rawLen = if (suffixKnown) {
+                    det.suffixActualLength(
+                        snapshot.text, suffix,
+                    )
+                } else {
+                    null
+                } ?: run {
+                    suffixRawLen = 0
+                    suffixProven = false
+                    lastCore = snapshot
+                    return DeterministicEditor
+                        .ReadbackVerdict.UNKNOWN
+                }
+                suffixRawLen = rawLen
+                // Suffix go sau op: snapshot stale truoc
+                // op khong chua suffix dai >=2 hoac co dau
+                // phan cach; cursor core trong classify
+                // chan trung hop hau to cu.
+                suffixProven = suffix.length >= 2 ||
+                    suffix.any { !it.isLetterOrDigit() }
+                Snap(
+                    snapshot.text.dropLast(rawLen),
+                    if (snapshot.cursor >= 0) {
+                        snapshot.cursor - rawLen
+                    } else {
+                        -1
+                    },
+                )
+            }
+            lastCore = core
+            return det.classifyReplaceReadback(
+                core.text, op,
+                actualCursor = core.cursor,
+                expectedCursorPos = currentExpected(),
+                commandFailed = failed,
+                notDonePossible = true,
+            )
+        }
+        var snapshot = readSnapshot(window)
             ?: return Outcome.READBACK_NULL
-        var verdict = classify(snap)
+        var verdict = classify(snapshot)
+        snapshot = lastCore ?: snapshot
         fun deferred(): Outcome {
+            val displayStart = currentExpected() -
+                det.editorTextLength(op.newDisplay)
+            val prefixLen = (op.newDisplay.length -
+                op.text.length).coerceIn(
+                    0, op.oldDisplay.length,
+                )
             det.noteDeferredRepair(
                 batchId ?: det.lastCreatedBatchId(),
-                snap.cursor,
-                currentExpected(),
+                snapshot.cursor + suffixRawLen,
+                currentExpected() +
+                    det.editorTextLength(suffix),
                 currentExpected() -
                     det.editorTextLength(op.newDisplay) +
                     det.editorTextLength(op.oldDisplay),
+                possibleMin = displayStart +
+                    det.editorTextLength(
+                        op.oldDisplay.substring(0, prefixLen),
+                    ),
+                possibleMax = displayStart + maxOf(
+                    det.editorTextLength(op.oldDisplay) + 1,
+                    det.editorTextLength(
+                        op.oldDisplay + op.text,
+                    ),
+                    det.editorTextLength(op.newDisplay),
+                ) + suffixRawLen + 2,
             )
             return Outcome.DEFERRED
         }
+        fun noteDelayedRepair() {
+            det.noteDelayedRepairEcho(
+                batchId ?: -1,
+                currentExpected() -
+                    det.editorTextLength(op.newDisplay),
+                currentExpected() +
+                    det.editorTextLength(suffix),
+                currentExpected() +
+                    det.editorTextLength(suffix),
+            )
+        }
+        fun deferredAfterRepair(): Outcome {
+            noteDelayedRepair()
+            deferred()
+            return Outcome.DEFERRED_AFTER_REPAIR
+        }
+        fun provenFresh(): Boolean =
+            suffixProven ||
+                (settleAttempt >= 2 && !beforeSend)
+        fun withSuffix(
+            plan: DeterministicEditor.RepairPlan,
+        ): DeterministicEditor.RepairPlan =
+            if (suffix.isEmpty()) {
+                plan
+            } else {
+                plan.copy(
+                    deleteCount = plan.deleteCount +
+                        suffixRawLen,
+                    text = plan.text + suffix,
+                    actualCursor = if (plan.actualCursor >= 0) {
+                        plan.actualCursor + suffixRawLen
+                    } else {
+                        -1
+                    },
+                    expectedCursor =
+                    if (plan.expectedCursor >= 0) {
+                        plan.expectedCursor +
+                            det.editorTextLength(suffix)
+                    } else {
+                        -1
+                    },
+                    actualDisplay = plan.actualDisplay + suffix,
+                    expectedDisplay =
+                    plan.expectedDisplay + suffix,
+                )
+            }
+        // v7.5: mo rong cua so lay con tro that cho MOI
+        // verdict chua OK khi chua biet con tro, khong chi
+        // UNKNOWN: verdict repair dua hau to ngan (tien to
+        // chung rong cua rewrite modifier dau token) tung
+        // sua nham partial "w" thanh "wwh" o van ban dai
+        // hon cua so hau kiem.
+        fun settleRegionRepair(): Outcome? {
+            // Snapshot thieu suffix/unknown form o settle
+            // lan 2: vung thuc te tu displayStart toi con
+            // tro khac intended tail thi repair tron vung
+            // (cook mat sach chu do delete op an vao text
+            // thieu), khong bo pending de chu sai.
+            if (!provenFresh() ||
+                (pendingItem?.repairAttempts ?: 0) >= 1
+            ) {
+                return null
+            }
+            val intended = op.newDisplay + suffix
+            val oldRegion = op.oldDisplay + suffix
+            val displayStart = currentExpected() -
+                    det.editorTextLength(op.newDisplay)
+            val fullSnapshot = lastFull ?: snapshot
+            val actualCursor = fullSnapshot.cursor
+            if (displayStart < 0 || actualCursor < 0) {
+                return null
+            }
+            val regionLen = actualCursor - displayStart
+            if (regionLen < 0 ||
+                regionLen >
+                det.nfdLength(intended) + 4 ||
+                fullSnapshot.text.length < regionLen
+            ) {
+                return null
+            }
+            val actualRegion = fullSnapshot.text.takeLast(
+                regionLen,
+            )
+            if (det.nfc(actualRegion) == oldRegion &&
+                verdict.name == "NOT_DONE"
+            ) {
+                // Dang ambiguous that: repair thuong
+                // theo op, khong repair tron vung.
+                return null
+            }
+            if (det.nfc(actualRegion) == intended) {
+                return Outcome.DONE
+            }
+            pendingItem?.lastRepairVerdict = "REGION"
+            noteDelayedRepair()
+            safeBeginBatchEdit(ic)
+            try {
+                if (regionLen > 0) {
+                    try {
+                        ic.deleteSurroundingText(regionLen, 0)
+                    } catch (e: Exception) {
+                    }
+                }
+                try {
+                    ic.commitText(intended, 1)
+                } catch (e: Exception) {
+                }
+            } finally {
+                safeEndBatchEdit(ic)
+            }
+            deferred()
+            return Outcome.DEFERRED_AFTER_REPAIR
+        }
         if (verdict !=
             DeterministicEditor.ReadbackVerdict.OK &&
-            snap.cursor < 0 && expectedPos >= 0 &&
-            snap.text.length >= window
+            snapshot.cursor < 0 &&
+            expectedCursorPos >= 0 &&
+            snapshot.text.length >= window
         ) {
-            readSnapshot(expectedPos + window)?.let {
+            // Mo ho + van ban dai hon cua so hau to: mo rong
+            // cua so toi con tro ky vong khong tran de lay
+            // con tro thuc te.
+            val expandedWindow = expectedCursorPos + window
+            readSnapshot(expandedWindow)?.let {
                 val expandedVerdict = classify(it)
+                // v7.5 vong 2: mo rong xau di thanh UNKNOWN
+                // thi giu verdict/anh chup dau da chung minh
+                // repair, khong bo repair vi cua so dai.
                 if (expandedVerdict !=
                     DeterministicEditor.ReadbackVerdict.UNKNOWN ||
                     verdict ==
                     DeterministicEditor.ReadbackVerdict.UNKNOWN
                 ) {
-                    snap = it
+                    snapshot = lastCore ?: it
                     verdict = expandedVerdict
                 }
             }
@@ -858,12 +1308,13 @@ private class Sim(
         val repairVerdicts = setOf(
             DeterministicEditor.ReadbackVerdict.NOT_DONE,
             DeterministicEditor.ReadbackVerdict.PARTIAL,
-            DeterministicEditor.ReadbackVerdict.DELETE_SWALLOWED,
-            DeterministicEditor.ReadbackVerdict.COMMIT_SWALLOWED,
+            DeterministicEditor.ReadbackVerdict
+                .DELETE_SWALLOWED,
+            DeterministicEditor.ReadbackVerdict
+                .COMMIT_SWALLOWED,
         )
-        if (verdict ==
-            DeterministicEditor.ReadbackVerdict.UNKNOWN ||
-            verdict in repairVerdicts
+        if (verdict == DeterministicEditor.ReadbackVerdict
+                .UNKNOWN || verdict in repairVerdicts
         ) {
             var extractedConfirmed = false
             val extracted = extractedSnapshot(window)
@@ -872,10 +1323,11 @@ private class Sim(
                 if (extractedVerdict ==
                     DeterministicEditor.ReadbackVerdict.OK
                 ) {
+                    // Readback stale, lenh da lam that.
                     return Outcome.DONE
                 }
                 if (extractedVerdict in repairVerdicts) {
-                    snap = extracted
+                    snapshot = lastCore ?: extracted
                     verdict = extractedVerdict
                     extractedConfirmed = true
                 }
@@ -883,22 +1335,101 @@ private class Sim(
             if (verdict ==
                 DeterministicEditor.ReadbackVerdict.UNKNOWN
             ) {
-                return Outcome.DONE
+                // Snapshot khong chua suffix/unknown form:
+                // stale chua settle thi carry, settle lan
+                // 2/Enter gui thi bo, khong repair mu.
+                settleRegionRepair()?.let { return it }
+                return if (!isPendingRetry ||
+                    settleAttempt >= 2 || beforeSend
+                ) {
+                    Outcome.DONE
+                } else {
+                    deferred()
+                }
             }
             if (!isPendingRetry &&
                 verdict == DeterministicEditor.ReadbackVerdict
                     .NOT_DONE &&
                 (commandFailed || !extractedConfirmed)
             ) {
+                // NOT_DONE chua co extracted xac nhan (hoac
+                // lenh false/throw) hoan ngay, khong can
+                // confirm. Verdict con lai di qua confirm
+                // ben duoi: luot dau khong OK deu hoan
+                // pending (stale sau), repair echo chen
+                // dung vi tri batch goc nen thu tu echo
+                // batch ke tiep khong bi pha.
                 return deferred()
             }
         }
-        if (verdict !in repairVerdicts) return Outcome.DONE
-        // v7.13 vong 2 mirror Service stale sau: luot
-        // dau chi confirm OK moi DONE, cung verdict/
-        // khac/UNKNOWN/null/throw deu DEFERRED pending;
-        // pending retry settle confirm OK khong repair,
-        // verdict repair thi repair theo anh moi nhat.
+        if (verdict !in repairVerdicts) {
+            return Outcome.DONE
+        }
+        if (isPendingRetry &&
+            (pendingItem?.repairAttempts ?: 0) >= 1 &&
+            (verdict == DeterministicEditor.ReadbackVerdict
+                .NOT_DONE ||
+                verdict.name ==
+                pendingItem?.lastRepairVerdict)
+        ) {
+            // Da repair 1 lan, verdict lap lai co the la
+            // snapshot stale sau repair: bo pending thay
+            // vi repair lai nhan doi/xoa thua.
+            return Outcome.DONE
+        }
+        if (verdict == DeterministicEditor.ReadbackVerdict
+                .NOT_DONE && isPendingRetry &&
+            !provenFresh()
+        ) {
+            return deferred()
+        }
+        fun repairDeleteCommit(
+            deleteCount: Int,
+            text: String,
+        ) {
+            // Repair giu suffix da go sau op: xoa ca
+            // suffix thuc te roi commit lai dung thu tu.
+            val totalDelete = deleteCount + suffixRawLen
+            val totalText = text + suffix
+            safeBeginBatchEdit(ic)
+            try {
+                if (totalDelete > 0) {
+                    try {
+                        ic.deleteSurroundingText(totalDelete, 0)
+                    } catch (e: Exception) {
+                        // Doc lai ben duoi quyet dinh retry.
+                    }
+                }
+                if (totalText.isNotEmpty() ||
+                    op.selectionLength > 0
+                ) {
+                    try {
+                        ic.commitText(totalText, 1)
+                    } catch (e: Exception) {
+                        // Doc lai ben duoi quyet dinh retry.
+                    }
+                }
+            } finally {
+                safeEndBatchEdit(ic)
+            }
+        }
+        // v7.13 vong 2 rule chung stale sau: anh chup
+        // trong cung mot luot op (readback + extracted +
+        // confirm) co the cung stale theo thoi gian du
+        // cung verdict, confirm null/throw cung khong
+        // chung minh duoc loi that. Luot dau chi DONE khi
+        // confirm OK (editor da settle, lenh lam that);
+        // moi ket qua con lai (cung verdict/khac/UNKNOWN/
+        // null/throw) DEFERRED sang pending retry o
+        // op/phim sau, khong repair ngay nhan doi chu.
+        // Pending retry da qua ranh gioi op (editor
+        // settle): confirm OK thi khong repair, confirm
+        // verdict repair thi repair theo anh chup moi
+        // nhat, confirm null/khac thi repair theo
+        // snapshot+extracted o ranh gioi settle.
+        if (verdict.name == "NOT_DONE" && provenFresh()) {
+            settleRegionRepair()?.let { return it }
+        }
         run {
             val confirm = readSnapshot(window)
             if (confirm != null) {
@@ -910,12 +1441,28 @@ private class Sim(
                     !isPendingRetry ->
                         return deferred()
                     confirmVerdict in repairVerdicts -> {
-                        snap = confirm
+                        snapshot = lastCore ?: confirm
                         verdict = confirmVerdict
+                        if (verdict ==
+                            DeterministicEditor.ReadbackVerdict
+                                .NOT_DONE && !provenFresh()
+                        ) {
+                            return deferred()
+                        }
                     }
-                    else -> Unit
+                    else -> {
+                        if (verdict ==
+                            DeterministicEditor.ReadbackVerdict
+                                .NOT_DONE && !provenFresh()
+                        ) {
+                            return deferred()
+                        }
+                    }
                 }
-            } else if (!isPendingRetry) {
+            } else if (!isPendingRetry ||
+                (verdict == DeterministicEditor.ReadbackVerdict
+                    .NOT_DONE && !provenFresh())
+            ) {
                 return deferred()
             }
         }
@@ -923,8 +1470,26 @@ private class Sim(
         var deleteSwallowedNoted = false
         var partialNoted = false
         while (verdict in repairVerdicts) {
-            if (attempts >= 3) {
-                val extracted = extractedSnapshot(window)
+            if (attempts >= 1) {
+                // Mot repair moi luot: doc lai con verdict
+                // repair co the stale sau repair, carry
+                // pending thay vi repair lai nhan doi.
+                val extracted =
+                    extractedSnapshot(window)
+                if (extracted != null &&
+                    classify(extracted) ==
+                    DeterministicEditor.ReadbackVerdict.OK
+                ) {
+                    noteDelayedRepair()
+                    return Outcome.DONE
+                }
+                return deferredAfterRepair()
+            }
+            if (attempts >= maxRepairAttempts) {
+                // Extracted OK o luot cuoi chan abandon oan
+                // khi anh chup sau repair stale.
+                val extracted =
+                    extractedSnapshot(window)
                 if (extracted != null &&
                     classify(extracted) ==
                     DeterministicEditor.ReadbackVerdict.OK
@@ -943,29 +1508,38 @@ private class Sim(
                     }
                     return Outcome.DONE
                 }
-                det.abandonToken(); raw.clear()
-                pending.clear()
+                abandonTokenSim()
                 return Outcome.ABANDONED
             }
+            // Hoc dang mot lan khi da quyet dinh repair
+            // that (classify verdict repair khong tu hoc,
+            // idempotent - xem DeterministicEditor
+            // .noteReadbackForm), dich plan theo delta hoc.
             when (verdict) {
-                DeterministicEditor.ReadbackVerdict.NOT_DONE -> {
-                    det.noteReadbackForm(snap.text, op.oldDisplay)
+                DeterministicEditor.ReadbackVerdict
+                    .NOT_DONE -> {
+                    det.noteReadbackForm(
+                        snapshot.text, op.oldDisplay,
+                    )
                     repairDeleteCommit(
                         det.actualDeletedSuffixLength(
-                            snap.text, op,
+                            snapshot.text, op,
                         ),
-                        op.text, op.selectionLength,
+                        op.text,
                     )
                 }
                 DeterministicEditor.ReadbackVerdict
                     .DELETE_SWALLOWED -> {
-                    val rawPlan = det.deleteSwallowedRepairPlan(
-                        snap.text, op, currentExpected(),
-                    )
+                    val rawPlan =
+                        det.deleteSwallowedRepairPlan(
+                            snapshot.text, op,
+                            currentExpected(),
+                        )
                     val plan = det.shiftRepairPlan(
                         rawPlan,
                         det.noteReadbackForm(
-                            snap.text, op.oldDisplay + op.text,
+                            snapshot.text,
+                            op.oldDisplay + op.text,
                             op.newDisplay,
                         ),
                     )
@@ -975,7 +1549,6 @@ private class Sim(
                         plan.deleteCount - tailLength
                     repairDeleteCommit(
                         plan.deleteCount, op.text,
-                        op.selectionLength,
                     )
                     if (plan.oldCursor >= 0 &&
                         !deleteSwallowedNoted
@@ -993,44 +1566,55 @@ private class Sim(
                 DeterministicEditor.ReadbackVerdict
                     .COMMIT_SWALLOWED -> {
                     det.noteReadbackForm(
-                        snap.text,
+                        snapshot.text,
                         op.newDisplay.dropLast(op.text.length),
                     )
-                    repairDeleteCommit(
-                        0, op.text, op.selectionLength,
-                    )
+                    repairDeleteCommit(0, op.text)
                 }
-                DeterministicEditor.ReadbackVerdict.PARTIAL -> {
+                DeterministicEditor.ReadbackVerdict
+                    .PARTIAL -> {
                     val rawPlan = det.partialReplaceRepair(
-                        snap.text, op, snap.cursor,
+                        snapshot.text, op,
+                        snapshot.cursor,
                         currentExpected(), true,
                     ) ?: return Outcome.DONE
                     val plan = det.shiftRepairPlan(
                         rawPlan,
                         det.noteReadbackForm(
-                            snap.text, rawPlan.actualDisplay,
+                            snapshot.text, rawPlan.actualDisplay,
                             op.newDisplay,
                         ),
                     )
                     repairDeleteCommit(
                         plan.deleteCount, plan.text,
-                        op.selectionLength,
                     )
-                    if (plan.oldCursor >= 0 && !partialNoted) {
+                    if (plan.oldCursor >= 0 &&
+                        !partialNoted
+                    ) {
                         partialNoted = true
-                        det.noteRepairEcho(plan, batchId)
+                        det.noteRepairEcho(withSuffix(plan), batchId)
                     }
                 }
                 else -> return Outcome.DONE
             }
+            pendingItem?.lastRepairVerdict = verdict.name
             attempts++
             val after = readSnapshot(window)
                 ?: return Outcome.READBACK_NULL
-            snap = after
             verdict = classify(after, failed = true)
-            if (verdict in repairVerdicts && attempts < 3) {
+            snapshot = lastCore ?: after
+            if (verdict in repairVerdicts &&
+                attempts < maxRepairAttempts
+            ) {
+                // Retry transient chi khi extracted tuoi
+                // xac nhan con loi (lenh true repair ngay)
+                // hoac da hoan mot vong pending (doc lai o
+                // op sau la bang chung thu hai). Extracted
+                // OK = anh chup sau repair stale, khong
+                // repair tiep nhan doi.
                 var confirmed = false
-                val extracted = extractedSnapshot(window)
+                val extracted =
+                    extractedSnapshot(window)
                 if (extracted != null) {
                     val extractedVerdict =
                         classify(extracted, failed = true)
@@ -1040,7 +1624,7 @@ private class Sim(
                         return Outcome.DONE
                     }
                     if (extractedVerdict in repairVerdicts) {
-                        snap = extracted
+                        snapshot = lastCore ?: extracted
                         verdict = extractedVerdict
                         confirmed = true
                     }
@@ -1053,55 +1637,241 @@ private class Sim(
                 }
             }
         }
+        if (attempts >= 1) noteDelayedRepair()
         return Outcome.DONE
     }
 
+    /**
+     * Hau kiem Append moi do dai van ban (vong 5): boundary/
+     * verifyAlways + text dai + thay vung chon + dau chua hoc
+     * deu vao day ca khi lenh tra true. True-not-do chi
+     * repair khi extracted tuoi xac nhan; false/throw repair
+     * verdict hoan sang op sau (stale ca hai duong doc nhan
+     * doi cc); pending retry doc lai con loi moi repair,
+     * retry toi da [maxRepairAttempts] lan chung minh bang
+     * anh chup tuoi.
+     */
     private fun verifyAppend(
         op: DeterministicEditor.Op.Append,
-        commandFailed: Boolean,
-        expectedOverride: Int? = null,
+        commandFailed: Boolean = false,
+        expectedCursorOverride: Int? = null,
         batchId: Int? = null,
         isPendingRetry: Boolean = false,
+        pendingItem: Pending? = null,
+        settleAttempt: Int = 0,
+        beforeSend: Boolean = false,
     ): Outcome {
         if (op.text.isEmpty()) return Outcome.DONE
-        val expectedPos = expectedOverride ?: det.expectedCursor
-        val detAtStart = det.expectedCursor
+        // Vong 3: nhu Replace, NOT_DONE mo ho carry qua
+        // boundary toi suffix proof/settle lan 2, PARTIAL
+        // novel repair o retry, repair giu suffix.
+        val suffix = pendingItem?.suffix ?: ""
+        val suffixKnown = pendingItem?.suffixKnown ?: true
+        val expectedCursorPos = expectedCursorOverride
+            ?: det.expectedCursor
+        val detCursorAtStart = det.expectedCursor
         fun currentExpected(): Int =
-            if (detAtStart >= 0 && expectedPos >= 0) {
-                expectedPos + (det.expectedCursor - detAtStart)
+            if (suffix.isNotEmpty()) {
+                expectedCursorPos
+            } else if (detCursorAtStart >= 0 &&
+                expectedCursorPos >= 0
+            ) {
+                expectedCursorPos +
+                    (det.expectedCursor - detCursorAtStart)
             } else {
-                expectedPos
+                expectedCursorPos
             }
         val window = det.nfdLength(op.text) +
             det.nfdLength(op.newDisplay) +
-            det.nfdLength(op.oldDisplay) + 2
+            det.nfdLength(op.oldDisplay) +
+            det.nfdLength(suffix) + 2
+        var suffixRawLen = 0
+        var suffixProven = false
+        var lastCore: Snap? = null
+        var lastFull: Snap? = null
         fun classify(
-            snap: Snap,
+            snapshot: Snap,
             failed: Boolean = commandFailed,
-        ) = det.classifyAppendReadback(
-            snap.text, op, snap.cursor, currentExpected(),
-            failed, notDonePossible = true,
-        )
-        var snap = readSnapshot(window)
+        ): DeterministicEditor.AppendReadbackVerdict {
+            lastFull = snapshot
+            val core = if (suffix.isEmpty()) {
+                suffixRawLen = 0
+                suffixProven = false
+                snapshot
+            } else {
+                val rawLen = if (suffixKnown) {
+                    det.suffixActualLength(
+                        snapshot.text, suffix,
+                    )
+                } else {
+                    null
+                } ?: run {
+                    suffixRawLen = 0
+                    suffixProven = false
+                    lastCore = snapshot
+                    return DeterministicEditor
+                        .AppendReadbackVerdict.UNKNOWN
+                }
+                suffixRawLen = rawLen
+                // Suffix go sau op: snapshot stale truoc
+                // op khong chua suffix dai >=2 hoac co dau
+                // phan cach; cursor core trong classify
+                // chan trung hop hau to cu.
+                suffixProven = suffix.length >= 2 ||
+                    suffix.any { !it.isLetterOrDigit() }
+                Snap(
+                    snapshot.text.dropLast(rawLen),
+                    if (snapshot.cursor >= 0) {
+                        snapshot.cursor - rawLen
+                    } else {
+                        -1
+                    },
+                )
+            }
+            lastCore = core
+            return det.classifyAppendReadback(
+                core.text, op,
+                actualCursor = core.cursor,
+                expectedCursorPos = currentExpected(),
+                commandFailed = failed,
+                notDonePossible = true,
+            )
+        }
+        var snapshot = readSnapshot(window)
             ?: return Outcome.READBACK_NULL
-        var verdict = classify(snap)
+        var verdict = classify(snapshot)
+        snapshot = lastCore ?: snapshot
         fun deferred(): Outcome {
             det.noteDeferredRepair(
                 batchId ?: det.lastCreatedBatchId(),
-                snap.cursor,
-                currentExpected(),
+                snapshot.cursor + suffixRawLen,
+                currentExpected() +
+                    det.editorTextLength(suffix),
                 currentExpected() -
                     det.editorTextLength(op.newDisplay) +
                     det.editorTextLength(op.oldDisplay),
+                possibleMin = currentExpected() -
+                    det.editorTextLength(op.text),
+                possibleMax = currentExpected() +
+                    suffixRawLen + 2,
             )
             return Outcome.DEFERRED
         }
+        fun noteDelayedRepair() {
+            det.noteDelayedRepairEcho(
+                batchId ?: -1,
+                currentExpected() -
+                    det.editorTextLength(op.newDisplay),
+                currentExpected() +
+                    det.editorTextLength(suffix),
+                currentExpected() +
+                    det.editorTextLength(suffix),
+            )
+        }
+        fun deferredAfterRepair(): Outcome {
+            noteDelayedRepair()
+            deferred()
+            return Outcome.DEFERRED_AFTER_REPAIR
+        }
+        fun provenFresh(): Boolean =
+            suffixProven ||
+                (settleAttempt >= 2 && !beforeSend)
+        fun withSuffix(
+            plan: DeterministicEditor.RepairPlan,
+        ): DeterministicEditor.RepairPlan =
+            if (suffix.isEmpty()) {
+                plan
+            } else {
+                plan.copy(
+                    deleteCount = plan.deleteCount +
+                        suffixRawLen,
+                    text = plan.text + suffix,
+                    actualCursor = if (plan.actualCursor >= 0) {
+                        plan.actualCursor + suffixRawLen
+                    } else {
+                        -1
+                    },
+                    expectedCursor =
+                    if (plan.expectedCursor >= 0) {
+                        plan.expectedCursor +
+                            det.editorTextLength(suffix)
+                    } else {
+                        -1
+                    },
+                    actualDisplay = plan.actualDisplay + suffix,
+                    expectedDisplay =
+                    plan.expectedDisplay + suffix,
+                )
+            }
+        fun settleRegionRepair(): Outcome? {
+            // Snapshot thieu suffix/unknown form o settle
+            // lan 2: vung thuc te tu displayStart toi con
+            // tro khac intended tail thi repair tron vung
+            // (cook mat sach chu do delete op an vao text
+            // thieu), khong bo pending de chu sai.
+            if (!provenFresh() ||
+                (pendingItem?.repairAttempts ?: 0) >= 1
+            ) {
+                return null
+            }
+            val intended = op.newDisplay + suffix
+            val oldRegion = op.oldDisplay + suffix
+            val displayStart = currentExpected() -
+                    det.editorTextLength(op.newDisplay)
+            val fullSnapshot = lastFull ?: snapshot
+            val actualCursor = fullSnapshot.cursor
+            if (displayStart < 0 || actualCursor < 0) {
+                return null
+            }
+            val regionLen = actualCursor - displayStart
+            if (regionLen < 0 ||
+                regionLen >
+                det.nfdLength(intended) + 4 ||
+                fullSnapshot.text.length < regionLen
+            ) {
+                return null
+            }
+            val actualRegion = fullSnapshot.text.takeLast(
+                regionLen,
+            )
+            if (det.nfc(actualRegion) == oldRegion &&
+                verdict.name == "NOT_DONE"
+            ) {
+                // Dang ambiguous that: repair thuong
+                // theo op, khong repair tron vung.
+                return null
+            }
+            if (det.nfc(actualRegion) == intended) {
+                return Outcome.DONE
+            }
+            pendingItem?.lastRepairVerdict = "REGION"
+            noteDelayedRepair()
+            safeBeginBatchEdit(ic)
+            try {
+                if (regionLen > 0) {
+                    try {
+                        ic.deleteSurroundingText(regionLen, 0)
+                    } catch (e: Exception) {
+                    }
+                }
+                try {
+                    ic.commitText(intended, 1)
+                } catch (e: Exception) {
+                }
+            } finally {
+                safeEndBatchEdit(ic)
+            }
+            deferred()
+            return Outcome.DEFERRED_AFTER_REPAIR
+        }
         if (verdict !=
             DeterministicEditor.AppendReadbackVerdict.OK &&
-            snap.cursor < 0 && expectedPos >= 0 &&
-            snap.text.length >= window
+            snapshot.cursor < 0 &&
+            expectedCursorPos >= 0 &&
+            snapshot.text.length >= window
         ) {
-            readSnapshot(expectedPos + window)?.let {
+            val expandedWindow = expectedCursorPos + window
+            readSnapshot(expandedWindow)?.let {
                 val expandedVerdict = classify(it)
                 if (expandedVerdict !=
                     DeterministicEditor.AppendReadbackVerdict
@@ -1110,7 +1880,7 @@ private class Sim(
                     DeterministicEditor.AppendReadbackVerdict
                         .UNKNOWN
                 ) {
-                    snap = it
+                    snapshot = lastCore ?: it
                     verdict = expandedVerdict
                 }
             }
@@ -1119,8 +1889,8 @@ private class Sim(
             DeterministicEditor.AppendReadbackVerdict.NOT_DONE,
             DeterministicEditor.AppendReadbackVerdict.PARTIAL,
         )
-        if (verdict ==
-            DeterministicEditor.AppendReadbackVerdict.UNKNOWN ||
+        if (verdict == DeterministicEditor
+                .AppendReadbackVerdict.UNKNOWN ||
             verdict in repairVerdicts
         ) {
             var extractedConfirmed = false
@@ -1133,7 +1903,7 @@ private class Sim(
                     return Outcome.DONE
                 }
                 if (extractedVerdict in repairVerdicts) {
-                    snap = extracted
+                    snapshot = lastCore ?: extracted
                     verdict = extractedVerdict
                     extractedConfirmed = true
                 }
@@ -1141,22 +1911,51 @@ private class Sim(
             if (verdict ==
                 DeterministicEditor.AppendReadbackVerdict.UNKNOWN
             ) {
-                return Outcome.DONE
+                settleRegionRepair()?.let { return it }
+                return if (!isPendingRetry ||
+                    settleAttempt >= 2 || beforeSend
+                ) {
+                    Outcome.DONE
+                } else {
+                    deferred()
+                }
             }
             if (!isPendingRetry &&
                 verdict == DeterministicEditor
                     .AppendReadbackVerdict.NOT_DONE &&
                 (commandFailed || !extractedConfirmed)
             ) {
+                // NOT_DONE chua co extracted xac nhan (hoac
+                // lenh false/throw) hoan ngay, khong can
+                // confirm. Verdict con lai di qua confirm
+                // ben duoi: luot dau khong OK deu hoan
+                // pending (stale sau), repair echo chen
+                // dung vi tri batch goc nen thu tu echo
+                // batch ke tiep khong bi pha.
                 return deferred()
             }
         }
-        if (verdict !in repairVerdicts) return Outcome.DONE
-        // v7.13 vong 2 mirror Service stale sau: luot
-        // dau chi confirm OK moi DONE, cung verdict/
-        // khac/UNKNOWN/null/throw deu DEFERRED pending;
-        // pending retry settle confirm OK khong repair,
-        // verdict repair thi repair theo anh moi nhat.
+        if (verdict !in repairVerdicts) {
+            return Outcome.DONE
+        }
+        if (isPendingRetry &&
+            (pendingItem?.repairAttempts ?: 0) >= 1 &&
+            (verdict == DeterministicEditor
+                .AppendReadbackVerdict.NOT_DONE ||
+                verdict.name ==
+                pendingItem?.lastRepairVerdict)
+        ) {
+            return Outcome.DONE
+        }
+        if (verdict == DeterministicEditor
+                .AppendReadbackVerdict.NOT_DONE &&
+            isPendingRetry && !provenFresh()
+        ) {
+            return deferred()
+        }
+        if (verdict.name == "NOT_DONE" && provenFresh()) {
+            settleRegionRepair()?.let { return it }
+        }
         run {
             val confirm = readSnapshot(window)
             if (confirm != null) {
@@ -1168,20 +1967,50 @@ private class Sim(
                     !isPendingRetry ->
                         return deferred()
                     confirmVerdict in repairVerdicts -> {
-                        snap = confirm
+                        snapshot = lastCore ?: confirm
                         verdict = confirmVerdict
+                        if (verdict ==
+                            DeterministicEditor.AppendReadbackVerdict
+                                .NOT_DONE && !provenFresh()
+                        ) {
+                            return deferred()
+                        }
                     }
-                    else -> Unit
+                    else -> {
+                        if (verdict ==
+                            DeterministicEditor.AppendReadbackVerdict
+                                .NOT_DONE && !provenFresh()
+                        ) {
+                            return deferred()
+                        }
+                    }
                 }
-            } else if (!isPendingRetry) {
+            } else if (!isPendingRetry ||
+                (verdict == DeterministicEditor.AppendReadbackVerdict
+                    .NOT_DONE && !provenFresh())
+            ) {
                 return deferred()
             }
         }
         var attempts = 0
         var partialNoted = false
         while (verdict in repairVerdicts) {
-            if (attempts >= 3) {
-                val extracted = extractedSnapshot(window)
+            if (attempts >= 1) {
+                val extracted =
+                    extractedSnapshot(window)
+                if (extracted != null &&
+                    classify(extracted, failed = true) ==
+                    DeterministicEditor
+                        .AppendReadbackVerdict.OK
+                ) {
+                    noteDelayedRepair()
+                    return Outcome.DONE
+                }
+                return deferredAfterRepair()
+            }
+            if (attempts >= maxRepairAttempts) {
+                val extracted =
+                    extractedSnapshot(window)
                 if (extracted != null &&
                     classify(extracted, failed = true) ==
                     DeterministicEditor
@@ -1194,7 +2023,8 @@ private class Sim(
                         .NOT_DONE -> {
                         if (batchId == null &&
                             op.newDisplay.isNotEmpty() &&
-                            det.sentDisplay == op.newDisplay
+                            det.sentDisplay ==
+                            op.newDisplay
                         ) {
                             det.noteVerifiedDisplay(
                                 op.oldDisplay,
@@ -1203,11 +2033,14 @@ private class Sim(
                         Outcome.DONE
                     }
                     else -> {
-                        val plan = det.partialAppendRepair(
-                            snap.text, op, snap.cursor,
-                            currentExpected(), true,
-                        )
-                        if (plan != null && batchId == null &&
+                        val plan =
+                            det.partialAppendRepair(
+                                snapshot.text, op,
+                                snapshot.cursor,
+                                currentExpected(), true,
+                            )
+                        if (plan != null &&
+                            batchId == null &&
                             det.sentDisplay
                                 .startsWith(plan.actualDisplay)
                         ) {
@@ -1216,8 +2049,7 @@ private class Sim(
                             )
                             Outcome.DONE
                         } else {
-                            det.abandonToken(); raw.clear()
-                            pending.clear()
+                            abandonTokenSim()
                             Outcome.ABANDONED
                         }
                     }
@@ -1226,47 +2058,87 @@ private class Sim(
             when (verdict) {
                 DeterministicEditor.AppendReadbackVerdict
                     .NOT_DONE -> {
-                    det.noteReadbackForm(snap.text, op.oldDisplay)
-                    repairAttempts++
-                    if (repairFailuresRemaining > 0) {
-                        repairFailuresRemaining--
-                    } else {
-                        val oldS = selStart; val oldE = selEnd
-                        commitAtSelection(op.text)
-                        record(oldS, oldE)
+                    det.noteReadbackForm(
+                        snapshot.text, op.oldDisplay,
+                    )
+                    safeBeginBatchEdit(ic)
+                    try {
+                        if (suffixRawLen > 0) {
+                            try {
+                                ic.deleteSurroundingText(
+                                    suffixRawLen, 0,
+                                )
+                            } catch (e: Exception) {
+                            }
+                        }
+                        try {
+                            ic.commitText(op.text + suffix, 1)
+                        } catch (e: Exception) {
+                            // Doc lai ben duoi quyet dinh retry.
+                        }
+                    } finally {
+                        safeEndBatchEdit(ic)
                     }
                 }
                 DeterministicEditor.AppendReadbackVerdict
                     .PARTIAL -> {
                     val rawPlan = det.partialAppendRepair(
-                        snap.text, op, snap.cursor,
+                        snapshot.text, op,
+                        snapshot.cursor,
                         currentExpected(), true,
                     ) ?: return Outcome.DONE
                     val plan = det.shiftRepairPlan(
                         rawPlan,
                         det.noteReadbackForm(
-                            snap.text, rawPlan.actualDisplay,
+                            snapshot.text, rawPlan.actualDisplay,
                             op.newDisplay,
                         ),
                     )
-                    repairDeleteCommit(
-                        plan.deleteCount, plan.text,
-                    )
-                    if (plan.oldCursor >= 0 && !partialNoted) {
+                    safeBeginBatchEdit(ic)
+                    try {
+                        if (plan.deleteCount + suffixRawLen > 0) {
+                            try {
+                                ic.deleteSurroundingText(
+                                    plan.deleteCount +
+                                        suffixRawLen, 0,
+                                )
+                            } catch (e: Exception) {
+                                // Doc lai quyet dinh retry.
+                            }
+                        }
+                        if ((plan.text + suffix).isNotEmpty()) {
+                            try {
+                                ic.commitText(
+                                    plan.text + suffix, 1,
+                                )
+                            } catch (e: Exception) {
+                                // Doc lai quyet dinh retry.
+                            }
+                        }
+                    } finally {
+                        safeEndBatchEdit(ic)
+                    }
+                    if (plan.oldCursor >= 0 &&
+                        !partialNoted
+                    ) {
                         partialNoted = true
-                        det.noteRepairEcho(plan, batchId)
+                        det.noteRepairEcho(withSuffix(plan), batchId)
                     }
                 }
                 else -> return Outcome.DONE
             }
+            pendingItem?.lastRepairVerdict = verdict.name
             attempts++
             val after = readSnapshot(window)
                 ?: return Outcome.READBACK_NULL
-            snap = after
             verdict = classify(after, failed = true)
-            if (verdict in repairVerdicts && attempts < 3) {
+            snapshot = lastCore ?: after
+            if (verdict in repairVerdicts &&
+                attempts < maxRepairAttempts
+            ) {
                 var confirmed = false
-                val extracted = extractedSnapshot(window)
+                val extracted =
+                    extractedSnapshot(window)
                 if (extracted != null) {
                     val extractedVerdict =
                         classify(extracted, failed = true)
@@ -1277,7 +2149,7 @@ private class Sim(
                         return Outcome.DONE
                     }
                     if (extractedVerdict in repairVerdicts) {
-                        snap = extracted
+                        snapshot = lastCore ?: extracted
                         verdict = extractedVerdict
                         confirmed = true
                     }
@@ -1290,43 +2162,243 @@ private class Sim(
                 }
             }
         }
+        if (attempts >= 1) noteDelayedRepair()
         return Outcome.DONE
     }
 
+    /**
+     * Hau kiem DeleteBefore moi count gom count1 (vong 5):
+     * true-not-do chi xoa tiep khi extracted tuoi xac nhan
+     * chua xoa/xoa mot phan; false/throw repair verdict hoan
+     * sang op sau (stale ca hai duong doc xoa thua); pending
+     * retry doc lai con loi moi xoa tiep dung so don vi con
+     * lai, retry toi da [maxRepairAttempts] lan chung minh
+     * bang anh chup tuoi. Khong chung minh duoc thi khong
+     * DEL mu.
+     */
     private fun verifyDelete(
         op: DeterministicEditor.Op.DeleteBefore,
-        commandFailed: Boolean,
+        commandFailed: Boolean = false,
         batchId: Int? = null,
         isPendingRetry: Boolean = false,
+        pendingItem: Pending? = null,
+        settleAttempt: Int = 0,
+        beforeSend: Boolean = false,
     ): Outcome {
+        val suffix = pendingItem?.suffix ?: ""
+        val suffixKnown = pendingItem?.suffixKnown ?: true
         val window = det.nfdLength(op.tailBefore) +
-            det.nfdLength(op.deletedText) + op.count + 2
+            det.nfdLength(op.deletedText) + op.count +
+            det.nfdLength(suffix) + 2
+        var suffixRawLen = 0
+        var suffixProven = false
+        var lastCore: Snap? = null
+        var lastFull: Snap? = null
         fun classify(
-            snap: Snap,
+            snapshot: Snap,
             failed: Boolean = commandFailed,
-        ) = det.classifyDeleteReadback(
-            snap.text, op, snap.cursor, failed,
-            notDonePossible = true,
-        )
-        var snap = readSnapshot(window)
+        ): DeterministicEditor.DeleteReadbackVerdict {
+            lastFull = snapshot
+            val core = if (suffix.isEmpty()) {
+                suffixRawLen = 0
+                suffixProven = false
+                snapshot
+            } else {
+                val rawLen = if (suffixKnown) {
+                    det.suffixActualLength(
+                        snapshot.text, suffix,
+                    )
+                } else {
+                    null
+                } ?: run {
+                    suffixRawLen = 0
+                    suffixProven = false
+                    lastCore = snapshot
+                    return DeterministicEditor
+                        .DeleteReadbackVerdict.UNKNOWN
+                }
+                suffixRawLen = rawLen
+                // Suffix go sau op: snapshot stale truoc
+                // op khong chua suffix dai >=2 hoac co dau
+                // phan cach; cursor core trong classify
+                // chan trung hop hau to cu.
+                suffixProven = suffix.length >= 2 ||
+                    suffix.any { !it.isLetterOrDigit() }
+                Snap(
+                    snapshot.text.dropLast(rawLen),
+                    if (snapshot.cursor >= 0) {
+                        snapshot.cursor - rawLen
+                    } else {
+                        -1
+                    },
+                )
+            }
+            lastCore = core
+            return det.classifyDeleteReadback(
+                core.text, op,
+                actualCursor = core.cursor,
+                commandFailed = failed,
+                notDonePossible = true,
+            )
+        }
+        var snapshot = readSnapshot(window)
             ?: return Outcome.READBACK_NULL
-        var verdict = classify(snap)
+        var verdict = classify(snapshot)
+        snapshot = lastCore ?: snapshot
         fun deferred(): Outcome {
             det.noteDeferredRepair(
                 batchId ?: det.lastCreatedBatchId(),
-                snap.cursor,
-                if (op.cursorAfter >= 0) op.cursorAfter
-                else det.expectedCursor,
+                snapshot.cursor + suffixRawLen,
+                (if (op.cursorAfter >= 0) {
+                    op.cursorAfter
+                } else {
+                    det.expectedCursor
+                }) + det.editorTextLength(suffix),
                 op.cursorBefore,
+                possibleMin = if (op.cursorAfter >= 0) {
+                    op.cursorAfter
+                } else {
+                    snapshot.cursor
+                },
+                possibleMax = (if (op.cursorBefore >= 0) {
+                    op.cursorBefore
+                } else {
+                    snapshot.cursor
+                }) + suffixRawLen + 2,
             )
             return Outcome.DEFERRED
         }
+        fun noteDelayedRepair() {
+            det.noteDelayedRepairEcho(
+                batchId ?: -1,
+                if (op.cursorAfter >= 0) {
+                    op.cursorAfter
+                } else {
+                    snapshot.cursor
+                },
+                (if (op.cursorBefore >= 0) {
+                    op.cursorBefore
+                } else {
+                    snapshot.cursor
+                }) + suffixRawLen,
+                (if (op.cursorAfter >= 0) {
+                    op.cursorAfter
+                } else {
+                    det.expectedCursor
+                }) + det.editorTextLength(suffix),
+            )
+        }
+        fun deferredAfterRepair(): Outcome {
+            noteDelayedRepair()
+            deferred()
+            return Outcome.DEFERRED_AFTER_REPAIR
+        }
+        fun provenFresh(): Boolean =
+            suffixProven ||
+                (settleAttempt >= 2 && !beforeSend)
+        fun withSuffix(
+            plan: DeterministicEditor.RepairPlan,
+        ): DeterministicEditor.RepairPlan =
+            if (suffix.isEmpty()) {
+                plan
+            } else {
+                plan.copy(
+                    deleteCount = plan.deleteCount +
+                        suffixRawLen,
+                    text = plan.text + suffix,
+                    actualCursor = if (plan.actualCursor >= 0) {
+                        plan.actualCursor + suffixRawLen
+                    } else {
+                        -1
+                    },
+                    expectedCursor =
+                    if (plan.expectedCursor >= 0) {
+                        plan.expectedCursor +
+                            det.editorTextLength(suffix)
+                    } else {
+                        -1
+                    },
+                    actualDisplay = plan.actualDisplay + suffix,
+                    expectedDisplay =
+                    plan.expectedDisplay + suffix,
+                )
+            }
+        fun settleRegionRepair(): Outcome? {
+            // Snapshot thieu suffix/unknown form o settle
+            // lan 2: vung thuc te tu displayStart toi con
+            // tro khac intended tail thi repair tron vung
+            // (cook mat sach chu do delete op an vao text
+            // thieu), khong bo pending de chu sai.
+            if (!provenFresh() ||
+                (pendingItem?.repairAttempts ?: 0) >= 1
+            ) {
+                return null
+            }
+            val intended = (if (op.tailBefore.endsWith(op.deletedText) &&
+                    op.deletedText.isNotEmpty()
+                ) {
+                    op.tailBefore.dropLast(
+                        op.deletedText.length,
+                    )
+                } else {
+                    op.tailBefore
+                }) + suffix
+            val oldRegion = op.tailBefore + suffix
+            val displayStart = op.cursorAfter
+            val fullSnapshot = lastFull ?: snapshot
+            val actualCursor = fullSnapshot.cursor
+            if (displayStart < 0 || actualCursor < 0) {
+                return null
+            }
+            val regionLen = actualCursor - displayStart
+            if (regionLen < 0 ||
+                regionLen >
+                det.nfdLength(intended) + 4 ||
+                fullSnapshot.text.length < regionLen
+            ) {
+                return null
+            }
+            val actualRegion = fullSnapshot.text.takeLast(
+                regionLen,
+            )
+            if (det.nfc(actualRegion) == oldRegion &&
+                verdict.name == "NOT_DONE"
+            ) {
+                // Dang ambiguous that: repair thuong
+                // theo op, khong repair tron vung.
+                return null
+            }
+            if (det.nfc(actualRegion) == intended) {
+                return Outcome.DONE
+            }
+            pendingItem?.lastRepairVerdict = "REGION"
+            noteDelayedRepair()
+            safeBeginBatchEdit(ic)
+            try {
+                if (regionLen > 0) {
+                    try {
+                        ic.deleteSurroundingText(regionLen, 0)
+                    } catch (e: Exception) {
+                    }
+                }
+                try {
+                    ic.commitText(intended, 1)
+                } catch (e: Exception) {
+                }
+            } finally {
+                safeEndBatchEdit(ic)
+            }
+            deferred()
+            return Outcome.DEFERRED_AFTER_REPAIR
+        }
         if (verdict !=
             DeterministicEditor.DeleteReadbackVerdict.OK &&
-            snap.cursor < 0 && op.cursorBefore >= 0 &&
-            snap.text.length >= window
+            snapshot.cursor < 0 &&
+            op.cursorBefore >= 0 &&
+            snapshot.text.length >= window
         ) {
-            readSnapshot(op.cursorBefore + window)?.let {
+            readSnapshot(op.cursorBefore + window,
+            )?.let {
                 val expandedVerdict = classify(it)
                 if (expandedVerdict !=
                     DeterministicEditor.DeleteReadbackVerdict
@@ -1335,7 +2407,7 @@ private class Sim(
                     DeterministicEditor.DeleteReadbackVerdict
                         .UNKNOWN
                 ) {
-                    snap = it
+                    snapshot = lastCore ?: it
                     verdict = expandedVerdict
                 }
             }
@@ -1344,8 +2416,8 @@ private class Sim(
             DeterministicEditor.DeleteReadbackVerdict.NOT_DONE,
             DeterministicEditor.DeleteReadbackVerdict.PARTIAL,
         )
-        if (verdict ==
-            DeterministicEditor.DeleteReadbackVerdict.UNKNOWN ||
+        if (verdict == DeterministicEditor
+                .DeleteReadbackVerdict.UNKNOWN ||
             verdict in repairVerdicts
         ) {
             var extractedConfirmed = false
@@ -1358,7 +2430,7 @@ private class Sim(
                     return Outcome.DONE
                 }
                 if (extractedVerdict in repairVerdicts) {
-                    snap = extracted
+                    snapshot = lastCore ?: extracted
                     verdict = extractedVerdict
                     extractedConfirmed = true
                 }
@@ -1366,22 +2438,65 @@ private class Sim(
             if (verdict ==
                 DeterministicEditor.DeleteReadbackVerdict.UNKNOWN
             ) {
-                return Outcome.DONE
+                settleRegionRepair()?.let { return it }
+                return if (!isPendingRetry ||
+                    settleAttempt >= 2 || beforeSend
+                ) {
+                    Outcome.DONE
+                } else {
+                    deferred()
+                }
             }
             if (!isPendingRetry &&
                 verdict == DeterministicEditor
                     .DeleteReadbackVerdict.NOT_DONE &&
                 (commandFailed || !extractedConfirmed)
             ) {
+                // NOT_DONE chua co extracted xac nhan (hoac
+                // lenh false/throw) hoan ngay, khong can
+                // confirm. Verdict con lai di qua confirm
+                // ben duoi: luot dau khong OK deu hoan
+                // pending (stale sau), repair echo chen
+                // dung vi tri batch goc nen thu tu echo
+                // batch ke tiep khong bi pha.
                 return deferred()
             }
         }
-        if (verdict !in repairVerdicts) return Outcome.DONE
-        // v7.13 vong 2 mirror Service stale sau: luot
-        // dau chi confirm OK moi DONE, cung verdict/
-        // khac/UNKNOWN/null/throw deu DEFERRED pending;
-        // pending retry settle confirm OK khong repair,
-        // verdict repair thi repair theo anh moi nhat.
+        if (verdict !in repairVerdicts) {
+            return Outcome.DONE
+        }
+        if (isPendingRetry &&
+            (pendingItem?.repairAttempts ?: 0) >= 1 &&
+            (verdict == DeterministicEditor
+                .DeleteReadbackVerdict.NOT_DONE ||
+                verdict.name ==
+                pendingItem?.lastRepairVerdict)
+        ) {
+            return Outcome.DONE
+        }
+        if (verdict == DeterministicEditor
+                .DeleteReadbackVerdict.NOT_DONE &&
+            isPendingRetry && !provenFresh()
+        ) {
+            return deferred()
+        }
+        // v7.13 vong 2 rule chung stale sau: anh chup
+        // trong cung mot luot op (readback + extracted +
+        // confirm) co the cung stale theo thoi gian du
+        // cung verdict, confirm null/throw cung khong
+        // chung minh duoc loi that. Luot dau chi DONE khi
+        // confirm OK (editor da settle, lenh lam that);
+        // moi ket qua con lai (cung verdict/khac/UNKNOWN/
+        // null/throw) DEFERRED sang pending retry o
+        // op/phim sau, khong repair ngay nhan doi chu.
+        // Pending retry da qua ranh gioi op (editor
+        // settle): confirm OK thi khong repair, confirm
+        // verdict repair thi repair theo anh chup moi
+        // nhat, confirm null/khac thi repair theo
+        // snapshot+extracted o ranh gioi settle.
+        if (verdict.name == "NOT_DONE" && provenFresh()) {
+            settleRegionRepair()?.let { return it }
+        }
         run {
             val confirm = readSnapshot(window)
             if (confirm != null) {
@@ -1393,20 +2508,50 @@ private class Sim(
                     !isPendingRetry ->
                         return deferred()
                     confirmVerdict in repairVerdicts -> {
-                        snap = confirm
+                        snapshot = lastCore ?: confirm
                         verdict = confirmVerdict
+                        if (verdict ==
+                            DeterministicEditor.DeleteReadbackVerdict
+                                .NOT_DONE && !provenFresh()
+                        ) {
+                            return deferred()
+                        }
                     }
-                    else -> Unit
+                    else -> {
+                        if (verdict ==
+                            DeterministicEditor.DeleteReadbackVerdict
+                                .NOT_DONE && !provenFresh()
+                        ) {
+                            return deferred()
+                        }
+                    }
                 }
-            } else if (!isPendingRetry) {
+            } else if (!isPendingRetry ||
+                (verdict == DeterministicEditor.DeleteReadbackVerdict
+                    .NOT_DONE && !provenFresh())
+            ) {
                 return deferred()
             }
         }
         var attempts = 0
         var partialNoted = false
         while (verdict in repairVerdicts) {
-            if (attempts >= 3) {
-                val extracted = extractedSnapshot(window)
+            if (attempts >= 1) {
+                val extracted =
+                    extractedSnapshot(window)
+                if (extracted != null &&
+                    classify(extracted, failed = true) ==
+                    DeterministicEditor
+                        .DeleteReadbackVerdict.OK
+                ) {
+                    noteDelayedRepair()
+                    return Outcome.DONE
+                }
+                return deferredAfterRepair()
+            }
+            if (attempts >= maxRepairAttempts) {
+                val extracted =
+                    extractedSnapshot(window)
                 if (extracted != null &&
                     classify(extracted, failed = true) ==
                     DeterministicEditor
@@ -1415,49 +2560,72 @@ private class Sim(
                     return Outcome.DONE
                 }
                 pending.clear()
-                det.noteCursorMoved(); raw.clear()
+                det.clearDeferredRepair()
+                det.noteCursorMoved()
+                raw.clear()
                 return Outcome.ABANDONED
             }
             val repairCount = det.deleteRepairCount(
-                op, verdict, snap.cursor,
+                op, verdict, snapshot.cursor,
             )
-            if (repairCount <= 0) return Outcome.DONE
+            if (repairCount <= 0) {
+                return Outcome.DONE
+            }
             val learnDelta = det.noteReadbackForm(
-                snap.text, op.tailBefore,
+                snapshot.text, op.tailBefore,
             )
-            repairAttempts++
-            if (repairFailuresRemaining > 0) {
-                repairFailuresRemaining--
-            } else {
-                val oldS = selStart; val oldE = selEnd
-                deleteBeforeSelection(repairCount)
-                record(oldS, oldE)
+            safeBeginBatchEdit(ic)
+            try {
+                try {
+                    ic.deleteSurroundingText(
+                        repairCount + suffixRawLen, 0,
+                    )
+                } catch (e: Exception) {
+                    // Doc lai ben duoi quyet dinh retry.
+                }
+                if (suffix.isNotEmpty()) {
+                    try {
+                        ic.commitText(suffix, 1)
+                    } catch (e: Exception) {
+                    }
+                }
+            } finally {
+                safeEndBatchEdit(ic)
             }
             if (verdict ==
                 DeterministicEditor.DeleteReadbackVerdict
                     .PARTIAL &&
-                op.cursorBefore >= 0 && op.cursorAfter >= 0 &&
+                op.cursorBefore >= 0 &&
+                op.cursorAfter >= 0 &&
                 !partialNoted
             ) {
                 partialNoted = true
                 det.noteRepairEcho(
-                    DeterministicEditor.RepairPlan(
-                        repairCount, "", op.deletedText,
-                        op.cursorBefore,
-                        op.cursorAfter + repairCount,
-                        op.cursorAfter + learnDelta,
-                    ),
+                    withSuffix(DeterministicEditor.RepairPlan(
+                        deleteCount = repairCount,
+                        text = "",
+                        actualDisplay = op.deletedText,
+                        oldCursor = op.cursorBefore,
+                        actualCursor =
+                            op.cursorAfter + repairCount,
+                        expectedCursor =
+                            op.cursorAfter + learnDelta,
+                    )),
                     batchId,
                 )
             }
+            pendingItem?.lastRepairVerdict = verdict.name
             attempts++
             val after = readSnapshot(window)
                 ?: return Outcome.READBACK_NULL
-            snap = after
             verdict = classify(after, failed = true)
-            if (verdict in repairVerdicts && attempts < 3) {
+            snapshot = lastCore ?: after
+            if (verdict in repairVerdicts &&
+                attempts < maxRepairAttempts
+            ) {
                 var confirmed = false
-                val extracted = extractedSnapshot(window)
+                val extracted =
+                    extractedSnapshot(window)
                 if (extracted != null) {
                     val extractedVerdict =
                         classify(extracted, failed = true)
@@ -1468,7 +2636,7 @@ private class Sim(
                         return Outcome.DONE
                     }
                     if (extractedVerdict in repairVerdicts) {
-                        snap = extracted
+                        snapshot = lastCore ?: extracted
                         verdict = extractedVerdict
                         confirmed = true
                     }
@@ -1477,12 +2645,97 @@ private class Sim(
                     verdict == DeterministicEditor
                         .DeleteReadbackVerdict.NOT_DONE
                 ) {
-                    return deferred()
+                    return Outcome.DEFERRED
                 }
             }
         }
+        if (attempts >= 1) noteDelayedRepair()
         return Outcome.DONE
     }
+
+    /**
+     * commitText("") xoa vung chon tra false/throw: chi
+     * DEL phim cung khi doc lai chung minh vung chon con
+     * nguyen (selected text hoac extracted range), da thu
+     * gon thi khong DEL xoa thua, khong doc duoc thi hoan
+     * hau kiem sang op sau thay vi DEL mu. sendDownUp throw
+     * an toan qua safeSendDownUpKeyEvents, khong gui lai.
+     */
+    private fun verifyDeleteSelection(
+        op: DeterministicEditor.Op.DeleteSelection,
+        isPendingRetry: Boolean = false,
+        pendingItem: Pending? = null,
+        settleAttempt: Int = 0,
+        beforeSend: Boolean = false,
+    ): Outcome {
+        // v7.13 vong 2 stale sau: vung chon doc duoc trong
+        // cung luot op co the la anh stale (commitText("")
+        // da xoa that), DEL ngay se xoa thua ky tu truoc.
+        // Vong 3: vung chon con nguyen la verdict mo ho
+        // (stale selected hoac chua xoa that): chi DEL o
+        // settle lan 2 khi dung go, khong DEL o retry
+        // boundary/Enter gui keo xoa thua. Go tiep thi
+        // pending bi supersede boi op thay vung chon.
+        val canDelete = isPendingRetry &&
+            settleAttempt >= 2 && !beforeSend &&
+            (pendingItem?.repairAttempts ?: 0) < 1
+        val selected = safeSelectedText()
+        if (selected != null) {
+            if (selected.isEmpty()) {
+                return Outcome.DONE
+            }
+            if (!canDelete) {
+                det.noteDeferredRepair(
+                    pendingItem?.batchId
+                        ?: det.lastCreatedBatchId(),
+                    det.expectedCursor +
+                        op.selectionLength,
+                    det.expectedCursor,
+                    det.expectedCursor,
+                    possibleMin = det.expectedCursor,
+                    possibleMax = det.expectedCursor +
+                        op.selectionLength,
+                )
+                return if (isPendingRetry &&
+                    (settleAttempt >= 2 || beforeSend)
+                ) {
+                    Outcome.DONE
+                } else {
+                    Outcome.DEFERRED
+                }
+            }
+            pendingItem?.lastRepairVerdict = "DELETE_SELECTION"
+            sendDelKey()
+            return Outcome.DEFERRED_AFTER_REPAIR
+        }
+        val range = readSelectionRange()
+            ?: return Outcome.READBACK_NULL
+        if (range.second <= range.first) {
+            return Outcome.DONE
+        }
+        if (!canDelete) {
+            det.noteDeferredRepair(
+                pendingItem?.batchId
+                    ?: det.lastCreatedBatchId(),
+                range.second,
+                range.first,
+                range.first,
+                possibleMin = range.first,
+                possibleMax = range.second,
+            )
+            return if (isPendingRetry &&
+                (settleAttempt >= 2 || beforeSend)
+            ) {
+                Outcome.DONE
+            } else {
+                Outcome.DEFERRED
+            }
+        }
+        pendingItem?.lastRepairVerdict = "DELETE_SELECTION"
+        sendDelKey()
+        return Outcome.DEFERRED_AFTER_REPAIR
+    }
+
 
     fun key(ch: Char) {
         raw.append(ch)
@@ -1536,7 +2789,9 @@ private class Sim(
         // commitComposing: finalize co op that thi execute
         // retry pending (repair hop le), no-op thi pending con.
         if (raw.isNotEmpty()) finalize()
+        settlePendingBeforeSend()
         pending.clear()
+        det.clearDeferredRepair()
         det.noteEnterKey()
         // performEditorAction/sendDownUp throw: catch, khong
         // fallback, app van gui+xoa trong mo hinh nay.
@@ -1605,6 +2860,10 @@ private fun traceWord(
         }
     }
     sim.finalize()
+    // Settle Handler khi dung go sau finalize.
+    sim.settlePending()
+    sim.settlePending()
+    sim.settlePending()
     checkEq(
         "$label commit=display $word",
         nfc(sim.text.toString()),
@@ -2061,6 +3320,258 @@ fun main() {
             "chữ này cũng bị ",
         )
     }
+
+    // ===== v7.13 vong 3: loi that bi stale che =====
+    // Helper: nap anh stale display truoc op cuoi theo
+    // do sau x2/x3/confirmNull (readback+extracted+confirm).
+    fun loadStale(
+        sim: Sim, form: Form, prev: String, depth: String,
+        cursorOverride: Int? = null,
+    ) {
+        val staleText = storedForm(form, prev)
+        val stale = staleText to
+            (cursorOverride ?: sim.text.length)
+        sim.staleSnapshots.addLast(stale)
+        sim.staleSnapshots.addLast(stale)
+        if (depth == "x3") sim.staleSnapshots.addLast(stale)
+        if (depth == "confirmNull") {
+            sim.staleSnapshots.addLast(null)
+        }
+        sim.staleExtracteds.addLast(stale)
+    }
+    // 1. Marker dao that + stale che o phim dau: dung go
+    // ngay sau phim dau (settle Handler), va qua space.
+    for ((raw, bad, intended) in listOf(
+        Triple("laij", "laji", "lại"),
+        Triple("nayf", "nafy", "này"),
+        Triple("cuar", "cura", "của"),
+        Triple("cungx", "cucng", "cũng"),
+        Triple("chuwx", "chưx", "chữ"),
+        Triple("bij", "bij", "bị"),
+    ))
+    for (depth in listOf("x2", "x3", "confirmNull"))
+    for (form in Form.values())
+    for (stopTyping in listOf(true, false)) {
+        val sim = Sim(true, form)
+        for ((i, ch) in raw.withIndex()) {
+            if (i == raw.lastIndex) {
+                sim.replaceActualOnce = bad
+                loadStale(
+                    sim, form,
+                    TelexEngine.tokenDisplayForm(
+                        raw.substring(0, i),
+                    ),
+                    depth,
+                )
+            }
+            sim.key(ch)
+            sim.staleSnapshots.clear()
+            sim.staleExtracteds.clear()
+        }
+        if (stopTyping) {
+            // Khong phim moi: settle retry tu sua.
+            repeat(4) { sim.settlePending() }
+            sim.finalize()
+            repeat(4) { sim.settlePending() }
+            checkEq(
+                "r3 marker+stale stop $raw $depth $form",
+                nfc(sim.text.toString()), intended,
+            )
+        } else {
+            sim.finalize(); sim.boundary(" ")
+            repeat(4) { sim.settlePending() }
+            checkEq(
+                "r3 marker+stale space $raw $depth $form",
+                nfc(sim.text.toString()), "$intended ",
+            )
+        }
+        sim.deliverEchoes(true)
+        check(
+            "r3 marker+stale clean $raw $depth $form " +
+                "stop=$stopTyping",
+            sim.pendingCount() == 0 && sim.mismatch == 0,
+            "pending=${sim.pendingCount()} " +
+                "mismatch=${sim.mismatch}",
+        )
+    }
+    println("R3 marker+stale done")
+    // 2. Matrix partial x append-fault x stale o phim
+    // cuoi, lag echo 0/2: khong mat chu/nhan doi.
+    for (word in listOf(
+        "iso", "thisa", "laij", "cungx", "cook",
+        "casse", "coffee", "character",
+    ))
+    for (rm in listOf(
+        ReplaceMode.PARTIAL_TRUNCATED,
+        ReplaceMode.PARTIAL_INSERT_ONLY,
+        ReplaceMode.PARTIAL_INSERT_LAST,
+        ReplaceMode.MARKER_REORDERED,
+    ))
+    for (am in AppendMode.values())
+    for (depth in listOf("x2", "x3", "confirmNull"))
+    for (lag in listOf(0, 2))
+    for (form in listOf(Form.NFC, Form.NFD)) {
+        val sim = Sim(true, form, rm, am)
+        sim.echoLag = lag
+        for ((i, ch) in word.withIndex()) {
+            if (i == word.lastIndex) {
+                val prev = TelexEngine.tokenDisplayForm(
+                    word.substring(0, i),
+                )
+                loadStale(
+                    sim, form, prev, depth,
+                    cursorOverride =
+                    storedForm(form, prev).length,
+                )
+            }
+            sim.key(ch)
+            sim.staleSnapshots.clear()
+            sim.staleExtracteds.clear()
+        }
+        sim.finalize(); sim.boundary(" ")
+        repeat(4) { sim.settlePending() }
+        sim.deliverEchoes(true)
+        checkEq(
+            "r3 partial matrix $word rm=$rm am=$am " +
+                "$depth lag=$lag form=$form",
+            nfc(sim.text.toString()),
+            TelexEngine.tokenCommitForm(word) + " ",
+        )
+        check(
+            "r3 partial matrix clean $word rm=$rm am=$am " +
+                "$depth lag=$lag form=$form",
+            sim.pendingCount() == 0 && sim.mismatch == 0,
+            "pending=${sim.pendingCount()} " +
+                "mismatch=${sim.mismatch}",
+        )
+    }
+    println("R3 partial matrix done")
+    // 3. Deep stale keo qua finalize/space roi go x:
+    // khong nhan doi, thu tu dung.
+    for (word in listOf("iso", "thisa", "character"))
+    for (depth in listOf("x3", "confirmNull"))
+    for (form in Form.values()) {
+        val sim = Sim(true, form)
+        for ((i, ch) in word.withIndex()) {
+            if (i == word.lastIndex) {
+                val prev = TelexEngine.tokenDisplayForm(
+                    word.substring(0, i),
+                )
+                val staleText = storedForm(form, prev)
+                val stale = staleText to sim.text.length
+                repeat(16) {
+                    sim.staleSnapshots.addLast(stale)
+                    sim.staleExtracteds.addLast(stale)
+                }
+                if (depth == "confirmNull") {
+                    sim.staleSnapshots.addLast(null)
+                }
+            }
+            sim.key(ch)
+        }
+        sim.finalize(); sim.boundary(" ")
+        sim.staleSnapshots.clear()
+        sim.staleExtracteds.clear()
+        sim.key('x')
+        repeat(4) { sim.settlePending() }
+        sim.deliverEchoes(true)
+        checkEq(
+            "r3 deep stale qua space $word $depth $form",
+            nfc(sim.text.toString()),
+            TelexEngine.tokenCommitForm(word) + " x",
+        )
+        check(
+            "r3 deep stale clean $word $depth $form",
+            sim.pendingCount() == 0 && sim.mismatch == 0,
+            "pending=${sim.pendingCount()} " +
+                "mismatch=${sim.mismatch}",
+        )
+    }
+    println("R3 deep stale qua space done")
+    // 4. Pending qua Enter newline dung thu tu; Enter
+    // send khong nhan doi/khong hoi chu.
+    for (form in Form.values()) {
+        val sim = Sim(true, form)
+        for ((i, ch) in "laij".withIndex()) {
+            if (i == 3) {
+                sim.replaceActualOnce = "laji"
+                loadStale(sim, form, "lai", "x3")
+            }
+            sim.key(ch)
+            sim.staleSnapshots.clear()
+            sim.staleExtracteds.clear()
+        }
+        sim.finalize(); sim.boundary("\n")
+        repeat(4) { sim.settlePending() }
+        sim.key('x')
+        sim.deliverEchoes(true)
+        checkEq(
+            "r3 enter newline form=$form",
+            nfc(sim.text.toString()), "lại\nx",
+        )
+        val sim2 = Sim(true, form)
+        for ((i, ch) in "laij".withIndex()) {
+            if (i == 3) {
+                sim2.replaceActualOnce = "laji"
+                loadStale(sim2, form, "lai", "x3")
+            }
+            sim2.key(ch)
+            sim2.staleSnapshots.clear()
+            sim2.staleExtracteds.clear()
+        }
+        sim2.enterSend()
+        sim2.key('x')
+        sim2.deliverEchoes(true)
+        checkEq(
+            "r3 enter send khong hoi chu form=$form",
+            nfc(sim2.text.toString()), "x",
+        )
+    }
+    println("R3 enter done")
+    // 5. Cau chu nay cung bi: marker dao + stale tung
+    // phim dau.
+    for (form in Form.values()) {
+        val sim = Sim(true, form)
+        val cases = listOf(
+            Triple("chuwx", "chưx", "chữ"),
+            Triple("nayf", "nafy", "này"),
+            Triple("cungx", "cucng", "cũng"),
+            Triple("bij", "bij", "bị"),
+        )
+        for ((raw, bad, _) in cases) {
+            for ((i, ch) in raw.withIndex()) {
+                if (i == raw.lastIndex) {
+                    sim.replaceActualOnce = bad
+                    loadStale(
+                        sim, form,
+                        TelexEngine.tokenDisplayForm(
+                            raw.substring(0, i),
+                        ),
+                        "x3",
+                    )
+                }
+                sim.key(ch)
+                sim.staleSnapshots.clear()
+                sim.staleExtracteds.clear()
+            }
+            sim.finalize(); sim.boundary(" ")
+            repeat(4) { sim.settlePending() }
+        }
+        sim.deliverEchoes(true)
+        checkEq(
+            "r3 sentence marker+stale form=$form",
+            nfc(sim.text.toString()),
+            "chữ này cũng bị ",
+        )
+        check(
+            "r3 sentence clean form=$form",
+            sim.pendingCount() == 0 && sim.mismatch == 0,
+            "pending=${sim.pendingCount()} " +
+                "mismatch=${sim.mismatch}",
+        )
+    }
+    println("R3 sentence done")
+
     println(
         "editor sync v7.13 harness: $passed pass, " +
             "$failed fail",

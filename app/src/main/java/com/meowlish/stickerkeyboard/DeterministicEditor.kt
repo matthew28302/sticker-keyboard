@@ -504,84 +504,224 @@ class DeterministicEditor {
      * tro partial. Chi ap dung khi batch goc con trong
      * hang doi song va echo nam trong pham vi batch.
      */
-    private var pendingRepairBatchId: Int = -1
-    private var pendingRepairActualCursor: Int = -1
-    private var pendingRepairExpectedCursor: Int = -1
-    private var pendingRepairFromCursor: Int = -1
+    private data class DeferredRepairNote(
+        val batchId: Int,
+        val actualCursor: Int,
+        val expectedCursor: Int,
+        val fromCursor: Int,
+        val possibleMin: Int,
+        val possibleMax: Int,
+    )
 
-    /** Ghi nhan repair hoan pending de echo partial/stale
-     *  cua batch goc khong reset token truoc khi sua. */
+    private val deferredRepairNotes =
+        mutableListOf<DeferredRepairNote>()
+
+    /**
+     * Ghi nhan repair hoan pending de echo partial/stale
+     * cua batch goc khong reset token truoc khi sua.
+     * v7.13 vong 3: snapshot stale che loi that thi
+     * [actualCursor] la con tro stale (lai/í), echo that
+     * ha o con tro loi that (laji=4, is=2, íiso=4) ngoai
+     * diem stale nen mismatch-reset huy pending, settle
+     * space khong con gi de repair. Dung sai theo
+     * KHOANG con tro kha thi cua op ([possibleMin]..
+     * [possibleMax]: tien to chung..corrupted/marker
+     * chen), nhieu pending cung song (partial x append
+     * fault) moi batch mot note, khong ghi de nhau.
+     */
     fun noteDeferredRepair(
         batchId: Int,
         actualCursor: Int,
         expectedCursorPos: Int,
         fromCursor: Int,
+        possibleMin: Int = actualCursor,
+        possibleMax: Int = actualCursor,
     ) {
-        if (batchId < 0 || actualCursor < 0 ||
-            expectedCursorPos < 0
-        ) {
+        if (batchId < 0 || expectedCursorPos < 0) {
             return
         }
-        pendingRepairBatchId = batchId
-        pendingRepairActualCursor = actualCursor
-        pendingRepairExpectedCursor = expectedCursorPos
-        pendingRepairFromCursor = fromCursor
+        // Slack dang phan ra NFD/tone-only: con tro thuc
+        // te lech extra chua hoc so voi du doan.
+        val lo = minOf(
+            possibleMin, expectedCursorPos,
+            if (fromCursor >= 0) fromCursor
+            else expectedCursorPos,
+            if (actualCursor >= 0) actualCursor
+            else expectedCursorPos,
+        )
+        val hi = maxOf(
+            possibleMax, expectedCursorPos,
+            if (fromCursor >= 0) fromCursor
+            else expectedCursorPos,
+            if (actualCursor >= 0) actualCursor
+            else expectedCursorPos,
+        )
+        deferredRepairNotes.removeAll {
+            it.batchId == batchId
+        }
+        deferredRepairNotes.add(
+            DeferredRepairNote(
+                batchId, actualCursor, expectedCursorPos,
+                fromCursor,
+                (lo - 4).coerceAtLeast(0), hi + 8,
+            ),
+        )
+    }
+
+    private data class RepairEchoTolerance(
+        var remaining: Int,
+        val possibleMin: Int,
+        var possibleMax: Int,
+        var expectedCursor: Int,
+    )
+
+    private val repairEchoTolerances =
+        mutableListOf<RepairEchoTolerance>()
+
+    /**
+     * v7.13 vong 3 repair tre sau khi da co batch ke
+     * tiep: echo thuc te cua batch pending + batch sau
+     * lech delta loi (thieu t: h 0->1, i 1->2 thay vi
+     * 1->2, 2->3) roi echo repair (2->0, 0->3) khong
+     * khop FIFO expectation nao, mismatch-reset giet
+     * token (thisa thanh thia). Go expectation tu batch
+     * pending tro di va dung sai echo trong khoang
+     * repair toi khi echo ha dung con tro ky vong;
+     * batch tao sau repair echo ngoai khoang van khop
+     * FIFO binh thuong.
+     */
+    fun noteDelayedRepairEcho(
+        batchId: Int,
+        possibleMin: Int,
+        possibleMax: Int,
+        expectedCursorPos: Int,
+    ) {
+        if (batchId > 0) {
+            // Giu batch moi nhat: op sap chay da recordEcho
+            // truoc executeDetOps retry repair, go no thi
+            // echo op hien tai mismatch oan.
+            expectedEchoes.removeAll {
+                it.batchId in batchId until batchIdCounter
+            }
+        }
+        if (possibleMax >= 0 &&
+            expectedCursorPos >= 0
+        ) {
+            repairEchoTolerances.add(
+                RepairEchoTolerance(
+                    remaining = 16,
+                    possibleMin = (possibleMin - 4)
+                        .coerceAtLeast(0),
+                    possibleMax = possibleMax + 8,
+                    expectedCursor = expectedCursorPos,
+                ),
+            )
+        }
+    }
+
+    private fun consumeRepairEchoTolerance(
+        oldStart: Int, oldEnd: Int,
+        newStart: Int, newEnd: Int,
+    ): Boolean {
+        val tolerance = repairEchoTolerances.firstOrNull {
+            oldStart in it.possibleMin..it.possibleMax &&
+                oldEnd in it.possibleMin..it.possibleMax &&
+                ((newStart in it.possibleMin..it.possibleMax &&
+                    newEnd in it.possibleMin..it.possibleMax) ||
+                    (newStart == newEnd &&
+                        newStart == expectedCursor) ||
+                    // Echo marker/partial ha vuot expected
+                    // pending toi da 2 khi old con truoc
+                    // expected (commit dai hon model).
+                    (oldStart <= it.expectedCursor &&
+                        newStart == newEnd &&
+                        newStart in
+                        it.expectedCursor..it.expectedCursor + 2))
+        } ?: return false
+        tolerance.remaining--
+        if (newStart > tolerance.expectedCursor) {
+            tolerance.expectedCursor = newStart
+            tolerance.possibleMax = maxOf(
+                tolerance.possibleMax, newStart,
+            )
+        }
+        // Expectation batch ket thuc trong khoang repair
+        // khong con echo rieng (da bi tolerance an hoac
+        // net no-op): go de echo batch sau khop FIFO.
+        expectedEchoes.removeAll {
+            it.batchFromStart >= tolerance.possibleMin &&
+                it.batchToEnd in
+                tolerance.possibleMin..tolerance.expectedCursor
+        }
+        // Khong go khi echo cham expected: echo tre cua
+        // batch truoc co the cham expected truoc echo
+        // repair that trong hang doi lag.
+        if (tolerance.remaining <= 0) {
+            repairEchoTolerances.remove(tolerance)
+        }
+        return true
+    }
+
+    /** Mot pending da giai quyet: bo note cua batch do. */
+    fun removeDeferredRepair(batchId: Int) {
+        // Pending da settle nhung echo lag cua batch/op sau
+        // co the den muon: giu tolerance tu note de echo
+        // gop/trung gian khong mismatch-reset token sach.
+        deferredRepairNotes.filter {
+            it.batchId == batchId
+        }.forEach { note ->
+            repairEchoTolerances.add(
+                RepairEchoTolerance(
+                    possibleMin = note.possibleMin,
+                    possibleMax = note.expectedCursor,
+                    expectedCursor = note.expectedCursor,
+                    remaining = 8,
+                ),
+            )
+        }
+        deferredRepairNotes.removeAll {
+            it.batchId == batchId
+        }
     }
 
     /** Pending repair da giai quyet/huy: bo dung sai echo. */
     fun clearDeferredRepair() {
-        pendingRepairBatchId = -1
-        pendingRepairActualCursor = -1
-        pendingRepairExpectedCursor = -1
-        pendingRepairFromCursor = -1
+        deferredRepairNotes.clear()
     }
 
     private fun isDeferredRepairEcho(
         oldStart: Int, oldEnd: Int,
         newStart: Int, newEnd: Int,
     ): Boolean {
-        if (pendingRepairBatchId < 0 ||
-            pendingRepairActualCursor < 0 ||
-            pendingRepairExpectedCursor < 0 ||
-            oldStart < 0
-        ) {
+        if (deferredRepairNotes.isEmpty() || oldStart < 0) {
             return false
         }
-        if (expectedEchoes.none {
-                it.batchId == pendingRepairBatchId
+        return deferredRepairNotes.any { note ->
+            val batch = expectedEchoes.firstOrNull {
+                it.batchId == note.batchId
             }
-        ) {
-            return false
+            // Echo cua op goc bat dau o vung chon truoc op
+            // (batchFrom) hoac trong khoang kha thi; echo
+            // gop nhieu batch bat dau som hon van nhan khi
+            // diem ha nam trong khoang loi kha thi.
+            val oldKnown = oldStart in
+                note.possibleMin..note.possibleMax ||
+                oldStart == batch?.batchFromStart ||
+                oldStart == note.fromCursor
+            if (!oldKnown) return@any false
+            // Echo thu gon ha trong khoang con tro loi
+            // kha thi (partial/marker/corrupted/stale),
+            // hoac echo vung chon con nguyen
+            // (DeleteSelection hoan DEL).
+            (newStart == newEnd &&
+                (newStart in
+                    note.possibleMin..note.possibleMax ||
+                    newStart == expectedCursor)) ||
+                (newStart == note.expectedCursor &&
+                    newEnd > newStart &&
+                    newEnd in
+                    note.possibleMin..note.possibleMax)
         }
-        val lo = minOf(
-            pendingRepairActualCursor,
-            pendingRepairExpectedCursor,
-            if (pendingRepairFromCursor >= 0) {
-                pendingRepairFromCursor
-            } else {
-                pendingRepairExpectedCursor
-            },
-        )
-        val hi = maxOf(
-            pendingRepairActualCursor,
-            pendingRepairExpectedCursor,
-            if (pendingRepairFromCursor >= 0) {
-                pendingRepairFromCursor
-            } else {
-                pendingRepairExpectedCursor
-            },
-        )
-        if (oldStart !in lo..hi || oldEnd !in lo..hi) {
-            return false
-        }
-        // Echo thu gon ha dung con tro partial/stale, hoac
-        // echo vung chon con nguyen (DeleteSelection hoan
-        // DEL: start = dich xoa, end = con tro thuc te).
-        return (newStart == newEnd &&
-            newStart == pendingRepairActualCursor) ||
-            (newStart == pendingRepairExpectedCursor &&
-                newEnd == pendingRepairActualCursor &&
-                newEnd > newStart)
     }
 
     /**
@@ -4925,6 +5065,14 @@ class DeterministicEditor {
         // mismatch cascade. Giu token + pending, khong hoc
         // dang, khong cap nhat model selection; pending
         // retry o op sau doc lai settle moi quyet dinh.
+        if (consumeRepairEchoTolerance(
+                oldStart, oldEnd, newStart, newEnd,
+            )
+        ) {
+            lastReportedStart = newStart
+            lastReportedEnd = newEnd
+            return SelectionVerdict.OWN_ECHO
+        }
         if (isDeferredRepairEcho(
                 oldStart, oldEnd, newStart, newEnd,
             )

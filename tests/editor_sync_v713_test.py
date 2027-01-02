@@ -32,6 +32,24 @@ huy pending, repair echo chen dung vi tri batch goc
 (thu tu echo batch), delta hoc dang theo display op
 pending. DeleteSelection cung hoan DEL khi vung chon
 stale, hau kiem ca true-not-do.
+Vong 3 (tester FAIL vong 2): loi that bi stale che o
+phim dau (marker dao laji/nafy/cura/cucng, partial
+truncated/insert-only) pending nhung settle space
+khong repair; deep stale keo qua space go nhanh nhan
+doi isiso/thisisa/characterr; dung go ngay sau phim
+dau chu sai nam nguyen. Rule chung: pending carry
+qua op sau/boundary kem suffix intended, verdict
+novel (partial/marker/corrupted) repair o retry,
+verdict mo ho NOT_DONE chi repair khi suffix proof
+(snapshot chua suffix go sau op) hoac settle Handler
+debounce 180ms lan 2 (~360ms sau khi dung go),
+region repair khi actual region lech intended, echo
+tolerance theo khoang batch pending, readback null
+luon pending ke ca lenh true. Tradeoff: chu sai
+transient co the hien ~360ms sau khi dung go; gui
+nut app trong cua so do thi clear huy pending khong
+hoi chu (chu sai co the da gui), Enter gui chi
+repair khi novel/suffix proof de khong nhan doi.
 Giu oracle whatsapp/phuo/cook/casse/office/coffee/
 dataa/staffs/buzzed, w/o don literal, chi uw/ow/aw/oo
 bien doi, khong gach chan, import WhatsApp/ZIP giu,
@@ -100,11 +118,18 @@ check("hau kiem moi append ke ca chu don",
       and "op.text.length > 1" not in service[
           service.index("private fun executeDetOps"):
           service.index("is DeterministicEditor.Op.Replace ->")])
-check("stale sau luot dau chi confirm OK moi DONE x3",
-      service.count("v7.13 vong 2 rule chung stale sau") == 3
-      and service.count("val confirm = readVerifySnapshot") == 3
-      and service.count("!isPendingRetry ->") == 3
-      and "confirmVerdict == verdict" not in service)
+check("pending carry suffix + suffix proof + region repair",
+      "var suffix: String" in service
+      and service.count("fun provenFresh()") == 3
+      and service.count("fun settleRegionRepair()") == 3
+      and "applyOpsToPendingSuffix" in service)
+check("settle Handler debounce 180ms khong cho phim moi",
+      "pendingSettleRunnable" in service
+      and "pendingSettleRunnable, 180L" in service
+      and "settleAttempt >= 2" in service)
+check("readback null luon pending ke ca lenh true",
+      service.count("outcome == VerifyOutcome.READBACK_NULL") >= 4
+      and "READBACK_NULL &&" not in service)
 det = (BASE / "DeterministicEditor.kt").read_text()
 check("echo pending repair khong mismatch/hoc dang oan",
       "fun noteDeferredRepair" in det
@@ -112,8 +137,8 @@ check("echo pending repair khong mismatch/hoc dang oan",
       and "replaceBatchId" in det
       and "insertBeforeBatchId" in det)
 check("DeleteSelection hoan DEL stale + hau kiem true",
-      "hau kiem ca lenh" in service
-      and service.count("noteDeferredRepair") >= 5)
+      service.count("noteDeferredRepair") >= 5
+      and "DELETE_SELECTION" in service)
 check("ops rong van retry pending",
       "ops.isEmpty() && pendingVerifies.isEmpty()" in service)
 check("khong va rieng tu iso/thisa/character trong Service",
@@ -154,6 +179,12 @@ if harness.exists() and java and embeddable and stdlib:
                   "TRACE iso" in run.stdout
                   and "TRACE thisa" in run.stdout
                   and "TRACE character" in run.stdout)
+            check("r3 marker+stale/partial matrix/deep stale/enter/sentence",
+                  "R3 marker+stale done" in run.stdout
+                  and "R3 partial matrix done" in run.stdout
+                  and "R3 deep stale qua space done" in run.stdout
+                  and "R3 enter done" in run.stdout
+                  and "R3 sentence done" in run.stdout)
             check("deep stale iso/thisa/cura/character khong nhan doi",
                   "DEEPSTALE iso" in run.stdout
                   and "DEEPSTALE thisa" in run.stdout
