@@ -2052,6 +2052,36 @@ class StickerKeyboardService : InputMethodService() {
                 ) {
                     return@postDelayed
                 }
+                // Token dang mo luc hen co the bien doi sau
+                // do (em d -> em da) nen editor khong con
+                // tien to oldModel du o chua tung bi xoa
+                // that: editor khop model hien tai (dang bat
+                // kip, dung bang, hoac da go tiep sau model)
+                // thi khong co bang chung gui/xoa o, tuyet
+                // doi khong cat journal theo do dai cu (mat
+                // em trong em da mail, send2 APPLY_DELAY
+                // v7.12). Gui that + go tin moi: editor chi
+                // bang phan journal sau oldJournal, khong
+                // khop model day du, nen van tach o duoi.
+                val currentModel = editGuard?.let {
+                    it.prefix + commitJournal.toString() +
+                        composedText() + it.tail
+                } ?: ((journalBase ?: "") +
+                    commitJournal.toString() + composedText())
+                if (editorNow.isNotEmpty() &&
+                    currentModel.isNotEmpty() &&
+                    (currentModel.startsWith(editorNow) ||
+                        editorNow.startsWith(currentModel) ||
+                        (currentModel.trimEnd().isNotEmpty() &&
+                            editorNow.startsWith(
+                                currentModel.trimEnd(),
+                            )) ||
+                        EditorCompat.isRevertFormOf(
+                            editorNow, currentModel,
+                        ))
+                ) {
+                    return@postDelayed
+                }
                 val stillClear = editorNow.isEmpty() ||
                     editorNow in sentVariants ||
                     (editorNow.length <= oldModel.length &&

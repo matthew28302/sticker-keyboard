@@ -182,7 +182,7 @@ for seq, composing in [("traffic", "trafic"),
 for raw, want in [
     ("push", "push"), ("pussh", "push"), ("task", "task"),
     ("tassk", "task"), ("music", "music"),
-    ("casino", "casino"), ("choxo", "choxo")  # v7.12 VMV literal,
+    ("casino", "casino"), ("choxo", "choxo"),  # v7.12 VMV literal
     ("hoawjc", "hoặc"), ("dodori", "đổi"), ("lux", "lũ"),
     ("forward", "forward"), ("fortress", "fortress"),
     ("offfice", "office"), ("misssion", "mission"),
