@@ -229,15 +229,15 @@ fun main() {
     finalForm("coffee", "coffee")
     finalForm("messenger", "messenger")
 
-    // Nguyen am-marker-nguyen am: identity hoac dau tren
-    // nguyen am dich + luot, khong mat/dao chu khac.
+    // Nguyen am-marker-nguyen am v7.12: marker literal
+    // identity vo dieu kien, khong mat/dao chu khac.
     for (raw in listOf(
         "asa", "ese", "oso", "isi", "usu", "ysy",
         "ase", "esa", "ise", "use", "osa", "uyse",
     )) finalForm(raw, raw)
-    finalForm("asi", "ái")
-    finalForm("asu", "áu")
-    finalForm("osi", "ói")
+    finalForm("asi", "asi")  // v7.12 VMV literal, ais=ái
+    finalForm("asu", "asu")  // v7.12 VMV literal, aus=áu
+    finalForm("osi", "osi")  // v7.12 VMV literal, ois=ói
     finalForm("oas", "oá")
     finalForm("ies", "ié")
     finalForm("ues", "ué")
@@ -321,7 +321,7 @@ fun main() {
         "xoxo" to "xoxo", "jaja" to "jaja",
         "quarrelled" to "quarrelled",
         "squirrel" to "squirrel", "cofffee" to "coffee",
-        "asssee" to "assee", "USA" to "ÚA", "SOS" to "SÓ",
+        "asssee" to "assee", "USA" to "USA", "SOS" to "SÓ",
         "aaaaaaaaaa" to "aaaaaaaaa", "class" to "clas",
         "room" to "rôm",
     )) finalForm(raw, want)

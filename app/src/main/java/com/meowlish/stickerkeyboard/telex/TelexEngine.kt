@@ -1,7 +1,11 @@
 package com.meowlish.stickerkeyboard.telex
 
 /**
- * Meowlish Keyboard v7.11 — nguyen tac user sau video
+ * Meowlish Keyboard v7.12 — rule chung khoi phuc
+ * marker: s/f/r/x/j ngay truoc nguyen am la chu
+ * literal vo dieu kien moi onset/V1/V2/caps
+ * (i-s-o=iso, a-s-i=asi, dau go sau cum ais/hoaf).
+ * Nguyen tac user sau video
  * chr/chrra/chrac: khong chu dong sua/dao/nhan doi/xoa
  * chu noi dung, go sai giu nguyen sai de user xoa. Chi
  * bien doi tai cho dung Telex: nguyen am da co truoc +
@@ -192,7 +196,26 @@ object TelexEngine {
         for (i in 0 until s.length - 1) {
             if (s[i] == s[i + 1] && s[i] in NONMARKER_DOUBLE_LETTERS) return null
         }
-        val tonePos = s.indices.filter { s[it] in TONE_KEYS }
+        // v7.12 rule chung duy nhat khoi phuc marker
+        // (user: "rule chung chu k phai rule phu am nay
+        // kia"): marker s/f/r/x/j dung ngay truoc nguyen
+        // am la chu literal vo dieu kien — khong bao gio
+        // la phim dau/huy/thay dau, bat ke co/khong onset,
+        // V1/V2 nao, caps (compose ha thuong truoc).
+        // i-s-o = iso (i, i sac, iso), a-s-i = asi (danh
+        // doi: ai sac go sau cum ais; hoa go hoaf). Mot
+        // diem duy nhat o designation: moi parse am tiet/
+        // segment/whole-token deu qua day, khong nhanh
+        // onset, khong va rieng iso/character (character
+        // r truoc a literal cung rule nay). Doi marker
+        // truoc nguyen am (isso/casse/office) designation
+        // cap bi loai cung rule, ket qua don/doi do
+        // literalChunk/restoreDouble cu quyet (casse=case,
+        // office giu doi) nhu v7.11.
+        val tonePos = s.indices.filter {
+            s[it] in TONE_KEYS &&
+                !(it + 1 < s.length && s[it + 1] in VOWELS)
+        }
         // Chi dinh toi da 2 phim dau, phan con lai phai nam trong
         // onset ma onset chua toi da 1 chu sfrxj (s/f/r/x/j don).
         if (tonePos.size >= 4) return null
@@ -266,9 +289,10 @@ object TelexEngine {
         // uye: vise/osa/uyse dau truoc nguyen am dich la
         // chu literal, muon dau go vies/oas/uyes) va sau
         // cap modifier hoan thien (oisw dau truoc w khong
-        // ap nguoc khi w toi, muon ới go oiws). Dau sau
-        // dich truoc luot/coda van tai cho (asi=ái,
-        // aasu=ấu, hoawjc=hoặc).
+        // ap nguoc khi w toi, muon ới go oiws). Marker
+        // truoc nguyen am literal theo rule v7.12 (asi/
+        // aasu giu chu, muon dau go sau cum ais/aaus),
+        // truoc coda van tai cho (hoawjc=hoặc).
         val cluster = p.cluster
         var offset = p.toneIdx
         var pairEnd = -1

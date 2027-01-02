@@ -331,13 +331,13 @@ identity_keys("G_long_token", "chrome" * 20, space=False)
 
 # H. Version + update.json khong dung + mirror Kotlin source.
 gradle = (ROOT / "app/build.gradle.kts").read_text()
-check("H_version", "versionCode 67", "versionCode = 67" in gradle)
-check("H_version", "versionName 7.11",
-      'versionName = "7.11"' in gradle)
+check("H_version", "versionCode 68", "versionCode = 68" in gradle)
+check("H_version", "versionName 7.12",
+      'versionName = "7.12"' in gradle)
 update = json.loads((ROOT / "update.json").read_text())
-check("H_version", "update.json van 7.10/66 (OTA parent lam)",
-      update.get("versionName") == "7.10"
-      and update.get("versionCode") == 66, str(update)[:120])
+check("H_version", "update.json van 7.11/67 (OTA parent lam)",
+      update.get("versionName") == "7.11"
+      and update.get("versionCode") == 67, str(update)[:120])
 engine = (ROOT / "app/src/main/java/com/meowlish/stickerkeyboard/"
           "telex/TelexEngine.kt").read_text()
 check("H_version", "kotlin v7.10 toneAfterOnset",

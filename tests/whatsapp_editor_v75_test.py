@@ -49,8 +49,8 @@ gradle = (ROOT / "app/build.gradle.kts").read_text()
 manifest = (ROOT / "app/src/main/AndroidManifest.xml").read_text()
 
 # Version; Lottie (chi phuc vu TGS Telegram) da go o v7.8
-check("versionCode 67", "versionCode = 67" in gradle)
-check("versionName 7.11", 'versionName = "7.11"' in gradle)
+check("versionCode 68", "versionCode = 68" in gradle)
+check("versionName 7.12", 'versionName = "7.12"' in gradle)
 check("khong lottie dependency",
       "com.airbnb.android:lottie:" not in gradle)
 

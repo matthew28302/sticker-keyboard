@@ -124,7 +124,7 @@ fun main() {
         listOf("c", "co", "cỏ", "cor", "core", "corec",
             "correct"))
     expectKeys("assign",
-        listOf("a", "á", "as", "asi", "asig", "assign"))
+        listOf("a", "á", "as", "assi", "assig", "assign"))
     expectKeys("hassle",
         listOf("h", "ha", "há", "has", "hasl", "hassle"))
     // Chot commit chu doi duoi cuoi tu.
@@ -182,13 +182,13 @@ fun main() {
         TelexEngine.isToneCancelLiteralTail("pussh"), true)
     // Vong sua 2 loi 3: hai lan huy dau tung phim chu don.
     expectKeys("assaffuck",
-        listOf("a", "á", "as", "asa", "asaf", "asaf",
-            "asafu", "asafuc", "asafuck"))
+        listOf("a", "á", "as", "assa", "assaf", "assaf",
+            "assaffu", "assaffuc", "asafuck"))
     expectKeys("assoff",
-        listOf("a", "á", "as", "aso", "asof", "asof"))
+        listOf("a", "á", "as", "asso", "assof", "assof"))
     expectKeys("affassuck",
-        listOf("a", "à", "af", "afa", "afas", "afas",
-            "afasu", "afasuc", "afasuck"))
+        listOf("a", "à", "af", "affa", "affas", "affas",
+            "affassu", "affassuc", "afasuck"))
     expect("composing assessment",
         TelexEngine.compose("assessment"), "asesment")
     expect("sessions assaffuck",

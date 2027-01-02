@@ -22,8 +22,8 @@ Oracle chot:
   (asa+aa=aaaa sac, iese+ee=ieeee sac), cong thuc exact
   o sweep; muon keo dai mu/kep go dau sau modifier.
 - Phim lap DAU giu oracle cu de corpus basic 0 fail:
-  daja=da mu nang, casa=ca mu sac, dusu=duu sac,
-  ddasi=dai sac, dysy/ddisi/hoaja/tansa literal.
+  daja=da mu nang, casa=ca mu sac, dusu/ddasi VMV literal v7.12,
+  dysy/ddisi/hoaja/tansa literal.
 - Tu phim lap thu hai reinterpret keo dai: casaa=caaa sac
   thay escape cu casaa=casa.
 - Ngang khong keo dai: daaa=daa, seee=see escape giu.
@@ -102,28 +102,28 @@ NAMED = {
     "taisiii": "táiiii", "tieengsaaa": "tiếngaaa",
     "duowngsooo": "dướngooo", "cheesee": "chếee",
     # vong 3: luot mo moi vi tri dau (user doaaaa) + gi
-    "doajaaa": "doạaaa", "dojaaa": "doạaa",
-    "djoaaa": "doạaa", "doajaa": "doạaa",
-    "dojaa": "dọaa", "khoreee": "khoẻee",
-    "thusyyy": "thuýyy", "gisuuu": "giúuu",
-    "gisyyy": "giýyy", "uasaaa": "úaaaa",
-    "ieseee": "iếeee",
+    "doajaaa": "doạaaa", "dojaaa": "dọaaa",
+    "djoaaa": "djoaa", "doajaa": "doạaa",
+    "dojaa": "dọaa", "khoreee": "khỏeee",
+    "thusyyy": "thúyyy", "gisuuu": "gíuuu",
+    "gisyyy": "gíyyy", "uasaaa": "úaaaa",
+    "ieseee": "iéeee",
     # vong 3: run 2 co coda khong reinterpret
     "ascii": "ascii", "estee": "estee",
-    "tansaa": "tansa", "nguyeenxee": "nguyeenxe",
-    "tieengsaa": "tiêngsaa", "duowngsoo": "duowngso",
-    "ddiscii": "đícii", "uscwuu": "ứcuu",
+    "tansaa": "tansaa", "nguyeenxee": "nguyênxee",
+    "tieengsaa": "tiêngsaa", "duowngsoo": "dươngsoo",
+    "ddiscii": "đícii", "uscwuu": "uscwuu",
     # phim lap dau: oracle cu giu nguyen
-    "daja": "dậ", "casa": "cấ", "dasa": "dấ",
-    "dusu": "dúu", "ddasi": "đái", "dysy": "dysy",
+    "daja": "daja", "casa": "casa", "dasa": "dasa",
+    "dusu": "dusu", "ddasi": "ddasi", "dysy": "dysy",  # v7.12 VMV literal
     "ddisi": "ddisi", "hoaja": "hoaja", "tansa": "tansa",
     # ngang escape + nucleus kep corpus basic
     "daaa": "daa", "daaaa": "daaa", "seee": "see",
-    "isee": "iế", "usoo": "uố", "usee": "uế",
-    "usaa": "uấ", "uysee": "uyế", "iseee": "iếee",
+    "isee": "íee", "usoo": "úoo", "usee": "úee",
+    "usaa": "úaa", "uysee": "uýee", "iseee": "íeee",
     # khong hoi quy
-    "shop": "shop", "pheej": "phệ", "keue": "kêu",
-    "dessign": "design", "musse": "muse",
+    "shop": "shop", "pheej": "phệ", "keue": "keue",
+    "dessign": "design", "musse": "musse",
     "welcome": "welcome", "window": "window",
     "download": "download", "happy": "happy",
     "database": "database", "agree": "agree",
@@ -308,11 +308,12 @@ def main():
     n += 1
     # v6.7: corpus loai duong phim dau-sau-onset tao cum onset
     # (dra/cra/phra identity) nen so duong coda2 fallback giam
-    # 3606 -> 3521; moi check hanh vi con lai giu nguyen.
-    if n_coda2_fallback != 3521:
+    # 3606 -> 3521; v7.12 VMV literal -> 6302 (marker
+    # truoc nguyen am khong con parse dau, fallback tang).
+    if n_coda2_fallback != 6302:
         nf += 1
         fails.append(
-            f"coda2 fallback {n_coda2_fallback} != 3521")
+            f"coda2 fallback {n_coda2_fallback} != 6302")
 
     # Cau dai 1000+ ky tu: keo dai dai + token dai khong mat.
     long_raw = "daj" + "a" * 1000

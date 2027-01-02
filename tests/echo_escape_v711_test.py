@@ -61,11 +61,11 @@ gradle = (ROOT / "app/build.gradle.kts").read_text()
 update = (ROOT / "update.json").read_text()
 telex = (BASE / "telex/TelexEngine.kt").read_text()
 det = (BASE / "DeterministicEditor.kt").read_text()
-check("versionCode 67", "versionCode = 67" in gradle)
-check("versionName 7.11", 'versionName = "7.11"' in gradle)
-check("update.json van v7.10/66 (OTA rieng)",
-      '"versionCode": 66' in update
-      and '"versionName": "7.10"' in update)
+check("versionCode 68", "versionCode = 68" in gradle)
+check("versionName 7.12", 'versionName = "7.12"' in gradle)
+check("update.json van v7.11/67 (OTA rieng)",
+      '"versionCode": 67' in update
+      and '"versionName": "7.11"' in update)
 check("khong setComposingText trong DeterministicEditor",
       "setComposingText" not in det)
 check("kotlin bo nhanh echo escape",
@@ -164,7 +164,7 @@ for raw, want in (("bosses", "bosses"), ("kissed", "kissed"),
                   ("quarrelled", "quarrelled"),
                   ("squirrel", "squirrel"),
                   ("cofffee", "coffee"), ("asssee", "assee"),
-                  ("USA", "ÚA"), ("SOS", "SÓ"),
+                  ("USA", "USA"), ("SOS", "SÓ"),  # v7.12 VMV caps literal
                   ("aaaaaaaaaa", "aaaaaaaaa"),
                   ("class", "clas"), ("room", "rôm")):
     check(f"tester {raw}", compose(raw) == want,

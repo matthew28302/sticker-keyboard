@@ -60,11 +60,11 @@ update = (ROOT / "update.json").read_text()
 layout = (ROOT / "app/src/main/res/layout/activity_main.xml").read_text()
 
 # Version: pha bay cung versionCode 61, update.json giu.
-check("versionCode 67", "versionCode = 67" in gradle)
-check("versionName 7.11", 'versionName = "7.11"' in gradle)
-check("update.json van v7.10/66 (OTA rieng)",
-      '"versionCode": 66' in update
-      and '"versionName": "7.10"' in update)
+check("versionCode 68", "versionCode = 68" in gradle)
+check("versionName 7.12", 'versionName = "7.12"' in gradle)
+check("update.json van v7.11/67 (OTA rieng)",
+      '"versionCode": 67' in update
+      and '"versionName": "7.11"' in update)
 
 # Ham thuan production dung chung moi bien.
 check("TokenState trong engine",

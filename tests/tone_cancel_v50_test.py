@@ -142,7 +142,7 @@ for seq, wants in [
      ["m", "mi", "mí", "mis", "misi", "misin", "missing"]),
     ("correct",
      ["c", "co", "cỏ", "cor", "core", "corec", "correct"]),
-    ("assign", ["a", "á", "as", "asi", "asig", "assign"]),
+    ("assign", ["a", "á", "as", "assi", "assig", "assign"]),
     ("hassle", ["h", "ha", "há", "has", "hasl", "hassle"]),
 ]:
     check(f"chu doi {seq}", typed(seq) == wants,
@@ -182,7 +182,7 @@ for seq, composing in [("traffic", "trafic"),
 for raw, want in [
     ("push", "push"), ("pussh", "push"), ("task", "task"),
     ("tassk", "task"), ("music", "music"),
-    ("casino", "casino"), ("choxo", "chỗ"),
+    ("casino", "casino"), ("choxo", "choxo")  # v7.12 VMV literal,
     ("hoawjc", "hoặc"), ("dodori", "đổi"), ("lux", "lũ"),
     ("forward", "forward"), ("fortress", "fortress"),
     ("offfice", "office"), ("misssion", "mission"),
@@ -418,12 +418,12 @@ for seq in ("traffic", "giraffe", "lessen", "luffy",
 # Loi 3: hai lan huy dau trong mot tu, tung phim chu don.
 for seq, wants in [
         ("assaffuck",
-         ["a", "á", "as", "asa", "asaf", "asaf", "asafu",
-          "asafuc", "asafuck"]),
-        ("assoff", ["a", "á", "as", "aso", "asof", "asof"]),
+         ["a", "á", "as", "assa", "assaf", "assaf", "assaffu",
+          "assaffuc", "asafuck"]),
+        ("assoff", ["a", "á", "as", "asso", "assof", "assof"]),
         ("affassuck",
-         ["a", "à", "af", "afa", "afas", "afas", "afasu",
-          "afasuc", "afasuck"])]:
+         ["a", "à", "af", "affa", "affas", "affas", "affassu",
+          "affassuc", "afasuck"])]:
     check(f"loi3 tung phim {seq}", typed(seq) == wants,
           f"got {typed(seq)}")
 for seq, want in [

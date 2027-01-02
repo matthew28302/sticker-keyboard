@@ -55,13 +55,13 @@ fun main() {
         listOf("d", "da", "dat", "data", "datab", "databa", "databas", "database"),
     )
     expectKeys("pheej", listOf("p", "ph", "phe", "phê", "phệ"))
-    expectKeys("afuck", listOf("a", "à", "àu", "afuc", "afuck"))
+    expectKeys("afuck", listOf("a", "à", "afu", "afuc", "afuck"))
     expectKeys("push", listOf("p", "pu", "pú", "push"))
     expectKeys("fish", listOf("f", "fi", "fí", "fish"))
     expectKeys("office", listOf("o", "ò", "of", "offi", "offic", "office"))
     expectKeys(
         "horizon",
-        listOf("h", "ho", "hỏ", "hỏi", "hoi", "horizo", "horizon"),
+        listOf("h", "ho", "hỏ", "hori", "horiz", "horizo", "horizon"),
     )
     for ((raw, want) in listOf(
         "hso" to "hso", "cra" to "cra", "phjee" to "phjee", // v6.7: cra la cum cr identity

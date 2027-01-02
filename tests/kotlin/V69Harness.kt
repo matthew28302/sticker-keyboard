@@ -4024,9 +4024,9 @@ fun v69RunScript(
 
 val V69_PARA_RAW = "chaof anh, em ddax kieemr tra server mail " +
     "rooif. database cuar shop vaf drama ddeeuf oonr, cook vaf " +
-    "welcome khoong looxi. tieengs vieetj gox dduowjc, ddawtj " +
+    "welcome khoong looix. tieengs vieetj gox dduowjc, ddawtj " +
     "maajt khaaur mowis cho office, gias hangf 150.000dd. anh " +
-    "xem giups em ticket nafy nhes, caafn gaaps truowcs 9h30 " +
+    "xem giups em ticket nayf nhes, caafn gaaps truowcs 9h30 " +
     "ngayf mai. dessign musse pheej keue dajaaaaa doajaaa " +
     "happy afuck "
 val V69_PARA_EXPECTED = "chào anh, em đã kiểm tra server mail " +
@@ -4200,7 +4200,7 @@ fun main() {
         "server mail server " to "server mail server ",
         "cook shop cook " to "cook shop cook ",
         "hoom nay hoom mai " to "hôm nay hôm mai ",
-        "em ddax kieemr tra, em ddax guwri " to
+        "em ddax kieemr tra, em ddax guwir " to
             "em đã kiểm tra, em đã gửi ",
         "chaof chaof chaof " to "chào chào chào ",
         "cook \b\b\b\b\bshop " to "shop ",
@@ -4362,7 +4362,7 @@ fun main() {
     // con delay/interval/echo moi lop editor.
     val extraParas = listOf(
         ("anh anh, server mail server ddeeuf oonr, cook " +
-            "shop cook khoong looxi. em ddax guwri ticket, " +
+            "shop cook khoong looix. em ddax guwir ticket, " +
             "anh xem giups em nhes ") to
             ("anh anh, server mail server đều ổn, cook " +
                 "shop cook không lỗi. em đã gửi ticket, " +
@@ -5086,7 +5086,7 @@ fun main() {
             listOf(
                 "chaof anh server mail ", true,
                 "em ddax kieemr tra ", true,
-                "khoong looxi ", true, "cook shop ",
+                "khoong looix ", true, "cook shop ",
             ), 0,
         )
         check(
@@ -5236,9 +5236,9 @@ fun main() {
                         kind, d, e, i, "",
                         listOf(
                             "chaof anh ddax ", true, gap,
-                            "em guwri mail ",
+                            "em ddax mail ",
                         ), 0,
-                    ) == "em gửi mail " && !lastRunaway,
+                    ) == "em đã mail " && !lastRunaway,
                 )
                 check(
                     "v7 send3 $kind d=$d echo=$e int=$i gap=$gap",
@@ -5268,7 +5268,7 @@ fun main() {
                     v69RunScript(
                         kind, d, e, i, "",
                         listOf(
-                            "ticket nafy gaaps ", true,
+                            "ticket nayf gaaps ", true,
                             1200L, "a",
                         ), 0,
                     ) == "a" && !lastRunaway,
@@ -5372,7 +5372,7 @@ fun main() {
             V69EditorKind.REVERT_PREV_ASYNC, 211, 67, 23, "",
             listOf(
                 "chaof anh ddax", true, 0L,
-                "em guwri ticket", true, 0L,
+                "em guwir ticket", true, 0L,
                 "khoong looix", true, 0L,
                 "cook shop drama ",
             ), 0,

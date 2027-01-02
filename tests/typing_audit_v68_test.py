@@ -245,13 +245,13 @@ def check(name, cond, extra=""):
         print("FAIL:", name, extra)
 
 
-check("version 67/7.11", "versionCode = 67" in GRADLE
-      and 'versionName = "7.11"' in GRADLE)
+check("version 68/7.12", "versionCode = 68" in GRADLE
+      and 'versionName = "7.12"' in GRADLE)
 import json  # noqa: E402
 update = json.loads((ROOT / "update.json").read_text())
-check("update.json van 7.10/66 (OTA parent lam)",
-      update.get("versionName") == "7.10"
-      and update.get("versionCode") == 66)
+check("update.json van 7.11/67 (OTA parent lam)",
+      update.get("versionName") == "7.11"
+      and update.get("versionCode") == 67)
 
 # --- Source contract F1-F4/snapshot ---
 check("stale alignment theo cua so",

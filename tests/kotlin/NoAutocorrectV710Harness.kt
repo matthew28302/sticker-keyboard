@@ -250,7 +250,7 @@ fun main() {
         "quas" to "quá", "gias" to "giá", "giowf" to "giờ",
         "has" to "há", "pheej" to "phệ", "dar" to "dả",
         "vies" to "vié", "oas" to "oá", "oiws" to "ới",
-        "asi" to "ái", "aasu" to "ấu", "huee" to "huê",
+        "asi" to "asi", "aasu" to "aasu", "huee" to "huê",
         "duowng" to "dương", "muowif" to "mười",
     )) finalForm(raw, want)
 

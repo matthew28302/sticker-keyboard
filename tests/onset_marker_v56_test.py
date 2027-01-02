@@ -98,13 +98,13 @@ expect_keys("database",
             ["d", "da", "dat", "data", "datab", "databa",
              "databas", "database"])
 expect_keys("pheej", ["p", "ph", "phe", "phê", "phệ"])
-expect_keys("afuck", ["a", "à", "àu", "afuc", "afuck"])
+expect_keys("afuck", ["a", "à", "afu", "afuc", "afuck"])
 expect_keys("push", ["p", "pu", "pú", "push"])
 expect_keys("fish", ["f", "fi", "fí", "fish"])
 expect_keys("office", ["o", "ò", "of", "offi", "offic", "office"])
 expect("office", "office", "office")
 expect_keys("horizon",
-            ["h", "ho", "hỏ", "hỏi", "hoi", "horizo", "horizon"])
+            ["h", "ho", "hỏ", "hori", "horiz", "horizo", "horizon"])
 
 # 4. Am tiet Viet that: dau sau onset / trong nucleus / sau coda.
 for raw, want in [
@@ -217,8 +217,8 @@ print(f"perf compose 14 lenh median {median_ms:.3f}ms")
 
 # 7. Version + mirror Kotlin source.
 gradle = (ROOT / "app/build.gradle.kts").read_text()
-check("versionCode 67", "versionCode = 67" in gradle)
-check("versionName 7.11", 'versionName = "7.11"' in gradle)
+check("versionCode 68", "versionCode = 68" in gradle)
+check("versionName 7.12", 'versionName = "7.12"' in gradle)
 engine = (ROOT / "app/src/main/java/com/meowlish/stickerkeyboard/"
           "telex/TelexEngine.kt").read_text()
 check("kotlin onset-order rule", "toneAfterOnset" in engine)

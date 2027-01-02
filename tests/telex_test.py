@@ -167,6 +167,22 @@ def _parse_syllable(s):
         # onset ma onset chua toi da 1 chu sfrxj (s/f/r/x/j don)
         return None
     # cac cach chi dinh phim dau: khong, mot, hai (thay/huy)
+    # v7.12 rule chung duy nhat khoi phuc marker (user:
+    # "rule chung chu k phai rule phu am nay kia"): marker
+    # s/f/r/x/j dung ngay truoc nguyen am la chu literal vo
+    # dieu kien — khong bao gio la phim dau/huy/thay dau,
+    # bat ke co/khong onset, V1/V2 nao, caps (compose ha
+    # thuong truoc). i-s-o = iso (i, i sac, iso), a-s-i =
+    # asi (danh doi: ai sac go sau cum ais; hoa go hoaf).
+    # Mot diem duy nhat o designation: moi parse am tiet/
+    # segment/whole-token deu qua day, khong nhanh onset,
+    # khong va rieng iso/character (character r truoc a
+    # literal cung rule nay). Doi marker truoc nguyen am
+    # (isso/casse/office) designation cap bi loai cung
+    # rule, ket qua don/doi do literalChunk/restoreDouble
+    # cu quyet (casse=case, office giu doi) nhu v7.11.
+    tone_pos = [i for i in tone_pos
+                if not (i + 1 < len(s) and s[i + 1] in VOWELS)]
     designations = [()]
     for i in tone_pos:
         designations.append((i,))
@@ -242,8 +258,9 @@ def _tone_after_onset(s, des, p, body_raw, removed_d_raw):
     # vise/osa/uyse dau truoc nguyen am dich la chu literal,
     # muon dau go vies/oas/uyes) va sau cap modifier hoan
     # thien (oisw dau truoc w khong ap nguoc khi w toi,
-    # muon ới go oiws). Dau sau dich truoc luot/coda van
-    # tai cho (asi=ái, aasu=ấu, hoawjc=hoặc).
+    # muon ới go oiws). Marker truoc nguyen am literal
+    # theo rule v7.12 (asi/aasu giu chu, muon dau go sau
+    # cum ais/aaus), truoc coda van tai cho (hoawjc=hoặc).
     cluster = p.cluster
     offset = p.tone_idx
     pair_end = -1

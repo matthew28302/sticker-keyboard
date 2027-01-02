@@ -324,12 +324,12 @@ check("so khong coi khoa backspace la token dai",
 check("undo chup/khoi phuc co nguon khoa",
       SVC.count("LiteralTailFromBackspaceBefore") >= 9)
 GRADLE = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
-check("version 67/7.11",
-      "versionCode = 67" in GRADLE
-      and 'versionName = "7.11"' in GRADLE)
+check("version 68/7.12",
+      "versionCode = 68" in GRADLE
+      and 'versionName = "7.12"' in GRADLE)
 UPDATE = json.loads((ROOT / "update.json").read_text(encoding="utf-8"))
 check("update.json OTA hop le (giu ban da phat hanh)",
-      0 < UPDATE.get("versionCode", 0) <= 66
+      0 < UPDATE.get("versionCode", 0) <= 67
       and len(UPDATE.get("sha256", "")) == 64)
 MANIFEST = (ROOT / "make_manifest_v42.py").read_text(encoding="utf-8")
 check("manifest gom test + harness backspace retype, loai update.json",
