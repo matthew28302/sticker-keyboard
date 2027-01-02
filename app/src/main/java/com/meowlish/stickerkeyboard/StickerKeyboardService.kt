@@ -277,7 +277,7 @@ class StickerKeyboardService : InputMethodService() {
         // suffix go sau op. Repair giu nguyen suffix.
         // suffixKnown=false khi op sau khong suy duoc net
         // effect (thay vung chon/xoa vao token pending):
-        // khong repair mu, chi settle theo thoi gian.
+        // khong repair mu, giu pending toi cap roi bo.
         var suffix: String = "",
         var suffixKnown: Boolean = true,
         var deferrals: Int = 0,
@@ -292,14 +292,14 @@ class StickerKeyboardService : InputMethodService() {
     // v7.13 vong 3 settle khong cho phim moi: pending
     // con lai sau mot luot op thi hen Handler debounce
     // 180ms sau phim cuoi, retry khi user dung go (chu
-    // sai transient laji/nafy khong nam nguyen). Verdict
-    // mo ho (snapshot = trang thai truoc op, stale che
-    // loi that hoac loi that chua lam) chi repair o lan
-    // settle thu 2 (~360ms sau khi dung): settle 1 con
-    // mo ho thi hen lai, tranh repair tren snapshot con
-    // stale nhan doi chu. Tradeoff: chu sai hien ~360ms
-    // sau khi dung go; gui bang nut app trong cua so do
-    // thi clear diverged huy pending, khong hoi chu vao
+    // sai transient laji/nafy khong nam nguyen). Vong 4:
+    // settle chi la lich retry, KHONG phai bang chung
+    // tuoi: verdict novel repair o settle1, verdict mo
+    // ho NOT_DONE chi repair khi suffix proof, stale keo
+    // dai vo han thi giu pending toi cap (64 settle)
+    // roi bo khong repair mu. Tradeoff: loi that mo ho
+    // dung yen co the khong sua duoc; gui nut app thi
+    // clear diverged huy pending, khong hoi chu vao
     // tin moi (Enter thi settle truoc khi gui, xem
     // settlePendingBeforeSend).
     private val pendingSettleRunnable = Runnable {
@@ -5983,6 +5983,37 @@ class StickerKeyboardService : InputMethodService() {
     // ================= Tang editor xac dinh v7.0 =================
 
     /**
+     * v7.13 vong 4: readback null tao pending nhung
+     * verify khong noteDeferredRepair (khong co snapshot):
+     * echo partial cua op (chen ook 2->5) mismatch-reset
+     * huy pending truoc khi retry repair. Note khoang
+     * con tro kha thi theo intended/old display.
+     */
+    private fun noteReadbackNullPending(
+        op: DeterministicEditor.Op,
+    ) {
+        val intended = pendingIntendedDisplay(op)
+        val oldDisplay = when (op) {
+            is DeterministicEditor.Op.Replace -> op.oldDisplay
+            is DeterministicEditor.Op.Append -> op.oldDisplay
+            is DeterministicEditor.Op.DeleteBefore ->
+                op.tailBefore
+            is DeterministicEditor.Op.DeleteSelection -> ""
+        }
+        val expected = detEditor.expectedCursor
+        val displayStart = expected -
+            detEditor.editorTextLength(intended)
+        detEditor.noteDeferredRepair(
+            detEditor.lastCreatedBatchId(),
+            expected, expected,
+            displayStart +
+                detEditor.editorTextLength(oldDisplay),
+            possibleMin = displayStart,
+            possibleMax = expected + 8,
+        )
+    }
+
+    /**
      * Thuc thi ops cua [DeterministicEditor] qua InputConnection.
      * v7.1 vong 4:
      * - TYPE_NULL/key-only phan loai tu dau: phim cung cho moi
@@ -6025,6 +6056,7 @@ class StickerKeyboardService : InputMethodService() {
      *   tiep). O mat khau khong hau kiem lenh true (readback
      *   che/null khong chung minh duoc, repair se nhan doi).
      */
+
     private fun executeDetOps(
         ops: List<DeterministicEditor.Op>,
     ): Boolean {
@@ -6358,6 +6390,11 @@ class StickerKeyboardService : InputMethodService() {
                     VerifyOutcome.DEFERRED_AFTER_REPAIR ||
                 outcome == VerifyOutcome.READBACK_NULL
             ) {
+                if (outcome ==
+                    VerifyOutcome.READBACK_NULL
+                ) {
+                    noteReadbackNullPending(op)
+                }
                 pendingVerifies.add(
                     PendingVerify(
                         op, commandFailed,
@@ -6375,6 +6412,11 @@ class StickerKeyboardService : InputMethodService() {
                     VerifyOutcome.DEFERRED_AFTER_REPAIR ||
                 outcome == VerifyOutcome.READBACK_NULL
             ) {
+                if (outcome ==
+                    VerifyOutcome.READBACK_NULL
+                ) {
+                    noteReadbackNullPending(op)
+                }
                 pendingVerifies.add(
                     PendingVerify(
                         op, commandFailed,
@@ -6392,6 +6434,11 @@ class StickerKeyboardService : InputMethodService() {
                     VerifyOutcome.DEFERRED_AFTER_REPAIR ||
                 outcome == VerifyOutcome.READBACK_NULL
             ) {
+                if (outcome ==
+                    VerifyOutcome.READBACK_NULL
+                ) {
+                    noteReadbackNullPending(op)
+                }
                 pendingVerifies.add(
                     PendingVerify(
                         op, commandFailed,
@@ -6408,6 +6455,11 @@ class StickerKeyboardService : InputMethodService() {
                     VerifyOutcome.DEFERRED_AFTER_REPAIR ||
                 outcome == VerifyOutcome.READBACK_NULL
             ) {
+                if (outcome ==
+                    VerifyOutcome.READBACK_NULL
+                ) {
+                    noteReadbackNullPending(op)
+                }
                 pendingVerifies.add(
                     PendingVerify(
                         op, deleteSelectionFailed,
@@ -6646,7 +6698,7 @@ class StickerKeyboardService : InputMethodService() {
                         VerifyOutcome.DEFERRED,
                         VerifyOutcome.READBACK_NULL -> {
                             item.deferrals++
-                            if (item.deferrals <= 16 &&
+                            if (item.deferrals <= 128 &&
                                 item.suffix.length <= 64
                             ) {
                                 pendingVerifies.add(item)
@@ -6687,7 +6739,7 @@ class StickerKeyboardService : InputMethodService() {
 
     /**
      * Handler settle khi user dung go: retry pending,
-     * con mo ho thi hen lai toi da 4 lan settle roi bo
+     * con mo ho thi hen lai toi da 64 lan settle roi bo
      * pending (khong repair mu vinh vien, khong chan
      * phim). Diverged/gui+xoa thi huy, khong hoi chu.
      */
@@ -6706,7 +6758,7 @@ class StickerKeyboardService : InputMethodService() {
         retryPendingVerifies(ic, settle = true)
         if (pendingVerifies.isNotEmpty()) {
             if (pendingVerifies.all {
-                    it.settleAttempts >= 4
+                    it.settleAttempts >= 64
                 }
             ) {
                 cancelPendingVerifies()
@@ -6860,9 +6912,9 @@ class StickerKeyboardService : InputMethodService() {
         // ngay o retry; verdict mo ho NOT_DONE (snapshot
         // = display truoc op) co the stale che loi that
         // hoac loi that chua lam, chi repair khi suffix
-        // co dau phan cach chung minh fresh hoac settle
-        // lan 2 sau khi dung go. Chua chung minh thi
-        // carry pending qua space/Enter/phim ke.
+        // proof chung minh fresh (vong 4: settle/thoi
+        // gian khong phai proof). Chua chung minh thi
+        // carry pending qua space/Enter/phim ke toi cap.
         val suffix = pendingItem?.suffix ?: ""
         val suffixKnown = pendingItem?.suffixKnown ?: true
         val expectedCursorPos = expectedCursorOverride
@@ -6985,9 +7037,14 @@ class StickerKeyboardService : InputMethodService() {
             deferred()
             return VerifyOutcome.DEFERRED_AFTER_REPAIR
         }
-        fun provenFresh(): Boolean =
-            suffixProven ||
-                (settleAttempt >= 2 && !beforeSend)
+        // v7.13 vong 4: thoi gian/settle KHONG phai
+        // bang chung snapshot tuoi (stale keo >360ms
+        // repair nhan doi chu). Proof tuoi that duy
+        // nhat o day: suffix go sau op co mat trong
+        // snapshot. Novel verdict (partial/marker dao/
+        // corrupted khac moi trang thai stale kha di)
+        // repair o retry/settle1 theo nhanh rieng.
+        fun provenFresh(): Boolean = suffixProven
         fun withSuffix(
             plan: DeterministicEditor.RepairPlan,
         ): DeterministicEditor.RepairPlan =
@@ -7138,15 +7195,29 @@ class StickerKeyboardService : InputMethodService() {
                 DeterministicEditor.ReadbackVerdict.UNKNOWN
             ) {
                 // Snapshot khong chua suffix/unknown form:
-                // stale chua settle thi carry, settle lan
-                // 2/Enter gui thi bo, khong repair mu.
+                // carry pending toi cap (vong 4: khong
+                // DONE theo settle/Enter), chi region
+                // repair khi suffix proof.
                 settleRegionRepair()?.let { return it }
-                return if (!isPendingRetry ||
-                    settleAttempt >= 2 || beforeSend
+                // Vong 4: UNKNOWN giu pending toi cap
+                // (khong DONE theo settle: laij NFD deep
+                // stale mat space; region repair khi
+                // suffix proof + actual lech intended),
+                // nhung luot dau chi khi lenh false/throw
+                // (text cat cut that). UNKNOWN lenh true
+                // thuong la lech prefix do loi pending
+                // truoc: pending thua an stale read cua
+                // op sau, verify op sau READBACK_NULL
+                // khong note, echo partial mismatch-reset
+                // huy pending that (cook oôook). Khong
+                // noteDeferredRepair cho UNKNOWN: note
+                // thua nuot echo thuong lech FIFO.
+                return if (isPendingRetry ||
+                    commandFailed
                 ) {
-                    VerifyOutcome.DONE
+                    VerifyOutcome.DEFERRED
                 } else {
-                    deferred()
+                    VerifyOutcome.DONE
                 }
             }
             if (!isPendingRetry &&
@@ -7466,7 +7537,7 @@ class StickerKeyboardService : InputMethodService() {
     ): VerifyOutcome {
         if (op.text.isEmpty()) return VerifyOutcome.DONE
         // Vong 3: nhu Replace, NOT_DONE mo ho carry qua
-        // boundary toi suffix proof/settle lan 2, PARTIAL
+        // boundary toi suffix proof, PARTIAL novel
         // novel repair o retry, repair giu suffix.
         val suffix = pendingItem?.suffix ?: ""
         val suffixKnown = pendingItem?.suffixKnown ?: true
@@ -7576,9 +7647,14 @@ class StickerKeyboardService : InputMethodService() {
             deferred()
             return VerifyOutcome.DEFERRED_AFTER_REPAIR
         }
-        fun provenFresh(): Boolean =
-            suffixProven ||
-                (settleAttempt >= 2 && !beforeSend)
+        // v7.13 vong 4: thoi gian/settle KHONG phai
+        // bang chung snapshot tuoi (stale keo >360ms
+        // repair nhan doi chu). Proof tuoi that duy
+        // nhat o day: suffix go sau op co mat trong
+        // snapshot. Novel verdict (partial/marker dao/
+        // corrupted khac moi trang thai stale kha di)
+        // repair o retry/settle1 theo nhanh rieng.
+        fun provenFresh(): Boolean = suffixProven
         fun withSuffix(
             plan: DeterministicEditor.RepairPlan,
         ): DeterministicEditor.RepairPlan =
@@ -7715,12 +7791,25 @@ class StickerKeyboardService : InputMethodService() {
                 DeterministicEditor.AppendReadbackVerdict.UNKNOWN
             ) {
                 settleRegionRepair()?.let { return it }
-                return if (!isPendingRetry ||
-                    settleAttempt >= 2 || beforeSend
+                // Vong 4: UNKNOWN giu pending toi cap
+                // (khong DONE theo settle: laij NFD deep
+                // stale mat space; region repair khi
+                // suffix proof + actual lech intended),
+                // nhung luot dau chi khi lenh false/throw
+                // (text cat cut that). UNKNOWN lenh true
+                // thuong la lech prefix do loi pending
+                // truoc: pending thua an stale read cua
+                // op sau, verify op sau READBACK_NULL
+                // khong note, echo partial mismatch-reset
+                // huy pending that (cook oôook). Khong
+                // noteDeferredRepair cho UNKNOWN: note
+                // thua nuot echo thuong lech FIFO.
+                return if (isPendingRetry ||
+                    commandFailed
                 ) {
-                    VerifyOutcome.DONE
+                    VerifyOutcome.DEFERRED
                 } else {
-                    deferred()
+                    VerifyOutcome.DONE
                 }
             }
             if (!isPendingRetry &&
@@ -8097,9 +8186,14 @@ class StickerKeyboardService : InputMethodService() {
             deferred()
             return VerifyOutcome.DEFERRED_AFTER_REPAIR
         }
-        fun provenFresh(): Boolean =
-            suffixProven ||
-                (settleAttempt >= 2 && !beforeSend)
+        // v7.13 vong 4: thoi gian/settle KHONG phai
+        // bang chung snapshot tuoi (stale keo >360ms
+        // repair nhan doi chu). Proof tuoi that duy
+        // nhat o day: suffix go sau op co mat trong
+        // snapshot. Novel verdict (partial/marker dao/
+        // corrupted khac moi trang thai stale kha di)
+        // repair o retry/settle1 theo nhanh rieng.
+        fun provenFresh(): Boolean = suffixProven
         fun withSuffix(
             plan: DeterministicEditor.RepairPlan,
         ): DeterministicEditor.RepairPlan =
@@ -8244,12 +8338,25 @@ class StickerKeyboardService : InputMethodService() {
                 DeterministicEditor.DeleteReadbackVerdict.UNKNOWN
             ) {
                 settleRegionRepair()?.let { return it }
-                return if (!isPendingRetry ||
-                    settleAttempt >= 2 || beforeSend
+                // Vong 4: UNKNOWN giu pending toi cap
+                // (khong DONE theo settle: laij NFD deep
+                // stale mat space; region repair khi
+                // suffix proof + actual lech intended),
+                // nhung luot dau chi khi lenh false/throw
+                // (text cat cut that). UNKNOWN lenh true
+                // thuong la lech prefix do loi pending
+                // truoc: pending thua an stale read cua
+                // op sau, verify op sau READBACK_NULL
+                // khong note, echo partial mismatch-reset
+                // huy pending that (cook oôook). Khong
+                // noteDeferredRepair cho UNKNOWN: note
+                // thua nuot echo thuong lech FIFO.
+                return if (isPendingRetry ||
+                    commandFailed
                 ) {
-                    VerifyOutcome.DONE
+                    VerifyOutcome.DEFERRED
                 } else {
-                    deferred()
+                    VerifyOutcome.DONE
                 }
             }
             if (!isPendingRetry &&
@@ -8476,14 +8583,14 @@ class StickerKeyboardService : InputMethodService() {
         // v7.13 vong 2 stale sau: vung chon doc duoc trong
         // cung luot op co the la anh stale (commitText("")
         // da xoa that), DEL ngay se xoa thua ky tu truoc.
-        // Vong 3: vung chon con nguyen la verdict mo ho
-        // (stale selected hoac chua xoa that): chi DEL o
-        // settle lan 2 khi dung go, khong DEL o retry
-        // boundary/Enter gui keo xoa thua. Go tiep thi
-        // pending bi supersede boi op thay vung chon.
-        val canDelete = isPendingRetry &&
-            settleAttempt >= 2 && !beforeSend &&
-            (pendingItem?.repairAttempts ?: 0) < 1
+        // Vong 4: vung chon con nguyen la verdict mo ho
+        // (selected stale sau khi da xoa that, hoac chua
+        // xoa that): thoi gian/settle khong chung minh
+        // duoc, DEL theo settle xoa thua ky tu truoc.
+        // Khong DEL mu: giu pending toi cap roi bo,
+        // go tiep thay vung chon. Tradeoff: true-not-do
+        // dung yen thi vung chon con nguyen.
+        val canDelete = false
         val selected = safeSelectedText(ic)
         if (selected != null) {
             if (selected.isEmpty()) {
@@ -8501,13 +8608,7 @@ class StickerKeyboardService : InputMethodService() {
                     possibleMax = detEditor.expectedCursor +
                         op.selectionLength,
                 )
-                return if (isPendingRetry &&
-                    (settleAttempt >= 2 || beforeSend)
-                ) {
-                    VerifyOutcome.DONE
-                } else {
-                    VerifyOutcome.DEFERRED
-                }
+                return VerifyOutcome.DEFERRED
             }
             pendingItem?.lastRepairVerdict = "DELETE_SELECTION"
             safeSendDownUpKeyEvents(
@@ -8530,13 +8631,7 @@ class StickerKeyboardService : InputMethodService() {
                 possibleMin = range.first,
                 possibleMax = range.second,
             )
-            return if (isPendingRetry &&
-                (settleAttempt >= 2 || beforeSend)
-            ) {
-                VerifyOutcome.DONE
-            } else {
-                VerifyOutcome.DEFERRED
-            }
+            return VerifyOutcome.DEFERRED
         }
         pendingItem?.lastRepairVerdict = "DELETE_SELECTION"
         safeSendDownUpKeyEvents(

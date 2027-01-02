@@ -45,11 +45,24 @@ verdict mo ho NOT_DONE chi repair khi suffix proof
 debounce 180ms lan 2 (~360ms sau khi dung go),
 region repair khi actual region lech intended, echo
 tolerance theo khoang batch pending, readback null
-luon pending ke ca lenh true. Tradeoff: chu sai
-transient co the hien ~360ms sau khi dung go; gui
-nut app trong cua so do thi clear huy pending khong
-hoi chu (chu sai co the da gui), Enter gui chi
-repair khi novel/suffix proof de khong nhan doi.
+luon pending ke ca lenh true.
+Vong 4 (tester FAIL vong 3): provenFresh dung
+settle>=2 lam bang chung tuoi, stale keo >360ms
+repair nhan doi iso iso x/thisthisa/chacharacter,
+marker+stale qua settle3 laai/naay/cuua/cuung, laij
+NFD deep stale mat space laix. Kien truc: thoi gian/
+settle KHONG phai bang chung snapshot tuoi, settle
+chi la lich retry. Verdict mo ho NOT_DONE chi repair
+khi proof tuoi that (suffix proof, hoac novel
+verdict partial/marker/corrupted khac moi trang thai
+stale kha di, novel repair o settle1); UNKNOWN/
+DeleteSelection khong DONE/DEL theo settle, stale
+keo dai vo han giu pending toi cap (64 settle/128
+deferral) roi bo, khong nhan doi/mat chu. Tradeoff:
+loi that mo ho dung yen (khong suffix/novel) co the
+khong sua duoc, gui nut app/Enter thi clear huy
+pending khong hoi chu. Readback null pending note
+khoang echo kha thi khong mismatch-reset.
 Giu oracle whatsapp/phuo/cook/casse/office/coffee/
 dataa/staffs/buzzed, w/o don literal, chi uw/ow/aw/oo
 bien doi, khong gach chan, import WhatsApp/ZIP giu,
@@ -123,10 +136,15 @@ check("pending carry suffix + suffix proof + region repair",
       and service.count("fun provenFresh()") == 3
       and service.count("fun settleRegionRepair()") == 3
       and "applyOpsToPendingSuffix" in service)
-check("settle Handler debounce 180ms khong cho phim moi",
+check("settle chi la lich retry, khong phai proof tuoi",
       "pendingSettleRunnable" in service
       and "pendingSettleRunnable, 180L" in service
-      and "settleAttempt >= 2" in service)
+      and "settleAttempt >= 2" not in service
+      and service.count(
+          "fun provenFresh(): Boolean = suffixProven") == 3
+      and "it.settleAttempts >= 64" in service
+      and "item.deferrals <= 128" in service
+      and "noteReadbackNullPending" in service)
 check("readback null luon pending ke ca lenh true",
       service.count("outcome == VerifyOutcome.READBACK_NULL") >= 4
       and "READBACK_NULL &&" not in service)
@@ -179,6 +197,13 @@ if harness.exists() and java and embeddable and stdlib:
                   "TRACE iso" in run.stdout
                   and "TRACE thisa" in run.stdout
                   and "TRACE character" in run.stdout)
+            check("r4 stale depth 8/12/16/32/vo han + marker + laij NFD + sentence + tradeoff",
+                  "R4 stale-only depth done" in run.stdout
+                  and "R4 marker+stale depth done" in run.stdout
+                  and "R4 laij NFD space done" in run.stdout
+                  and "R4 sentence done" in run.stdout
+                  and "R4 ambiguous tradeoff done" in run.stdout
+                  and "R4 deleteSelection done" in run.stdout)
             check("r3 marker+stale/partial matrix/deep stale/enter/sentence",
                   "R3 marker+stale done" in run.stdout
                   and "R3 partial matrix done" in run.stdout

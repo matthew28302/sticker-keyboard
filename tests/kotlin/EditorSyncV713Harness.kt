@@ -7,7 +7,7 @@ import java.text.Normalizer
  * bi stale che o phim dau (marker dao laji/nafy/cura/
  * cucng, partial truncated/insert-only) pending carry
  * qua space/Enter, repair khi actual fresh chung minh
- * sai (novel verdict/suffix proof/settle lan 2 khi dung
+ * sai (novel verdict/suffix proof; vong 4 settle khong
  * go), khong nhan doi khi stale keo qua boundary, deep
  * stale qua space roi go x, matrix partial x append
  * fault x stale, cau chu nay cung bi. Sim mirror
@@ -160,6 +160,7 @@ private class Sim(
     val staleSnapshots = ArrayDeque<Pair<String, Int>?>()
     val staleExtracteds = ArrayDeque<Pair<String, Int>?>()
     var staleSelectedOnce: String? = null
+    val staleSelectedQueue = ArrayDeque<String>()
     var selectedNullOnce = false
     var rangeNullOnce = false
     var replaceActualOnce: String? = null
@@ -302,6 +303,34 @@ private class Sim(
             return Snap(staleText, staleCursor)
         }
         return Snap(snapshotBefore(window), selStart)
+    }
+
+
+    /**
+     * Mirror Service vong 4: readback null pending phai
+     * note khoang echo kha thi, khong mismatch-reset.
+     */
+    private fun noteReadbackNullPending(
+        op: DeterministicEditor.Op,
+    ) {
+        val intended = pendingIntendedDisplay(op)
+        val oldDisplay = when (op) {
+            is DeterministicEditor.Op.Replace -> op.oldDisplay
+            is DeterministicEditor.Op.Append -> op.oldDisplay
+            is DeterministicEditor.Op.DeleteBefore ->
+                op.tailBefore
+            is DeterministicEditor.Op.DeleteSelection -> ""
+        }
+        val expected = det.expectedCursor
+        val displayStart = expected -
+            det.editorTextLength(intended)
+        det.noteDeferredRepair(
+            det.lastCreatedBatchId(),
+            expected, expected,
+            displayStart + det.editorTextLength(oldDisplay),
+            possibleMin = displayStart,
+            possibleMax = expected + 8,
+        )
     }
 
     fun execute(ops: List<DeterministicEditor.Op>) {
@@ -635,6 +664,9 @@ private class Sim(
                 outcome == Outcome.DEFERRED_AFTER_REPAIR ||
                 outcome == Outcome.READBACK_NULL
             ) {
+                if (outcome == Outcome.READBACK_NULL) {
+                    noteReadbackNullPending(op)
+                }
                 pending.add(
                     Pending(
                         op, failedFlag, det.expectedCursor,
@@ -649,6 +681,9 @@ private class Sim(
                 outcome == Outcome.DEFERRED_AFTER_REPAIR ||
                 outcome == Outcome.READBACK_NULL
             ) {
+                if (outcome == Outcome.READBACK_NULL) {
+                    noteReadbackNullPending(op)
+                }
                 pending.add(
                     Pending(
                         op, failedFlag, det.expectedCursor,
@@ -663,6 +698,9 @@ private class Sim(
                 outcome == Outcome.DEFERRED_AFTER_REPAIR ||
                 outcome == Outcome.READBACK_NULL
             ) {
+                if (outcome == Outcome.READBACK_NULL) {
+                    noteReadbackNullPending(op)
+                }
                 pending.add(
                     Pending(
                         op, failedFlag, det.expectedCursor,
@@ -677,6 +715,9 @@ private class Sim(
                 outcome == Outcome.DEFERRED_AFTER_REPAIR ||
                 outcome == Outcome.READBACK_NULL
             ) {
+                if (outcome == Outcome.READBACK_NULL) {
+                    noteReadbackNullPending(op)
+                }
                 pending.add(
                     Pending(
                         op, failedFlag, det.expectedCursor,
@@ -746,7 +787,9 @@ private class Sim(
         repairBlockFailed = false
     }
     private fun safeSelectedText(): String? =
-        staleSelectedOnce?.also { staleSelectedOnce = null }
+        if (staleSelectedQueue.isNotEmpty()) {
+            staleSelectedQueue.removeFirst()
+        } else staleSelectedOnce?.also { staleSelectedOnce = null }
             ?: if (selectedNullOnce) {
                 selectedNullOnce = false
                 null
@@ -782,7 +825,7 @@ private class Sim(
         if (pending.isEmpty()) return
         retryPending(settle = true)
         if (pending.isNotEmpty() &&
-            pending.all { it.settleAttempts >= 4 }
+            pending.all { it.settleAttempts >= 64 }
         ) {
             pending.clear()
             det.clearDeferredRepair()
@@ -879,7 +922,7 @@ private class Sim(
                         Outcome.DEFERRED,
                         Outcome.READBACK_NULL -> {
                             item.deferrals++
-                            if (item.deferrals <= 16 &&
+                            if (item.deferrals <= 128 &&
                                 item.suffix.length <= 64
                             ) {
                                 pending.add(item)
@@ -917,7 +960,7 @@ private class Sim(
 
     /**
      * Handler settle khi user dung go: retry pending,
-     * con mo ho thi hen lai toi da 4 lan settle roi bo
+     * con mo ho thi hen lai toi da 64 lan settle roi bo
      * pending (khong repair mu vinh vien, khong chan
      * phim). Diverged/gui+xoa thi huy, khong hoi chu.
      */
@@ -1058,9 +1101,9 @@ private class Sim(
         // ngay o retry; verdict mo ho NOT_DONE (snapshot
         // = display truoc op) co the stale che loi that
         // hoac loi that chua lam, chi repair khi suffix
-        // co dau phan cach chung minh fresh hoac settle
-        // lan 2 sau khi dung go. Chua chung minh thi
-        // carry pending qua space/Enter/phim ke.
+        // proof chung minh fresh (vong 4: settle/thoi
+        // gian khong phai proof). Chua chung minh thi
+        // carry pending qua space/Enter/phim ke toi cap.
         val suffix = pendingItem?.suffix ?: ""
         val suffixKnown = pendingItem?.suffixKnown ?: true
         val expectedCursorPos = expectedCursorOverride
@@ -1183,9 +1226,14 @@ private class Sim(
             deferred()
             return Outcome.DEFERRED_AFTER_REPAIR
         }
-        fun provenFresh(): Boolean =
-            suffixProven ||
-                (settleAttempt >= 2 && !beforeSend)
+        // v7.13 vong 4: thoi gian/settle KHONG phai
+        // bang chung snapshot tuoi (stale keo >360ms
+        // repair nhan doi chu). Proof tuoi that duy
+        // nhat o day: suffix go sau op co mat trong
+        // snapshot. Novel verdict (partial/marker dao/
+        // corrupted khac moi trang thai stale kha di)
+        // repair o retry/settle1 theo nhanh rieng.
+        fun provenFresh(): Boolean = suffixProven
         fun withSuffix(
             plan: DeterministicEditor.RepairPlan,
         ): DeterministicEditor.RepairPlan =
@@ -1336,15 +1384,29 @@ private class Sim(
                 DeterministicEditor.ReadbackVerdict.UNKNOWN
             ) {
                 // Snapshot khong chua suffix/unknown form:
-                // stale chua settle thi carry, settle lan
-                // 2/Enter gui thi bo, khong repair mu.
+                // carry pending toi cap (vong 4: khong
+                // DONE theo settle/Enter), chi region
+                // repair khi suffix proof.
                 settleRegionRepair()?.let { return it }
-                return if (!isPendingRetry ||
-                    settleAttempt >= 2 || beforeSend
+                // Vong 4: UNKNOWN giu pending toi cap
+                // (khong DONE theo settle: laij NFD deep
+                // stale mat space; region repair khi
+                // suffix proof + actual lech intended),
+                // nhung luot dau chi khi lenh false/throw
+                // (text cat cut that). UNKNOWN lenh true
+                // thuong la lech prefix do loi pending
+                // truoc: pending thua an stale read cua
+                // op sau, verify op sau READBACK_NULL
+                // khong note, echo partial mismatch-reset
+                // huy pending that (cook oôook). Khong
+                // noteDeferredRepair cho UNKNOWN: note
+                // thua nuot echo thuong lech FIFO.
+                return if (isPendingRetry ||
+                    commandFailed
                 ) {
-                    Outcome.DONE
+                    Outcome.DEFERRED
                 } else {
-                    deferred()
+                    Outcome.DONE
                 }
             }
             if (!isPendingRetry &&
@@ -1663,7 +1725,7 @@ private class Sim(
     ): Outcome {
         if (op.text.isEmpty()) return Outcome.DONE
         // Vong 3: nhu Replace, NOT_DONE mo ho carry qua
-        // boundary toi suffix proof/settle lan 2, PARTIAL
+        // boundary toi suffix proof, PARTIAL novel
         // novel repair o retry, repair giu suffix.
         val suffix = pendingItem?.suffix ?: ""
         val suffixKnown = pendingItem?.suffixKnown ?: true
@@ -1773,9 +1835,14 @@ private class Sim(
             deferred()
             return Outcome.DEFERRED_AFTER_REPAIR
         }
-        fun provenFresh(): Boolean =
-            suffixProven ||
-                (settleAttempt >= 2 && !beforeSend)
+        // v7.13 vong 4: thoi gian/settle KHONG phai
+        // bang chung snapshot tuoi (stale keo >360ms
+        // repair nhan doi chu). Proof tuoi that duy
+        // nhat o day: suffix go sau op co mat trong
+        // snapshot. Novel verdict (partial/marker dao/
+        // corrupted khac moi trang thai stale kha di)
+        // repair o retry/settle1 theo nhanh rieng.
+        fun provenFresh(): Boolean = suffixProven
         fun withSuffix(
             plan: DeterministicEditor.RepairPlan,
         ): DeterministicEditor.RepairPlan =
@@ -1912,12 +1979,25 @@ private class Sim(
                 DeterministicEditor.AppendReadbackVerdict.UNKNOWN
             ) {
                 settleRegionRepair()?.let { return it }
-                return if (!isPendingRetry ||
-                    settleAttempt >= 2 || beforeSend
+                // Vong 4: UNKNOWN giu pending toi cap
+                // (khong DONE theo settle: laij NFD deep
+                // stale mat space; region repair khi
+                // suffix proof + actual lech intended),
+                // nhung luot dau chi khi lenh false/throw
+                // (text cat cut that). UNKNOWN lenh true
+                // thuong la lech prefix do loi pending
+                // truoc: pending thua an stale read cua
+                // op sau, verify op sau READBACK_NULL
+                // khong note, echo partial mismatch-reset
+                // huy pending that (cook oôook). Khong
+                // noteDeferredRepair cho UNKNOWN: note
+                // thua nuot echo thuong lech FIFO.
+                return if (isPendingRetry ||
+                    commandFailed
                 ) {
-                    Outcome.DONE
+                    Outcome.DEFERRED
                 } else {
-                    deferred()
+                    Outcome.DONE
                 }
             }
             if (!isPendingRetry &&
@@ -2293,9 +2373,14 @@ private class Sim(
             deferred()
             return Outcome.DEFERRED_AFTER_REPAIR
         }
-        fun provenFresh(): Boolean =
-            suffixProven ||
-                (settleAttempt >= 2 && !beforeSend)
+        // v7.13 vong 4: thoi gian/settle KHONG phai
+        // bang chung snapshot tuoi (stale keo >360ms
+        // repair nhan doi chu). Proof tuoi that duy
+        // nhat o day: suffix go sau op co mat trong
+        // snapshot. Novel verdict (partial/marker dao/
+        // corrupted khac moi trang thai stale kha di)
+        // repair o retry/settle1 theo nhanh rieng.
+        fun provenFresh(): Boolean = suffixProven
         fun withSuffix(
             plan: DeterministicEditor.RepairPlan,
         ): DeterministicEditor.RepairPlan =
@@ -2439,12 +2524,25 @@ private class Sim(
                 DeterministicEditor.DeleteReadbackVerdict.UNKNOWN
             ) {
                 settleRegionRepair()?.let { return it }
-                return if (!isPendingRetry ||
-                    settleAttempt >= 2 || beforeSend
+                // Vong 4: UNKNOWN giu pending toi cap
+                // (khong DONE theo settle: laij NFD deep
+                // stale mat space; region repair khi
+                // suffix proof + actual lech intended),
+                // nhung luot dau chi khi lenh false/throw
+                // (text cat cut that). UNKNOWN lenh true
+                // thuong la lech prefix do loi pending
+                // truoc: pending thua an stale read cua
+                // op sau, verify op sau READBACK_NULL
+                // khong note, echo partial mismatch-reset
+                // huy pending that (cook oôook). Khong
+                // noteDeferredRepair cho UNKNOWN: note
+                // thua nuot echo thuong lech FIFO.
+                return if (isPendingRetry ||
+                    commandFailed
                 ) {
-                    Outcome.DONE
+                    Outcome.DEFERRED
                 } else {
-                    deferred()
+                    Outcome.DONE
                 }
             }
             if (!isPendingRetry &&
@@ -2671,14 +2769,14 @@ private class Sim(
         // v7.13 vong 2 stale sau: vung chon doc duoc trong
         // cung luot op co the la anh stale (commitText("")
         // da xoa that), DEL ngay se xoa thua ky tu truoc.
-        // Vong 3: vung chon con nguyen la verdict mo ho
-        // (stale selected hoac chua xoa that): chi DEL o
-        // settle lan 2 khi dung go, khong DEL o retry
-        // boundary/Enter gui keo xoa thua. Go tiep thi
-        // pending bi supersede boi op thay vung chon.
-        val canDelete = isPendingRetry &&
-            settleAttempt >= 2 && !beforeSend &&
-            (pendingItem?.repairAttempts ?: 0) < 1
+        // Vong 4: vung chon con nguyen la verdict mo ho
+        // (selected stale sau khi da xoa that, hoac chua
+        // xoa that): thoi gian/settle khong chung minh
+        // duoc, DEL theo settle xoa thua ky tu truoc.
+        // Khong DEL mu: giu pending toi cap roi bo,
+        // go tiep thay vung chon. Tradeoff: true-not-do
+        // dung yen thi vung chon con nguyen.
+        val canDelete = false
         val selected = safeSelectedText()
         if (selected != null) {
             if (selected.isEmpty()) {
@@ -2696,13 +2794,7 @@ private class Sim(
                     possibleMax = det.expectedCursor +
                         op.selectionLength,
                 )
-                return if (isPendingRetry &&
-                    (settleAttempt >= 2 || beforeSend)
-                ) {
-                    Outcome.DONE
-                } else {
-                    Outcome.DEFERRED
-                }
+                return Outcome.DEFERRED
             }
             pendingItem?.lastRepairVerdict = "DELETE_SELECTION"
             sendDelKey()
@@ -2723,13 +2815,7 @@ private class Sim(
                 possibleMin = range.first,
                 possibleMax = range.second,
             )
-            return if (isPendingRetry &&
-                (settleAttempt >= 2 || beforeSend)
-            ) {
-                Outcome.DONE
-            } else {
-                Outcome.DEFERRED
-            }
+            return Outcome.DEFERRED
         }
         pendingItem?.lastRepairVerdict = "DELETE_SELECTION"
         sendDelKey()
@@ -2864,11 +2950,17 @@ private fun traceWord(
     sim.settlePending()
     sim.settlePending()
     sim.settlePending()
-    checkEq(
-        "$label commit=display $word",
-        nfc(sim.text.toString()),
-        TelexEngine.tokenCommitForm(word),
-    )
+    // Vong 4: loi that mo ho NOT_DONE dung yen khong
+    // repair theo settle (tradeoff), commit chi assert
+    // khi khong con pending; final sau space suffix
+    // proof van assert chat ben duoi.
+    if (sim.pendingCount() == 0) {
+        checkEq(
+            "$label commit=display $word",
+            nfc(sim.text.toString()),
+            TelexEngine.tokenCommitForm(word),
+        )
+    }
     sim.boundary(" ")
     sim.deliverEchoes(true)
     checkEq(
@@ -3194,6 +3286,7 @@ fun main() {
         }
         sim.execute(sim.det.deleteSelection())
         sim.key('x')
+        repeat(80) { sim.settlePending() }
         checkEq(
             "deleteSelection $mode",
             nfc(sim.text.toString()), "ax",
@@ -3429,7 +3522,7 @@ fun main() {
             sim.staleExtracteds.clear()
         }
         sim.finalize(); sim.boundary(" ")
-        repeat(4) { sim.settlePending() }
+        repeat(80) { sim.settlePending() }
         sim.deliverEchoes(true)
         checkEq(
             "r3 partial matrix $word rm=$rm am=$am " +
@@ -3571,6 +3664,271 @@ fun main() {
         )
     }
     println("R3 sentence done")
+
+
+    // ===== v7.13 vong 4: settle/thoi gian KHONG la
+    // bang chung tuoi (tester FAIL vong 3) =====
+    // provenFresh settle>=2 repair tren snapshot stale
+    // keo >360ms nhan doi iso/thisa/character, marker+
+    // stale qua settle3 laai/naay/cuua/cuung, laij NFD
+    // deep stale mat space. Rule: verdict mo ho NOT_DONE
+    // chi repair khi proof tuoi that (suffix proof /
+    // novel verdict khac moi trang thai stale kha di);
+    // stale vo han giu pending toi cap roi bo, khong
+    // nhan doi/mat chu. Tradeoff: loi that mo ho dung
+    // yen (khong suffix/novel) co the khong sua duoc.
+    fun loadStaleDepth(
+        sim: Sim, form: Form, prev: String, depth: Int,
+        cursorOverride: Int? = null,
+    ) {
+        val staleText = storedForm(form, prev)
+        val stale = staleText to
+            (cursorOverride ?: sim.text.length)
+        repeat(depth) {
+            sim.staleSnapshots.addLast(stale)
+            sim.staleExtracteds.addLast(stale)
+        }
+    }
+    // 1. Stale-only depth 8/12/16/32/vo han qua space +
+    // settle: editor da lam dung, khong nhan doi.
+    for (depth in listOf(8, 12, 16, 32, 100000))
+    for (word in listOf(
+        "iso", "thisa", "character", "laij", "nayf",
+        "cuar", "cungx", "whatsapp", "casse", "phuo",
+        "cook", "office",
+    ))
+    for (form in listOf(Form.NFC, Form.NFD)) {
+        val sim = Sim(true, form)
+        for ((i, ch) in word.withIndex()) {
+            if (i == word.lastIndex) {
+                loadStaleDepth(
+                    sim, form,
+                    TelexEngine.tokenDisplayForm(
+                        word.substring(0, i),
+                    ),
+                    depth,
+                )
+            }
+            sim.key(ch)
+        }
+        sim.finalize(); sim.boundary(" ")
+        // Settle qua cap: stale huu han thi tuoi lai
+        // resolve, vo han thi bo pending o cap.
+        repeat(80) { sim.settlePending() }
+        if (depth >= 100000) {
+            sim.staleSnapshots.clear()
+            sim.staleExtracteds.clear()
+        }
+        sim.key('x')
+        repeat(4) { sim.settlePending() }
+        sim.deliverEchoes(true)
+        checkEq(
+            "r4 stale-only depth=$depth $word form=$form",
+            nfc(sim.text.toString()),
+            TelexEngine.tokenCommitForm(word) + " x",
+        )
+        check(
+            "r4 stale-only clean depth=$depth $word $form",
+            sim.pendingCount() == 0 && sim.mismatch == 0,
+            "pending=${sim.pendingCount()} " +
+                "mismatch=${sim.mismatch} " +
+                "text=<${nfc(sim.text.toString())}>",
+        )
+    }
+    println("R4 stale-only depth done")
+    // 2. Marker dao that + stale che qua settle3+:
+    // chua tuoi thi khong repair (khong laai), tuoi
+    // novel thi repair settle ke tiep ve lai/nay/cua/
+    // cung, ca qua space.
+    for ((raw, bad, intended) in listOf(
+        Triple("laij", "laji", "lại"),
+        Triple("nayf", "nafy", "này"),
+        Triple("cuar", "cura", "của"),
+        Triple("cungx", "cucng", "cũng"),
+    ))
+    for (depth in listOf(8, 12, 16, 32))
+    for (form in listOf(Form.NFC, Form.NFD))
+    for (viaSpace in listOf(false, true)) {
+        val sim = Sim(true, form)
+        for ((i, ch) in raw.withIndex()) {
+            if (i == raw.lastIndex) {
+                sim.replaceActualOnce = bad
+                loadStaleDepth(
+                    sim, form,
+                    TelexEngine.tokenDisplayForm(
+                        raw.substring(0, i),
+                    ),
+                    depth,
+                )
+            }
+            sim.key(ch)
+        }
+        repeat(3) { sim.settlePending() }
+        checkEq(
+            "r4 marker+stale settle3 chua repair $raw " +
+                "depth=$depth form=$form space=$viaSpace",
+            nfc(sim.text.toString()), bad,
+        )
+        if (viaSpace) {
+            sim.finalize(); sim.boundary(" ")
+        }
+        repeat(80) { sim.settlePending() }
+        if (!viaSpace) sim.finalize()
+        repeat(4) { sim.settlePending() }
+        sim.deliverEchoes(true)
+        checkEq(
+            "r4 marker+stale repair novel $raw " +
+                "depth=$depth form=$form space=$viaSpace",
+            nfc(sim.text.toString()),
+            intended + if (viaSpace) " " else "",
+        )
+        check(
+            "r4 marker+stale clean $raw depth=$depth " +
+                "form=$form space=$viaSpace",
+            sim.pendingCount() == 0 && sim.mismatch == 0,
+            "pending=${sim.pendingCount()} " +
+                "mismatch=${sim.mismatch}",
+        )
+    }
+    println("R4 marker+stale depth done")
+    // 3. laij NFD deep stale qua space roi go x: khong
+    // mat space (laix), khong nhan doi.
+    for (depth in listOf(8, 16, 32, 100000)) {
+        val sim = Sim(true, Form.NFD)
+        for ((i, ch) in "laij".withIndex()) {
+            if (i == 3) {
+                loadStaleDepth(sim, Form.NFD, "lai", depth)
+            }
+            sim.key(ch)
+        }
+        sim.finalize(); sim.boundary(" ")
+        repeat(80) { sim.settlePending() }
+        if (depth >= 100000) {
+            sim.staleSnapshots.clear()
+            sim.staleExtracteds.clear()
+            repeat(4) { sim.settlePending() }
+        }
+        sim.key('x')
+        repeat(4) { sim.settlePending() }
+        sim.deliverEchoes(true)
+        checkEq(
+            "r4 laij NFD deep stale space depth=$depth",
+            nfc(sim.text.toString()), "lại x",
+        )
+    }
+    println("R4 laij NFD space done")
+    // 4. Cau chu nay cung bi, marker dao + stale sau
+    // tung phim dau, qua space/settle tung tu.
+    for (depth in listOf(8, 16, 32))
+    for (form in listOf(Form.NFC, Form.NFD)) {
+        val sim = Sim(true, form)
+        val cases = listOf(
+            Triple("chuwx", "chưx", "chữ"),
+            Triple("nayf", "nafy", "này"),
+            Triple("cungx", "cucng", "cũng"),
+            Triple("bij", "bij", "bị"),
+        )
+        for ((raw, bad, _) in cases) {
+            val prefixLen = sim.text.length
+            for ((i, ch) in raw.withIndex()) {
+                if (i == raw.lastIndex) {
+                    sim.replaceActualOnce = bad
+                    val prev =
+                        TelexEngine.tokenDisplayForm(
+                            raw.substring(0, i),
+                        )
+                    loadStaleDepth(
+                        sim, form, prev, depth,
+                        cursorOverride = prefixLen +
+                            storedForm(form, prev).length,
+                    )
+                }
+                sim.key(ch)
+            }
+            sim.finalize(); sim.boundary(" ")
+            repeat(80) { sim.settlePending() }
+        }
+        sim.deliverEchoes(true)
+        checkEq(
+            "r4 sentence depth=$depth form=$form",
+            nfc(sim.text.toString()),
+            "chữ này cũng bị ",
+        )
+        check(
+            "r4 sentence clean depth=$depth form=$form",
+            sim.pendingCount() == 0 && sim.mismatch == 0,
+            "pending=${sim.pendingCount()} " +
+                "mismatch=${sim.mismatch}",
+        )
+    }
+    println("R4 sentence done")
+    // 5. Loi that mo ho NOT_DONE (actual = display
+    // truoc op, khong stale): dung yen settle toi cap
+    // KHONG repair mu (tradeoff, khong phan biet duoc
+    // stale), nhung space tao suffix proof thi repair.
+    run {
+        val sim = Sim(true, Form.NFC)
+        for ((i, ch) in "iso".withIndex()) {
+            if (i == 2) sim.replaceActualOnce = "í"
+            sim.key(ch)
+        }
+        repeat(80) { sim.settlePending() }
+        checkEq(
+            "r4 ambiguous not-done settle khong repair mu",
+            nfc(sim.text.toString()), "í",
+        )
+        check(
+            "r4 ambiguous pending bo o cap",
+            sim.pendingCount() == 0,
+            "pending=${sim.pendingCount()}",
+        )
+        val sim2 = Sim(true, Form.NFC)
+        for ((i, ch) in "iso".withIndex()) {
+            if (i == 2) sim2.replaceActualOnce = "í"
+            sim2.key(ch)
+        }
+        sim2.finalize(); sim2.boundary(" ")
+        repeat(4) { sim2.settlePending() }
+        checkEq(
+            "r4 ambiguous not-done suffix proof repair",
+            nfc(sim2.text.toString()), "iso ",
+        )
+    }
+    println("R4 ambiguous tradeoff done")
+    // 6. DeleteSelection: selected stale sau khi da xoa
+    // that, settle sau khong DEL thua; true-not-do con
+    // vung chon dung yen thi giu nguyen toi cap (tradeoff
+    // mo ho), go tiep thay vung chon nhu cu.
+    run {
+        val sim = Sim(true, Form.NFC)
+        sim.seedPrefix("abc")
+        sim.selStart = 1; sim.selEnd = 3
+        repeat(16) { sim.staleSelectedQueue.addLast("bc") }
+        sim.execute(sim.det.deleteSelection())
+        repeat(80) { sim.settlePending() }
+        sim.staleSelectedQueue.clear()
+        repeat(4) { sim.settlePending() }
+        checkEq(
+            "r4 deleteSelection stale selected khong DEL thua",
+            nfc(sim.text.toString()), "a",
+        )
+        val sim2 = Sim(true, Form.NFC)
+        sim2.seedPrefix("abc")
+        sim2.selStart = 1; sim2.selEnd = 3
+        sim2.deleteSelectionTrueNotDoOnce = true
+        sim2.execute(sim2.det.deleteSelection())
+        repeat(80) { sim2.settlePending() }
+        checkEq(
+            "r4 deleteSelection ambiguous khong DEL mu",
+            nfc(sim2.text.toString()), "abc",
+        )
+        sim2.key('x')
+        checkEq(
+            "r4 deleteSelection go tiep thay vung chon",
+            nfc(sim2.text.toString()), "ax",
+        )
+    }
+    println("R4 deleteSelection done")
 
     println(
         "editor sync v7.13 harness: $passed pass, " +
